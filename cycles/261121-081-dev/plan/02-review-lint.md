@@ -144,17 +144,18 @@ tsconfig.json
 
 ### Round 2
 
-- Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
+- Stale: なし
+- Unlisted: なし
+- Gaps: なし
+- Policy: なし
+- Unproven: なし
+- Noise: なし
 - Doubts:
+  - `.pi/skills/plan/SKILL.md` の ADR レビュー（`### 5. Review the plan against the ADR`）の `Notes` を確かめたところ、`reviewed` になっており、`reviewd` の綴りは残っていなかったため、追加の修正はなし。
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: plan のレビューが、リンターと型チェックの規則に反する可能性が高い形を、work より前に見つける。実装はこれを満たす
+- Ran: `pnpm test:run`（910 passed）、`pnpm typecheck`、`pnpm lint`、`pnpm format:check`、`git diff 97a0ddb5..HEAD` の読み直し
+- Findings: なし
+- Doubts: なし
