@@ -242,10 +242,10 @@ package.json
 
 ### Slice 1: `design.md` を、`##` の下に `###` と表を持つ形に書き直す
 
-- Findings:
-- Unplanned:
+- Findings: なし
+- Unplanned: なし
 - Commit:
-- Stopped:
+- Stopped: なし
 
 ### Slice 2: `format.md` を、セクションの中に表を持つ形に書き直し、`Always` に `suppression-check` を足す
 
