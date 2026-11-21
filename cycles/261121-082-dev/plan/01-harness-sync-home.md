@@ -227,27 +227,37 @@ declare function main(argv: readonly string[], home: string): number;
 
 ### Slice 1: パス解決がホームを値で受け取る
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 832e7c7b66a3669eb58d22ba4ba6975a997d3095
 - Stopped:
 
 ### Cleanup: なし
 
-- Findings:
-- Unplanned:
+- Findings: なし — `scripts/harness-sync/path/index.test.ts` の 10 件は重複・消えた振る舞い・作らなくなった分岐・型が保証する前提の再現・隠れた前提・共有すべき前提のいずれにも当たらないため、削るものも直すものもない。`scripts/harness-sync/index.test.ts` は Files に印がなく対象外。`pnpm test:run` は 69 files / 914 tests 合格で緑を保つ。
+- Unplanned: なし
 
 ## Work Review
 
 ### Round 1
 
 - Stale:
+  - なし — `node:os` の import 削除と `process.env.HOME` の書換え削除は Steps（74・205セクション）どおりであり、残るコメント（`scripts/harness-sync/path/index.mjs:1,25,44`、`scripts/harness-sync/index.mjs:73-78`、両 test のヘッダ）は偽になっていないため。冗長になった文もない。
 - Unlisted:
+  - なし — 差分の3ファイルは Files（計画md 22-34行）の `update` 印どおり（`scripts/harness-sync/path/index.mjs`、`scripts/harness-sync/path/index.test.ts`、`scripts/harness-sync/index.mjs`）のみで、印のない `list/index.mjs`・`setting.json`・`package.json`・`index.test.ts` に変更がないため。
 - Gaps:
+  - `scripts/harness-sync/path/index.mjs:50-51`／`scripts/harness-sync/path/index.test.ts:45-75` — `resolveStarter` の `home` 転送（`~` 経由）が checks で exercise されていない。`resolveStarter` の全ケースが絶対 starter のみ（自他・存在なし）で `~` を使わないため、Goal（`resolveStarter` も `home` を値で受ける）の穴になる。Verify Always は `path/index.test.ts` を回すが `~` 経由の self／other／error を見ない。
+    - fixed: `scripts/harness-sync/path/index.test.ts` に `happy: ~で home を指す starter → other` と `error: ~経由で存在しない starter → 1 行のエラー` を足し、どちらも `root ≠ home` で `home` 転送を exercise した。
 - Policy:
+  - なし — Allowed（計画md 210行：入口の起動部で `os.homedir()` を1回）は `scripts/harness-sync/index.mjs:132` の1回読みで維持し、Forbidden（212-213行：内側での `os.homedir()`／`process.env` 読み、テストの `HOME` 書換え）は `path/index.mjs` の `node:os` 削除と `HOME` 操作削除で守られているため。
 - Unproven:
+  - `scripts/harness-sync/path/index.test.ts:46-74`／`scripts/harness-sync/path/index.mjs:33-35` — `resolveStarter` の self／other／存在なしテストは絶対 starter のため、`resolveStarter` 内の `resolvePath(root, starter, home)`（`index.mjs:51`）から `home` を落としても緑のままになる（絶対パスは 33-35行の `~` 分岐を通らず `home` に触れない）。`home` 伝搬の破壊を検知できない。
+    - fixed: 上の2件が `home` を落とすと赤になることを確認した。`~` は `home` が無いと実 `homedir` に解決され、期待の `home` 下パスと一致せず `toEqual`／`toContain` が落ちる。
 - Noise:
+  - なし — `'~/starter'`・`'~foo'`・`'relative'`・`'absolute'` 等の文字値は Steps（計画md 98-203行）が指定した値であり除外規定により指摘対象外。`boundary: 裸の ~` の単独ケースも Steps（112-119行）の指定どおり（design.md の境界・型保証・hardcoded-string 則に照らしても計画指定値は対象外）。差分に linter／formatter／型検査の抑止コメントはない。
 - Doubts:
+  - `scripts/harness-sync/index.mjs:79,132` — `main(argv, home)` は `string` をそのまま受け、内部で `toHome` 検証をしない（検証は起動部132行目のみ）。直接呼出しで相対 `home` が渡ると黙って誤解決になるが、Types（計画md 46行）が `home: string` と定めた契約どおりでもある。内部検証を足すか起動部のみでよいか、所有者の判断が必要。
+  - `scripts/harness-sync/index.test.ts:61,158-166` — CLI 経由（Verify Always 対象）の starter がすべて絶対パスで、`~` の端到達が `main` 経由で exercise されていない。計画は `index.test.ts` を対象外（Notes 237行）と決めたが、unit のみで Goal（`os.homedir()` を読むのは入口だけ）の到達をよしとするか、所有者の判断が必要。
 
 ### Round 2
 

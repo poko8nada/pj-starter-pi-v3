@@ -72,6 +72,29 @@ describe('resolveStarter', () => {
     expect(message).toContain(missing);
     expect(message.trim().split('\n')).toHaveLength(1);
   });
+
+  it('happy: ~で home を指す starter → other', () => {
+    const home = toHome(tempDir());
+    const root = tempDir();
+    expect(resolveStarter(root, '~', home)).toEqual({
+      kind: 'other',
+      path: resolve(home),
+    });
+  });
+
+  it('error: ~経由で存在しない starter → 1 行のエラー', () => {
+    const home = toHome(tempDir());
+    const root = tempDir();
+    const missing = join(home, 'no-such-starter');
+    let message = '';
+    try {
+      resolveStarter(root, '~/no-such-starter', home);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain(missing);
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
 });
 
 describe('toHome', () => {
