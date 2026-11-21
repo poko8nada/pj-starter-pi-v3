@@ -114,7 +114,7 @@ Note:
 
 ## One entry
 
-The entry stage runs once per entry, in the order the split gave. An entry is `_Full_` or `_Simple_`. A Simple entry keeps `Scope` and `#### Details` as `_omission_` and skips `### 1. Scope` and `### 3. Discussion Loop`. A Full entry walks the steps below.
+The entry stage runs once per entry, in the order the split gave. An entry is `_Full_` or `_Simple_`. A Simple entry keeps `Scope` as `_omission_`, skips `### 1. Scope` and `### 3. Discussion Loop`, and settles the `Decision` with the owner directly. Its `#### Details` is `_omission_` when the decision holds no concrete code or document, and carries them when it does. A Full entry walks the steps below.
 
 ### 1. Decide Scope
 

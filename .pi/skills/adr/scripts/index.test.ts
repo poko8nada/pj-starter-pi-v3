@@ -56,7 +56,7 @@ describe('slugBranch', () => {
     }
   });
 
-  it('空は no-branch、日本語を含む枝名からは英数を拾う', () => {
+  it('空は no-branch、日本語を含むブランチ名からは英数を拾う', () => {
     const cases = [
       { input: '', expected: 'no-branch' },
       { input: '日本語/x', expected: 'x' },
@@ -353,11 +353,19 @@ describe('checkEntry の Type', () => {
     expect(checkEntry(markdown)).toEqual(['01: Simple Scope is not _omission_']);
   });
 
-  it('(error) Simple の Details が書いてある → Simple Details is not _omission_ を返す', () => {
+  it('(happy) Simple の Details が内容 → エラーを返さない', () => {
     const markdown = entry(decision(carried), undefined, undefined, {
       scope: '_omission_',
     }).replace('Type: _Full_', 'Type: _Simple_');
-    expect(checkEntry(markdown)).toEqual(['01: Simple Details is not _omission_']);
+    expect(checkEntry(markdown)).toEqual([]);
+  });
+
+  it('(happy) Simple の Details が _omission_ → エラーを返さない', () => {
+    const markdown = entry(decision(carried), undefined, undefined, {
+      scope: '_omission_',
+      details: '_omission_',
+    }).replace('Type: _Full_', 'Type: _Simple_');
+    expect(checkEntry(markdown)).toEqual([]);
   });
 
   it('(error) Full の Scope が _omission_ → Full Scope is _omission_ を返す', () => {

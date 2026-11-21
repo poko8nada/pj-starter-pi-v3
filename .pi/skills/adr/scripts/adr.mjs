@@ -200,7 +200,7 @@ function typeOf(entry) {
 }
 
 /**
- * エントリーの `Type:` 行の有無と値、および Type に応じた `Scope` と `#### Details` の `_omission_` を確かめ、
+ * エントリーの `Type:` 行の有無と値、Type に応じた `Scope` の `_omission_`、Full の `#### Details` の `_omission_` を確かめ、
  * つづけて `Context` の項目（`C<n>`）と `Research & Trial` の事実（`F<n>`）が、
  * `Decision` から参照されているかを確かめる。
  * `Decision` セクションの `#### Details` より前で、すべての `C` を参照し、すべての `F` をどれかが参照する。
@@ -222,9 +222,6 @@ export function checkEntry(markdown) {
     if (type === '_Simple_') {
       if (section(body, 'Scope').trim() !== '_omission_') {
         problems.push(`${nn}: Simple Scope is not _omission_`);
-      }
-      if (sectionAt(body, '#### Details').trim() !== '_omission_') {
-        problems.push(`${nn}: Simple Details is not _omission_`);
       }
     } else if (type === '_Full_') {
       if (section(body, 'Scope').trim() === '_omission_') {
