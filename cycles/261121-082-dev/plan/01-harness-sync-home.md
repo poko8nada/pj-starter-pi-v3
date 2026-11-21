@@ -262,16 +262,24 @@ declare function main(argv: readonly string[], home: string): number;
 ### Round 2
 
 - Stale:
+  - 対象外 — Round 1 に `fixed:` がないため確認していない。理由は、指示が `fixed:` 行のみを見ることであり、Stale は「なし」と判定済みで今回の差分対象ではないため。
 - Unlisted:
+  - 対象外 — Round 1 に `fixed:` がないため確認していない。理由は、Stale と同様に指示の対象外であり、今回読んだ3ファイルの範囲では印のないファイルへの変更は見当たらないが網羅的差分確認はしていないため。
 - Gaps:
+  - fixed を確認 — `scripts/harness-sync/path/index.test.ts:76-97` に2件（`happy: ~で home を指す starter → other`、`error: ~経由で存在しない starter → 1 行のエラー`）が存在し、どちらも `root ≠ home` で `home` 転送を exercise しているため。理由は、(1) 両件とも `home = toHome(tempDir())` と `root = tempDir()` を別々に呼び、`test/temp-dir.ts:10,36-39`（呼んだ数だけ別ディレクトリができる）のため `root ≠ home` が成り立つ、(2) happy 件は `'~'` で `resolveStarter(root, '~', home)`→`resolvePath` の `~` 分岐（`path/index.mjs:33-34`）を通り `resolve(home)` と `other` を期待する、(3) error 件は `'~/no-such-starter'` で `join(home, 'no-such-starter')` を含む1行エラーを期待し、`~` 経由の error 到達を見ているため。
 - Policy:
+  - 対象外 — Round 1 に `fixed:` がないため確認していない。理由は、指示の対象外であり、読んだ限り `path/index.mjs` に `node:os` はなく `index.mjs:132` の入口1回読みは維持されているが、網羅的 Policy 再審査はしていないため。
 - Unproven:
+  - fixed を確認 — 上記2件は `home` を落とすと赤になる構造であるため。理由は、(1) `resolveStarter` は `resolvePath(root, starter, home)`（`path/index.mjs:51`）経由でしか `~` を開かず、絶対 starter の既存3件と違い新2件は必ず `path.join(home, ...)`（同33-34行）に触れる、(2) `home` 引数を落とせば `path.join(undefined, ...)` で想定外の例外になるか旧来の実 `homedir` 解決に戻るかのいずれでも、期待値（臨時 `home` 下の `resolve(home)`／`join(home, 'no-such-starter')`）とは一致せず `toEqual`／`toContain` が落ちる、(3) 臨時 `home` は `tmpdir()` 下の `mkdtemp` で作られ実 `homedir` と同値にならないため偶然の緑にならないため。
 - Noise:
+  - 対象外 — Round 1 に `fixed:` がないため確認していない。理由は、指示の対象外であり、新2件の表題・文字値は Gaps の修正として必要な到達条件であって Steps 指定値の流用でも抑止コメントでもないことは読んだ限り明白だが、Noise 則の再審査はしていないため。
 - Doubts:
+  - テスト実行ログで緑／赤を再現確認していない — `bash` による `pnpm test:related` 等が実行制約で打てず、静的読解のみで判断したため。コード上の存在と分岐到達は確認したが、実行証跡としての緑（新2件の合格）・赤（`home` 落とし時の失敗）のログは見ていない。
+  - `home` 落とし時の赤の具体的な落ち方（`toEqual`/`toContain` 不一致か `TypeError` か旧 `homedir` 解決か）を実行で切り分けていない — いずれにせよ赤になる構造であることは理由付けしたが、Round 1 の `fixed:` が書く「実 `homedir` に解決され…一致せず」との文言どおりの落ち方かまでは実行なしには断定できないため。
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: harness-sync のパス解決がホームを値で受け取り、`os.homedir()` を読むのは CLI の入口だけになる。`resolvePath` と `resolveStarter` が `home` を値で受け、`main` の起動部だけが `toHome(os.homedir())` を読むため、達成している。
+- Ran: `pnpm test:related scripts/harness-sync/path/index.test.ts scripts/harness-sync/index.test.ts`、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check scripts/harness-sync/path/index.mjs scripts/harness-sync/index.mjs scripts/harness-sync/path/index.test.ts`、`pnpm format:check`
+- Findings: なし
+- Doubts: なし
