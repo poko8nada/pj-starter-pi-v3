@@ -133,12 +133,10 @@ What the plan achieves, in one line.
 
 The four questions the plan answers about shape, and why that shape.
 
-| the field        | the question it answers                                                                                                       |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Inside.Modules   | within the plan's scope, is there a file or a module inside a file (code or doc) to merge or split?                           |
-| Inside.Dirs      | within the plan's scope, is there a directory to merge, split or move?                                                        |
-| Outside.Extract  | outside the plan's scope, does this plan's work create a module (code or doc) that should be shared?                          |
-| Outside.Colocate | outside the plan's scope, does this plan's work make a module that should no longer be shared and should sit beside its user? |
+- `Inside.Modules`: within the plan's scope, is there a file or a module inside a file (code or doc) to merge or split?
+- `Inside.Dirs`: within the plan's scope, is there a directory to merge, split or move?
+- `Outside.Extract`: outside the plan's scope, does this plan's work create a module (code or doc) that should be shared?
+- `Outside.Colocate`: outside the plan's scope, does this plan's work make a module that should no longer be shared and should sit beside its user?
 
 - Each answer says the answer and why that shape.
 - `なし` when there is none.
@@ -199,28 +197,22 @@ What holds the slice's decision.
 
 The proof that the slice is closed.
 
-| the field | what it holds                                                                              |
-| --------- | ------------------------------------------------------------------------------------------ |
-| Always    | the same in every slice: the checks that have to pass, and the read-through that proves it |
-| Added     | what the change decides: the proof this slice adds                                         |
+- `Always`: the same in every slice. It holds:
+  - the tests related to this slice, the ones it writes included (`pnpm test:related <changed files>`; `pnpm test:run` when nothing is related)
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check <changed files>`
+  - `pnpm format:check`
+  - the read-through: read every changed file whole, and every file it names whole.
+- `Added`: what the change decides. It holds one of these:
+  - `api`: the endpoint is called and returns the expected response
+  - `DB`: rows are written into the store and read back; a migration runs forward and back
+  - `Auth`: the library's sandbox or test environment shows the behaviour that was intended
+  - `Frontend`: a component, a single behavior that a test can not hold; it looks and acts in the browser
+  - `Proofread`: the only Japanese document this slice amends
+  - `Other`: the checks above do not cover, sometimes with a throwaway script or a shell command
 
-- the tests related to this slice, the ones it writes included (`pnpm test:related <changed files>`; `pnpm test:run` when nothing is related)
-- `pnpm typecheck`
-- `pnpm lint`
-- `pnpm suppression-check <changed files>`
-- `pnpm format:check`
-- the read-through: read every changed file whole, and every file it names whole.
 - It is not what to test.
-
-| the kind  | what it proves                                                                            |
-| --------- | ----------------------------------------------------------------------------------------- |
-| api       | the endpoint is called and returns the expected response                                  |
-| DB        | rows are written into the store and read back; a migration runs forward and back          |
-| Auth      | the library's sandbox or test environment shows the behaviour that was intended           |
-| Frontend  | a component, a single behavior that a test can not hold; it looks and acts in the browser |
-| Proofread | the only Japanese document this slice amends                                              |
-| Other     | the checks above do not cover, sometimes with a throwaway script or a shell command       |
-
 - A check that counts a string says what it compares.
 - A string the file carried before the change is counted in the diff, not in the file.
 - `なし` when nothing does.
@@ -242,12 +234,10 @@ The work's record.
 
 ### Fields
 
-| the field | what it holds                                                                      |
-| --------- | ---------------------------------------------------------------------------------- |
-| Findings  | one bullet per hole the work could not close: the place, the state, what closes it |
-| Unplanned | a hole found and fixed here: the place, what changed, and why it could not wait    |
-| Commit    | the slice's commit hash                                                            |
-| Stopped   | only for a slice that stopped, or for a line the plan cannot write                 |
+- `Findings`: one bullet per hole the work could not close: the place, the state, what closes it
+- `Unplanned`: a hole found and fixed here: the place, what changed, and why it could not wait
+- `Commit`: the slice's commit hash
+- `Stopped`: only for a slice that stopped, or for a line the plan cannot write
 
 - Under it, `left: <why>` says why it could not be closed here.
 - The review reads it.
@@ -283,15 +273,13 @@ The work's review record, not the plan's review.
 - Two rounds: `### Round 1` (the findings) and `### Round 2` (the check of the fixes).
 - A finding sits under the viewpoint it came from.
 
-| the viewpoint | what it finds                                                                                      |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| Stale         | what this change made stale: a doc, a comment, a test, or a sentence the change makes redundant    |
-| Unlisted      | a change the plan's `Files` does not name                                                          |
-| Gaps          | a hole the slices passed over, a behavior the checks do not exercise; a decided value is not a gap |
-| Policy        | a `Policy` line the diff does not keep: an `Allowed` it forbids, or a `Forbidden` it does          |
-| Unproven      | a test that would stay green if the behavior it names were removed                                 |
-| Noise         | a test step a type, a schema or a DB constraint already settles, or one nobody would notice        |
-| Doubts        | a note that is not a finding, and still worth keeping: one bullet each                             |
+- `Stale`: what this change made stale: a doc, a comment, a test, or a sentence the change makes redundant
+- `Unlisted`: a change the plan's `Files` does not name
+- `Gaps`: a hole the slices passed over, a behavior the checks do not exercise; a decided value is not a gap
+- `Policy`: a `Policy` line the diff does not keep: an `Allowed` it forbids, or a `Forbidden` it does
+- `Unproven`: a test that would stay green if the behavior it names were removed
+- `Noise`: a test step a type, a schema or a DB constraint already settles, or one nobody would notice
+- `Doubts`: a note that is not a finding, and still worth keeping: one bullet each
 
 - What the fixing subagent did with it is a bullet under it: `fixed: <what was done>` for one it adopted, `left: <why>` for one it left.
 - `なし` when there is none.
@@ -300,12 +288,10 @@ The work's review record, not the plan's review.
 
 The acceptance's record.
 
-| the field | what it holds                                                                  |
-| --------- | ------------------------------------------------------------------------------ |
-| Goal      | the plan's `Goal` and whether the implementation achieves it                   |
-| Ran       | the checks that were run                                                       |
-| Findings  | one bullet per finding, and under it `fixed: <what was done>` or `left: <why>` |
-| Doubts    | a note that is not a finding                                                   |
+- `Goal`: the plan's `Goal` and whether the implementation achieves it
+- `Ran`: the checks that were run
+- `Findings`: one bullet per finding, and under it `fixed: <what was done>` or `left: <why>`
+- `Doubts`: a note that is not a finding
 
 - If a gap between the `Goal` and the implementation is a `Findings` line.
 - If a check was not run, it is a `Findings` line.
