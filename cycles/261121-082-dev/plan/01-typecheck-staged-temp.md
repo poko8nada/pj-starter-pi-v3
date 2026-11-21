@@ -110,13 +110,13 @@ tsconfig.json
 
 ### Round 1
 
-- Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
-- Doubts:
+- Stale: なし — 新名も `scripts/checks/typecheck-staged.test.ts:7` の `.typecheck-staged-*.json` に一致し (`cycles/261121-082-dev/adr.md:77` F5)、`scripts/checks/typecheck-staged.mjs:63-64` の配置理由コメントや既存4本の断言を無効にしないため。
+- Unlisted: なし — コード差分は plan `## Files:25-26` が `update` で名指す `scripts/checks/typecheck-staged.mjs:66` と `scripts/checks/typecheck-staged.test.ts:44-60,92-102` のみで、Files が名指さないファイルの変更はなく (`git diff --stat` の3件目は plan md 自体の記録)、md 側の tsconfig 追加 (`scripts/checks/typecheck-staged.test.ts:54-55`) も同一ファイル内の前提修正で `## Notes:106-107` に Unplanned 記録済みのため。
+- Gaps: なし — Goal (`plan:9` 時刻消去・一意性は乱数のみ) は `scripts/checks/typecheck-staged.mjs:66` の式変更で達成し、新テスト `scripts/checks/typecheck-staged.test.ts:92-102` が旧形式の `-` を `[0-9a-z]*` で落とすことは `plan:104` が説明し、`Added:86` はなしのため追加の振る舞い確認は要らないため。
+- Policy: なし — 乱数部を残し (`scripts/checks/typecheck-staged.mjs:66` Allowed)、空文字を許容し (`scripts/checks/typecheck-staged.test.ts:101` の `*` + `scripts/checks/typecheck-staged.mjs:84-85` の finally 削除)、時刻を足さない (Date.now 削除) ため Forbidden に触れないため。
+- Unproven: なし — 旧名 (時刻と乱数の間の `-`) は `scripts/checks/typecheck-staged.test.ts:101` の正規表現に不一致で落ち、STUB_MARK 欠落時の空文字 (`scripts/checks/typecheck-staged.test.ts:100` の `?? ''`) も同正規表現に不一致で落ちるため、名指す振る舞いが壊れたまま緑にならないため。
+- Noise: なし — `'tsconfig.json'/'{}'/'a.ts'/0`/正規表現は `plan:52-67` の Steps が決めた値であり (plan/ADR 決定値は finding にしない)、一時名は実行時文字列で型・schema が settle せず、時刻混入は Goal/Policy が禁じる気づくべき振る舞いのため。抑制コメントもなく `scripts/checks/typecheck-staged.test.ts:54` は理由説明のみのため。
+- Doubts: なし — `.gitignore` の `*` 一致は `cycles/261121-082-dev/adr.md:77` F5 で解決済み、単一行化 (`scripts/checks/typecheck-staged.mjs:66`) は Steps の複数行と意味同一で、`Notes:105` の suite green 5 件は 4+1 本と一致し、所有者判断を要する未解決の疑いが残らないため。
 
 ### Round 2
 
@@ -130,7 +130,7 @@ tsconfig.json
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: typecheck-staged の一時ファイル名から時刻が消え、一意性は乱数だけが担う。実装は `scripts/checks/typecheck-staged.mjs:66-69` の名前を新しい形にし、テストが新しい形を確かめるため、達成している。
+- Ran: `pnpm test:related scripts/checks/typecheck-staged.mjs scripts/checks/typecheck-staged.test.ts`、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check scripts/checks/typecheck-staged.mjs`、`pnpm format:check`
+- Findings: なし
+- Doubts: なし
