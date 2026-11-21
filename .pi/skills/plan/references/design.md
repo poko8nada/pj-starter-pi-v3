@@ -20,11 +20,12 @@ The way in is one: the rest of the project comes in through the feature's `index
 
 ### A double or a fixture
 
-| the thing                                                                                                 | where it lives                                          |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| a new double or fixture                                                                                   | a file, at the root of the feature whose shape it holds |
-| a fixture for a shape the feature does not own, such as the host, the OS, or a format several units share | `test/`                                                 |
+| the thing                                      | where it lives                                          |
+| ---------------------------------------------- | ------------------------------------------------------- |
+| a new double or fixture                        | a file, at the root of the feature whose shape it holds |
+| a fixture for a shape the feature does not own | `test/`                                                 |
 
+- A shape the feature does not own: the host, the OS, or a format several units share.
 - `test/` is shared, not the harness's own, and a project may keep its own files there.
 - Name a fixture `<name>.fixture.ts`, wherever it sits. A helper that is not a double keeps its own name.
 - Say how a double or a fixture behaves when it is run outside its test: refuse, do not hang.
@@ -33,15 +34,17 @@ The way in is one: the rest of the project comes in through the feature's `index
 
 How a declaration is written.
 
-| the declaration                        | what it holds                                                                                                                          |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| a state                                | a discriminated union, never a combination of optionals                                                                                |
-| a `switch` over a union                | exhaustive: the last branch assigns to `never`, and it has no `default`                                                                |
-| a field                                | `readonly`                                                                                                                             |
-| an array                               | `readonly T[]`                                                                                                                         |
-| an argument object                     | not written to                                                                                                                         |
-| a constraint the compiler cannot check | one factory, and the check lives inside it: a brand, a template literal built from a runtime string, or a value that must be validated |
-| a failure                              | a state or a throw, never a silent success                                                                                             |
+| the declaration                        | what it holds                                                           |
+| -------------------------------------- | ----------------------------------------------------------------------- |
+| a state                                | a discriminated union, never a combination of optionals                 |
+| a `switch` over a union                | exhaustive: the last branch assigns to `never`, and it has no `default` |
+| a field                                | `readonly`                                                              |
+| an array                               | `readonly T[]`                                                          |
+| an argument object                     | not written to                                                          |
+| a constraint the compiler cannot check | one factory, and the check inside it                                    |
+| a failure                              | a state or a throw, never a silent success                              |
+
+- A constraint the compiler cannot check: a brand, a template literal built from a runtime string, or a value that must be validated.
 
 ## Test cases
 
