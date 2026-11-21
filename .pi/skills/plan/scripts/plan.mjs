@@ -140,7 +140,7 @@ export function planSkeleton({ id, entries, place, files }) {
 ${files}
 \`\`\`
 
-## Slices
+## N.<Slice Title>
 
 ## Notes
 

@@ -109,7 +109,7 @@ describe('planSkeleton', () => {
       '## Goal',
       '## Refactor',
       '## Files',
-      '## Slices',
+      '## N.<Slice Title>',
       '## Notes',
       '### Cleanup: <what it cleaned>',
       '## Work Review',

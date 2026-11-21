@@ -19,7 +19,7 @@ Steps:
 
 1. Gather info from docs and codes to grab owner's context.
 2. Write what you understood first.
-   - "purpose", "reason", "point", "to do", "not to do" are included.
+   - `purpose`, `reason`, `point`, `to do`, `not to do` are included.
 3. Let the owner correct it.
 4. Repeat until no point is left in dispute.
 
