@@ -127,8 +127,8 @@ plan の cut が、入力をグループに集め、グループを分割し、�
 
 ### Cleanup: なし
 
-- Findings:
-- Unplanned:
+- Findings: なし
+- Unplanned: なし
 
 ## Work Review
 
