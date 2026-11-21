@@ -61,7 +61,7 @@ When the plan md is written and its cut is agreed.
 Answer one question: can this plan achieve its Goal, and do the Steps and the Policy carry the ADR?
 
 1. Read the plan md, the files it names, the ADR's `Main`, `Secondary`, `Policy`, `Scope` and `Definition`, and `.pi/skills/plan/references/design.md`.
-   - When the entry is Simple, its `Scope` and `#### Details` are `_omission_`. Read the omission as the entry not recording them, not as an empty scope. The plan's range is held by `Definition`.
+   - When the entry is Simple, its `Scope` is `_omission_`. Read the omission as the entry not recording the scope, not as an empty scope. The plan's range is held by `Definition`. Its `#### Details` is `_omission_` when the decision holds no concrete code or document, and carries them when it does.
 2. Answer under these viewpoints:
    - `Goal` — the plan's `Goal` against the `Main` lines of the entries it carries; can the plan achieve it?
    - `Refactor` — the four questions.

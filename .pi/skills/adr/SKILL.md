@@ -68,7 +68,7 @@ Steps:
 5. Add every agreed entry at once, in the split's order, with the scaffold:
    - `node .pi/skills/adr/scripts/index.mjs --add <title> [Full|Simple]` appends an entry with the title and `Type` to the end of `adr.md` and creates `affected/<NN>.md`.
    - `node .pi/skills/adr/scripts/index.mjs --delete <NN>` deletes entry `NN` from `adr.md` and `affected/<NN>.md`, and renumbers the rest.
-   - `node .pi/skills/adr/scripts/index.mjs --set <NN> <title> [Full|Simple]` replaces the title of entry `NN` in `adr.md` and `affected/<NN>.md`. When the `Type` is given, it also writes the `Type:` line, `Scope` and `#### Details` in `adr.md` in that `Type`'s shape; when it is omitted, the `Type` stays.
+   - `node .pi/skills/adr/scripts/index.mjs --set <NN> <title> [Full|Simple]` replaces the title of entry `NN` in `adr.md` and `affected/<NN>.md`. When the `Type` is given, it also writes the `Type:` line, `Scope` and `#### Details` in `adr.md` in that `Type`'s shape; when it is omitted, the `Type` stays. When the `Type` becomes `_Simple_`, an existing concrete `#### Details` stays; a `#### Details` that is still the `_Full_` shape, `なし`, or `_omission_` becomes `_omission_`.
 
 ### 4. Pre-research
 
@@ -114,7 +114,7 @@ Note:
 
 ## One entry
 
-The entry stage runs once per entry, in the order the split gave. An entry is `_Full_` or `_Simple_`. A Simple entry keeps `Scope` and `#### Details` as `_omission_` and skips `### 1. Scope` and `### 3. Discussion Loop`. A Full entry walks the steps below.
+The entry stage runs once per entry, in the order the split gave. An entry is `_Full_` or `_Simple_`. A Simple entry keeps `Scope` as `_omission_`, skips `### 1. Scope` and `### 3. Discussion Loop`, and settles the `Decision` with the owner directly. Its `#### Details` is `_omission_` when the decision holds no concrete code or document, and carries them when it does. A Full entry walks the steps below.
 
 ### 1. Decide Scope
 

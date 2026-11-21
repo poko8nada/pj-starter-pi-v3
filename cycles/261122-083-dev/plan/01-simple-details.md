@@ -313,31 +313,42 @@ plan の review が Simple の `Scope` を `_omission_`、`#### Details` を `_o
 - cut の同意: エージェントが `cut.md` の group / split / order の観点を確認した。group は 1 つ（同じ入力と境界）、split は 1 plan（エントリ 1 つ、7 ファイル、分割するとテストが赤）、order は 1 plan のみ。
 - plan md のオーナーの確認: エージェントが `### 9. In-depth Review by the Agent` を行う。
 - 日本語校正: yolo の手順によりスキップする。
+- work のオーナーへの報告: エージェントが `## Work Review` と `## Acceptance` を確認する。
+- マージ前のオーナーの確認: エージェントが merge 後の typecheck と test で確認する。
 
 ### Slice 1: Simple の Details を任意にする規則と検査
 
 - Findings: なし
-- Unplanned: なし
-- Commit:
-- Stopped:
+- Unplanned:
+  - `.pi/skills/adr/scripts/index.test.ts:59` の表記を `ブランチ名` に直した。staged 全体を見る `ja-check` の `error` で commit が止まったため。挙動は変わらない。
+  - テスト名に `→` を入れた。plan の文言に `→` がなく、`design.md` の `## Test cases` の `<given> → <result>` に合わせるため。
+- Commit: 2106eb82b0db0f81c5e0dfe9b7a2ef9a6742f549
+- Stopped: なし
 
 ### Slice 2: --set の Type 書換えで Details を保つ
 
 - Findings: なし
-- Unplanned: なし
-- Commit:
-- Stopped:
+- Unplanned:
+  - テスト名に `→` を入れた。plan の文言に `→` がなく、`design.md` の `## Test cases` の `<given> → <result>` に合わせるため。
+- Commit: ad9fdc7a6daa7050becc95d7ba843736535ed007
+- Stopped: なし
 
 ### Slice 3: plan の review の Simple の読み方
 
 - Findings: なし
 - Unplanned: なし
-- Commit:
-- Stopped:
+- Commit: 89d76a72760bd4e40f449582b23aadb9e3b2fc30
+- Stopped: なし
 
-### Cleanup: なし
+### Cleanup: index.test.ts の重複確認
 
-- Findings: なし
+- Findings:
+  - checkEntry の Type → keep。具体物と _omission_ で前提が違い、どちらも新しい許容を押さえる。消えた振る舞い・分岐なし。
+  - setEntryType → keep。Simple 3件は具体物・Full の骨格・なしで前提が違い、Full 2件は _omission_・具体物で前提が違う。既存の Full 件は Scope の数を見て、新件は Details を見るため重複なし。
+  - entrySkeleton の Type と CLI の --set → keep。骨組みの有無と題名の置換えを見て、Details 保持は unit が押さえるため重複なし。
+  - 前提の隠しなし → keep。entry() の既定は C1/C2/F1 で誰も書き換えず、setEntryType は adrSkeleton と replace を各テストに書く。共有は不変のみ。
+  - Drop なし。同じ振る舞いの重複、消えた振る舞い・分岐、型や schema が settle する前提・誰も気づかない振る舞い・case の無い Add/Update/Drop は無い。
+  - Suite green: pnpm test:related .pi/skills/adr/scripts/index.test.ts 75 passed。
 - Unplanned: なし
 
 ## Work Review
@@ -345,12 +356,19 @@ plan の review が Simple の `Scope` を `_omission_`、`#### Details` を `_o
 ### Round 1
 
 - Stale:
+  - なし — 旧文言の残存はない。`Simple Details is not _omission_` の分岐は削除され（`.pi/skills/adr/scripts/adr.mjs:226`）、同文字列を返す旧テストも置換済み（`.pi/skills/adr/scripts/index.test.ts:356`）。`Scope and #### Details as _omission_` の旧説明は `adr.format.md:85` と `SKILL.md:117` で更新済みで、現行スキル内の他箇所（`index.mjs` の `--set` 案内を含む）に古い記述はない。
 - Unlisted:
+  - なし — diff の変更は Files の7件（`index.mjs` は変更なしのとおり無変更）と plan md の slice 記録のみ。`index.test.ts:59` のテスト名の先頭語を `ブランチ名` に直したことと、テスト名への `→` 付与は Notes の Unplanned に記録済みで挙動不変のため finding としない（`→` は `.pi/skills/plan/references/design.md:77` の `<given> → <result>` 形式に従うもの）。
 - Gaps:
+  - なし — 各 Slice が求める振る舞いは対応する検査で押さえられている（内容許容・`_omission_` 許容の `checkEntry`、Simple 化の具体物保持／骨格・`なし`→`_omission_`、Full 化の `_omission_`→骨格／具体物保持）。未検証の組合せ（例：Simple 化で既に `_omission_` の入力）は骨格・`なし` と同一分岐（`cycle.mjs:157` の `isConcrete=false`）を通るため Goal の抜けにならない。Slice 3 の Added（`git diff` での文言確認）は `tasks.md:64` の新旧対照で満たす。
 - Policy:
+  - なし — Allowed（Simple の `Details` 記載、`--set` の具体物保持）は実装（`adr.mjs:222` の分岐削除、`cycle.mjs:157`）と文書（`SKILL.md:71,117`）とテストで保持。Forbidden（Simple `Scope` の非 `_omission_`、Simple への Discussion Loop、Full `Details` の `_omission_`）は `checkEntry` の残存分岐（`adr.mjs:222-232`）と文書の `skips ### 3. Discussion Loop`（`SKILL.md:117`）で維持し、破る変更はない。
 - Unproven:
+  - なし — 各テストは明示された振る舞いを壊すと赤になる。内容許容テスト（`index.test.ts:356`）は旧分岐の復活で失敗し、保持／書換えの各テスト（`index.test.ts:432-472`）は常時保持・常時書換えの壊し方で失敗する。`_omission_` 許容テスト（`index.test.ts:363`）は反対方向の破壊（内容必須化）で失敗する回帰ガードである。
 - Noise:
+  - なし — `- 決定` 等のリテラルは plan Steps の指定値であり（plan `01-simple-details.md:208` 他）、`adrSkeleton` ファクトリ＋`replace` 由来のダミーデータで `design.md:100`（ファクトリ関数由来）に沿う。抑制コメント（`eslint-disable` 等）の追加は diff 内にない。
 - Doubts:
+  - `checkEntry` は Simple の `Details` を無検査にしたため、手書きの `なし`・空文字・Full 骨格も素通りする（`.pi/skills/adr/scripts/adr.mjs:222`）。plan の drop 指定どおりで finding ではないが、Goal（なければ `_omission_`）との厳密一致を求めるかはオーナー判断。なお `--set` 経路では `なし`・骨格は `_omission_` に正規化される（`.pi/skills/adr/scripts/cycle.mjs:157`）。
 
 ### Round 2
 
@@ -364,7 +382,9 @@ plan の review が Simple の `Scope` を `_omission_`、`#### Details` を `_o
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
+- Goal: 達成する。Simple の `#### Details` は `_omission_` か内容を書け、`--set` は Simple 化で実質的な内容を保ち、骨格・`なし`・`_omission_` を `_omission_` に正規化する。Full 化は `_omission_` を骨格にし、実質的な内容を保つ。
+- Ran: `pnpm test:related .pi/skills/adr/scripts/index.test.ts`（75 passed）、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check .pi/skills/adr/scripts/adr.mjs .pi/skills/adr/scripts/cycle.mjs .pi/skills/adr/SKILL.md .pi/skills/adr/scripts/index.test.ts`、`pnpm format:check`。Acceptance の破壊確認: `checkEntry` の Simple Details 検査を戻し、`keepDetails` を `false` に固定して 3 failed を確認し、戻して 75 passed。
+- Findings: なし。
 - Doubts:
+  - `checkEntry` は Simple の `#### Details` を無検査にしたため、手書きの `なし`・空文字・Full 骨格も素通りする（`.pi/skills/adr/scripts/adr.mjs:222`）。ADR の Drop に沿うが、Goal との厳密一致を求めるかは close で判断する。
+  - `SKILL.md` の `--set` の説明は Simple 化の保持を記すが、Full 化の `_omission_`→骨格と実質的な内容の保持を明示していない（`.pi/skills/adr/SKILL.md:71`）。実装は ADR の `setEntryType` の条件どおり。
