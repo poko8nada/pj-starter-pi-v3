@@ -123,7 +123,7 @@ Notes:
 - One subagent per plan.
 - One round. The fixed plan is not reviewed again.
 - The report says `fixed: <what was done>` for one it adopted, and `left: <why>` for one it did not.
-- With two or more plans, while that review runs, fix the other plan that is reviewd.
+- With two or more plans, while that review runs, fix the other plan that is reviewed.
 
 ### 6. Review the plan against the linter and the typechecker
 

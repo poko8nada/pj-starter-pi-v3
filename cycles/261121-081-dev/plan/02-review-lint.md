@@ -119,9 +119,9 @@ tsconfig.json
 
 ### Slice 1: リンターと型チェックのレビューを足し、順番を変える
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: .pi/skills/plan/SKILL.md:126 — reviewd を reviewed に直した。新設の ### 6 と綴りが揃わず、同じ文面が 2 つ並ぶため。
+- Commit: f05b22353968d25d8fac2c48c7340a65ff932a72
 - Stopped:
 
 ### Cleanup: なし
@@ -133,13 +133,14 @@ tsconfig.json
 
 ### Round 1
 
-- Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
+- Stale: なし — 旧番号順を指す文書・コメントはなく、移動後の `Notes` も有効のままであるため
+- Unlisted: なし — diff は `SKILL.md` と `tasks.md` の 2 件のみで、`Files` が `update` を付ける 2 件と一致するため
+- Gaps: なし — `Steps` の add/update と順序入替えはすべて反映され、`When` 連鎖（ADR→linter→first）と `SKILL.md:111,128,144` の 5→6→7 が一致するため。`Added: なし`は `.md` のみの変更に対する plan の決定のため
+- Policy: なし — 既存2レビューの観点本体は `When` 行以外不変、`One round` の `Notes` 維持、`.md` のみのプランは対象外とする除外行（`.pi/skills/plan/references/tasks.md:21`）があるため
+- Unproven: なし — 追加テストがなく、既存テストが本変更の振る舞い（順序・文言）を名指さないため
+- Noise: なし — 追加テストがなく、型・スキーマ・DB 制約の重複も、マジックナンバー／ハードコード文字列も、抑制コメントもないため
 - Doubts:
+  - `.pi/skills/plan/SKILL.md:126` — `reviewd` は移動前の誤記のまま残った。新設の `### 6` 側（`.pi/skills/plan/SKILL.md:142`）は正字 `reviewed`。直すと plan の指示（位置入替えと番号振り直し、中身は変えないに限る）から外れるため、別途直すかオーナー判断が要る。
 
 ### Round 2
 
