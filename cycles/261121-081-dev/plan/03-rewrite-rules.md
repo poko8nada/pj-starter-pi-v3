@@ -244,15 +244,15 @@ package.json
 
 - Findings: なし
 - Unplanned: なし
-- Commit:
+- Commit: 8a8d2914
 - Stopped: なし
 
 ### Slice 2: `format.md` を、セクションの中に表を持つ形に書き直し、`Always` に `suppression-check` を足す
 
-- Findings:
-- Unplanned:
+- Findings: なし
+- Unplanned: なし
 - Commit:
-- Stopped:
+- Stopped: なし
 
 ### Cleanup: なし
 
