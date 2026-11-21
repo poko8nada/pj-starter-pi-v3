@@ -63,10 +63,7 @@ const runTypecheckGroup = (tsconfig, groupFiles) => {
   // 一時 tsconfig を extends 元と同じディレクトリに置く
   // （types や relative パスの解決が tsconfig の位置基準になるため）
   const configDir = path.dirname(tsconfig);
-  const tmp = path.join(
-    configDir,
-    `.typecheck-staged-${Date.now()}-${Math.random().toString(36).slice(2)}.json`,
-  );
+  const tmp = path.join(configDir, `.typecheck-staged-${Math.random().toString(36).slice(2)}.json`);
   const config = JSON.stringify(
     {
       extends: './tsconfig.json',

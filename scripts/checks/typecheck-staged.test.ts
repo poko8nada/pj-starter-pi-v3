@@ -51,6 +51,8 @@ describe('typecheck-staged', () => {
     expect(tsOut.stdout).toContain(STUB_MARK);
     const mdRoot = fakeRoot();
     stubTsc(mdRoot);
+    // tsconfig が無いと .md の除外と tsconfig の欠落を区別できないため置く
+    writeFile(mdRoot, 'tsconfig.json', '{}');
     const md = writeFile(mdRoot, 'a.md', '# hi\n');
     const mdOut = run(mdRoot, [md]);
     expect(mdOut.status).toBe(0);
@@ -85,5 +87,17 @@ describe('typecheck-staged', () => {
     // 一時 tsconfig は root の下に置かれる（`-p` のパスに .pi が入らない）
     expect(out.stdout).toContain(STUB_MARK);
     expect(out.stdout).not.toContain(join(root, scope));
+  });
+
+  it('typecheck-staged: happy 一時 tsconfig の名前 → 時刻を含まない', () => {
+    const root = fakeRoot();
+    stubTsc(root);
+    writeFile(root, 'tsconfig.json', '{}');
+    const ts = writeFile(root, 'a.ts');
+    const out = run(root, [ts]);
+    expect(out.status).toBe(0);
+    const line = out.stdout.split('\n').find((l) => l.startsWith(STUB_MARK));
+    const path = line?.slice(STUB_MARK.length).trim() ?? '';
+    expect(path).toMatch(/\.typecheck-staged-[0-9a-z]*\.json$/);
   });
 });
