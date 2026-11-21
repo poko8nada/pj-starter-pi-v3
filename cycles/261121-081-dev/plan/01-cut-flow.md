@@ -122,7 +122,7 @@ plan の cut が、入力をグループに集め、グループを分割し、�
 
 - Findings: なし
 - Unplanned: なし
-- Commit:
+- Commit: 75f9a7b088691a85dc18af02fb9454a096628131
 - Stopped:
 
 ### Cleanup: なし
