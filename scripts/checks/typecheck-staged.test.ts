@@ -86,4 +86,16 @@ describe('typecheck-staged', () => {
     expect(out.stdout).toContain(STUB_MARK);
     expect(out.stdout).not.toContain(join(root, scope));
   });
+
+  it('typecheck-staged: happy 一時 tsconfig の名前 → 時刻を含まない', () => {
+    const root = fakeRoot();
+    stubTsc(root);
+    writeFile(root, 'tsconfig.json', '{}');
+    const ts = writeFile(root, 'a.ts');
+    const out = run(root, [ts]);
+    expect(out.status).toBe(0);
+    const line = out.stdout.split('\n').find((l) => l.startsWith(STUB_MARK));
+    const path = line?.slice(STUB_MARK.length).trim() ?? '';
+    expect(path).toMatch(/\.typecheck-staged-[0-9a-z]*\.json$/);
+  });
 });
