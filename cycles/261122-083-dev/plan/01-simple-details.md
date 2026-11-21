@@ -338,9 +338,15 @@ plan の review が Simple の `Scope` を `_omission_`、`#### Details` を `_o
 - Commit: 89d76a72760bd4e40f449582b23aadb9e3b2fc30
 - Stopped: なし
 
-### Cleanup: なし
+### Cleanup: index.test.ts の重複確認
 
-- Findings: なし
+- Findings:
+  - checkEntry の Type → keep。具体物と _omission_ で前提が違い、どちらも新しい許容を押さえる。消えた振る舞い・分岐なし。
+  - setEntryType → keep。Simple 3件は具体物・Full の骨格・なしで前提が違い、Full 2件は _omission_・具体物で前提が違う。既存の Full 件は Scope の数を見て、新件は Details を見るため重複なし。
+  - entrySkeleton の Type と CLI の --set → keep。骨組みの有無と題名の置換えを見て、Details 保持は unit が押さえるため重複なし。
+  - 前提の隠しなし → keep。entry() の既定は C1/C2/F1 で誰も書き換えず、setEntryType は adrSkeleton と replace を各テストに書く。共有は不変のみ。
+  - Drop なし。同じ振る舞いの重複、消えた振る舞い・分岐、型や schema が settle する前提・誰も気づかない振る舞い・case の無い Add/Update/Drop は無い。
+  - Suite green: pnpm test:related .pi/skills/adr/scripts/index.test.ts 75 passed。
 - Unplanned: なし
 
 ## Work Review
