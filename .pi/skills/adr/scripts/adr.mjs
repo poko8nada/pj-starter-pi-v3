@@ -139,7 +139,7 @@ function section(entry, name) {
  * @param {string} heading
  * @returns {string}
  */
-function sectionAt(entry, heading) {
+export function sectionAt(entry, heading) {
   const lines = entry.split('\n');
   const range = sectionRange(lines, heading);
   if (range === null) return '';

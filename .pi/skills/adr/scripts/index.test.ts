@@ -429,12 +429,46 @@ describe('setEntryType', () => {
     expect(next.match(/_omission_/g) ?? []).toHaveLength(2);
   });
 
-  it('(happy) Simple → Type 行と Scope/Details を _omission_ にし、題名を変える', () => {
-    const markdown = adrSkeleton(7, '一');
+  it('(happy) Simple 化で実質的な Details → 保持し題名を変える', () => {
+    const markdown = adrSkeleton(7, '一').replace(
+      '- <フェンスのタイトル>\n  ```text\n  <決まったコードや文書>\n  ```',
+      '- 決定\n  ```text\n  何か\n  ```',
+    );
     const next = setEntryType(markdown, 1, '新', 'Simple');
     expect(next).toContain('## 01: 新\n\nType: _Simple_');
     expect(next).not.toContain('- In:');
+    expect(next).toContain('- 決定\n  ```text\n  何か\n  ```');
+  });
+
+  it('(happy) Simple 化で Full の骨格の Details → _omission_ にする', () => {
+    const next = setEntryType(adrSkeleton(7, '一'), 1, '新', 'Simple');
+    expect(next).toContain('## 01: 新\n\nType: _Simple_');
+    expect(next).not.toContain('- In:');
     expect(next).not.toContain('```text');
+    expect(next).toContain('#### Details\n\n_omission_');
+  });
+
+  it('(happy) Simple 化で なし の Details → _omission_ にする', () => {
+    const markdown = adrSkeleton(7, '一').replace(
+      '- <フェンスのタイトル>\n  ```text\n  <決まったコードや文書>\n  ```',
+      'なし',
+    );
+    const next = setEntryType(markdown, 1, '新', 'Simple');
+    expect(next).toContain('#### Details\n\n_omission_');
+  });
+
+  it('(happy) Full 化で _omission_ の Details → 骨格にする', () => {
+    const next = setEntryType(adrSkeleton(7, '一', 'Simple'), 1, '新', 'Full');
+    expect(next).toContain('#### Details\n\n- <フェンスのタイトル>');
+  });
+
+  it('(happy) Full 化で実質的な Details → 保持する', () => {
+    const markdown = adrSkeleton(7, '一').replace(
+      '- <フェンスのタイトル>\n  ```text\n  <決まったコードや文書>\n  ```',
+      '- 決定\n  ```text\n  何か\n  ```',
+    );
+    const next = setEntryType(markdown, 1, '新', 'Full');
+    expect(next).toContain('- 決定\n  ```text\n  何か\n  ```');
   });
 
   it('ない番号 → 投げる', () => {

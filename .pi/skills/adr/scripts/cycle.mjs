@@ -1,6 +1,13 @@
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { detailsBody, entrySkeleton, scopeBody, sectionRange, typeLine } from './adr.mjs';
+import {
+  detailsBody,
+  entrySkeleton,
+  scopeBody,
+  sectionAt,
+  sectionRange,
+  typeLine,
+} from './adr.mjs';
 
 /**
  * `markdown` 中の `## NN:` の最大値を返す。`## ` で始まる見出しが `## NN:` に一致しなければ理由付きで投げる。該当がなければ `null`。
@@ -129,7 +136,7 @@ function replaceSection(entry, heading, body) {
 
 /**
  * 番号 `nn` のエントリーの題名、Type 行、`### Scope` と `#### Details` の本文を、
- * `type` の形に置き換える。なければ投げる。
+ * `type` の形に置き換える。Simple 化では実質的な `#### Details` を保持する。なければ投げる。
  * @param {string} markdown
  * @param {number} nn
  * @param {string} title
@@ -145,7 +152,14 @@ export function setEntryType(markdown, nn, title, type) {
     let entry = body.replace(/^\d{2}:\s*[^\n]*/, `${body.slice(0, 2)}: ${title}`);
     entry = entry.replace(/^Type: .*$/mu, typeLine(type));
     entry = replaceSection(entry, '### Scope', scopeBody(type));
-    entry = replaceSection(entry, '#### Details', detailsBody(type));
+    const details = sectionAt(entry, '#### Details').trim();
+    const fullSkeleton = detailsBody('Full').trim();
+    const isConcrete =
+      details !== '' && details !== 'なし' && details !== '_omission_' && details !== fullSkeleton;
+    const keepDetails = type === 'Simple' ? isConcrete : details !== '' && details !== '_omission_';
+    if (!keepDetails) {
+      entry = replaceSection(entry, '#### Details', detailsBody(type));
+    }
     return `## ${entry}`;
   });
   if (!found) throw new Error(`entry not found: ${String(nn).padStart(2, '0')}`);
