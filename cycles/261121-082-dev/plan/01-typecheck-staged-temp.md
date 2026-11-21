@@ -94,10 +94,17 @@ tsconfig.json
 - Commit: c6ecd2c1ae9ec908532ced35f6ac5f1220f73e68
 - Stopped: なし
 
-### Cleanup: なし
+### Cleanup: md除外の前提を補う
 
 - Findings:
+  - 対象が無い → keep。空入力の early exit で、重複・消えた振る舞い・消えた分岐なし。design の empty に当たる。
+  - a.ts は対象で、a.md は対象外 → fix。md 側に tsconfig が無く、拡張子除外と tsconfig 欠落を区別できない（振る舞いに必要な前提を隠す）。ts 側は tsconfig 有りで重複なし。
+  - 一覧に .pi があるツリー / 無ければ root → keep。scopes が違う別分岐で重複なし。各 root は可変（書き込み＋一時ファイル生成）のため共有せず各テストに残す。
+  - happy 一時 tsconfig の名前 → keep。本計画の Update（乱数だけ）/ Drop（Date.now と -）の case。`[0-9a-z]*` が `-` を含まず旧形式を落とす。
+  - Drop なし。同じ振る舞いの重複、消えた振る舞い・分岐、型や schema が settle する前提・誰も気づかない振る舞い・case の無い Add/Update/Drop は無い。
+  - Suite green: `pnpm test:related scripts/checks/typecheck-staged.test.ts` 5 passed。
 - Unplanned:
+  - md 側に `writeFile(mdRoot, 'tsconfig.json', '{}')` と理由コメントを足す。tsconfig 有りで両者の違いを拡張子だけにし、除外だけが振る舞いを決めると分かる（前提の修正）。
 
 ## Work Review
 

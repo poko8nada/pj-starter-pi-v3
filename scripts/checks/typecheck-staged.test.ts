@@ -51,6 +51,8 @@ describe('typecheck-staged', () => {
     expect(tsOut.stdout).toContain(STUB_MARK);
     const mdRoot = fakeRoot();
     stubTsc(mdRoot);
+    // tsconfig が無いと .md の除外と tsconfig の欠落を区別できないため置く
+    writeFile(mdRoot, 'tsconfig.json', '{}');
     const md = writeFile(mdRoot, 'a.md', '# hi\n');
     const mdOut = run(mdRoot, [md]);
     expect(mdOut.status).toBe(0);
