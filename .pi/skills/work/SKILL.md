@@ -62,7 +62,7 @@ Steps:
      - Continue it with `continue: true` when it stopped only because the run ended, or when it did not write the record.
      - If any implementation or commits violations are discovered, **issue instructions for corrections within that slice and ensure that the correct commits are made.**
    - _Base_: do the slices yourself in the base. Show the owner after each slice, wait for their OK, and commit with `base(<plan id>): <subject>`.
-2. Write the slice's record in `## Notes` as `### Slice N: <name>`, in the shape `references/format.md` gives.
+2. Write the slice's record in `## Notes` as `### Slice N: <name>`, in the shape of format.
 
 View:
 
