@@ -3,13 +3,14 @@
 // 仕組み: scripts/harness-sync/setting.json の一覧の内側のファイルを両側で集め、
 // 元にある物は写す。既定は表示だけ、`--run` で実行する
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect } from './collect/index.mjs';
 import { diffPaths, sameFile } from './diff/index.mjs';
 import { formatLines } from './display/index.mjs';
 import { readList } from './list/index.mjs';
-import { resolveStarter } from './path/index.mjs';
+import { resolveStarter, toHome } from './path/index.mjs';
 
 /**
  * 引数（副作用なし）
@@ -72,9 +73,10 @@ export function applyTo(fromRoot, toRoot, diff) {
 /**
  * 入口。既定は表示だけ、`--run` で実行する。
  * @param {readonly string[]} argv `process.argv.slice(2)` の形
+ * @param {string} home 絶対パス
  * @returns {number} 終了コード（0 か 1）
  */
-export function main(argv) {
+export function main(argv, home) {
   let args;
   try {
     args = parseArgs(argv);
@@ -93,7 +95,7 @@ export function main(argv) {
   }
   let starter;
   try {
-    starter = resolveStarter(root, list.starter);
+    starter = resolveStarter(root, list.starter, home);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
@@ -127,5 +129,5 @@ export function main(argv) {
 const invokedAsMain =
   process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedAsMain) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = main(process.argv.slice(2), toHome(os.homedir()));
 }
