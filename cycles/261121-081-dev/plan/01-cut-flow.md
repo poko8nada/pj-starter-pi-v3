@@ -120,8 +120,8 @@ plan の cut が、入力をグループに集め、グループを分割し、�
 
 ### Slice 1: `## Cut` を 3 段階に組み直し、`## Present` を追従させる
 
-- Findings:
-- Unplanned:
+- Findings: なし
+- Unplanned: なし
 - Commit:
 - Stopped:
 
