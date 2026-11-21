@@ -89,10 +89,10 @@ tsconfig.json
 
 ### Slice 1: 一時ファイル名から時刻を外す
 
-- Findings:
-- Unplanned:
-- Commit:
-- Stopped:
+- Findings: なし
+- Unplanned: なし
+- Commit: c6ecd2c1ae9ec908532ced35f6ac5f1220f73e68
+- Stopped: なし
 
 ### Cleanup: なし
 
