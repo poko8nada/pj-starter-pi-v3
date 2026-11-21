@@ -108,18 +108,7 @@ Steps:
 
 Notes: Do not take shortcuts. You must face it head-on.
 
-### 5. Review the plan for a first-time subagent
-
-Steps:
-
-1. Read the `First review of a plan` section of `references/tasks.md`.
-2. Send one plan md to one `review` subagent. Give it the plan md only: no ADR, no affected, no chat, no `design.md`. The codebase is readable.
-3. Read the report. For every `迷うが実装できる` and `実装できない`, fix the plan from the ADR. When the ADR does not hold it, decide the supplement by your own principles, and write it in the existing format.
-4. Do not send the fixed plan to the first review again.
-
-Note: the first review asks whether a subagent with only the plan md can implement each substep. It does not check the ADR.
-
-### 6. Review the plan against the ADR
+### 5. Review the plan against the ADR
 
 Steps:
 
@@ -136,7 +125,34 @@ Notes:
 - The report says `fixed: <what was done>` for one it adopted, and `left: <why>` for one it did not.
 - With two or more plans, while that review runs, fix the other plan that is reviewd.
 
-### 7. Japanese Proofread
+### 6. Review the plan against the linter and the typechecker
+
+Steps:
+
+1. Read the `Review of a plan against the linter and the typechecker` section of `references/tasks.md`.
+2. Send the plan md and the configs the task names to one `review` subagent.
+3. Read the report, and fix the plan from the findings.
+4. Report to the owner what was done with each finding.
+
+Notes:
+
+- One subagent per plan.
+- One round. The fixed plan is not reviewed again.
+- The report says `fixed: <what was done>` for one it adopted, and `left: <why>` for one it did not.
+- With two or more plans, while that review runs, fix the other plan that is reviewed.
+
+### 7. Review the plan for a first-time subagent
+
+Steps:
+
+1. Read the `First review of a plan` section of `references/tasks.md`.
+2. Send one plan md to one `review` subagent. Give it the plan md only: no ADR, no affected, no chat, no `design.md`. The codebase is readable.
+3. Read the report. For every `迷うが実装できる` and `実装できない`, fix the plan from the ADR. When the ADR does not hold it, decide the supplement by your own principles, and write it in the existing format.
+4. Do not send the fixed plan to the first review again.
+
+Note: the first review asks whether a subagent with only the plan md can implement each substep. It does not check the ADR.
+
+### 8. Japanese Proofread
 
 Steps:
 
@@ -152,7 +168,7 @@ Notes:
 - The report says `fixed: <what>`, or `left: <why>`.
 - One round. The repaired file does not go through the subagent again.
 
-### 8. In-depth Review by the Agent
+### 9. In-depth Review by the Agent
 
 1. Once the Japanese text has been proofread, Read through the entire plan again.
    - Can it truly be said that this plan will achieve the goals intended by the ADR?
@@ -163,7 +179,7 @@ Notes:
 3. Report your findings to the owner (if nothing, tell them to the owner).
 4. Once approved, update the ADR, affected, or plan accordingly.
 
-### 9. Show the owner
+### 10. Show the owner
 
 Steps:
 
