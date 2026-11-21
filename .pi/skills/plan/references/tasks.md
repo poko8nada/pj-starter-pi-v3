@@ -2,9 +2,27 @@
 
 A subagent does not read this skill. What it knows is the task, so the task carries the rules.
 
+## Review of a plan against the linter and the typechecker (a `review` subagent)
+
+When the review against the ADR is fixed.
+
+```text
+Answer one question: does the plan write a change that the linter or the typechecker is likely to reject?
+
+1. Read the plan md, `.oxlintrc.json`, `tsconfig.json`, and the files the plan names.
+2. Answer for each change in `Steps` and each declaration in `Types`, under two viewpoints:
+   - `Files` — a file the plan adds, changes or drops, against the rules that hold a whole file: its length, its emptiness, its exports, its imports, and whether the `tsconfig` includes it.
+   - `Types` — a declaration, against the rules that hold a declaration: an assertion, a type, a parameter, a function's size, a `switch`.
+3. Report one finding per bullet, with the plan's line and the rule it is likely to break, and `なし` for a viewpoint that found nothing. Do not change the code or the plan.
+```
+
+- The reviewer reads the two configs. The rules are not restated in the task.
+- Nothing here is run: a finding is a likely break, not a proven one.
+- A plan that changes only `.md` has no `Files` and no `Types` to check, and answers `なし`.
+
 ## First review of a plan (a `review` subagent)
 
-When the plan md is written and its cut is agreed, before the review against the ADR.
+When the review against the linter and the typechecker is fixed.
 
 ```text
 You receive one plan md, and nothing else. You can read the codebase. You cannot read the ADR, the affected, or a chat.
@@ -37,7 +55,7 @@ Answer one question for each substep in `Steps`: can a subagent implement it wit
 
 ## Review of a plan against the ADR (a `review` subagent)
 
-When the first review is fixed.
+When the plan md is written and its cut is agreed.
 
 ```text
 Answer one question: can this plan achieve its Goal, and do the Steps and the Policy carry the ADR?
