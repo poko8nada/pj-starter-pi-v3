@@ -26,7 +26,7 @@ export function scopeBody(type) {
  * @returns {string}
  */
 export function detailsBody(type) {
-  if (type === 'Simple') return '_omission_';
+  if (type === 'Simple') return '_omission or if needed_';
   return `- <フェンスのタイトル>
   \`\`\`text
   <決まったコードや文書>

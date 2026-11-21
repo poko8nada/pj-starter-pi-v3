@@ -155,8 +155,15 @@ export function setEntryType(markdown, nn, title, type) {
     const details = sectionAt(entry, '#### Details').trim();
     const fullSkeleton = detailsBody('Full').trim();
     const isConcrete =
-      details !== '' && details !== 'なし' && details !== '_omission_' && details !== fullSkeleton;
-    const keepDetails = type === 'Simple' ? isConcrete : details !== '' && details !== '_omission_';
+      details !== '' &&
+      details !== 'なし' &&
+      details !== '_omission_' &&
+      details !== '_omission or if needed_' &&
+      details !== fullSkeleton;
+    const keepDetails =
+      type === 'Simple'
+        ? isConcrete
+        : details !== '' && details !== '_omission_' && details !== '_omission or if needed_';
     if (!keepDetails) {
       entry = replaceSection(entry, '#### Details', detailsBody(type));
     }

@@ -82,8 +82,8 @@ The entries the ADR holds.
 The entry's way of working.
 
 - `_Full_` walks every step of the entry stage.
-- `_Simple_` keeps `Scope` as `_omission_`, does not walk the `Scope` step or the Discussion Loop, and settles the `Decision` with the owner directly. Its `#### Details` is `_omission_` when the decision holds no concrete code or document, and carries them when it does.
-- `_omission_` means the entry does not record the item because of its type. `なし` means the item has nothing to record. A Full entry uses `なし`; a Simple entry uses `_omission_` for `Scope`, and for `#### Details` when the decision holds no concrete code or document.
+- `_Simple_` keeps `Scope` as `_omission_`, does not walk the `Scope` step or the Discussion Loop, and settles the `Decision` with the owner directly. Its `#### Details` is `_omission or if needed_`.
+- `_omission_` means the entry does not record the item because of its type. `なし` means the item has nothing to record. A Full entry uses `なし`; a Simple entry uses `_omission_` for `Scope`, and `_omission or if needed_` for `#### Details`.
 
 ## Scope
 
@@ -121,7 +121,7 @@ What the entry becomes, and what holds it.
 - `#### Details`
   - It holds the concrete code and documents the discussion settled: the specific name, the logic, the method, the schema and the structure
   - One bullet is the title of one fence, and the fence follows it.
-- When `#### Details` has nothing, write `なし` under it. A Simple entry writes `_omission_` when the decision holds no concrete code or document.
+- When `#### Details` has nothing, write `なし` under it. A Simple entry writes `_omission or if needed_`.
 - When a field has nothing in it, write `なし`.
 
 ## Definition
