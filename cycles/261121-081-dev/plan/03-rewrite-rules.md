@@ -242,48 +242,51 @@ package.json
 
 ### Slice 1: `design.md` を、`##` の下に `###` と表を持つ形に書き直す
 
-- Findings:
-- Unplanned:
-- Commit:
-- Stopped:
+- Findings: なし
+- Unplanned: なし
+- Commit: 8a8d2914
+- Stopped: なし
 
 ### Slice 2: `format.md` を、セクションの中に表を持つ形に書き直し、`Always` に `suppression-check` を足す
 
-- Findings:
-- Unplanned:
-- Commit:
-- Stopped:
+- Findings: なし
+- Unplanned: なし
+- Commit: f1e5f4b7
+- Stopped: なし
 
 ### Cleanup: なし
 
-- Findings:
-- Unplanned:
+- Findings: なし
+- Unplanned: なし
 
 ## Work Review
 
 ### Round 1
 
 - Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
-- Doubts:
+  - `.pi/skills/plan/references/format.md:72-77` — `## Shape` のテンプレートの `Always` が5項目のままで、`## Verify` (同:206-211) に足された `pnpm suppression-check <changed files>` を欠く。変更前はテンプレートと正文が一致していたため、この差分がテンプレートを古くした。テンプレートだけを写す計画は `Always` から落ちる。理由: `Goal` は `Always` が `suppression-check` も確かめることであり、テンプレートは計画が写す出発点のため。テンプレートにも同:209相当の1行を足して6項目にそろえる。
+    - fixed: `## Shape` のテンプレートの `pnpm lint` の次に `pnpm suppression-check <changed files>` を足し6項目にそろえた
+- Unlisted: なし
+- Gaps: なし
+- Policy: なし
+- Unproven: なし
+- Noise: なし
+- Doubts: なし
 
 ### Round 2
 
 - Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
-- Doubts:
+  - Round 1 の指摘（`## Shape` のテンプレートの `Always` が5項目のまま）は解消を確認。理由: `git diff 97a0ddb5..HEAD` でテンプレートの `pnpm lint` の次に `pnpm suppression-check <changed files>` の1行が足され、現行 `format.md:72-78` のテンプレートが6項目となり、本文 `format.md:206-211` の `## Verify` の6項目（test関連・typecheck・lint・suppression-check・format:check・read-through）と順序と内容が一致するため。残りの Stale はなし。
+- Unlisted: なし。理由: Round 1 がなしであり、Round 1 後の修正はテンプレートへの1行追加だけで、プランの `Files` が名指していない変更は `git diff 97a0ddb5..HEAD` にないため。
+- Gaps: なし。理由: Round 1 がなしであり、1行追加の修正が新たな振る舞いや確かめを生まないため。
+- Policy: なし。理由: 追加された1行は `Allowed`（`Always` が `suppression-check` も確かめる）に沿い、どの `Forbidden` にも触れないため。
+- Unproven: なし。理由: 今回の変更は `.md` の1行追加で、振る舞いを除去しても緑になるようなテストの追加はないため。
+- Noise: なし。理由: 追加の1行は `Goal` が求める `suppression-check` の写しであり、型や制約が既に定めた重複でも誰も気づかない記述でもないため。
+- Doubts: なし。理由: テンプレート（`<...>` の placeholder）と本文（具体文）の字面の差はテンプレートの仕様であり、残すほどの懸念ではないため。
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: `design.md` と `format.md` が、見出しの下に観点を分けて閉じた語彙を表で持ち、重複と手順が残らず、`Always` が `suppression-check` も確かめる。実装はこれを満たす
+- Ran: `pnpm test:run`（910 passed）、`pnpm typecheck`、`pnpm lint`、`pnpm format:check`、`pnpm suppression-check`、`git diff 97a0ddb5..HEAD` の読み直し
+- Findings: なし
+- Doubts: なし
