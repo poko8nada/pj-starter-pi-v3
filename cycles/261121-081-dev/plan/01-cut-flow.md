@@ -120,41 +120,55 @@ plan の cut が、入力をグループに集め、グループを分割し、�
 
 ### Slice 1: `## Cut` を 3 段階に組み直し、`## Present` を追従させる
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 75f9a7b088691a85dc18af02fb9454a096628131
 - Stopped:
 
 ### Cleanup: なし
 
-- Findings:
-- Unplanned:
+- Findings: なし
+- Unplanned: なし
 
 ## Work Review
 
 ### Round 1
 
 - Stale:
+  - なし。`SKILL.md:31,34` は `references/cut.md` のパスと形式のみを参照し、旧見出し名を写していないため齟齬がない。旧見出しに触れる `adr.md` と過去サイクルの plan は凍結記録であり、直さないことは ADR の Out（`adr.md:37`）で決まっている。`cut.md` 内に重複・冗長になった文も残っていない。
 - Unlisted:
+  - なし。`Files`（`01-cut-flow.md:20-28`）が指名するのは `cut.md` の update のみで、実装差分は `cut.md` の変更と plan md 自身の `Notes` 記録（`Commit: 75f9a7b088691a85dc18af02fb9454a096628131`）だけであり、後者は定常の進捗記録であって実装変更ではない。
 - Gaps:
+  - なし。`Goal`（`01-cut-flow.md:7-9`）の 3 段階（集める・分割する・並べる）は `cut.md:9,22,37` の `### 1. Group`・`### 2. Split`・`### 3. Order` と `## Present` の `Why` 追従（`cut.md:62,77`）で満たされ、`Steps`（`01-cut-flow.md:38-98`）の指定文言と一致する。自動検査を追加しないことは `Added: なし`（`01-cut-flow.md:117`）で決まっている。
 - Policy:
+  - なし。`Allowed`（複数エントリの件数の `Why` 記載）は `cut.md:62,77` が保持する。`Forbidden` 3 件（読むだけのパスを数えない→`cut.md:33`、単一 ADR のグループに大きさ前提を当てない→`cut.md:28` の `more than one entry` 条件、出力の読み合いがないのに直列化しない→`cut.md:46` の並列既定）はいずれも守られている。
 - Unproven:
+  - なし。このスライスは `Added: なし` でテストの追加・変更がなく、壊れても緑になる対象テストが存在しない。`cut.md` の中身を見るテストを加えないことは ADR の Out（`adr.md:40`）で決まっている。
 - Noise:
+  - なし。対象テストがないため、型・スキーマ・DB 制約で済むテストや魔数・ハードコード文字列、抑制コメントの問題は生じない。`six or more` の `6` は ADR（`adr.md:13` の C5）が決めた値であり、魔数には当たらない。差分に抑制コメントの追加はない。
 - Doubts:
+  - なし。
 
 ### Round 2
 
 - Stale:
+  - なし。
 - Unlisted:
+  - なし。
 - Gaps:
+  - なし。
 - Policy:
+  - なし。
 - Unproven:
+  - なし。
 - Noise:
+  - なし。
 - Doubts:
+  - なし。
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: plan の cut が、入力をグループに集め、グループを分割し、プランを並べる 3 段階になる。実装はこれを満たす
+- Ran: `pnpm test:run`（910 passed）、`pnpm typecheck`、`pnpm lint`、`pnpm format:check`、`git diff 97a0ddb5..HEAD` の読み直し
+- Findings: なし
+- Doubts: なし

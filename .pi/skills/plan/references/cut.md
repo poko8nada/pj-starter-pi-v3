@@ -4,41 +4,46 @@ The cycle's changes are the `accepted` entries of the cycle's ADR. Cut them by w
 
 ## Cut
 
-What the work reads decides how the plans are cut.
+The work is cut in three steps: group the work, split the groups, order the plans.
 
-### The input
+### 1. Group
 
-- The input is the entries it decides, the sources it changes, and the outside it talks to.
-- The input is not every file the work happens to read.
-- The paths are in the affected's `### Code`.
+The work is collected into groups by the input it reads.
 
-### One plan
+| viewpoint    | the question                                                                                          |
+| ------------ | ----------------------------------------------------------------------------------------------------- |
+| the input    | Which entries does this group decide, which sources does it change, and what outside does it talk to? |
+| the paths    | Which paths does the affected's `### Code` name, and which of them does the work read only?           |
+| the boundary | Does another group read the same input? If so, the two are one group.                                 |
 
-- Work that reads the same input stays in one plan, except the paths cut out below.
-- One subagent continues the work, so nothing is read twice.
-- Whether a file exists, and its shape, is the plan's.
+- One subagent continues a group, so nothing is read twice.
+- A group is not a plan: the next step decides how many plans it makes.
 
-### A shared path
+### 2. Split
 
-- A path that more than one entry changes with the same change, and that is a `config` or a `doc`, is cut into a plan of its own. The entries change it the same way; a path they change differently is not cut out.
-- Where that plan sits is decided by what it holds: before, after, or between the others.
+Each group is split into plans.
 
-### Splitting
+| viewpoint      | the question                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| the size       | Does the group carry more than one entry and change six or more files? Then split it.                                           |
+| use on its own | Is a part usable without the others? If not, it stays with the part it depends on.                                              |
+| the branch     | Does a part leave lint, typecheck or test failing? If so, it stays with the part it depends on.                                 |
+| a shared path  | Does more than one entry change the same `config` or `doc` the same way? Then it is a plan of its own, placed by what it holds. |
 
-- Split only when the inputs differ and the halves can run at once, or when the parts the two change are clearly different.
-- Two plans may touch the same path when the parts they change are clearly different.
-- The parts are read from the file, not from the affected: the plan step reads every path whole before it writes.
-- Two plans that change different parts of the same path may run at once. Their merge keeps both changes.
+- The count is of the paths the group changes, not the paths it reads.
+- When a part cannot be separated, the `Why` says why it stays with the group.
+- Two plans may be split even when they touch the same path, if the parts to be changed are clearly different. The parts are read from the file, not from the affected: the plan step reads every path whole before it writes.
 
-### The order
+### 3. Order
 
-- Order the two when one reads the output of the other, or when the cut takes out a shared path.
-- A description never merges before the behaviour it describes.
+The plans are placed.
 
-### Asking yourself of your cut
+| viewpoint       | the question                                                                      |
+| --------------- | --------------------------------------------------------------------------------- |
+| the output      | Does one plan read what another writes? Then it comes after.                      |
+| the description | Does a description merge before the behaviour it describes? Then it comes before. |
 
-- Does a half leave the branch failing lint, typecheck or test? Then keep it together.
-- Is a half not usable on its own? Then keep it together.
+- Two plans run at once, and their merge keeps both changes, unless one comes after another.
 
 ## Present
 
@@ -54,7 +59,7 @@ How the cut is shown to the owner, one block per plan.
 - Place: <worktree|base>
 - Goal: <何が> が <どうなる>、1 行。
 - Summary: <what this plan does, in one sentence>
-- Why: <read the `Kind` and the `Edge` in the affected, and write what those say and why they make these entries one plan; when two plans change the same path, write the part each one changes; do not list the field names alone>
+- Why: <read the `Kind` and the `Edge` in the affected, and write what those say and why they make these entries one group; when the group makes more than one plan, write the number of files it changes; when two plans change the same path, write the part each one changes; do not list the field names alone>
 
 ## Order:
 
@@ -63,14 +68,14 @@ How the cut is shown to the owner, one block per plan.
 3. <plan-d>
 ```
 
-| field       | what it holds                                                                                                                                |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ADR`       | the ADR entries this plan cuts, by number, comma-separated; a plan cut out of a shared path names every entry that path serves               |
-| `Place`     | `worktree`, or `base` with what the owner watches                                                                                            |
-| `Goal`      | what becomes what, in one line                                                                                                               |
-| `Summary`   | what this plan does, in one sentence                                                                                                         |
-| `Why`       | what the `Kind` and the `Edge` say, and why they make these entries one plan; when two plans change the same path, the part each one changes |
-| `## Order:` | one trailing list, not one per plan                                                                                                          |
+| field       | what it holds                                                                                                                                                                                                          |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADR`       | the ADR entries this plan cuts, by number, comma-separated; a plan cut out of a shared path names every entry that path serves                                                                                         |
+| `Place`     | `worktree`, or `base` with what the owner watches                                                                                                                                                                      |
+| `Goal`      | what becomes what, in one line                                                                                                                                                                                         |
+| `Summary`   | what this plan does, in one sentence                                                                                                                                                                                   |
+| `Why`       | what the `Kind` and the `Edge` say, and why they make these entries one group; when the group makes more than one plan, the number of files it changes; when two plans change the same path, the part each one changes |
+| `## Order:` | one trailing list, not one per plan                                                                                                                                                                                    |
 
 - Plans that can run at once share one number with `+` and `(parallel)`.
 
