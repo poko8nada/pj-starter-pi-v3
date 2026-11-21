@@ -264,12 +264,14 @@ package.json
 ### Round 1
 
 - Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
-- Doubts:
+  - `.pi/skills/plan/references/format.md:72-77` — `## Shape` のテンプレートの `Always` が5項目のままで、`## Verify` (同:206-211) に足された `pnpm suppression-check <changed files>` を欠く。変更前はテンプレートと正文が一致していたため、この差分がテンプレートを古くした。テンプレートだけを写す計画は `Always` から落ちる。理由: `Goal` は `Always` が `suppression-check` も確かめることであり、テンプレートは計画が写す出発点のため。テンプレートにも同:209相当の1行を足して6項目にそろえる。
+    - fixed: `## Shape` のテンプレートの `pnpm lint` の次に `pnpm suppression-check <changed files>` を足し6項目にそろえた
+- Unlisted: なし
+- Gaps: なし
+- Policy: なし
+- Unproven: なし
+- Noise: なし
+- Doubts: なし
 
 ### Round 2
 
