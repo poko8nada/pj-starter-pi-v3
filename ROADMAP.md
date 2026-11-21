@@ -37,7 +37,7 @@
 |     | 0.9.9 | _todo_ |              | high     | ミューテーションテストライブリ追加     |
 |     | 0.9.9 | _todo_ |              | low      | エージェントが使うスクリプトhelp       |
 |     | 0.9.8 | _todo_ |              | mid      | コードコメント、テスト説明の棚卸し     |
-| 042 | 0.9.8 | _todo_ |              | low      | adrのsimpleは、detailのomitをやめる    |
+| 042 | 0.9.8 | done   | 083-d        | low      | adrのsimpleは、detailのomitをやめる    |
 | 041 | 0.9.8 | done   | 081-d        | mid      | plan変更、design,formatの書き直し      |
 | 040 | 0.9.8 | done   | 079-d        | low      | コメント抑制の棚卸しと修正             |
 | 039 | 0.9.8 | done   | 078-d, 080-d | low      | コメント抑制のチェック追加             |
