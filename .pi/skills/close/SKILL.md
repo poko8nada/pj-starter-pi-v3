@@ -36,7 +36,7 @@ Steps:
 2. Carry `Fact:` / `Why:` / `Then:` under each line.
    - If the facts are unknown, should first verify the contents directly.
 3. Explain one leftover at a time in the chat:
-   - what it is, which stage it came from and why, what is wrong now, how to fix it
+   - `explaning it's section using a whole flow`, `why did it catch`, `what is wrong now`, `how to fix it`
      1. Assuming the owner is not familiar with the contents, explain it thoroughly.
      2. Focusing on the facts that you verify, rather than comment that is collected.
      3. Offer proposals based on your own principles.
@@ -45,12 +45,12 @@ Steps:
 
 View:
 
-| destination    | the leftover                                                               |
-| -------------- | -------------------------------------------------------------------------- |
-| `**proposed**` | A possible obvious bug, or a debt that would grow large if it stays        |
-| `_ex-change_`  | A change of one code place, one test, or doc only, that is worth doing     |
-| `_roadmap_`    | A future implementation or change worth considering, outside the two above |
-| `dropped`      | the rest                                                                   |
+| destination    | the leftover                                                                  |
+| -------------- | ----------------------------------------------------------------------------- |
+| `**proposed**` | **Based on your principles**, A possible bug, or a debt that would grow large |
+| `_ex-change_`  | A change of one code place, one test, or doc only, that is worth doing        |
+| `_roadmap_`    | A future implementation or change worth considering, outside the two above    |
+| `dropped`      | the rest                                                                      |
 
 Notes:
 
