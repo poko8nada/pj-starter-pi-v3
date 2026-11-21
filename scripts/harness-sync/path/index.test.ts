@@ -8,59 +8,104 @@
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../test/temp-dir.ts';
-import { resolvePath, resolveStarter } from './index.mjs';
+import { resolvePath, resolveStarter, toHome } from './index.mjs';
 
 describe('resolvePath', () => {
-  it('~ で始まる starter → HOME の下のパスになる', () => {
-    const home = tempDir();
-    const prev = process.env.HOME;
-    process.env.HOME = home;
-    try {
-      expect(resolvePath(tempDir(), '~/starter')).toBe(join(home, 'starter'));
-      expect(resolvePath(tempDir(), '~foo')).toBe(join(home, 'foo'));
-    } finally {
-      if (prev === undefined) {
-        delete process.env.HOME;
-      } else {
-        process.env.HOME = prev;
-      }
-    }
+  it('happy: ~/starter → home の下の starter', () => {
+    const home = toHome(tempDir());
+    expect(resolvePath(tempDir(), '~/starter', home)).toBe(join(home, 'starter'));
   });
 
-  it('相対の starter → ルートからの絶対パスになる', () => {
+  it('happy: ~foo → home の下の foo', () => {
+    const home = toHome(tempDir());
+    expect(resolvePath(tempDir(), '~foo', home)).toBe(join(home, 'foo'));
+  });
+
+  it('boundary: 裸の ~ → home', () => {
+    const home = toHome(tempDir());
+    expect(resolvePath(tempDir(), '~', home)).toBe(resolve(home));
+  });
+
+  it('happy: ../starter → root からの絶対パス', () => {
     const root = tempDir();
-    expect(resolvePath(root, '../starter')).toBe(resolve(root, '../starter'));
-    expect(resolvePath(root, 'sub')).toBe(resolve(root, 'sub'));
+    expect(resolvePath(root, '../starter', toHome(tempDir()))).toBe(resolve(root, '../starter'));
   });
 
-  it('絶対の starter → そのパスになる', () => {
+  it('happy: sub → root からの絶対パス', () => {
+    const root = tempDir();
+    expect(resolvePath(root, 'sub', toHome(tempDir()))).toBe(resolve(root, 'sub'));
+  });
+
+  it('happy: 絶対の starter → そのパス', () => {
     const target = tempDir();
-    expect(resolvePath(tempDir(), target)).toBe(resolve(target));
+    expect(resolvePath(tempDir(), target, toHome(tempDir()))).toBe(resolve(target));
   });
 });
 
 describe('resolveStarter', () => {
-  it('指されたパスがルートと同じ → self を返す', () => {
+  it('happy: ルートと同じ starter → self', () => {
     const root = tempDir();
-    expect(resolveStarter(root, root)).toEqual({ kind: 'self', path: resolve(root) });
+    expect(resolveStarter(root, root, toHome(tempDir()))).toEqual({
+      kind: 'self',
+      path: resolve(root),
+    });
   });
 
-  it('指されたパスがルートと違う → other を返す', () => {
+  it('happy: ルートと違う starter → other', () => {
     const origin = tempDir();
     const local = tempDir();
-    expect(resolveStarter(local, origin)).toEqual({ kind: 'other', path: resolve(origin) });
+    expect(resolveStarter(local, origin, toHome(tempDir()))).toEqual({
+      kind: 'other',
+      path: resolve(origin),
+    });
   });
 
-  it('指されたパスがない → 1 行のエラーで投げる', () => {
+  it('error: 存在しない starter → 1 行のエラー', () => {
     const local = tempDir();
     const missing = join(local, 'no-such-starter');
     let message = '';
     try {
-      resolveStarter(local, missing);
+      resolveStarter(local, missing, toHome(tempDir()));
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);
     }
     expect(message).toContain(missing);
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
+
+  it('happy: ~で home を指す starter → other', () => {
+    const home = toHome(tempDir());
+    const root = tempDir();
+    expect(resolveStarter(root, '~', home)).toEqual({
+      kind: 'other',
+      path: resolve(home),
+    });
+  });
+
+  it('error: ~経由で存在しない starter → 1 行のエラー', () => {
+    const home = toHome(tempDir());
+    const root = tempDir();
+    const missing = join(home, 'no-such-starter');
+    let message = '';
+    try {
+      resolveStarter(root, '~/no-such-starter', home);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain(missing);
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
+});
+
+describe('toHome', () => {
+  it('error: 相対の home → 1 行のエラー', () => {
+    let message = '';
+    try {
+      toHome('relative');
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain('absolute');
     expect(message.trim().split('\n')).toHaveLength(1);
   });
 });
