@@ -317,23 +317,26 @@ plan の review が Simple の `Scope` を `_omission_`、`#### Details` を `_o
 ### Slice 1: Simple の Details を任意にする規則と検査
 
 - Findings: なし
-- Unplanned: なし
-- Commit:
-- Stopped:
+- Unplanned:
+  - `.pi/skills/adr/scripts/index.test.ts:59` の表記を `ブランチ名` に直した。staged 全体を見る `ja-check` の `error` で commit が止まったため。挙動は変わらない。
+  - テスト名に `→` を入れた。plan の文言に `→` がなく、`design.md` の `## Test cases` の `<given> → <result>` に合わせるため。
+- Commit: 2106eb82b0db0f81c5e0dfe9b7a2ef9a6742f549
+- Stopped: なし
 
 ### Slice 2: --set の Type 書換えで Details を保つ
 
 - Findings: なし
-- Unplanned: なし
-- Commit:
-- Stopped:
+- Unplanned:
+  - テスト名に `→` を入れた。plan の文言に `→` がなく、`design.md` の `## Test cases` の `<given> → <result>` に合わせるため。
+- Commit: ad9fdc7a6daa7050becc95d7ba843736535ed007
+- Stopped: なし
 
 ### Slice 3: plan の review の Simple の読み方
 
 - Findings: なし
 - Unplanned: なし
-- Commit:
-- Stopped:
+- Commit: 89d76a72760bd4e40f449582b23aadb9e3b2fc30
+- Stopped: なし
 
 ### Cleanup: なし
 
