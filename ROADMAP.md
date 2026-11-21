@@ -8,7 +8,7 @@
 |     | 1.0.x | _todo_ |        | mid      | プリンシプルに違反しているコードの修正 |
 |     | 1.0.x | _todo_ |        | mid      | quality-gateの例外追加                 |
 |     | 1.0.x | _todo_ |        | mid      | tmpファイルの即時削除拡張機能          |
-|     | 1.0.1 | _todo_ |        | high     | pi 1.5.0への対応                       |
+|     | 1.0.1 | _todo_ |        | high     | pi 1.6.0への対応                       |
 | 001 | 1.0.0 | _todo_ |        | high     | .piのモノレポ化                        |
 
 ### 1.0.x
@@ -36,11 +36,11 @@
 |     | 0.9.9 | _todo_ |              | mid      | ミューテーションテストライブリ追加     |
 |     | 0.9.9 | _todo_ |              | low      | エージェントが使うスクリプトhelp       |
 |     | 0.9.8 | _todo_ |              | high     | コードコメント、テスト説明の棚卸し     |
-|     | 0.9.8 | _todo_ |              | high     | adrのsimpleは、detailのomitをやめる    |
+| 042 | 0.9.8 | _todo_ |              | high     | adrのsimpleは、detailのomitをやめる    |
 | 041 | 0.9.8 | done   | 081-d        | mid      | plan変更、design,formatの書き直し      |
 | 040 | 0.9.8 | done   | 079-d        | low      | コメント抑制の棚卸しと修正             |
 | 039 | 0.9.8 | done   | 078-d, 080-d | low      | コメント抑制のチェック追加             |
-| 038 | 0.9.8 | wip    | 077-d        | mid      | プリンシプル違反のコード修正2          |
+| 038 | 0.9.8 | done   | 077-d, 082-d | mid      | プリンシプル違反のコード修正2          |
 | 037 | 0.9.8 | done   | 075-d, 076-d | mid      | プリンシプルに違反しているコードの修正 |
 | 036 | 0.9.7 | done   | 074-d        | mid      | rules配下のファイル更新                |
 | 035 | 0.9.7 | done   | 073-d        | mid      | upgradeスキルの更新                    |
@@ -64,6 +64,14 @@
 - ideas:
   - adrとplanは、スキャフォールドがフォーマットを参照して作られてない
   - テストの内容が、プリンシプルの違反ではないか
+
+### 0.9.8 042
+
+- description:
+  - adrのsimpleは、detailのomitをやめる
+- ideas:
+  - simpleは現在detailsがオミットだが、 _omission or if needed_ としたい
+  - 追従が必要なものも変更したい
 
 ### 0.9.8 041
 
