@@ -12,7 +12,7 @@
  * - `fakeRoot()` で一時ディレクトリの実体をルートにし、`writeFile(root, rel, content)` と `writeJson(root, rel, data)` でその下に書く。
  *
  * 何をしないか
- * - 書き込むのはテストが渡されたルートの下だけ。プロセスは開かない。テストの外で読まれても、待ち続けずに返る。
+ * - 書き込む先はテストが渡されたルートの下だけ。プロセスもソケットも開かない。テストの外で読まれても、拒否の例外を投げず、待ち続けずに返る（開いたままにするリソースがないため）。`fakeRoot()` をテストの外で呼ぶと、その場で一時ディレクトリを作る。`beforeAll` のようにテストの外で呼ぶと、その一時ディレクトリは最初のテストの後に消される。後始末は `temp-dir.ts` の `afterEach` に任せるため、テストの外では `fakeRoot()` を呼ばない。
  */
 
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
