@@ -89,5 +89,5 @@
     "運び方",
     "運びます"
   ],
-  "exclude": ["ROADMAP.md", "**/affected/*.md", "scripts/checks/ja-check.test.ts"]
+  "exclude": ["ROADMAP.md", "**/affected/*.md"]
 }
