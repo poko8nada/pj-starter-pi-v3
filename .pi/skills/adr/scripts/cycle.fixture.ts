@@ -1,3 +1,6 @@
+/**
+ * テストの外から呼ばれても、一時ツリーを作って返し、待ち続けない。
+ */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tempDir } from '../../../../test/temp-dir.ts';
