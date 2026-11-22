@@ -127,6 +127,7 @@ Steps:
 2. **Be sure to answer the "QUESTIONS" in the table**
 3. Present them in the chat in a table format.
    - Answers cannot be classified as `In` simply because it is "related" to the topic.
+   - Only cases that fully meet the criteria for the specific question are included `In`.
    - Every kind belongs to `In` or `Out`, and to only one of them; every Full entry writes every kind.
 4. Write the `Scope` to adr.md, every kind, `In` or `Out`.
 5. Let the owner correct the list.
@@ -141,9 +142,9 @@ View:
   | safety              | Does it touch secrets, permissions, exposure, or personal data?                                                                                  |             |        |
   | failure             | Does the way things fail change, or is there a check, validation, constraint, or failure path that must be kept?                                 |             |        |
   | upstream            | Is an ex-thing the product relies on added, updated, or removed? (package, library, contract, data, cited source)                                |             |        |
-  | result              | Does **the kinds of observable result** change? (what kinds is returned or emitted; side effects) Not a content itsself                          |             |        |
+  | result              | Does **the "kinds" of observable result** change? (what kinds is returned or emitted; side effects) Not a content itsself                        |             |        |
   | structure           | Does how things are divided, ordered, nested, or placed change? (**module, files, dirs, schema**, layout)                                        |             |        |
-  | logic               | Do the pure logic or step inside function change? (**conditions, order, algorithms, constraints, instructions**)                                 |             |        |
+  | logic               | Do the **pure logic or step inside function** change? (**conditions, order, algorithms, constraints, instructions**)                             |             |        |
   | existing data       | Must an existing entity (**stored data, installed versions, distributed docs, past records**) be moved or fixed?                                 |             |        |
   | downstream          | Does anything else name, reference, or assume the changed thing? (callers, queries, links, other docs)                                           |             |        |
   | cost                | Do time, resources, or money change? (speed, memory, API calls, tokens, effort)                                                                  |             |        |
@@ -184,12 +185,14 @@ Steps:
      1. Limit these points to **matters involving some options that are equally compelling**.
      2. If **a proposal is determined by your principles**, then it is a matter for confirmation.
      3. Just confirming is not the issue point. These will be presented together at the end.
+        - They also should be included as needed in `Decision` or `Details`.
 3. Show one point at a time, and discuss it until it is settled.
    - Begin by discussing elements that cannot be changed, move on to those that can be adjusted, and conclude by addressing the operational framework that encompasses everything.
    - Here is specific scope order:safety → failure → upstream → result → structure → logic → existing → downstream → cost → expression → verification → observability → release → other
 4. Write what is settled where the View gives, at the moment it is settled.
+   - If needed, replace `In` or `Out` in `Decision`.
    - If needed, write an added `Context` item as `C<n>`, after the existing numbers.
-   - If needed, write a specific code or document in `Decision`'s `#### Details`, one fence per item. A bullet is the fence's title, and the fence follows it.
+   - If needed, write a specific code or document in `Decision`'s `#### Details`.
      - If `#### Details` is 0, write `なし`
 5. Repeat until the owner moves the entry to the decision. **Agent does not have the right.**
 

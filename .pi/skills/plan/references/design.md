@@ -4,9 +4,7 @@ The code rules the plan's `Files`, `Types`, `Steps` and `Verify` follow.
 
 ## Structure
 
-A feature is a dir, and its files follow the concern they serve.
-
-### Where a file is
+A feature is usually a dir, and its files follow the concern they serve.
 
 | the thing                            | where it lives                           |
 | ------------------------------------ | ---------------------------------------- |
@@ -17,18 +15,6 @@ A feature is a dir, and its files follow the concern they serve.
 | a feature that outgrows its flat set | `dirs`, one per concern                  |
 
 The way in is one: the rest of the project comes in through the feature's `index` at its root.
-
-### A double or a fixture
-
-| the thing                                      | where it lives                                          |
-| ---------------------------------------------- | ------------------------------------------------------- |
-| a new double or fixture                        | a file, at the root of the feature whose shape it holds |
-| a fixture for a shape the feature does not own | `test/`                                                 |
-
-- A shape the feature does not own: the host, the OS, or a format several units share.
-- `test/` is shared, not the harness's own, and a project may keep its own files there.
-- Name a fixture `<name>.fixture.ts`, wherever it sits. A helper that is not a double keeps its own name.
-- Say how a double or a fixture behaves when it is run outside its test: refuse, do not hang.
 
 ## Coding Standards
 
@@ -54,7 +40,7 @@ Notes:
 
 - A constraint the compiler cannot check: a brand, a template literal built from a runtime string, or a value that must be validated.
 - Assertions are a last resort. Prefer type guards, generics, or overloads first
-  1. Allowed with suppression comment and `Reason: <日本語>`
+  1. Allowed with suppression comment and `Reason: <日本語>` above it.
      - After runtime validation at boundaries (`JSON.parse`, `fetch`)
      - DOM access with a known element type (handle `null`)
      - Wrong third-party typings
@@ -70,31 +56,53 @@ Notes:
 
 ## Test cases
 
-The cases a test file carries, and what they must hold.
+### Basic rules
 
-### A case
+- A case is `(happy|error|empty|boundary) <given> → <result>`.
+- `<given>` names a premise that can be built one way.
 
-- A case is `<prefix>: (happy|error|empty|boundary) <given> → <result>`.
-- Each `Add`, `Update` and `Drop` line's result is one of those cases.
-- A case keeps its step's prefix.
-- A `<given>` names a premise that can be built one way.
+### Unit test
 
-Notes:
+1. Test case
+   - Pure logic, values that have behaviors. Happy and common error paths.
+     - Calculation errors, missed conditional branches, and flawed exception handling
+     - Especially, right around the boundary values for the types or logic.
+   - Be order-independent and safe to run in parallel.
+2. Not to test
+   - Simple primitive, bool, order, or presence/absence.
+     - Especially, proof of what has been added, changed, and what no longer exists.
+   - Premise the types, the spec, the schema or a DB constraint already guarantees is not reproduced in a test.
+   - Items already verified by existing tests (and thus redundant)
+   - Behaviors that is unlikely to happen, and whose breakage nobody would notice
 
-- Do not test simple primitive, bool, order, or presence/absence.
-- Test right around the boundary values for the types or logic.
-- Avoid mutating global/external state (env, `Date`, `fetch`, etc.) directly in tests.
-  - If global mocking is unavoidable, use the framework's auto-restoring helpers (e.g. `vi.stubGlobal`) and keep the scope minimal.
-  - Never leave modified globals behind: tests must be order-independent and safe to run in parallel.
+### Integration test
 
-### What is not a case
+1. Test case
+   - Only data transfer and ordering, including the I/O.
+     - Data type mismatches, discrepancies in field names, and issues with invocation order or integration.
+   - They cannot be collocation style, so parent dir of the feature to be integrated or project root.
+2. Not to test
+   - Items already verified by existing tests (and thus redundant)
+   - Senarios that is unlikely to happen, and whose breakage nobody would notice
 
-- A premise the types, the spec, the schema or a DB constraint already guarantees is not reproduced in a test.
-- A boundary value is not a test of its own.
-- A behaviour that is unlikely to happen, and whose breakage nobody would notice, is not tested.
-- A mock whose shape is guessed is not made, and not tested.
-
-### A mock and dummy data
+### mock and dummy data
 
 - A mock is made only where the outside gives the types of its input and its output.
 - Dummy data comes from a factory function, not from a literal written at each test.
+- Avoid mutating global/external state (env, `Date`, `fetch`, etc.) directly in tests.
+  - If global mocking is unavoidable, use the framework's auto-restoring helpers (e.g. `vi.stubGlobal`) and keep the scope minimal.
+- No using mock whose shape is guessed is not made, and not tested.
+
+### double or fixture
+
+- A shape the feature does not own: the host, the OS, or a format several units share.
+- `test/` is shared, not the harness's own, and a project may keep its own files there.
+- Name a fixture `<name>.fixture.ts`, wherever it sits. A helper that is not a double keeps its own name.
+- Use fixtures when sharing the same prerequisites.
+  - Initial test data, mock objects, fixed states for databases or files, and setup/teardown procedures performed before and after test execution.
+- Say how a double or a fixture behaves when it is run outside its test: refuse, do not hang.
+
+| the thing                                      | where it lives                                          |
+| ---------------------------------------------- | ------------------------------------------------------- |
+| a new double or fixture                        | a file, at the root of the feature whose shape it holds |
+| a fixture for a shape the feature does not own | `test/`                                                 |

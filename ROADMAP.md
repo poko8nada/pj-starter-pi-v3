@@ -71,8 +71,9 @@
 - description:
   - design.mdのtestの項目に沿わないテスト修正と整理、削除
 - ideas:
-  - タイトルの通り。preresearchに調査させて、対応したい
-  - 複数回に分ける想定。1回目はpi/skill、scripts配下
+  - design.mdのテストの項目にこちらでてをいれたので、改めて調査し、修正と整理、削除。
+  - タイトルの通り。preresearchに調査させて、対応したい。リサーチには必ずdesign.mdを渡すこと
+  - 複数回に分ける想定。1回目はpi/skillとscripts、ルート系（pi/extensionは除くという意味）
 
 ### 0.9.8 042
 
