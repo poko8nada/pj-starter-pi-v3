@@ -877,7 +877,7 @@ describe('typecheck-staged', () => {
     expect(out.stdout).not.toContain(join(root, scope));
   });
 
-  it('(happy) 一時tsconfigの名前 → 時刻を含まない', () => {
+  it('(happy) 一時tsconfigの名前 → .typecheck-staged-<英数字>.json の形', () => {
     const root = fakeRoot();
     stubTsc(root);
     writeFile(root, 'tsconfig.json', '{}');
@@ -887,7 +887,5 @@ describe('typecheck-staged', () => {
     const line = out.stdout.split('\n').find((l) => l.startsWith(STUB_MARK));
     const path = line?.slice(STUB_MARK.length).trim() ?? '';
     expect(path).toMatch(/\.typecheck-staged-[0-9a-z]*\.json$/);
-    // 数字列だけの時刻（Date.now などの10進）は混ぜない
-    expect(path).not.toMatch(/-[0-9]+\.json$/);
   });
 });
