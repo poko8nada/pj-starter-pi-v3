@@ -123,7 +123,7 @@ describe('harness main', () => {
     expect(out.status).toBe(0);
   });
 
-  it('(happy) pull は copy を読み、push は push を読む', () => {
+  it('(happy) pull と push で一覧を変える → 向きの一覧だけを読む', () => {
     const { origin, local } = pair(['.pi/a.ts'], ['.pi/b.ts']);
     writeFile(origin, '.pi/a.ts', 'a\n');
     writeFile(origin, '.pi/b.ts', 'b\n');
@@ -176,7 +176,7 @@ describe('harness errors', () => {
 });
 
 describe('harness starter', () => {
-  it('(happy) starter 自身は same の 1 行', () => {
+  it('(happy) starter が自身を指す → same の 1 行が出る', () => {
     const local = fakeRoot();
     const origin = fakeRoot();
     writeList(local, local);
