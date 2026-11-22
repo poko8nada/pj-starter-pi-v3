@@ -58,7 +58,7 @@ describe('plan', () => {
     expect(plan(root, only)).toEqual([{ action: 'remove', label: only, at, path: join(root, at) }]);
   });
 
-  it("(empty) plan(root, 'harness')（知らないlabel） → []", () => {
+  it('(empty) 知らないlabelのonly → []', () => {
     const unknown = 'harness';
     const root = tempDir();
     mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
@@ -70,7 +70,7 @@ describe('plan', () => {
     expect(plan(root)).toEqual([]);
   });
 
-  it('(boundary) atの昇順（作った順が逆でも） → planが昇順で返す', () => {
+  it('(happy) 作った順が逆でも → planがat昇順で返す', () => {
     const names = ['b', 'a'];
     const root = tempDir();
     for (const name of names) {
@@ -103,7 +103,7 @@ describe('replace', () => {
     });
   });
 
-  it('(happy) DEFINITION.mdがある → 見出しで差し替える', () => {
+  it('(happy) DEFINITION.mdとテンプレートあり → sectionsでProduct/Whatのskeleton', () => {
     const root = tempDir();
     writeFile(root, 'DEFINITION.md', '');
     writeFile(root, 'rules/definition.format.md', '');
@@ -114,7 +114,7 @@ describe('replace', () => {
     });
   });
 
-  it("(happy) plan(root, 'replace') → 差し替える行だけ", () => {
+  it('(happy) cycles1件とROADMAPありでonlyがreplace → ROADMAP行だけ', () => {
     const root = tempDir();
     mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
     writeFile(root, 'ROADMAP.md', '');
@@ -136,7 +136,7 @@ describe('replace', () => {
 });
 
 describe('remove', () => {
-  it('(happy) 消したatを返す → 2回目は[]', () => {
+  it('(happy) cyclesに1件 → 消したatを返す', () => {
     const root = tempDir();
     mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
     const removing = plan(root).filter((entry) => entry.action === 'remove');
@@ -478,7 +478,7 @@ describe('product-ready index', () => {
     expect(readTargets(tree.root)).toEqual(before.targets);
   });
 
-  it('(empty) `--only cycles` の dry-run → 差し替えの仕事が無いので`headings:` 行が出ない', () => {
+  it('(happy) cyclesのみのdry-run → headings行が出ない', () => {
     const { result } = runOnTree([ONLY_FLAG, CYCLES_LABEL]);
     expect(result.status).toBe(0);
     expect(result.output).not.toContain('headings:');
@@ -499,7 +499,7 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('(empty) 差し替える対象が1つも無い → 何も書かずにexit 0で終わる', () => {
+  it('(empty) 差し替える対象が無い → no replace…を出してexit 0', () => {
     const root = fakeRoot();
     writePackageJson(root, baseScripts());
     writeVitestConfig(root);
