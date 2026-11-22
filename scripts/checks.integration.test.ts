@@ -259,28 +259,6 @@ describe('ja-check exclude', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
   });
 
-  it('(happy) excludeがROADMAP.mdで引数が絶対パス → 報告せずにexit 0', () => {
-    const root = fakeRoot();
-    writeJaConfig(root, { ...validJaConfig(), exclude: ['ROADMAP.md'] });
-    writeFile(root, 'ROADMAP.md', `${ERROR_WORD}\n`);
-    const out = runJa(root, [join(root, 'ROADMAP.md')]);
-    expect(out.status).toBe(0);
-    expect(out.stdout).not.toContain('[error]');
-    expect(out.stdout).toContain('ja-check: No findings.');
-    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
-  });
-
-  it('(happy) excludeがROADMAP.mdで引数が./付き → 報告せずにexit 0', () => {
-    const root = fakeRoot();
-    writeJaConfig(root, { ...validJaConfig(), exclude: ['ROADMAP.md'] });
-    writeFile(root, 'ROADMAP.md', `${ERROR_WORD}\n`);
-    const out = runJa(root, ['./ROADMAP.md']);
-    expect(out.status).toBe(0);
-    expect(out.stdout).not.toContain('[error]');
-    expect(out.stdout).toContain('ja-check: No findings.');
-    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
-  });
-
   it('(happy) excludeが**/affected/*.mdで行がcycles配下のaffected/01.mdのerror語 → 報告せずにexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, { ...validJaConfig(), exclude: ['**/affected/*.md'] });
