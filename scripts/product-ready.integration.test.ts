@@ -9,8 +9,8 @@
  * `test/scripts.fixture.ts` から取る。
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ONLY_FLAG,
@@ -24,12 +24,6 @@ import {
 } from '../test/scripts.fixture.ts';
 import { tempDir } from '../test/temp-dir.ts';
 import { plan, remove, skeletonFor } from './product-ready/targets.mjs';
-
-function writeAt(root: string, rel: string): void {
-  const path = join(root, rel);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, 'x\n');
-}
 
 function makeCycleNames(): readonly string[] {
   return ['001-a', '002-b'];
@@ -46,7 +40,7 @@ describe('plan', () => {
     for (const name of names) {
       mkdirSync(join(root, cycleAt(name)), { recursive: true });
     }
-    writeAt(root, join('cycles', 'README.md'));
+    writeFile(root, join('cycles', 'README.md'), '');
     const found = plan(root);
     expect(found).toHaveLength(names.length);
     for (const name of names) {
@@ -96,8 +90,8 @@ describe('plan', () => {
 describe('replace', () => {
   it('(happy) ROADMAP.mdがある → 差し替える1行とそのテンプレート', () => {
     const root = tempDir();
-    writeAt(root, 'ROADMAP.md');
-    writeAt(root, 'rules/roadmap.md');
+    writeFile(root, 'ROADMAP.md', '');
+    writeFile(root, 'rules/roadmap.md', '');
     const found = plan(root);
     expect(found).toEqual([
       { action: 'replace', label: 'replace', at: 'ROADMAP.md', path: join(root, 'ROADMAP.md') },
@@ -111,8 +105,8 @@ describe('replace', () => {
 
   it('(happy) DEFINITION.mdがある → 見出しで差し替える', () => {
     const root = tempDir();
-    writeAt(root, 'DEFINITION.md');
-    writeAt(root, 'rules/definition.format.md');
+    writeFile(root, 'DEFINITION.md', '');
+    writeFile(root, 'rules/definition.format.md', '');
     expect(skeletonFor(root, 'DEFINITION.md')).toEqual({
       file: 'rules/definition.format.md',
       heading: '## Skeleton',
@@ -123,20 +117,20 @@ describe('replace', () => {
   it("(happy) plan(root, 'replace') → 差し替える行だけ", () => {
     const root = tempDir();
     mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
-    writeAt(root, 'ROADMAP.md');
+    writeFile(root, 'ROADMAP.md', '');
     const found = plan(root, 'replace');
     expect(found.map((entry) => entry.at)).toEqual(['ROADMAP.md']);
   });
 
   it('(empty) ROADMAP.mdが無い → 差し替える行を返さない', () => {
     const root = tempDir();
-    writeAt(root, 'rules/roadmap.md');
+    writeFile(root, 'rules/roadmap.md', '');
     expect(plan(root, 'replace')).toEqual([]);
   });
 
   it('(error) テンプレートのファイルが無い → そのパスを入れて投げる', () => {
     const root = tempDir();
-    writeAt(root, 'ROADMAP.md');
+    writeFile(root, 'ROADMAP.md', '');
     expect(() => skeletonFor(root, 'ROADMAP.md')).toThrow(/rules\/roadmap\.md/);
   });
 });
