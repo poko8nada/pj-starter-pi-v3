@@ -1,14 +1,16 @@
 /**
- * `scripts/product-ready/index.mjs` の振る舞いを、子プロセスとして実行して試す。
+ * `scripts/product-ready/` の Integration テスト。
  *
- * `runOnTree(args, setup)` で一時ツリーを作り、`setup` で前提を書き換え、実行の前の `snapshot` を取ってから走らせる。
- * 実行の前にツリーを書き換える本は `setup` に、読み取る本は戻り値の `before` に寄せる。
- * エラー時と dry-run の「ツリーは変わらない」は `expectUnchanged(tree, before)` で見る。
- * 共有の `fakeRoot`、`writeFile`、`writeJson` は `test/scripts.fixture.ts` から取る。
+ * `targets.mjs` の `plan`、`skeletonFor`、`remove` と `index.mjs` の振る舞いを試す。
+ *
+ * ツリーは `tempDir()` / `fakeRoot()` で作る。`index.mjs` は子プロセスで直に呼ぶ
+ * （`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない）。
+ * テンプレートは `x\n` の中身で置く。共有の `fakeRoot`、`writeFile`、`writeJson` は
+ * `test/scripts.fixture.ts` から取る。
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ONLY_FLAG,
@@ -19,7 +21,136 @@ import {
   testExcludeLine,
   writeFile,
   writeJson,
-} from '../../test/scripts.fixture.ts';
+} from '../test/scripts.fixture.ts';
+import { tempDir } from '../test/temp-dir.ts';
+import { plan, remove, skeletonFor } from './product-ready/targets.mjs';
+
+function writeAt(root: string, rel: string): void {
+  const path = join(root, rel);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, 'x\n');
+}
+
+function makeCycleNames(): readonly string[] {
+  return ['001-a', '002-b'];
+}
+
+function cycleAt(name: string): string {
+  return join('cycles', name);
+}
+
+describe('plan', () => {
+  it('cycles の 2 件を集め、README は入れない', () => {
+    const names = makeCycleNames();
+    const root = tempDir();
+    for (const name of names) {
+      mkdirSync(join(root, cycleAt(name)), { recursive: true });
+    }
+    writeAt(root, join('cycles', 'README.md'));
+    const found = plan(root);
+    expect(found).toHaveLength(names.length);
+    for (const name of names) {
+      const at = cycleAt(name);
+      expect(found).toContainEqual({ action: 'remove', label: 'cycles', at, path: join(root, at) });
+    }
+  });
+
+  it("plan(root, 'cycles') → cycles の行だけ", () => {
+    const only = 'cycles';
+    const name = '001-a';
+    const root = tempDir();
+    mkdirSync(join(root, cycleAt(name)), { recursive: true });
+    const at = cycleAt(name);
+    expect(plan(root, only)).toEqual([{ action: 'remove', label: only, at, path: join(root, at) }]);
+  });
+
+  it("plan(root, 'harness')（知らない label）→ []", () => {
+    const unknown = 'harness';
+    const root = tempDir();
+    mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
+    expect(plan(root, unknown)).toEqual([]);
+  });
+
+  it('何も無い root → []', () => {
+    const root = tempDir();
+    expect(plan(root)).toEqual([]);
+  });
+
+  it('at の昇順（作った順が逆でも） → plan が昇順で返す', () => {
+    const names = ['b', 'a'];
+    const root = tempDir();
+    for (const name of names) {
+      mkdirSync(join(root, cycleAt(name)), { recursive: true });
+    }
+    const found = plan(root);
+    const sorted = [...names].toSorted();
+    expect(found).toEqual(
+      sorted.map((name) => {
+        const at = cycleAt(name);
+        return { action: 'remove', label: 'cycles', at, path: join(root, at) };
+      }),
+    );
+  });
+});
+
+describe('replace', () => {
+  it('ROADMAP.md がある → 差し替える 1 行と、そのテンプレート', () => {
+    const root = tempDir();
+    writeAt(root, 'ROADMAP.md');
+    writeAt(root, 'rules/roadmap.md');
+    const found = plan(root);
+    expect(found).toEqual([
+      { action: 'replace', label: 'replace', at: 'ROADMAP.md', path: join(root, 'ROADMAP.md') },
+    ]);
+    expect(skeletonFor(root, 'ROADMAP.md')).toEqual({
+      file: 'rules/roadmap.md',
+      heading: '## Skeleton',
+      part: { kind: 'whole' },
+    });
+  });
+
+  it('DEFINITION.md は見出しで差し替える', () => {
+    const root = tempDir();
+    writeAt(root, 'DEFINITION.md');
+    writeAt(root, 'rules/definition.format.md');
+    expect(skeletonFor(root, 'DEFINITION.md')).toEqual({
+      file: 'rules/definition.format.md',
+      heading: '## Skeleton',
+      part: { kind: 'sections', headings: ['## Product', '### What'] },
+    });
+  });
+
+  it("plan(root, 'replace') → 差し替える行だけ", () => {
+    const root = tempDir();
+    mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
+    writeAt(root, 'ROADMAP.md');
+    const found = plan(root, 'replace');
+    expect(found.map((entry) => entry.at)).toEqual(['ROADMAP.md']);
+  });
+
+  it('ROADMAP.md が無い → 差し替える行を返さない', () => {
+    const root = tempDir();
+    writeAt(root, 'rules/roadmap.md');
+    expect(plan(root, 'replace')).toEqual([]);
+  });
+
+  it('テンプレートのファイルが無い → そのパスを入れて投げる', () => {
+    const root = tempDir();
+    writeAt(root, 'ROADMAP.md');
+    expect(() => skeletonFor(root, 'ROADMAP.md')).toThrow(/rules\/roadmap\.md/);
+  });
+});
+
+describe('remove', () => {
+  it('消した at を返し、2回目は []', () => {
+    const root = tempDir();
+    mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
+    const removing = plan(root).filter((entry) => entry.action === 'remove');
+    expect(remove(removing)).toEqual(removing.map((entry) => entry.at));
+    expect(plan(root)).toEqual([]);
+    expect(remove(removing)).toEqual([]);
+  });
+});
 
 // 入口は子プロセスで直に呼ぶ。`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない。
 
@@ -75,10 +206,6 @@ function baseScripts(): Record<string, string> {
     'test:run': 'vitest run',
     'test:related': 'vitest related --run',
   };
-}
-
-function makeCycleNames(): readonly string[] {
-  return ['001-a', '002-b'];
 }
 
 function writeVitestConfig(root: string): void {
