@@ -277,16 +277,26 @@ function stubTsc(root: string): void;
 ### Round 2
 
 - Stale:
+  - なし（fixed 2件のみを確認し、他は対象外としたため、該当なし）。
 - Unlisted:
+  - なし（同上）。
 - Gaps:
+  - なし（同上）。
 - Policy:
+  - なし（fixed 2件の差分はテスト名と断言の追加のみで、実装・判定設定の変更は見られないため）。
 - Unproven:
+  - なし
+  - 確認1: `scripts/checks/suppression-check.test.ts:55` は `(boundary) 正規表現の中の指令のない// → 報告しない` に狭まっており、入力 `const re = /ab//cd/;`（指令なし）＋ `toEqual([])` という裏づけと約束が一致する。理由：旧名の広い約束（正規表現一般）に対し、新名は「指令のない//」に限定し、指令なし入力で空という裏づけの範囲内に収まるため。
+  - 確認2: `scripts/checks.integration.test.ts:880` `(happy) 一時tsconfigの名前 → 時刻を含まない` に `expect(path).not.toMatch(/-[0-9]+\.json$/)`（および説明コメント）が足され、`Date.now()` のような10進数字列だけの名前は2つ目の断言で落ちる。理由：1つ目の形断言（`[0-9a-z]*`）だけでは数字列も通るが、2つ目が数字列のみを禁じるため、fixedの約束（10進時刻の混入は落ちる）通りになるため。
 - Noise:
+  - なし（同上）。
 - Doubts:
+  - `scripts/checks.integration.test.ts:880` の「時刻を含まない」は、`Date.now().toString(36)` のような英字混じりの時刻表現では `-[0-9]+\.json$` に当たらず緑を保つ。fixedの約束が10進に限定されているため finding とはしないが、名前の約束は依然広い。
+  - 同ケースの追加断言は、実装の乱数名 `Math.random().toString(36).slice(2)`（`scripts/checks/typecheck-staged.mjs:66`）が稀に数字のみになった場合に誤って落ちる可能性がある。確率は極めて低いため finding とはしないが、flake の有無は所有者の判断が要る。
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: 検査スクリプトのテストが design.md の Test cases と Structure に沿う。
+- Ran: `pnpm test:related scripts/checks.integration.test.ts scripts/checks/suppression-check.test.ts test/tsc.fixture.ts scripts/checks/checks.fixture.ts`、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check <同じ 4 ファイル>`、`pnpm format:check`（すべて緑、107 テスト）
+- Findings: なし
+- Doubts: なし
