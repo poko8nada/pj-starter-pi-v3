@@ -11,7 +11,7 @@ describe('adrSkeleton', () => {
 });
 
 describe('entrySkeleton', () => {
-  it('(happy) 骨組み → 見出しの順を持つ', () => {
+  it('(happy) 既定のentrySkeleton(1) → 見出しの順を持つ', () => {
     const skeleton = entrySkeleton(1);
     const headings = skeleton.split('\n').filter((line) => line.startsWith('#'));
     const expected = [
@@ -43,12 +43,12 @@ describe('checkEntry', () => {
     expect(checkEntry(markdown)).toEqual(['01: F3 is not weighed']);
   });
 
-  it('(happy) F のラベルを外した事実は、Decision に載らなくても通る', () => {
+  it('(happy) Fラベル無しの事実 → 抜けは空', () => {
     const markdown = entry(decision(carried), undefined, '- F1: 事実\n- 事実3');
     expect(checkEntry(markdown)).toEqual([]);
   });
 
-  it('(happy) Details のフェンス内の括弧は参照として数えない', () => {
+  it('(happy) Detailsフェンス内の括弧 → 参照として数えず抜けは空', () => {
     const markdown = entry(decision(carried)).replace('- 例', '- 例（C9, F9）');
     expect(checkEntry(markdown)).toEqual([]);
   });
@@ -132,14 +132,14 @@ describe('checkEntry の Type', () => {
 });
 
 describe('entrySkeleton の Type', () => {
-  it('(happy) Full → Type: _Full_ と Scope/Details の骨組み', () => {
+  it("(happy) entrySkeleton(1,'題名','Full') → Type: _Full_ と Scope/Details の骨組み", () => {
     const skeleton = entrySkeleton(1, '題名', 'Full');
     expect(skeleton).toContain('Type: _Full_');
     expect(skeleton).toContain('- In:');
     expect(skeleton).toContain('```text');
   });
 
-  it('(happy) Simple → Type: _Simple_ と Scope の _omission_、Details の _omission or if needed_', () => {
+  it("(happy) entrySkeleton(1,'題名','Simple') → Type: _Simple_ と Scope の _omission_、Details の _omission or if needed_", () => {
     const skeleton = entrySkeleton(1, '題名', 'Simple');
     expect(skeleton).toContain('Type: _Simple_');
     expect(skeleton).toContain('### Scope\n\n_omission_');

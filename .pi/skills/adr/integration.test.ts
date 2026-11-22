@@ -34,7 +34,7 @@ describe('createLeafDir', () => {
 });
 
 describe('dirNames', () => {
-  it('(happy) 両ルート → 名前を集める', () => {
+  it('(happy) 現行1件とarchive旧形1件 → 3名を集める', () => {
     const root = tempDir();
     const cyclesDir = join(root, 'cycles');
     const archiveDir = join(cyclesDir, 'archive');

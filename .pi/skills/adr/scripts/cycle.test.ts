@@ -56,7 +56,7 @@ describe('toYYMMDD', () => {
 });
 
 describe('nextNNN', () => {
-  it('(happy) 新形と合わない名前 → 最大 + 1', () => {
+  it('(happy) 新形1件と対象外1件 → 最大+1', () => {
     const names = ['261010-015-main', 'archive'];
     expect(nextNNN(names)).toBe(16);
   });
@@ -155,7 +155,7 @@ describe('lastEntryNumber', () => {
 });
 
 describe('setEntryType', () => {
-  it('(happy) Full → Type 行と Scope/Details を Full の形にし、題名を変える', () => {
+  it('(happy) setEntryType 2 を Full → Type行とScope/DetailsをFullの形にし題名を変える', () => {
     const markdown = appendEntry(adrSkeleton(7, '一', 'Simple'), 2, '二', 'Simple');
     const next = setEntryType(markdown, 2, '新', 'Full');
     expect(next).toContain('## 02: 新\n\nType: _Full_');
@@ -195,7 +195,7 @@ describe('setEntryType', () => {
     expect(next).toContain('- 決定\n  ```text\n  何か\n  ```');
   });
 
-  it('(error) ない番号 → 投げる', () => {
+  it('(error) ない番号9 → 投げる', () => {
     expect(() => setEntryType(adrSkeleton(7), 9, '新', 'Full')).toThrow(/entry not found/);
   });
 
@@ -213,7 +213,7 @@ describe('setEntryType', () => {
 });
 
 describe('setEntryTitle', () => {
-  it('(happy) 指定番号 → 題名を置き換える', () => {
+  it('(happy) 指定番号2 → 題名を置き換える', () => {
     const markdown = appendEntry(adrSkeleton(7), 2, '旧');
     const next = setEntryTitle(markdown, 2, '新');
     expect(next).toContain('## 02: 新');
@@ -221,13 +221,13 @@ describe('setEntryTitle', () => {
     expect(next).toContain('## 01: <トピック>');
   });
 
-  it('(error) ない番号 → 投げる', () => {
+  it('(error) ない番号9 → 投げる', () => {
     expect(() => setEntryTitle(adrSkeleton(7), 9, '新')).toThrow(/entry not found/);
   });
 });
 
 describe('deleteEntry', () => {
-  it('(happy) 指定番号 → 削除して振り直す', () => {
+  it('(happy) 指定番号2 → 削除して振り直す', () => {
     const markdown = appendEntry(appendEntry(adrSkeleton(7, '一'), 2, '二'), 3, '三');
     const next = deleteEntry(markdown, 2);
     expect(next).toContain('## 01: 一');
@@ -235,7 +235,7 @@ describe('deleteEntry', () => {
     expect(next).not.toContain('二');
   });
 
-  it('(error) ない番号 → 投げる', () => {
+  it('(error) ない番号9 → 投げる', () => {
     expect(() => deleteEntry(adrSkeleton(7), 9)).toThrow(/entry not found/);
   });
 });
