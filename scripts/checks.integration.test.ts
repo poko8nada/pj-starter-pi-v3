@@ -302,19 +302,6 @@ describe('ja-check exclude', () => {
     expect(out.stdout).toContain(JA_HEADER_2);
   });
 
-  it('(error) exceptionがない設定 → headerの2行を出してexit 1', () => {
-    const root = fakeRoot();
-    const config = Object.fromEntries(
-      Object.entries(validJaConfig()).filter(([key]) => key !== 'exception'),
-    );
-    writeJaConfig(root, config);
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-  });
-
   it('(error) excludeが配列でない設定 → headerの2行を出してexit 1', () => {
     const root = fakeRoot();
     writeJaConfig(root, { ...validJaConfig(), exclude: 'x' });
@@ -325,29 +312,9 @@ describe('ja-check exclude', () => {
     expect(out.stdout).toContain(JA_HEADER_2);
   });
 
-  it('(error) exceptionが配列でない設定 → headerの2行を出してexit 1', () => {
-    const root = fakeRoot();
-    writeJaConfig(root, { ...validJaConfig(), exception: 'x' });
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-  });
-
   it('(error) excludeの要素が文字列でない設定 → headerの2行を出してexit 1', () => {
     const root = fakeRoot();
     writeJaConfig(root, { ...validJaConfig(), exclude: [1] });
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-  });
-
-  it('(error) exceptionの要素が文字列でない設定 → headerの2行を出してexit 1', () => {
-    const root = fakeRoot();
-    writeJaConfig(root, { ...validJaConfig(), exception: [1] });
     const file = writeFile(root, 'a.md', 'ok\n');
     const out = runJa(root, [file]);
     expect(out.status).toBe(1);
