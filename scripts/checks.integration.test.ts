@@ -607,7 +607,7 @@ describe('suppression-check cli', () => {
     expect(out.stdout).toContain('a.ts:1:');
   });
 
-  it('(happy) 複数パスを順序通りに渡す → 行を並べ替えて2件出してexit 1', () => {
+  it('(happy) コード2件と対象外と存在しないパスの4件 → 2件だけを並べて出す', () => {
     const root = fakeRoot();
     writeTwoViolations(root);
     writeFile(root, 'c.md', '// eslint-disable-next-line max-params -- x\n');
@@ -621,7 +621,7 @@ describe('suppression-check cli', () => {
     expect(out.stdout.indexOf('a.ts:1:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
   });
 
-  it('(happy) 複数パスを逆順に渡す → 行を並べ替えて2件出してexit 1', () => {
+  it('(happy) コード2件を逆順で渡す → 並べ替えて2件を出す', () => {
     const root = fakeRoot();
     writeTwoViolations(root);
     const out = runCli(root, ['b.ts', 'a.ts']);
