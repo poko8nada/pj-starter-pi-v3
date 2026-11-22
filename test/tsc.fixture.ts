@@ -2,6 +2,7 @@
  * `tsc` のスタブを作る fixture（feature が所有しないホストの形）。
  *
  * テストの外から呼ばれても、`node_modules/.bin/tsc` を書くだけで、待ち続けずに返る。
+ * 拒否の例外は投げない。テストの外から呼ばれた場合も、与えられた root の下に書くだけである。
  */
 import { chmodSync } from 'node:fs';
 import { join } from 'node:path';
