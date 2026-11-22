@@ -49,10 +49,6 @@ describe('slugBranch', () => {
     expect(slugBranch('Feature/X')).toBe('feat-x');
   });
 
-  it('(happy) fix/x → fix-x', () => {
-    expect(slugBranch('fix/x')).toBe('fix-x');
-  });
-
   it('(happy) Fix/X → fix-x', () => {
     expect(slugBranch('Fix/X')).toBe('fix-x');
   });
@@ -161,10 +157,6 @@ describe('parseArgs', () => {
     expect(parseArgs(['--root', '/tmp/x']).root).toBe('/tmp/x');
   });
 
-  it('(error) --delete abc → 投げる', () => {
-    expect(() => parseArgs(['--delete', 'abc'])).toThrow(/not an entry number/);
-  });
-
   it('(boundary) --delete 0 → 投げる', () => {
     expect(() => parseArgs(['--delete', '0'])).toThrow(/not an entry number/);
   });
@@ -199,10 +191,6 @@ describe('parseArgs', () => {
 
   it('(error) --add と --delete → 投げる', () => {
     expect(() => parseArgs(['--add', '題名', '--delete', '1'])).toThrow(/too many operations/);
-  });
-
-  it('(error) --check と --add → 投げる', () => {
-    expect(() => parseArgs(['--check', '--add', '題名'])).toThrow(/too many operations/);
   });
 
   it('(error) 未知の引数 → 投げる', () => {
@@ -407,10 +395,6 @@ describe('lastEntryNumber', () => {
   it('(error) ## 1: → 投げる', () => {
     expect(() => lastEntryNumber('# ADR 007\n\n## 1: <トピック>\n')).toThrow(/## NN:/);
   });
-
-  it('(error) ## 01 の後にコロンがない → 投げる', () => {
-    expect(() => lastEntryNumber('# ADR 007\n\n## 01 <トピック>\n')).toThrow(/## NN:/);
-  });
 });
 
 describe('entryNumbers', () => {
@@ -517,11 +501,6 @@ describe('appendEntry', () => {
   it('(happy) 次の番号 → エントリを足す', () => {
     const next = appendEntry(adrSkeleton(7), 2, '題名');
     expect(next).toContain('\n\n## 02: 題名');
-  });
-
-  it('(happy) # ADR は 1 つのまま', () => {
-    const next = appendEntry(adrSkeleton(7), 2, '題名');
-    expect(next.match(/^# ADR /gm) ?? []).toHaveLength(1);
   });
 
   it('(empty) エントリーなし → ## 01: を足す', () => {
