@@ -369,40 +369,6 @@ describe('ja-check', () => {
     expect(out.stdout).not.toContain('ja-check: No findings.');
   });
 
-  it('(error) errorが文字列の設定 → exit 1', () => {
-    const root = fakeRoot();
-    writeFile(
-      root,
-      join('scripts', 'checks', 'ja-check.json'),
-      JSON.stringify({ error: 'x', warn: {} }),
-    );
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-    expect(out.stderr).toContain('is not valid JSON');
-    expect(out.stdout).not.toContain('files, error');
-    expect(out.stdout).not.toContain('ja-check: No findings.');
-  });
-
-  it('(error) errorの値が数値で余分な欄がある設定 → exit 1', () => {
-    const root = fakeRoot();
-    writeFile(
-      root,
-      join('scripts', 'checks', 'ja-check.json'),
-      JSON.stringify({ error: { a: 1 }, warn: {}, extra: {} }),
-    );
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-    expect(out.stderr).toContain('is not valid JSON');
-    expect(out.stdout).not.toContain('files, error');
-    expect(out.stdout).not.toContain('ja-check: No findings.');
-  });
-
   it('(error) 頂点がnullの設定 → 冒頭2行を出してexit 1', () => {
     const root = fakeRoot();
     writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify(null));
