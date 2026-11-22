@@ -209,58 +209,79 @@ adr の fixture に、テストの外から呼ばれたときの振る舞いを�
 
 ### Slice 1: 重複の削除
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 4e46447b
 - Stopped:
 
 ### Slice 2: Integration テストの分離
 
-- Findings:
+- Findings: なし
 - Unplanned:
-- Commit:
+  - adr の integration.test.ts に `./scripts/adr.mjs` の import を足した。移した CLI ケースが `adrSkeleton` を使うため。plan の import 一覧になかったが、なければ typecheck が通らない。
+  - 同ファイルに `entry`、`decision`、`carried` を複製した。移した `--check` ケースが Unit 側の helper に依存していたため。Unit 側はそのまま残した。
+  - plan の integration.test.ts に `./scripts/plan.mjs` の import を置かなかった。移した 4 件と `setupCycle` が使わないため。置くと lint が落ちる。
+- Commit: a1ceff5d
 - Stopped:
 
 ### Slice 3: ケース名の形式
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: ee1fe0f5
 - Stopped:
 
 ### Slice 4: Fixture のコメント
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 008e6bed
 - Stopped:
 
-### Cleanup: なし
+### Cleanup: 移動時に変わった前提値の復元
 
-- Findings:
+- Findings: なし
 - Unplanned:
+  - adr の integration.test.ts の `dirNames` ケースの `oldName` を `014-2026-10-09` に戻した。Slice 2 の移動時に `014-2026-09-20` に変わっていたため。値はテスト内で一貫していたので suite は通っていたが、plan の「移す」に合わせて元に戻した。
 
 ## Work Review
 
 ### Round 1
 
 - Stale:
+  - `.pi/skills/close/scripts/collect.test.ts:26` — ケース名が `writeClose が ## Collected に書く` とうたう一方、Slice 2 の移動で writeClose 系の断言はすべて integration 側へ移り、本文は `collectPlan` の 2 行だけになった。変更前は名前と本文が一致していたため、この stale は今回の diff が作った。理由：名前が検証していない振る舞いを約束すると、将来 writeClose が壊れても Unit が緑のまま通り、壊れに気づけない。
+    - fixed: ケース名を `(happy) review の指摘がある → collectPlan が拾う` に変えた。本文の 2 断言（finding と place）にだけ言及する形にした。
 - Unlisted:
+  - `.pi/skills/adr/integration.test.ts:41` — `oldName` が `014-2026-10-09` から `014-2026-09-20` に変わっているが、plan の Steps は「移す」だけであり、値の変更は `Files` にも `Steps` にも `Added` にもない。理由：前提値の無断変更は suite が通っても plan との対応を崩す。なお作業ツリーには `014-2026-10-09` への復元が未コミットで存在するが、審査対象の `aa38290b..HEAD` には含まれない。
+    - fixed: 作業ツリーの復元（`oldName` を `014-2026-10-09` に戻す）をこの round の commit に含める。
 - Gaps:
+  - なし
 - Policy:
+  - なし
 - Unproven:
+  - なし
 - Noise:
+  - なし
 - Doubts:
+  - `.pi/skills/close/integration.test.ts:17` の `(happy) Noの無いplan mdは見出しが `ADR 未特定` になる` と `.pi/skills/close/scripts/collect.test.ts:26` のケース名には `→` がなく、design.md の `(happy|error|empty|boundary) <given> → <result>` に厳密には沿わない。Slice 3 が改名対象を 2 件に絞った判断との関係を含め、直すかどうかは所有者の判断が必要。
+    - fixed: 2 件とも Slice 3 の形に直した。integration の 1 件は `(happy) Noの無いplan mdがある → 見出しが `ADR 未特定` になる`、Unit の 1 件は Stale 側の修正で `(happy) review の指摘がある → collectPlan が拾う` にした。
 
 ### Round 2
 
 - Stale:
+  - なし
 - Unlisted:
+  - なし
 - Gaps:
+  - なし
 - Policy:
+  - なし
 - Unproven:
+  - なし
 - Noise:
+  - なし
 - Doubts:
+  - Round 1 の指摘に対する `fixed:` の印がないため、検証対象はない。Round 1 の 2 件（Stale 1 件、Unlisted 1 件）の修正が出てから再検証が必要。
 
 ## Acceptance
 

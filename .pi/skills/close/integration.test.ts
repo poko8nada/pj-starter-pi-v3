@@ -14,7 +14,7 @@ describe('writeClose', () => {
     expect(text.indexOf(`### 01 ${planId}`)).toBeLessThan(text.indexOf('### 02 beta'));
   });
 
-  it('(happy) Noの無いplan mdは見出しが `ADR 未特定` になる', () => {
+  it('(happy) Noの無いplan mdがある → 見出しが `ADR 未特定` になる', () => {
     const cycle = cycleTree({
       plans: [{ file: planFile, doc: planDoc({ name: planId, notes: 'a hole' }) }],
     });

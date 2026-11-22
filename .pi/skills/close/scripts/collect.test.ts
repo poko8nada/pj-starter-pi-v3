@@ -23,7 +23,7 @@ describe('noOf', () => {
 });
 
 describe('collectPlan with review', () => {
-  it('review の指摘を collectPlan が拾い、writeClose が ## Collected に書く', () => {
+  it('(happy) review の指摘がある → collectPlan が拾う', () => {
     const doc = planDoc({ no: adrNo, name: planId, notes: 'なし', review: ['work review hole'] });
     const items = collectPlan(doc);
     expect(items.map((item) => item.finding)).toContain('work review hole');

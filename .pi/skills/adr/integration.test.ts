@@ -38,7 +38,7 @@ describe('dirNames', () => {
     const cyclesDir = join(root, 'cycles');
     const archiveDir = join(cyclesDir, 'archive');
     const cycleName = cycleDirName(15, '261010', 'main');
-    const oldName = '014-2026-09-20';
+    const oldName = '014-2026-10-09';
     mkdirSync(archiveDir, { recursive: true });
     mkdirSync(join(cyclesDir, cycleName));
     mkdirSync(join(archiveDir, oldName));
