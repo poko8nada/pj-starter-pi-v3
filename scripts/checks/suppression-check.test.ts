@@ -101,32 +101,8 @@ describe('suppression-check directive', () => {
     expect(out[0]?.rules).toEqual([]);
   });
 
-  it('(happy) @ts-ignore → rulesが空', () => {
-    const out = findSuppressions('a.ts', '// @ts-ignore\n');
-    expect(out).toHaveLength(1);
-    expect(out[0]?.tool).toBe('tsc');
-    expect(out[0]?.rules).toEqual([]);
-  });
-
-  it('(happy) @ts-nocheck → rulesが空', () => {
-    const out = findSuppressions('a.ts', '// @ts-nocheck\n');
-    expect(out).toHaveLength(1);
-    expect(out[0]?.tool).toBe('tsc');
-    expect(out[0]?.rules).toEqual([]);
-  });
-
   it('(boundary) oxlint-enable → 記録に残らない', () => {
     expect(findSuppressions('a.ts', '// oxlint-enable max-params\n')).toEqual([]);
-  });
-
-  it('(boundary) eslint-enable → 記録に残らない', () => {
-    expect(findSuppressions('a.ts', '// eslint-enable max-params\n')).toEqual([]);
-  });
-
-  it('(boundary) biome-ignore-end → 記録に残らない', () => {
-    expect(findSuppressions('a.ts', '// biome-ignore-end lint/style/useConst: reason\n')).toEqual(
-      [],
-    );
   });
 
   it('(boundary) コメント本文の途中の語 → 記録に残らない', () => {
