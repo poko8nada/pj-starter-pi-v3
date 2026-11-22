@@ -63,7 +63,7 @@ function validJaConfig(): JaTestConfig {
 }
 
 describe('ja-check', () => {
-  it('md内のwarn語 → warn行を出してexit 0', () => {
+  it('(happy) md内のwarn語 → warn行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const file = writeFile(root, 'a.md', `${WARN_WORD}\n`);
@@ -110,7 +110,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
   });
 
-  it('(happy) exceptionが骨組みで行が骨 → 例外に一致しないためwarn行を出してexit 0', () => {
+  it('(happy) exceptionが骨組みで行が骨 → warn行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, { ...validJaConfig(), exception: ['骨組み'] });
     const file = writeFile(root, 'a.md', `${WARN_WORD}\n`);
@@ -122,7 +122,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
   });
 
-  it('(happy) exceptionが入口で行が入り口 → 例外に一致しないためwarn語口の行を出してexit 0', () => {
+  it('(happy) exceptionが入口で行が入り口 → warn語「口」の行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, {
       ...validJaConfig(),
@@ -139,7 +139,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
   });
 
-  it('(happy) exceptionが骨組みで行が骨組みと骨 → 2つ目の骨を見落とさずにwarn行を1つ出してexit 0', () => {
+  it('(happy) exceptionが骨組みで行が骨組みと骨 → warn行を1つ出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, { ...validJaConfig(), exception: ['骨組み'] });
     const file = writeFile(root, 'a.md', '骨組みと骨\n');
@@ -151,7 +151,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
   });
 
-  it('md内のerror語 → error行を出してexit 1', () => {
+  it('(error) md内のerror語 → error行を出してexit 1', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const file = writeFile(root, 'a.md', `${ERROR_WORD}\n`);
@@ -166,7 +166,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 1, warn 0.');
   });
 
-  it('引数なし → サマリー行を出してexit 0', () => {
+  it('(empty) 引数なし → サマリー行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const out = runJa(root, []);
@@ -177,7 +177,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 0 files, error 0, warn 0.');
   });
 
-  it('読めないファイル → スキップしてサマリー行を出す', () => {
+  it('(boundary) 読めないファイルを渡す → スキップしてサマリー行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const missing = join(root, 'missing.md');
@@ -189,7 +189,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
   });
 
-  it('ja-check.json自体のerror語 → 報告しない', () => {
+  it('(happy) ja-check.json自体のerror語 → 報告せずにexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, {
       ...validJaConfig(),
@@ -204,20 +204,40 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: No findings.');
   });
 
-  it('単独引用の error 語 → 報告しない（3 つの引用符）', () => {
-    for (const quote of ["'", '`', '"']) {
-      const root = fakeRoot();
-      writeJaConfig(root, validJaConfig());
-      const file = writeFile(root, 'a.md', `${quote}${ERROR_WORD}${quote}\n`);
-      const out = runJa(root, [file]);
-      expect(out.status).toBe(0);
-      expect(out.stdout).not.toContain('[error]');
-      expect(out.stdout).toContain('ja-check: No findings.');
-      expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
-    }
+  it('(happy) error語を単一引用符で囲んだ行 → 報告せずにexit 0', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, validJaConfig());
+    const file = writeFile(root, 'a.md', `'${ERROR_WORD}'\n`);
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain('[error]');
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
   });
 
-  it('余分な文字付きの引用語 → 報告する', () => {
+  it('(happy) error語をバッククォートで囲んだ行 → 報告せずにexit 0', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, validJaConfig());
+    const file = writeFile(root, 'a.md', `\`${ERROR_WORD}\`\n`);
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain('[error]');
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
+  });
+
+  it('(happy) error語を二重引用符で囲んだ行 → 報告せずにexit 0', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, validJaConfig());
+    const file = writeFile(root, 'a.md', `"${ERROR_WORD}"\n`);
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain('[error]');
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
+  });
+
+  it('(happy) 引用語の前後に文字がある行 → warn行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const content = `it('${WARN_WORD}extra')\n`;
@@ -231,7 +251,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
   });
 
-  it('前後が長い行 → 前後10文字に切り詰めて報告する', () => {
+  it('(happy) 前後が長い行 → 前後10文字に切り詰めたwarn行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const prefix = 'x'.repeat(15);
@@ -250,26 +270,40 @@ describe('ja-check', () => {
 });
 
 describe('ja-check exclude', () => {
-  it('exclude が ROADMAP.md で引数が相対・絶対・./ → 報告せず exit 0', () => {
-    for (const form of ['relative', 'absolute', 'dot']) {
-      const root = fakeRoot();
-      writeJaConfig(root, { ...validJaConfig(), exclude: ['ROADMAP.md'] });
-      writeFile(root, 'ROADMAP.md', `${ERROR_WORD}\n`);
-      const arg =
-        form === 'relative'
-          ? 'ROADMAP.md'
-          : form === 'absolute'
-            ? join(root, 'ROADMAP.md')
-            : './ROADMAP.md';
-      const out = runJa(root, [arg]);
-      expect(out.status).toBe(0);
-      expect(out.stdout).not.toContain('[error]');
-      expect(out.stdout).toContain('ja-check: No findings.');
-      expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
-    }
+  it('(happy) excludeがROADMAP.mdで引数が相対パス → 報告せずにexit 0', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exclude: ['ROADMAP.md'] });
+    writeFile(root, 'ROADMAP.md', `${ERROR_WORD}\n`);
+    const out = runJa(root, ['ROADMAP.md']);
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain('[error]');
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
   });
 
-  it('(happy) excludeが**/affected/*.mdで行がcycles配下のaffected/01.mdのerror語 → 報告せずexit 0', () => {
+  it('(happy) excludeがROADMAP.mdで引数が絶対パス → 報告せずにexit 0', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exclude: ['ROADMAP.md'] });
+    writeFile(root, 'ROADMAP.md', `${ERROR_WORD}\n`);
+    const out = runJa(root, [join(root, 'ROADMAP.md')]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain('[error]');
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
+  });
+
+  it('(happy) excludeがROADMAP.mdで引数が./付き → 報告せずにexit 0', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exclude: ['ROADMAP.md'] });
+    writeFile(root, 'ROADMAP.md', `${ERROR_WORD}\n`);
+    const out = runJa(root, ['./ROADMAP.md']);
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain('[error]');
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
+  });
+
+  it('(happy) excludeが**/affected/*.mdで行がcycles配下のaffected/01.mdのerror語 → 報告せずにexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, { ...validJaConfig(), exclude: ['**/affected/*.md'] });
     const file = writeFile(
@@ -299,48 +333,75 @@ describe('ja-check exclude', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 1, warn 0.');
   });
 
-  it('(error) exclude または exception がない設定 → header の 2 行を出して exit 1', () => {
-    for (const missing of ['exclude', 'exception'] as const) {
-      const root = fakeRoot();
-      const config = Object.fromEntries(
-        Object.entries(validJaConfig()).filter(([key]) => key !== missing),
-      );
-      writeJaConfig(root, config);
-      const file = writeFile(root, 'a.md', 'ok\n');
-      const out = runJa(root, [file]);
-      expect(out.status).toBe(1);
-      expect(out.stdout).toContain(JA_HEADER_1);
-      expect(out.stdout).toContain(JA_HEADER_2);
-    }
+  it('(error) excludeがない設定 → headerの2行を出してexit 1', () => {
+    const root = fakeRoot();
+    const config = Object.fromEntries(
+      Object.entries(validJaConfig()).filter(([key]) => key !== 'exclude'),
+    );
+    writeJaConfig(root, config);
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
   });
 
-  it('(error) exclude または exception が配列でない設定 → header の 2 行を出して exit 1', () => {
-    for (const field of ['exclude', 'exception'] as const) {
-      const root = fakeRoot();
-      writeJaConfig(root, { ...validJaConfig(), [field]: 'x' });
-      const file = writeFile(root, 'a.md', 'ok\n');
-      const out = runJa(root, [file]);
-      expect(out.status).toBe(1);
-      expect(out.stdout).toContain(JA_HEADER_1);
-      expect(out.stdout).toContain(JA_HEADER_2);
-    }
+  it('(error) exceptionがない設定 → headerの2行を出してexit 1', () => {
+    const root = fakeRoot();
+    const config = Object.fromEntries(
+      Object.entries(validJaConfig()).filter(([key]) => key !== 'exception'),
+    );
+    writeJaConfig(root, config);
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
   });
 
-  it('(error) exclude または exception の要素が文字列でない設定 → header の 2 行を出して exit 1', () => {
-    for (const field of ['exclude', 'exception'] as const) {
-      const root = fakeRoot();
-      writeJaConfig(root, { ...validJaConfig(), [field]: [1] });
-      const file = writeFile(root, 'a.md', 'ok\n');
-      const out = runJa(root, [file]);
-      expect(out.status).toBe(1);
-      expect(out.stdout).toContain(JA_HEADER_1);
-      expect(out.stdout).toContain(JA_HEADER_2);
-    }
+  it('(error) excludeが配列でない設定 → headerの2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exclude: 'x' });
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+  });
+
+  it('(error) exceptionが配列でない設定 → headerの2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exception: 'x' });
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+  });
+
+  it('(error) excludeの要素が文字列でない設定 → headerの2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exclude: [1] });
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+  });
+
+  it('(error) exceptionの要素が文字列でない設定 → headerの2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exception: [1] });
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
   });
 });
 
 describe('ja-check', () => {
-  it('該当なしのmd → No findings行を出してexit 0', () => {
+  it('(empty) 該当なしのmd → No findings行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const file = writeFile(root, 'a.md', 'ok\n');
@@ -355,7 +416,7 @@ describe('ja-check', () => {
     expect(out.stdout).not.toContain('ja-check: No config.');
   });
 
-  it('設定なし → No config行をサマリーより前に出してexit 0', () => {
+  it('(empty) 設定なし → No config行をサマリーより前に出してexit 0', () => {
     const root = fakeRoot();
     const file = writeFile(root, 'a.md', `${ERROR_WORD}\n`);
     const out = runJa(root, [file]);
@@ -372,7 +433,7 @@ describe('ja-check', () => {
     expect(summaryAt).toBeGreaterThan(noConfigAt);
   });
 
-  it('壊れた設定 → exit 1', () => {
+  it('(error) 壊れた設定 → exit 1', () => {
     const root = fakeRoot();
     writeFile(root, join('scripts', 'checks', 'ja-check.json'), '{not json');
     const file = writeFile(root, 'a.md', 'ok\n');
@@ -385,34 +446,68 @@ describe('ja-check', () => {
     expect(out.stdout).not.toContain('ja-check: No findings.');
   });
 
-  it('キーや値の型が誤った設定 → exit 1', () => {
-    for (const bad of [
-      { error: 'x', warn: {} },
-      { error: { a: 1 }, warn: {}, extra: {} },
-    ]) {
-      const root = fakeRoot();
-      writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify(bad));
-      const file = writeFile(root, 'a.md', 'ok\n');
-      const out = runJa(root, [file]);
-      expect(out.status).toBe(1);
-      expect(out.stdout).toContain(JA_HEADER_1);
-      expect(out.stdout).toContain(JA_HEADER_2);
-      expect(out.stderr).toContain('is not valid JSON');
-      expect(out.stdout).not.toContain('files, error');
-      expect(out.stdout).not.toContain('ja-check: No findings.');
-    }
+  it('(error) errorが文字列の設定 → exit 1', () => {
+    const root = fakeRoot();
+    writeFile(
+      root,
+      join('scripts', 'checks', 'ja-check.json'),
+      JSON.stringify({ error: 'x', warn: {} }),
+    );
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+    expect(out.stderr).toContain('is not valid JSON');
+    expect(out.stdout).not.toContain('files, error');
+    expect(out.stdout).not.toContain('ja-check: No findings.');
   });
 
-  it('頂点が非レコードの設定 → 冒頭2行を出してexit 1', () => {
-    for (const bad of [null, [], 'x'] as const) {
-      const root = fakeRoot();
-      writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify(bad));
-      const file = writeFile(root, 'a.md', 'ok\n');
-      const out = runJa(root, [file]);
-      expect(out.status).toBe(1);
-      expect(out.stdout).toContain(JA_HEADER_1);
-      expect(out.stdout).toContain(JA_HEADER_2);
-    }
+  it('(error) errorの値が数値で余分な欄がある設定 → exit 1', () => {
+    const root = fakeRoot();
+    writeFile(
+      root,
+      join('scripts', 'checks', 'ja-check.json'),
+      JSON.stringify({ error: { a: 1 }, warn: {}, extra: {} }),
+    );
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+    expect(out.stderr).toContain('is not valid JSON');
+    expect(out.stdout).not.toContain('files, error');
+    expect(out.stdout).not.toContain('ja-check: No findings.');
+  });
+
+  it('(error) 頂点がnullの設定 → 冒頭2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify(null));
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+  });
+
+  it('(error) 頂点が配列の設定 → 冒頭2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify([]));
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+  });
+
+  it('(error) 頂点が文字列の設定 → 冒頭2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify('x'));
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
   });
 });
 
@@ -454,17 +549,31 @@ const SUPPRESSION_HEADER_1 =
 const SUPPRESSION_HEADER_2 = 'suppression-check: Fix the code, or ask the owner to allow it.';
 
 describe('suppression-check cli', () => {
-  it('cli: error 知らない --flag → exit 1 と stderr', () => {
-    for (const flag of ['--unknown', '--report=x', '--']) {
-      const root = fakeRoot();
-      writeAllow(root, []);
-      const out = runCli(root, [flag]);
-      expect(out.status).toBe(1);
-      expect(out.stderr).toContain('suppression-check: unknown argument');
-    }
+  it('(error) --unknownを渡す → exit 1とstderr', () => {
+    const root = fakeRoot();
+    writeAllow(root, []);
+    const out = runCli(root, ['--unknown']);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('suppression-check: unknown argument');
   });
 
-  it('cli: boundary 対象外の拡張子 → 飛ばす', () => {
+  it('(error) --report=xを渡す → exit 1とstderr', () => {
+    const root = fakeRoot();
+    writeAllow(root, []);
+    const out = runCli(root, ['--report=x']);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('suppression-check: unknown argument');
+  });
+
+  it('(error) --を渡す → exit 1とstderr', () => {
+    const root = fakeRoot();
+    writeAllow(root, []);
+    const out = runCli(root, ['--']);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('suppression-check: unknown argument');
+  });
+
+  it('(boundary) 対象外の拡張子を渡す → 飛ばしてexit 0', () => {
     const root = fakeRoot();
     writeAllow(root, []);
     writeFile(root, 'a.md', '// eslint-disable-next-line max-params -- x\n');
@@ -473,7 +582,7 @@ describe('suppression-check cli', () => {
     expect(out.stdout).toContain('0 files');
   });
 
-  it('cli: boundary 存在しないパス → 飛ばす', () => {
+  it('(boundary) 存在しないパスを渡す → 飛ばしてexit 0', () => {
     const root = fakeRoot();
     writeAllow(root, []);
     const out = runCli(root, ['missing.ts']);
@@ -481,7 +590,7 @@ describe('suppression-check cli', () => {
     expect(out.stdout).toContain('0 files');
   });
 
-  it('cli: error ディレクトリのパス → exit 1 と stderr', () => {
+  it('(error) ディレクトリのパスを渡す → exit 1とstderr', () => {
     const root = fakeRoot();
     writeAllow(root, []);
     writeFile(root, 'sub/a.ts', 'ok\n');
@@ -490,7 +599,7 @@ describe('suppression-check cli', () => {
     expect(out.stderr).toContain('not a file');
   });
 
-  it('cli: happy パスなし → 全体を集める', () => {
+  it('(happy) パスなし → 全体を集めてa.tsの行を出してexit 1', () => {
     const root = fakeRoot();
     writeViolationTree(root);
     const out = runCli(root, []);
@@ -498,29 +607,32 @@ describe('suppression-check cli', () => {
     expect(out.stdout).toContain('a.ts:1:');
   });
 
-  it('cli: happy 2 つのコードファイルと対象外のパスを 1 回で渡す → 2 件の行、件数、exit 1', () => {
+  it('(happy) 複数パスを順序通りに渡す → 行を並べ替えて2件出してexit 1', () => {
     const root = fakeRoot();
     writeTwoViolations(root);
     writeFile(root, 'c.md', '// eslint-disable-next-line max-params -- x\n');
-
-    const first = runCli(root, ['a.ts', 'b.ts', 'c.md', 'missing.ts']);
-    expect(first.status).toBe(1);
-    expect(first.stdout).toContain(
+    const out = runCli(root, ['a.ts', 'b.ts', 'c.md', 'missing.ts']);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(
       'a.ts:1: eslint-disable-next-line [eslint] max-params not allowed',
     );
-    expect(first.stdout).toContain('b.ts:1: @ts-expect-error [tsc] all not allowed');
-    expect(first.stdout).toContain('suppression-check: 2 files, 2 violations, 0 allowed.');
-    expect(first.stdout.indexOf('a.ts:1:')).toBeLessThan(first.stdout.indexOf('b.ts:1:'));
+    expect(out.stdout).toContain('b.ts:1: @ts-expect-error [tsc] all not allowed');
+    expect(out.stdout).toContain('suppression-check: 2 files, 2 violations, 0 allowed.');
+    expect(out.stdout.indexOf('a.ts:1:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
+  });
 
-    const reversed = runCli(root, ['b.ts', 'a.ts']);
-    expect(reversed.status).toBe(1);
-    expect(reversed.stdout).toContain('suppression-check: 2 files, 2 violations, 0 allowed.');
-    expect(reversed.stdout.indexOf('a.ts:1:')).toBeLessThan(reversed.stdout.indexOf('b.ts:1:'));
+  it('(happy) 複数パスを逆順に渡す → 行を並べ替えて2件出してexit 1', () => {
+    const root = fakeRoot();
+    writeTwoViolations(root);
+    const out = runCli(root, ['b.ts', 'a.ts']);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain('suppression-check: 2 files, 2 violations, 0 allowed.');
+    expect(out.stdout.indexOf('a.ts:1:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
   });
 });
 
 describe('suppression-check display', () => {
-  it('display: happy ホワイトリストにない → not allowed の行と件数、exit 1', () => {
+  it('(happy) ホワイトリストにない抑制 → not allowedの行と件数を出してexit 1', () => {
     const root = fakeRoot();
     writeViolationTree(root);
     const out = runCli(root, ['a.ts']);
@@ -533,7 +645,7 @@ describe('suppression-check display', () => {
     expect(out.stdout).toContain('suppression-check: 1 files, 1 violations, 0 allowed.');
   });
 
-  it('display: happy 項目は当たるが Reason がない → no Reason line の行と件数、exit 1', () => {
+  it('(happy) 項目は当たるがReasonがない抑制 → no Reason lineの行と件数を出してexit 1', () => {
     const root = fakeRoot();
     writeAllow(root, [{ path: 'a.ts', rules: ['max-params'] }]);
     writeFile(root, 'a.ts', 'const x = 1;\n// eslint-disable-next-line max-params -- x\n');
@@ -543,7 +655,7 @@ describe('suppression-check display', () => {
     expect(out.stdout).toContain('suppression-check: 1 files, 1 violations, 0 allowed.');
   });
 
-  it('display: happy すべて許可 → No findings. と件数、exit 0', () => {
+  it('(happy) すべて許可 → No findings.と件数を出してexit 0', () => {
     const root = fakeRoot();
     writeAllowedTree(root);
     const out = runCli(root, ['a.ts']);
@@ -552,7 +664,7 @@ describe('suppression-check display', () => {
     expect(out.stdout).toContain('suppression-check: 1 files, 0 violations, 1 allowed.');
   });
 
-  it('display: empty 抑制なし → No findings. と件数', () => {
+  it('(empty) 抑制なし → No findings.と件数を出してexit 0', () => {
     const root = fakeRoot();
     writeAllow(root, []);
     writeFile(root, 'a.ts', 'const x = 1;\n');
@@ -562,7 +674,7 @@ describe('suppression-check display', () => {
     expect(out.stdout).toContain('suppression-check: 1 files, 0 violations, 0 allowed.');
   });
 
-  it('display: happy ルールなし → all と書く', () => {
+  it('(happy) ルールなしの抑制 → allと書いてexit 1', () => {
     const root = fakeRoot();
     writeAllow(root, []);
     writeFile(root, 'a.ts', '// @ts-expect-error\n');
@@ -571,7 +683,7 @@ describe('suppression-check display', () => {
     expect(out.stdout).toContain('a.ts:1: @ts-expect-error [tsc] all not allowed');
   });
 
-  it('display: happy --report で許可済み → allowed の行', () => {
+  it('(happy) --reportで許可済みを渡す → allowedの行を出してexit 0', () => {
     const root = fakeRoot();
     writeAllowedTree(root);
     const out = runCli(root, ['--report', 'a.ts']);
@@ -579,7 +691,7 @@ describe('suppression-check display', () => {
     expect(out.stdout).toContain('a.ts:2: eslint-disable-next-line [eslint] max-params allowed');
   });
 
-  it('display: error 設定が壊れている → stderr と exit 1', () => {
+  it('(error) 設定が壊れている → stderrを出してexit 1', () => {
     const root = fakeRoot();
     writeFile(root, join('scripts', 'checks', 'suppression-check.json'), '{not json');
     writeFile(root, 'a.ts', 'const x = 1;\n');
@@ -607,7 +719,7 @@ function runTypecheck(root: string, env: Record<string, string> = {}): Typecheck
 }
 
 describe('typecheck', () => {
-  it('一覧の全部に tsconfig がある → どの範囲も ok の行を出す', () => {
+  it('(happy) 一覧の全部にtsconfigがある → どの範囲もokの行を出してexit 0', () => {
     const scope = '.pi';
     const rootName = 'root';
     const root = fakeRoot();
@@ -623,7 +735,7 @@ describe('typecheck', () => {
     expect(out.stdout).toContain(join(root, scope, 'tsconfig.json'));
   });
 
-  it('1 つの範囲が失敗する → その範囲だけ failed の行を出す', () => {
+  it('(error) 1つの範囲が失敗する → その範囲だけfailedの行を出してexit 1', () => {
     const scope = '.pi';
     const rootName = 'root';
     const root = fakeRoot();
@@ -637,7 +749,7 @@ describe('typecheck', () => {
     expect(out.stdout).toContain(statusLine(scope, FAILED));
   });
 
-  it('一覧にある範囲でも tsconfig が無ければ、その行を出さない', () => {
+  it('(boundary) 一覧の範囲にtsconfigがない → その行を出さずにexit 0', () => {
     const scope = '.pi';
     const missing = '.opencode';
     const root = fakeRoot();
@@ -651,23 +763,34 @@ describe('typecheck', () => {
     expect(out.stdout).not.toContain(missing);
   });
 
-  it('一覧が空、または一覧のファイルが無い → root の行だけを出し、exit 0', () => {
+  it('(empty) 一覧が空 → rootの行だけを出してexit 0', () => {
     const scope = '.pi';
     const rootName = 'root';
-    for (const form of ['empty', 'missing']) {
-      const root = fakeRoot();
-      stubTsc(root);
-      writeFile(root, 'tsconfig.json', '{}');
-      writeFile(root, join(scope, 'tsconfig.json'), '{}');
-      if (form === 'empty') writeScopes(root, []);
-      const out = runTypecheck(root);
-      expect(out.status).toBe(0);
-      expect(out.stdout).toContain(statusLine(rootName, OK));
-      expect(out.stdout).not.toContain(scope);
-    }
+    const root = fakeRoot();
+    stubTsc(root);
+    writeFile(root, 'tsconfig.json', '{}');
+    writeFile(root, join(scope, 'tsconfig.json'), '{}');
+    writeScopes(root, []);
+    const out = runTypecheck(root);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain(statusLine(rootName, OK));
+    expect(out.stdout).not.toContain(scope);
   });
 
-  it('scopes.json が JSON でない → exit 1 と理由の行', () => {
+  it('(empty) 一覧のファイルが無い → rootの行だけを出してexit 0', () => {
+    const scope = '.pi';
+    const rootName = 'root';
+    const root = fakeRoot();
+    stubTsc(root);
+    writeFile(root, 'tsconfig.json', '{}');
+    writeFile(root, join(scope, 'tsconfig.json'), '{}');
+    const out = runTypecheck(root);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain(statusLine(rootName, OK));
+    expect(out.stdout).not.toContain(scope);
+  });
+
+  it('(error) scopes.jsonがJSONでない → exit 1と理由の行', () => {
     const root = fakeRoot();
     stubTsc(root);
     writeFile(root, 'tsconfig.json', '{}');
@@ -697,31 +820,34 @@ function runStaged(root: string, args: readonly string[]): StagedRunOut {
 }
 
 describe('typecheck-staged', () => {
-  it('対象が無い → exit 0', () => {
+  it('(empty) 対象が無い → exit 0', () => {
     const root = fakeRoot();
     stubTsc(root);
     expect(runStaged(root, []).status).toBe(0);
   });
 
-  it('a.ts は対象で、a.md は対象外', () => {
+  it('(happy) a.tsを渡す → stubを回してexit 0', () => {
     const root = fakeRoot();
     stubTsc(root);
     writeFile(root, 'tsconfig.json', '{}');
     const ts = writeFile(root, 'a.ts');
-    const tsOut = runStaged(root, [ts]);
-    expect(tsOut.status).toBe(0);
-    expect(tsOut.stdout).toContain(STUB_MARK);
-    const mdRoot = fakeRoot();
-    stubTsc(mdRoot);
-    // tsconfig が無いと .md の除外と tsconfig の欠落を区別できないため置く
-    writeFile(mdRoot, 'tsconfig.json', '{}');
-    const md = writeFile(mdRoot, 'a.md', '# hi\n');
-    const mdOut = runStaged(mdRoot, [md]);
-    expect(mdOut.status).toBe(0);
-    expect(mdOut.stdout).not.toContain(STUB_MARK);
+    const out = runStaged(root, [ts]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain(STUB_MARK);
   });
 
-  it('一覧に .pi があるツリー → .pi の下は .pi の範囲で回る', () => {
+  it('(happy) a.mdを渡す → stubを回さずにexit 0', () => {
+    const root = fakeRoot();
+    stubTsc(root);
+    // tsconfig が無いと .md の除外と tsconfig の欠落を区別できないため置く
+    writeFile(root, 'tsconfig.json', '{}');
+    const md = writeFile(root, 'a.md', '# hi\n');
+    const out = runStaged(root, [md]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain(STUB_MARK);
+  });
+
+  it('(happy) 一覧に.piがあるツリー → .pi下の対象を.piの範囲で回してexit 0', () => {
     const scope = '.pi';
     const root = fakeRoot();
     stubTsc(root);
@@ -735,7 +861,7 @@ describe('typecheck-staged', () => {
     expect(out.stdout).toContain(join(root, scope));
   });
 
-  it('一覧に .pi が無ければ root の範囲で回る', () => {
+  it('(happy) 一覧に.piがないツリー → .pi下の対象をrootの範囲で回してexit 0', () => {
     const scope = '.pi';
     const other = '.opencode';
     const root = fakeRoot();
@@ -751,7 +877,7 @@ describe('typecheck-staged', () => {
     expect(out.stdout).not.toContain(join(root, scope));
   });
 
-  it('typecheck-staged: happy 一時 tsconfig の名前 → 時刻を含まない', () => {
+  it('(happy) 一時tsconfigの名前 → 時刻を含まない', () => {
     const root = fakeRoot();
     stubTsc(root);
     writeFile(root, 'tsconfig.json', '{}');
