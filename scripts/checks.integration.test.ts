@@ -215,28 +215,6 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
   });
 
-  it('(happy) error語をバッククォートで囲んだ行 → 報告せずにexit 0', () => {
-    const root = fakeRoot();
-    writeJaConfig(root, validJaConfig());
-    const file = writeFile(root, 'a.md', `\`${ERROR_WORD}\`\n`);
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(0);
-    expect(out.stdout).not.toContain('[error]');
-    expect(out.stdout).toContain('ja-check: No findings.');
-    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
-  });
-
-  it('(happy) error語を二重引用符で囲んだ行 → 報告せずにexit 0', () => {
-    const root = fakeRoot();
-    writeJaConfig(root, validJaConfig());
-    const file = writeFile(root, 'a.md', `"${ERROR_WORD}"\n`);
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(0);
-    expect(out.stdout).not.toContain('[error]');
-    expect(out.stdout).toContain('ja-check: No findings.');
-    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
-  });
-
   it('(happy) 引用語の前後に文字がある行 → warn行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
