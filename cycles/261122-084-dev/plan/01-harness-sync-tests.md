@@ -218,9 +218,9 @@ Integration の 24 件を `scripts/harness-sync.integration.test.ts` へ移す�
 
 ### Slice 1: 重複の削除
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: cc7d2f455b199d9f0fbf39acc95ea31888cfaa28
 - Stopped:
 
 ### Slice 2: Integration テストの分離
