@@ -36,7 +36,7 @@
 |     | 0.9.9 | _todo_ |              | high     | ミューテーションテストライブリ追加     |
 |     | 0.9.9 | _todo_ |              | low      | エージェントが使うスクリプトhelp       |
 |     | 0.9.9 | _todo_ |              | mid      | コードコメント、テスト説明の棚卸し     |
-| 043 | 0.9.8 | _todo_ |              | mid      | テストの整理                           |
+| 043 | 0.9.8 | wip    |              | mid      | テストの整理                           |
 | 042 | 0.9.8 | done   | 083-d        | low      | adrのsimpleは、detailのomitをやめる    |
 | 041 | 0.9.8 | done   | 081-d        | mid      | plan変更、design,formatの書き直し      |
 | 040 | 0.9.8 | done   | 079-d        | low      | コメント抑制の棚卸しと修正             |
@@ -73,7 +73,9 @@
 - ideas:
   - design.mdのテストの項目にこちらでてをいれたので、改めて調査し、修正と整理、削除。
   - タイトルの通り。preresearchに調査させて、対応したい。リサーチには必ずdesign.mdを渡すこと
-  - 複数回に分ける想定。1回目はpi/skillとscripts、ルート系（pi/extensionは除くという意味）
+  - 複数回に分ける想定。
+    - 1回目はpi/skillとscripts、ルート系（pi/extensionは除くという意味）
+    - 2回目は、pi/extension（consult以外）とtest/
 
 ### 0.9.8 042
 
