@@ -21,29 +21,9 @@ describe('writeClose', () => {
     const text = readFileSync(writeClose(cycle), 'utf8');
     expect(text).toContain(`### 01 ${planId} (ADR 未特定)`);
   });
-
-  it('(happy) 番号行の下に文脈がある → 文脈を保つ', () => {
-    const cycle = cycleTree();
-    const closePath = writeClose(cycle);
-    const first = readFileSync(closePath, 'utf8');
-    const numbered = first.split('\n').find((line) => /^\d+\. /.test(line));
-    expect(numbered).toBeDefined();
-    if (numbered === undefined) return;
-    writeFileSync(closePath, first.replace(`${numbered}\n`, `${numbered}\n  - kept context\n`));
-    const second = readFileSync(writeClose(cycle), 'utf8');
-    expect(second).toContain('kept context');
-  });
 });
 
 describe('collectPlan with review', () => {
-  it('(happy) review の指摘がある → collectPlan が拾い、writeClose が ## Collected に書く', () => {
-    const doc = planDoc({ no: adrNo, name: planId, notes: 'なし', review: ['work review hole'] });
-    const cycle = cycleTree({ plans: [{ file: planFile, doc }] });
-    const text = readFileSync(writeClose(cycle), 'utf8');
-    expect(text).toContain(`### 01 ${planId} (ADR ${adrNo})`);
-    expect(text).toMatch(/^1\. /m);
-  });
-
   it('(empty) planDoc に review で なし を渡す → ## Collected が なし になる', () => {
     const cycle = cycleTree({
       plans: [

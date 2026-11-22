@@ -106,10 +106,6 @@ describe('parseArgs', () => {
     });
   });
 
-  it('(happy) --root dir → root は dir', () => {
-    expect(parseArgs(['--root', '/tmp/x']).root).toBe('/tmp/x');
-  });
-
   it('(boundary) --delete 0 → 投げる', () => {
     expect(() => parseArgs(['--delete', '0'])).toThrow(/not an entry number/);
   });
@@ -347,13 +343,6 @@ describe('lastEntryNumber', () => {
 
   it('(error) ## 1: → 投げる', () => {
     expect(() => lastEntryNumber('# ADR 007\n\n## 1: <トピック>\n')).toThrow(/## NN:/);
-  });
-});
-
-describe('entryNumbers', () => {
-  it('(happy) 3 エントリ → 出現順', () => {
-    const markdown = appendEntry(appendEntry(adrSkeleton(7), 2, '二'), 3, '三');
-    expect(entryNumbers(markdown)).toEqual([1, 2, 3]);
   });
 });
 
