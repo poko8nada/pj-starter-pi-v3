@@ -1,0 +1,280 @@
+# PLAN `checks-tests`
+
+- ADR-No: 03
+- Place: worktree
+- Boundary Plans: なし
+
+## Goal
+
+検査スクリプトのテストが design.md の Test cases と Structure に沿う。
+
+## Refactor
+
+- Inside:
+  - Modules: `checks.fixture.ts` を 2 つに分ける。`writeScopes` は feature の root に残し、`stubTsc` は `test/tsc.fixture.ts` へ移す。`stubTsc` は feature が所有しないホストの `tsc` の形だからである。あわせて、3 つのテストを Integration と Unit に分ける。Integration は `scripts/checks.integration.test.ts` に置く。
+  - Dirs: なし
+- Outside:
+  - Extract: `test/tsc.fixture.ts`。`stubTsc` は feature が所有しない形であり、`test/` に置いて共有する。design.md の fixture の置き場所に沿う。
+  - Colocate: なし
+
+## Files
+
+```text
+.pi/
+  skills/
+    plan/
+      references/
+        design.md
+scripts/
+  checks.integration.test.ts   add
+  checks/
+    checks.fixture.ts          update
+    suppression-check.test.ts  update
+    ja-check.test.ts           drop
+    typecheck.test.ts          drop
+    typecheck-staged.test.ts   drop
+    ja-check.json
+    suppression-check.json
+    scopes.json
+test/
+  scripts.fixture.ts
+  tsc.fixture.ts               add
+```
+
+## 1.重複の削除
+
+同じ振る舞いと同じ結果を確かめる `ja-check` のケースを削る。
+
+### Types
+
+なし
+
+### Steps
+
+1. `scripts/checks/ja-check.test.ts`
+   1. drop: `(error) 余分な欄がある設定 → header の 2 行を出して exit 1`（`:289` と同じ設定のキー集合を検査する分岐）。
+
+### Policy
+
+- Allowed:
+  - 同じ振る舞いと同じ結果を確かめるケースを 1 つに絞ること（C4）。
+- Forbidden:
+  - 実装の振る舞いを変えること - テストの都合で `ja-check.mjs` を変えない。
+  - 判定の設定（`ja-check.json`、`suppression-check.json`、`scopes.json`）を変えること。
+
+### Verify
+
+- Always:
+  - `pnpm test:related scripts/checks/ja-check.test.ts`（関連がなければ `pnpm test:run`）
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check scripts/checks/ja-check.test.ts`
+  - `pnpm format:check`
+  - 変えたファイル全体と、明示されたファイルを読み、読む者の順に手順をたどり、番号、パス、名前、形を当て、不整合を直す
+- Added: なし
+
+## 2.Integration テストの分離
+
+Integration の 47 件を `scripts/checks.integration.test.ts` へ移す。
+
+### Types
+
+なし
+
+### Steps
+
+1. `scripts/checks.integration.test.ts`
+   1. add: `ja-check` の 24 件（スライス 1 で `:393` を削除した後の全ケース）を移す。
+   2. add: `suppression-check` の `cli` 6 件（`:368`、`:378`、`:387`、`:395`、`:404`、`:412`）と `display` 7 件（`:434`、`:447`、`:457`、`:466`、`:476`、`:485`、`:493`）を移す。
+   3. add: `typecheck` の 5 件（`:41`、`:57`、`:71`、`:85`、`:101`）を移す。
+   4. add: `typecheck-staged` の 5 件（`:38`、`:44`、`:62`、`:76`、`:92`）を移す。
+   5. update: describe の順は `ja-check`、`suppression-check`（cli と display）、`typecheck`、`typecheck-staged` とする。同名の helper は describe ごとに分ける（`run` は `runJa`、`runTypecheck`、`runStaged`、`RunOut` は `JaRun` など）。suppression の `runCli`、`writeAllow`、`writeAllowedTree`、`writeViolationTree`、`writeTwoViolations`、`HEADER_1`、`HEADER_2` は、cli と display の describe のそばに移す。import を新しい位置に合わせる（`../test/scripts.fixture.ts`、`./checks/checks.fixture.ts`、`node:child_process`、`node:path`）。
+2. `scripts/checks/ja-check.test.ts`
+   1. drop: 移した 24 件を消し、空になったらファイルを消す。
+3. `scripts/checks/typecheck.test.ts`
+   1. drop: 移した 5 件を消し、空になったらファイルを消す。
+4. `scripts/checks/typecheck-staged.test.ts`
+   1. drop: 移した 5 件を消し、空になったらファイルを消す。
+5. `scripts/checks/suppression-check.test.ts`
+   1. drop: 移した 13 件を消す。
+   2. update: cli と display の describe へ移した helper と import を、Unit から消す（`spawnSync`、`SCRIPT`、`runCli`、`writeAllow`、`writeAllowedTree`、`writeViolationTree`、`writeTwoViolations`、`HEADER_1`、`HEADER_2`）。
+
+### Policy
+
+- Allowed:
+  - Integration のケースを feature の親の dir に置くこと。
+  - Unit のケースを実装の隣に置くこと。
+  - 共有の `test/scripts.fixture.ts` をそのまま使うこと。
+- Forbidden:
+  - 実装の振る舞いを変えること - テストの都合で `ja-check.mjs`、`suppression-check.mjs`、`typecheck.mjs`、`typecheck-staged.mjs` を変えない。
+  - 判定の設定（`ja-check.json`、`suppression-check.json`、`scopes.json`）を変えること。
+
+### Verify
+
+- Always:
+  - `pnpm test:related scripts/checks.integration.test.ts scripts/checks/suppression-check.test.ts`（関連がなければ `pnpm test:run`）
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check scripts/checks.integration.test.ts scripts/checks/suppression-check.test.ts`
+  - `pnpm format:check`
+  - 変えたファイル全体と、明示されたファイルを読み、読む者の順に手順をたどり、番号、パス、名前、形を当て、不整合を直す
+- Added: なし
+
+## 3.Fixture の分割
+
+`checks.fixture.ts` から `stubTsc` を `test/tsc.fixture.ts` へ分ける。
+
+### Types
+
+```ts
+function stubTsc(root: string): void;
+```
+
+### Steps
+
+1. `test/tsc.fixture.ts`
+   1. add: `stubTsc` を `checks.fixture.ts` から移す。`node_modules/.bin/tsc` を作る。先頭に ``- テストの外から呼ばれても、`node_modules/.bin/tsc` を書くだけで、待ち続けずに返る。`` を書く。
+   2. update: `node:fs` の `chmodSync`、`node:path` の `join`、`./scripts.fixture.ts` の `writeFile` を import する。
+2. `scripts/checks/checks.fixture.ts`
+   1. drop: `stubTsc` を消し、`writeScopes` だけにする。
+   2. update: 使わなくなった `chmodSync` と `writeFile` の import を消す。
+3. `scripts/checks.integration.test.ts`
+   1. update: `stubTsc` を `../test/tsc.fixture.ts` から import する。
+
+### Policy
+
+- Allowed:
+  - `stubTsc`（feature が所有しない形）を `test/` に置くこと。
+  - 共有の `test/scripts.fixture.ts` をそのまま使うこと。
+- Forbidden:
+  - 実装の振る舞いを変えること - テストの都合で `ja-check.mjs`、`suppression-check.mjs`、`typecheck.mjs`、`typecheck-staged.mjs` を変えない。
+  - テストの外での呼び出しを検出する仕組みを足すこと - 開いたままにするリソースがなく、待ち続けないことで規則の主旨を満たす。
+
+### Verify
+
+- Always:
+  - `pnpm test:related test/tsc.fixture.ts scripts/checks/checks.fixture.ts scripts/checks.integration.test.ts`（関連がなければ `pnpm test:run`）
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check test/tsc.fixture.ts scripts/checks/checks.fixture.ts scripts/checks.integration.test.ts`
+  - `pnpm format:check`
+  - 変えたファイル全体と、明示されたファイルを読み、読む者の順に手順をたどり、番号、パス、名前、形を当て、不整合を直す
+- Added: なし
+
+## 4.ケースの形式
+
+ケース名を design.md の形式に直し、複数の前提を持つケースを前提ごとに分ける。
+
+### Types
+
+なし
+
+### Steps
+
+1. `scripts/checks.integration.test.ts`
+   1. update: 次の 11 件を、前提ごとに分けて、それぞれを `(kind) <given> → <result>` で名付ける。
+      - `ja-check` の `単独引用の error 語`（3 つの引用符）→ 3 ケース
+      - `ja-check` の `exclude が ROADMAP.md で引数が相対・絶対・./` → 3 ケース
+      - `ja-check` の `exclude または exception がない設定` → 2 ケース
+      - `ja-check` の `exclude または exception が配列でない設定` → 2 ケース
+      - `ja-check` の `exclude または exception の要素が文字列でない設定` → 2 ケース
+      - `ja-check` の `キーや値の型が誤った設定` → 2 ケース
+      - `ja-check` の `頂点が非レコードの設定` → 3 ケース
+      - `typecheck` の `一覧が空、または一覧のファイルが無い` → 2 ケース
+      - `typecheck-staged` の `a.ts は対象で、a.md は対象外` → 2 ケース
+      - `suppression-check` の `知らない --flag` → 3 ケース
+      - `suppression-check` の `2 つのコードファイルと対象外のパスを 1 回で渡す` → 2 ケース
+   2. update: 残るケースの名前を `(kind) <given> → <result>` に直す。対象は、名前が `(kind)` の形でないか、結果に理由句（「〜のため」「〜を見落とさずに」など）が混じるケースである。モジュール名の接頭辞（`scan:` など）は落とす。
+2. `scripts/checks/suppression-check.test.ts`
+   1. update: 次の 5 件を、前提ごとに分けて、それぞれを `(kind) <given> → <result>` で名付ける。
+      - `directive: happy oxlint の 3 形` → 3 ケース
+      - `directive: happy biome の 3 形` → 3 ケース
+      - `directive: happy @ts-expect-error、@ts-ignore、@ts-nocheck` → 3 ケース
+      - `directive: boundary -enable と -end` → 3 ケース
+      - `match: happy ルール名を持たない抑制を指令の名前で` → 2 ケース
+   2. update: 残るケースの名前を `(kind) <given> → <result>` に直す（scan、directive、rules、collect、config、match、reason の describe の全ケース）。モジュール名の接頭辞は落とす。
+
+### Policy
+
+- Allowed:
+  - ケース名を `(happy|error|empty|boundary) <given> → <result>` の形にすること。
+  - 1 ケースを前提ごとに分けること。
+  - not to test と断定できない 11 件の迷いを残すこと。
+- Forbidden:
+  - 実装の振る舞いを変えること - テストの都合で `ja-check.mjs`、`suppression-check.mjs`、`typecheck.mjs`、`typecheck-staged.mjs` を変えない。
+  - 判定の設定（`ja-check.json`、`suppression-check.json`、`scopes.json`）を変えること。
+
+### Verify
+
+- Always:
+  - `pnpm test:related scripts/checks.integration.test.ts scripts/checks/suppression-check.test.ts`（関連がなければ `pnpm test:run`）
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check scripts/checks.integration.test.ts scripts/checks/suppression-check.test.ts`
+  - `pnpm format:check`
+  - 変えたファイル全体と、明示されたファイルを読み、読む者の順に手順をたどり、番号、パス、名前、形を当て、不整合を直す
+- Added: なし
+
+## Notes
+
+### Slice 1: 重複の削除
+
+- Findings:
+- Unplanned:
+- Commit:
+- Stopped:
+
+### Slice 2: Integration テストの分離
+
+- Findings:
+- Unplanned:
+- Commit:
+- Stopped:
+
+### Slice 3: Fixture の分割
+
+- Findings:
+- Unplanned:
+- Commit:
+- Stopped:
+
+### Slice 4: ケースの形式
+
+- Findings:
+- Unplanned:
+- Commit:
+- Stopped:
+
+### Cleanup: なし
+
+- Findings:
+- Unplanned:
+
+## Work Review
+
+### Round 1
+
+- Stale:
+- Unlisted:
+- Gaps:
+- Policy:
+- Unproven:
+- Noise:
+- Doubts:
+
+### Round 2
+
+- Stale:
+- Unlisted:
+- Gaps:
+- Policy:
+- Unproven:
+- Noise:
+- Doubts:
+
+## Acceptance
+
+- Goal:
+- Ran:
+- Findings:
+- Doubts:

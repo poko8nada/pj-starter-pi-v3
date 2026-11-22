@@ -1,0 +1,279 @@
+# PLAN `harness-sync-tests`
+
+- ADR-No: 05
+- Place: worktree
+- Boundary Plans: なし
+
+## Goal
+
+harness-sync のテストが design.md の Test cases と Structure に沿う。
+
+## Refactor
+
+- Inside:
+  - Modules: `index.test.ts`、`collect/index.test.ts`、`list/index.test.ts`、`path/index.test.ts` の Integration のケースを `harness-sync.integration.test.ts` にまとめる。Integration の 24 件を feature の親の dir に置くためである。Unit のケースは `scripts/harness-sync/` に残す。
+  - Dirs: なし
+- Outside:
+  - Extract: なし
+  - Colocate: なし
+
+## Files
+
+```text
+.pi/
+  skills/
+    plan/
+      references/
+        design.md
+scripts/
+  harness-sync.integration.test.ts   add
+  harness-sync/
+    index.test.ts                    drop
+    collect/
+      index.test.ts                  drop
+    diff/
+      index.test.ts                  update
+    display/
+      index.test.ts                  update
+    list/
+      index.test.ts                  drop
+    path/
+      index.test.ts                  update
+    index.mjs
+    collect/index.mjs
+    diff/index.mjs
+    display/index.mjs
+    list/index.mjs
+    path/index.mjs
+    setting.json                     update
+test/
+  scripts.fixture.ts
+  temp-dir.ts
+package.json
+```
+
+## 1.重複の削除
+
+同じ振る舞いと同じ結果を確かめるケースを削り、重複する表示の断言を外す。
+
+### Types
+
+なし
+
+### Steps
+
+1. `scripts/harness-sync/collect/index.test.ts`
+   1. drop: `:24`（`:32` と同じ `ents.length === 0` の分岐）。
+2. `scripts/harness-sync/path/index.test.ts`
+   1. drop: `:19`（`:14` と同じ `~` の置換の分岐）。
+   2. drop: `:34`（`:29` と同じ相対パスの `resolve` の分岐）。
+3. `scripts/harness-sync/index.test.ts`
+   1. update: `:115` から表示の 2 行の断言を外し、`status 0` だけにする。
+
+### Policy
+
+- Allowed:
+  - 同じ振る舞いと同じ結果を確かめるケースを 1 つに絞ること。
+- Forbidden:
+  - 実装の振る舞いを変えること - テストの都合で `index.mjs`、`collect/index.mjs`、`path/index.mjs` を変えない。
+
+### Verify
+
+- Always:
+  - `pnpm test:related scripts/harness-sync/collect/index.test.ts scripts/harness-sync/path/index.test.ts scripts/harness-sync/index.test.ts`（関連がなければ `pnpm test:run`）
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check scripts/harness-sync/collect/index.test.ts scripts/harness-sync/path/index.test.ts scripts/harness-sync/index.test.ts`
+  - `pnpm format:check`
+  - 変えたファイル全体と、明示されたファイルを読み、読む者の順に手順をたどり、番号、パス、名前、形を当て、不整合を直す
+- Added: なし
+
+## 2.Integration テストの分離
+
+Integration の 24 件を `scripts/harness-sync.integration.test.ts` へ移す。
+
+### Types
+
+なし
+
+### Steps
+
+1. `scripts/harness-sync.integration.test.ts`
+   1. add: `index` の 10 件を移す。
+   2. add: `collect` の 5 件（`:24` を除く）を移す。
+   3. add: `list` の 4 件を移す。
+   4. add: `path` の 5 件（`:46`、`:54`、`:63`、`:76`、`:85`）を移す。
+   5. update: 移したケースの import のパスを新しい位置に合わせる（`../test/scripts.fixture.ts`、`../test/temp-dir.ts`、`./harness-sync/{index,collect,list,path}/index.mjs`）。describe の順は元のファイルの順（index、collect、list、path）とし、helper は使う describe のそばに置く。
+2. `scripts/harness-sync/index.test.ts`
+   1. drop: 移した 10 件を消し、`it` と `describe` がなくなったらファイルを消す。
+3. `scripts/harness-sync/collect/index.test.ts`
+   1. drop: 移した 5 件を消し、`it` と `describe` がなくなったらファイルを消す。
+4. `scripts/harness-sync/list/index.test.ts`
+   1. drop: 移した 4 件を消し、`it` と `describe` がなくなったらファイルを消す。
+5. `scripts/harness-sync/path/index.test.ts`
+   1. drop: 移した 5 件を消す。
+   2. update: 使わなくなった `resolveStarter` の import を消す。
+
+### Policy
+
+- Allowed:
+  - Integration のケースを feature の親の dir に置くこと。
+  - Unit のケースを実装の隣（`scripts/harness-sync/`）に置くこと。
+  - 共有の `test/scripts.fixture.ts` と `test/temp-dir.ts` をそのまま使うこと。
+- Forbidden:
+  - 実装の振る舞いを変えること - テストの都合で `index.mjs`、`collect/index.mjs`、`diff/index.mjs`、`display/index.mjs`、`list/index.mjs`、`path/index.mjs` を変えない。
+  - エラー経路のケースを統合して分岐を落とすこと - index のエラーは、それぞれ別の失敗の分岐を守っている。
+
+### Verify
+
+- Always:
+  - `pnpm test:related scripts/harness-sync.integration.test.ts scripts/harness-sync/path/index.test.ts`（関連がなければ `pnpm test:run`）
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check scripts/harness-sync.integration.test.ts scripts/harness-sync/path/index.test.ts`
+  - `pnpm format:check`
+  - 変えたファイル全体と、明示されたファイルを読み、読む者の順に手順をたどり、番号、パス、名前、形を当て、不整合を直す
+- Added: なし
+
+## 3.ケース名の形式
+
+ケース名を design.md の形式に直す。
+
+### Types
+
+なし
+
+### Steps
+
+1. `scripts/harness-sync.integration.test.ts`
+   1. update: 24 件のケース名を `(kind) <given> → <result>` に直す（index 10、collect 5、list 4、path 5）。kind は、正常な結果が 1 つのとき `(happy)`、エラーのとき `(error)`、空の入力のとき `(empty)`、境界のとき `(boundary)` とする。
+2. `scripts/harness-sync/diff/index.test.ts`
+   1. update: 4 件のケース名を `(kind) <given> → <result>` に直す。kind は、正常な結果が 1 つのとき `(happy)`、エラーのとき `(error)`、空の入力のとき `(empty)`、境界のとき `(boundary)` とする。例は `(happy) コピー元にだけある → copy に入る`。
+3. `scripts/harness-sync/display/index.test.ts`
+   1. update: 3 件のケース名を `(kind) <given> → <result>` に直す。kind は、正常な結果が 1 つのとき `(happy)`、エラーのとき `(error)`、空の入力のとき `(empty)`、境界のとき `(boundary)` とする。例は `(happy) missing と copy がある → 見出し、missing (n):、copy (n): の順に出る`。
+4. `scripts/harness-sync/path/index.test.ts`
+   1. update: 5 件のケース名を `(kind) <given> → <result>` に直す（`happy:`、`boundary:`、`error:` の形を `(kind)` に直す）。対象は、スライス 1 と 2 の後に残る `resolvePath` 4 件と `toHome` 1 件である。
+
+### Policy
+
+- Allowed:
+  - ケース名を `(happy|error|empty|boundary) <given> → <result>` の形にすること。
+  - not to test と断定できない 11 件の迷いを残すこと。
+  - ダミーデータの現在の形（factory と literal の併用）を保つこと。
+  - テスト内の helper（`run`、`writeList`、`pair`、`errorLines`、`snapTree`）をそのまま使うこと。
+  - 共有の `test/scripts.fixture.ts` と `test/temp-dir.ts` をそのまま使うこと。
+- Forbidden:
+  - 実装の振る舞いを変えること - テストの都合で `index.mjs`、`collect/index.mjs`、`diff/index.mjs`、`display/index.mjs`、`list/index.mjs`、`path/index.mjs` を変えない。
+  - エラー経路のケースを統合して分岐を落とすこと - index のエラーは、それぞれ別の失敗の分岐を守っている。
+
+### Verify
+
+- Always:
+  - `pnpm test:related scripts/harness-sync.integration.test.ts scripts/harness-sync/diff/index.test.ts scripts/harness-sync/display/index.test.ts`（関連がなければ `pnpm test:run`）
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check scripts/harness-sync.integration.test.ts scripts/harness-sync/diff/index.test.ts scripts/harness-sync/display/index.test.ts`
+  - `pnpm format:check`
+  - 変えたファイル全体と、明示されたファイルを読み、読む者の順に手順をたどり、番号、パス、名前、形を当て、不整合を直す
+- Added: なし
+
+## 4.setting.json の glob
+
+新しい Integration テストを harness-sync の copy と push に含める。
+
+### Types
+
+なし
+
+### Steps
+
+1. `scripts/harness-sync/setting.json`
+   1. update: `copy` の `scripts/harness-sync/*/*.test.ts` の次に `scripts/*.integration.test.ts` を足す。
+   2. update: `push` の `scripts/harness-sync/*/*.test.ts` の次に `scripts/*.integration.test.ts` を足す。
+
+      ```json
+      "scripts/*.integration.test.ts"
+      ```
+
+### Policy
+
+- Allowed:
+  - Integration テストの glob を `copy` と `push` に足すこと。
+- Forbidden:
+  - 既存の glob（`scripts/harness-sync/*.test.ts`、`scripts/checks`、`scripts/product-ready`）を消すこと - 既存のファイルを写せなくなる。
+  - 実装の振る舞いを変えること - テストの都合で `index.mjs`、`collect/index.mjs`、`diff/index.mjs`、`display/index.mjs`、`list/index.mjs`、`path/index.mjs` を変えない。
+
+### Verify
+
+- Always:
+  - `pnpm test:related scripts/harness-sync/setting.json`（関連がなければ `pnpm test:run`）
+  - `pnpm typecheck`
+  - `pnpm lint`
+  - `pnpm suppression-check scripts/harness-sync/setting.json`
+  - `pnpm format:check`
+  - 変えたファイル全体と、明示されたファイルを読み、読む者の順に手順をたどり、番号、パス、名前、形を当て、不整合を直す
+- Added: なし
+
+## Notes
+
+### Slice 1: 重複の削除
+
+- Findings:
+- Unplanned:
+- Commit:
+- Stopped:
+
+### Slice 2: Integration テストの分離
+
+- Findings:
+- Unplanned:
+- Commit:
+- Stopped:
+
+### Slice 3: ケース名の形式
+
+- Findings:
+- Unplanned:
+- Commit:
+- Stopped:
+
+### Slice 4: setting.json の glob
+
+- Findings:
+- Unplanned:
+- Commit:
+- Stopped:
+
+### Cleanup: なし
+
+- Findings:
+- Unplanned:
+
+## Work Review
+
+### Round 1
+
+- Stale:
+- Unlisted:
+- Gaps:
+- Policy:
+- Unproven:
+- Noise:
+- Doubts:
+
+### Round 2
+
+- Stale:
+- Unlisted:
+- Gaps:
+- Policy:
+- Unproven:
+- Noise:
+- Doubts:
+
+## Acceptance
+
+- Goal:
+- Ran:
+- Findings:
+- Doubts:
