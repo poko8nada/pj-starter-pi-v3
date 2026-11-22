@@ -3,9 +3,9 @@
     {
       "name": "research",
       "models": [
+        "opencode-go/deepseek-v4.1-flash:low",
         "opencode-go/muse-spark-1.3-contributor:high",
-        "opencode-go/hy4-flash-free:high",
-        "opencode-go/deepseek-v4.1-flash:low"
+        "opencode-go/hy4-flash-free:high"
       ],
       "tools": [
         "read",
@@ -30,8 +30,8 @@
     {
       "name": "review",
       "models": [
-        "opencode-go/muse-spark-1.3-contributor:high",
-        "opencode-go/deepseek-v4.1-flash:low"
+        "opencode-go/deepseek-v4.1-flash:low",
+        "opencode-go/muse-spark-1.3-contributor:high"
       ],
       "tools": ["bash", "read", "ls", "find", "grep", "web_search", "quick_edit", "target_edit"],
       "isolated": false,
@@ -59,8 +59,8 @@
     {
       "name": "trial",
       "models": [
-        "opencode-go/muse-spark-1.3-contributor:xhigh",
-        "opencode-go/deepseek-v4.1-flash:high"
+        "opencode-go/deepseek-v4.1-flash:high",
+        "opencode-go/muse-spark-1.3-contributor:xhigh"
       ],
       "tools": ["bash", "read", "ls", "find", "grep", "edit", "quick_edit", "target_edit", "write"],
       "isolated": true,
@@ -73,8 +73,8 @@
     {
       "name": "code",
       "models": [
-        "opencode-go/muse-spark-1.3-contributor:xhigh",
-        "opencode-go/deepseek-v4.1-flash:high"
+        "opencode-go/deepseek-v4.1-flash:high",
+        "opencode-go/muse-spark-1.3-contributor:xhigh"
       ],
       "tools": ["bash", "read", "ls", "find", "grep", "edit", "quick_edit", "target_edit", "write"],
       "isolated": true,
