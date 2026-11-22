@@ -18,6 +18,7 @@ export default defineConfig({
     restoreMocks: true, // vi.spyOn を各テスト前に元へ戻す
     unstubGlobals: true, // vi.stubGlobal を各テスト後に戻す
     unstubEnvs: true, // vi.stubEnv を各テスト後に戻す
+    // product-ready が全テストを外したとき、0 件でも失敗しない。
     passWithNoTests: true,
   },
 });
