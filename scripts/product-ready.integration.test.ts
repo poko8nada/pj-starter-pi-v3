@@ -40,7 +40,7 @@ function cycleAt(name: string): string {
 }
 
 describe('plan', () => {
-  it('cycles の 2 件を集め、README は入れない', () => {
+  it('(happy) cyclesに2件とREADMEがある → 2件を集めREADMEは入れない', () => {
     const names = makeCycleNames();
     const root = tempDir();
     for (const name of names) {
@@ -55,7 +55,7 @@ describe('plan', () => {
     }
   });
 
-  it("plan(root, 'cycles') → cycles の行だけ", () => {
+  it("(happy) plan(root, 'cycles') → cyclesの行だけ", () => {
     const only = 'cycles';
     const name = '001-a';
     const root = tempDir();
@@ -64,19 +64,19 @@ describe('plan', () => {
     expect(plan(root, only)).toEqual([{ action: 'remove', label: only, at, path: join(root, at) }]);
   });
 
-  it("plan(root, 'harness')（知らない label）→ []", () => {
+  it("(empty) plan(root, 'harness')（知らないlabel） → []", () => {
     const unknown = 'harness';
     const root = tempDir();
     mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
     expect(plan(root, unknown)).toEqual([]);
   });
 
-  it('何も無い root → []', () => {
+  it('(empty) 何も無いroot → []', () => {
     const root = tempDir();
     expect(plan(root)).toEqual([]);
   });
 
-  it('at の昇順（作った順が逆でも） → plan が昇順で返す', () => {
+  it('(boundary) atの昇順（作った順が逆でも） → planが昇順で返す', () => {
     const names = ['b', 'a'];
     const root = tempDir();
     for (const name of names) {
@@ -94,7 +94,7 @@ describe('plan', () => {
 });
 
 describe('replace', () => {
-  it('ROADMAP.md がある → 差し替える 1 行と、そのテンプレート', () => {
+  it('(happy) ROADMAP.mdがある → 差し替える1行とそのテンプレート', () => {
     const root = tempDir();
     writeAt(root, 'ROADMAP.md');
     writeAt(root, 'rules/roadmap.md');
@@ -109,7 +109,7 @@ describe('replace', () => {
     });
   });
 
-  it('DEFINITION.md は見出しで差し替える', () => {
+  it('(happy) DEFINITION.mdがある → 見出しで差し替える', () => {
     const root = tempDir();
     writeAt(root, 'DEFINITION.md');
     writeAt(root, 'rules/definition.format.md');
@@ -120,7 +120,7 @@ describe('replace', () => {
     });
   });
 
-  it("plan(root, 'replace') → 差し替える行だけ", () => {
+  it("(happy) plan(root, 'replace') → 差し替える行だけ", () => {
     const root = tempDir();
     mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
     writeAt(root, 'ROADMAP.md');
@@ -128,13 +128,13 @@ describe('replace', () => {
     expect(found.map((entry) => entry.at)).toEqual(['ROADMAP.md']);
   });
 
-  it('ROADMAP.md が無い → 差し替える行を返さない', () => {
+  it('(empty) ROADMAP.mdが無い → 差し替える行を返さない', () => {
     const root = tempDir();
     writeAt(root, 'rules/roadmap.md');
     expect(plan(root, 'replace')).toEqual([]);
   });
 
-  it('テンプレートのファイルが無い → そのパスを入れて投げる', () => {
+  it('(error) テンプレートのファイルが無い → そのパスを入れて投げる', () => {
     const root = tempDir();
     writeAt(root, 'ROADMAP.md');
     expect(() => skeletonFor(root, 'ROADMAP.md')).toThrow(/rules\/roadmap\.md/);
@@ -142,7 +142,7 @@ describe('replace', () => {
 });
 
 describe('remove', () => {
-  it('消した at を返し、2回目は []', () => {
+  it('(happy) 消したatを返す → 2回目は[]', () => {
     const root = tempDir();
     mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
     const removing = plan(root).filter((entry) => entry.action === 'remove');
@@ -360,7 +360,7 @@ function expectUnchanged(tree: Tree, before: Before): void {
 }
 
 describe('product-ready index', () => {
-  it('happy: --run → 目印の間に7件が入り、JSON が残る', () => {
+  it('(happy) --run → 目印の間に7件が入りJSONが残る', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG]);
     const names = makeCycleNames();
     expect(result.status).toBe(0);
@@ -391,7 +391,7 @@ describe('product-ready index', () => {
     expect(JSON.parse(readFileSync(join(tree.root, TEST_EXCLUDE_AT), 'utf8'))).toEqual([]);
   });
 
-  it('error: JSON が壊れている → 1行で exit 1、ツリーは変わらない', () => {
+  it('(error) JSONが壊れている → 1行でexit 1、ツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       writeFile(t.root, TEST_EXCLUDE_AT, '{not json');
     });
@@ -402,7 +402,7 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('--run → ROADMAP.md が rules/roadmap.md のテンプレートに置き換わる', () => {
+  it('(happy) --run → ROADMAP.mdがrules/roadmap.mdのテンプレートに置き換わる', () => {
     const { tree, result } = runOnTree([RUN_FLAG]);
     expect(result.status).toBe(0);
     const roadmap = readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8');
@@ -411,7 +411,7 @@ describe('product-ready index', () => {
     expect(roadmap).toContain('<何をするか。1 行>');
   });
 
-  it('--run → DEFINITION.md の Product と What だけが入れ替わる', () => {
+  it('(happy) --run → DEFINITION.mdのProductとWhatだけが入れ替わる', () => {
     const { tree, result } = runOnTree([RUN_FLAG]);
     expect(result.status).toBe(0);
     const definition = readFileSync(join(tree.root, 'DEFINITION.md'), 'utf8');
@@ -425,7 +425,7 @@ describe('product-ready index', () => {
     expect(definition).toContain('- reader: x');
   });
 
-  it('--run → README.md と README.ja.md が 1 つのテンプレートに置き換わる', () => {
+  it('(happy) --run → README.mdとREADME.ja.mdが1つのテンプレートに置き換わる', () => {
     const { tree, result } = runOnTree([RUN_FLAG]);
     expect(result.status).toBe(0);
     const readme = readFileSync(join(tree.root, 'README.md'), 'utf8');
@@ -437,7 +437,7 @@ describe('product-ready index', () => {
     expect(readmeJa.split('\n')[0]).toBe(readme.split('\n')[0]);
   });
 
-  it('--run → README.md と README.ja.md の ## What is in it の下に ### Product と ### Default がこの順で並ぶ', () => {
+  it('(happy) --run → README.mdとREADME.ja.mdの## What is in itの下に### Productと### Defaultがこの順で並ぶ', () => {
     const { tree, result } = runOnTree([RUN_FLAG]);
     expect(result.status).toBe(0);
     for (const name of ['README.md', 'README.ja.md']) {
@@ -451,7 +451,7 @@ describe('product-ready index', () => {
     }
   });
 
-  it('--run なし → 表示だけで、ツリーは変わらない', () => {
+  it('(happy) --runなし → 表示だけでツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([]);
     const names = makeCycleNames();
     expect(result.status).toBe(0);
@@ -462,7 +462,7 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('--only cycles 付き --run → cycles だけ消える', () => {
+  it('(happy) --only cycles付き--run → cyclesだけ消える', () => {
     const { tree, result } = runOnTree([RUN_FLAG, ONLY_FLAG, CYCLES_LABEL]);
     const names = makeCycleNames();
     expect(result.status).toBe(0);
@@ -484,7 +484,7 @@ describe('product-ready index', () => {
     expect(readTargets(tree.root)).toEqual(before.targets);
   });
 
-  it('(happy) 1 回目の --run で、表示の `headings:` 行と `### Default` の下の箇条書きの見出しが同じ順で並ぶ', () => {
+  it('(happy) 1回目の--run → 表示の`headings:`行と`### Default`の下の箇条書きの見出しが同じ順で並ぶ', () => {
     const { tree, result } = runOnTree([RUN_FLAG]);
     expect(result.status).toBe(0);
     const line = result.output.split('\n').find((entry) => entry.startsWith('headings: '));
@@ -508,13 +508,13 @@ describe('product-ready index', () => {
     expect(result.output).not.toContain('headings:');
   });
 
-  it('--only に値が無い → exit 1', () => {
+  it('(error) --onlyに値が無い → exit 1', () => {
     const { tree, before, result } = runOnTree([ONLY_FLAG]);
     expect(result.status).toBe(1);
     expectUnchanged(tree, before);
   });
 
-  it('未知の引数 → exit 1', () => {
+  it('(error) 未知の引数 → exit 1', () => {
     const unknown = '--bogus';
     const { tree, before, result } = runOnTree([unknown]);
     expect(result.status).toBe(1);
@@ -523,7 +523,7 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('差し替える対象が 1 つも無い → 何も書かずに exit 0 で終わる', () => {
+  it('(empty) 差し替える対象が1つも無い → 何も書かずにexit 0で終わる', () => {
     const root = fakeRoot();
     writePackageJson(root, baseScripts());
     writeVitestConfig(root);
@@ -533,7 +533,7 @@ describe('product-ready index', () => {
     expect(result.output).toContain('no replace to replace');
   });
 
-  it('テンプレートのファイルが無い → 1行のエラーで exit 1、ツリーは変わらない', () => {
+  it('(error) テンプレートのファイルが無い → 1行のエラーでexit 1、ツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       rmSync(join(t.root, 'rules/roadmap.md'));
     });
@@ -542,7 +542,7 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('テンプレートのブロックに ## Product が無い → 1行のエラーで exit 1、ツリーは変わらない', () => {
+  it('(error) テンプレートのブロックに## Productが無い → 1行のエラーでexit 1、ツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       writeFile(t.root, join('rules', 'definition.format.md'), SKELETON_WITHOUT_PRODUCT);
     });
@@ -578,21 +578,30 @@ describe('product-ready index exclude errors', () => {
     expectUnchanged(tree, before);
   });
 
-  it('error: JSON の形が正しくない（配列でない・要素が文字列でない） → 1 行で exit 1、ツリーは変わらない', () => {
-    for (const text of ['{"exclude": []}\n', '[".pi", 1]\n']) {
-      const { tree, before, result } = runOnTree([RUN_FLAG], (t) =>
-        writeFile(t.root, TEST_EXCLUDE_AT, text),
-      );
-      expect(result.status).toBe(1);
-      expect(result.output).toBe('');
-      expect(result.errors.trim().split('\n')).toHaveLength(1);
-      expect(result.errors).toContain('the test exclude is not valid:');
-      expectUnchanged(tree, before);
-    }
+  it('(error) JSONが配列でない → 1行でexit 1', () => {
+    const { tree, before, result } = runOnTree([RUN_FLAG], (t) =>
+      writeFile(t.root, TEST_EXCLUDE_AT, '{"exclude": []}\n'),
+    );
+    expect(result.status).toBe(1);
+    expect(result.output).toBe('');
+    expect(result.errors.trim().split('\n')).toHaveLength(1);
+    expect(result.errors).toContain('the test exclude is not valid:');
+    expectUnchanged(tree, before);
+  });
+
+  it('(error) JSONの要素が文字列でない → 1行でexit 1', () => {
+    const { tree, before, result } = runOnTree([RUN_FLAG], (t) =>
+      writeFile(t.root, TEST_EXCLUDE_AT, '[".pi", 1]\n'),
+    );
+    expect(result.status).toBe(1);
+    expect(result.output).toBe('');
+    expect(result.errors.trim().split('\n')).toHaveLength(1);
+    expect(result.errors).toContain('the test exclude is not valid:');
+    expectUnchanged(tree, before);
   });
 });
 describe('product-ready defaults', () => {
-  it('--run → README.md の ### Default の下に - <見出し名>: <説明> の5行が並ぶ', () => {
+  it('(happy) --run → README.mdの### Defaultの下に- <見出し名>: <説明>の5行が並ぶ', () => {
     const { tree, result } = runOnTree([RUN_FLAG]);
     expect(result.status).toBe(0);
     const lines = readFileSync(join(tree.root, 'README.md'), 'utf8').split('\n');
@@ -606,7 +615,7 @@ describe('product-ready defaults', () => {
     );
   });
 
-  it('--run → 日本語の README.ja.md でも --run → 同じ5行が並び、見出し名は英語で説明文は日本語', () => {
+  it('(happy) --run → 日本語のREADME.ja.mdでも同じ5行が並び見出し名は英語で説明文は日本語', () => {
     const { tree, result } = runOnTree([RUN_FLAG]);
     expect(result.status).toBe(0);
     const lines = readFileSync(join(tree.root, 'README.ja.md'), 'utf8').split('\n');
@@ -620,7 +629,7 @@ describe('product-ready defaults', () => {
     );
   });
 
-  it('## What is in it を持たない README で --run → 1行のエラーで exit 1、ツリーは変わらない', () => {
+  it('(error) ## What is in itを持たないREADMEで--run → 1行のエラーでexit 1、ツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       writeFile(t.root, 'README.md', brokenReadme('no-section'));
     });
@@ -630,7 +639,7 @@ describe('product-ready defaults', () => {
     expectUnchanged(tree, before);
   });
 
-  it('### の直後に段落がない README で --run → 1行のエラーで exit 1、ツリーは変わらない', () => {
+  it('(error) ###の直後に段落がないREADMEで--run → 1行のエラーでexit 1、ツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       writeFile(t.root, 'README.md', brokenReadme('missing-paragraph'));
     });
@@ -640,7 +649,7 @@ describe('product-ready defaults', () => {
     expectUnchanged(tree, before);
   });
 
-  it('### が1つだけの README で --run → 1行のエラーで exit 1、ツリーは変わらない', () => {
+  it('(error) ###が1つだけのREADMEで--run → 1行のエラーでexit 1、ツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       writeFile(t.root, 'README.md', brokenReadme('one-heading'));
     });
@@ -649,7 +658,7 @@ describe('product-ready defaults', () => {
     expectUnchanged(tree, before);
   });
 
-  it('--run なしの表示 → headings: <見出しの並び> の行が出る', () => {
+  it('(happy) --runなしの表示 → headings:<見出しの並び>の行が出る', () => {
     const { result } = runOnTree([]);
     expect(result.status).toBe(0);
     expect(result.output).toContain(`headings: ${SOURCE_HEADINGS.join(', ')}`);
