@@ -16,33 +16,34 @@ import {
 import { parseArgs, planLines, switchLines } from './cli.mjs';
 
 describe('switchLines', () => {
-  it('happy: JSON のパス、または空 → test-exclude と config の 2 行', () => {
-    for (const value of [
-      { exclude: 'scripts/product-ready/test-exclude.json', config: 'vitest.config.ts' },
-      { exclude: '', config: '' },
-    ]) {
-      expect(switchLines(value)).toEqual([
-        testExcludeLine(value.exclude),
-        configLine(value.config),
-      ]);
-    }
+  it('(happy) JSONのパス → test-excludeとconfigの2行', () => {
+    const value = {
+      exclude: 'scripts/product-ready/test-exclude.json',
+      config: 'vitest.config.ts',
+    };
+    expect(switchLines(value)).toEqual([testExcludeLine(value.exclude), configLine(value.config)]);
+  });
+
+  it('(empty) JSONが空 → test-excludeとconfigの2行', () => {
+    const value = { exclude: '', config: '' };
+    expect(switchLines(value)).toEqual([testExcludeLine(value.exclude), configLine(value.config)]);
   });
 });
 
 describe('planLines', () => {
-  it('空 → 消える物が無い旨の1行', () => {
+  it('(empty) 空 → 消える物が無い旨の1行', () => {
     const label = 'tests';
     expect(planLines([{ label, verb: 'remove' }], [])).toEqual([`no ${label} to remove`]);
   });
 
-  it('無い label → 表示だけ', () => {
+  it('(empty) 無いlabel → 表示だけ', () => {
     const missing = 'no-such-label';
     expect(planLines([{ label: missing, verb: 'replace' }], [])).toEqual([
       `no ${missing} to replace`,
     ]);
   });
 
-  it('2件 → 見出しと2件の3行', () => {
+  it('(happy) 2件 → 見出しと2件の3行', () => {
     const label = 'tests';
     const ats = ['a', 'b'];
     const entries = ats.map((at) => ({ label, at, path: `/${at}` }));
@@ -52,25 +53,25 @@ describe('planLines', () => {
     ]);
   });
 
-  it('空の label は1行、並びは labels のまま', () => {
-    const ordered = ['harness', 'tests', 'cycles'];
+  it('(happy) 空の label がある → 空の label ごとに 1 行を出す', () => {
     const label = 'tests';
     const at = 'a';
     const entries = [{ label, at, path: `/${at}` }];
     const lines = planLines(
-      ordered.map((name) => ({ label: name, verb: 'remove' as const })),
+      [
+        { label: 'harness', verb: 'remove' as const },
+        { label, verb: 'remove' as const },
+        { label: 'cycles', verb: 'remove' as const },
+      ],
       entries,
     );
-    const expected: readonly string[] = [
-      `no ${ordered[0]} to remove`,
-      countLine(label, entries.length),
-      indented(at),
-      `no ${ordered[2]} to remove`,
-    ];
-    expect(lines).toEqual([...expected]);
+    expect(lines).toContain('no harness to remove');
+    expect(lines).toContain(countLine(label, entries.length));
+    expect(lines).toContain(indented(at));
+    expect(lines).toContain('no cycles to remove');
   });
 
-  it('label ごとにまとめ、at を出す', () => {
+  it('(happy) labelごとにまとめる → atを出す', () => {
     const first = 'harness';
     const second = 'tests';
     const firstAt = 'a';
@@ -94,7 +95,7 @@ describe('planLines', () => {
     ]);
   });
 
-  it('見出し付き → headings の行を出す', () => {
+  it('(happy) 見出し付き → headingsの行を出す', () => {
     const label = 'tests';
     const at = 'a';
     const headings = ['Roadmap & Cycle', 'Agent'];
@@ -105,22 +106,22 @@ describe('planLines', () => {
 });
 
 describe('parseArgs', () => {
-  it('無し → 表示だけ', () => {
+  it('(empty) 無し → 表示だけ', () => {
     expect(parseArgs([])).toEqual({ run: false, only: undefined });
   });
 
-  it('旗あり → 実行する', () => {
+  it('(happy) 旗あり → 実行する', () => {
     expect(parseArgs([RUN_FLAG])).toEqual({
       run: true,
       only: undefined,
     });
   });
 
-  it('未知の引数 → 投げる', () => {
+  it('(error) 未知の引数 → 投げる', () => {
     expect(() => parseArgs(['--bogus'])).toThrow();
   });
 
-  it('旗と値の2語を読む', () => {
+  it('(happy) 旗と値の2語 → 読む', () => {
     const only = 'tests';
     expect(parseArgs([ONLY_FLAG, only])).toEqual({
       run: false,
@@ -128,7 +129,7 @@ describe('parseArgs', () => {
     });
   });
 
-  it('等号つきの1語も読む', () => {
+  it('(happy) 等号つきの1語 → 読む', () => {
     const only = 'tests';
     expect(parseArgs([onlyEquals(only)])).toEqual({
       run: false,
@@ -136,8 +137,11 @@ describe('parseArgs', () => {
     });
   });
 
-  it('値が無い → 投げる', () => {
+  it('(error) --onlyの値が無い → 投げる', () => {
     expect(() => parseArgs([ONLY_FLAG])).toThrow();
+  });
+
+  it('(empty) --only=の値が空 → 投げる', () => {
     expect(() => parseArgs([onlyEquals('')])).toThrow();
   });
 });

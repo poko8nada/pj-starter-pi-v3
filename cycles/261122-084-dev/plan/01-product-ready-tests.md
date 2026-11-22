@@ -218,48 +218,64 @@ function brokenReadme(kind: 'no-section' | 'missing-paragraph' | 'one-heading'):
 
 ### Slice 1: Integration テストの分離
 
-- Findings:
-- Unplanned:
-- Commit:
-- Stopped:
+- Findings: なし
+- Unplanned: なし
+- Commit: 4de1f3d4948fada7a2296cf303e2303676b5b90e
+- Stopped: なし
 
 ### Slice 2: ダミーデータの factory 化
 
-- Findings:
-- Unplanned:
-- Commit:
-- Stopped:
+- Findings: なし
+- Unplanned: なし
+- Commit: 7b441c165f6f058ec193a33227a28c19764266f0
+- Stopped: なし
 
 ### Slice 3: 並びの断言の削除
 
-- Findings:
-- Unplanned:
-- Commit:
-- Stopped:
+- Findings: なし
+- Unplanned: なし
+- Commit: fd55cb887d4c81ea2ccc4233b40f7f89aa5612e3
+- Stopped: なし
 
 ### Slice 4: ケースの形式
 
-- Findings:
+- Findings: なし
 - Unplanned:
-- Commit:
-- Stopped:
+  - `scripts/product-ready.integration.test.ts` の `happy: --run` と `error: JSON が壊れている` を `(happy)` と `(error)` に直した。plan の対象 19 件に入っていなかったが、`design.md` の `## Test cases` の形に合わせるため。挙動は変わらない。
+- Commit: 99cbd3e22e38d62419b3787622dd2e14efc4e919
+- Stopped: なし
 
-### Cleanup: なし
+### Cleanup: product-ready テストの重複確認
 
 - Findings:
-- Unplanned:
+  - targets の plan/replace/remove 11件 → keep。2件収集・only絞り・未知label・空root・昇順、whole/部分・only絞り・欠落・骨組み欠落、削除と2回目は前提が違い、順序は integration が見る対象のため重複なし。消えた振る舞い・分岐なし。
+  - index の --run/表示/only/再実行/headings/dry-run/引数エラー/対象なし/骨組み欠落 17件 → keep。7件書換え・空配列・壊れJSON・ROADMAP/DEFINITION/README置換え・順序・dry-run表示・only消去・再実行・headings一致・headingsなし・値なし・未知引数・対象なし・骨組み欠落で前提が違い、重複なし。
+  - index の exclude エラー 4件 → keep。目印欠落・JSONなし・配列でない・要素が文字列でないで分岐が違い、ループをほどいた分割のため重複なし。
+  - defaults の 6件 → keep。EN5行・JA5行・no-section・missing-paragraph・one-heading・dry-run headingsで前提が違い、EN/JAは別ファイルの data transfer のため重複なし。
+  - cli の switchLines/planLines/parseArgs 15件 → keep。空とパスの2行、空・未知label・2件・空label・まとめ・見出し、無し・旗・未知・2語・等号・値なし・空値で前提・分岐が違い、2語と等号・値なしと空値は別分岐のため重複なし。order の断言は slice 3 で外し済みで、まとめの label 順は grouping の振る舞いのため残す。
+  - 前提の隠しなし → keep。変える前提（壊れREADME・空JSON・欠落ファイル・only値）は各テストの setup に書き、変えない土台（makeTree・writeReplaceTargets・SOURCE_*・TEST_EXCLUDE_ENTRIES）は共有のまま。誰も跨ぎで書き換えない。
+  - Drop なし。同じ振る舞いの重複、消えた振る舞い・分岐、型や schema が settle する前提・誰も気づかない振る舞い・case の無い Add/Update/Drop は無い。
+  - Suite green: pnpm test:related scripts/product-ready.integration.test.ts scripts/product-ready/cli.test.ts 53 passed。
+- Unplanned: なし
 
 ## Work Review
 
 ### Round 1
 
 - Stale:
+  - なし: 頭注 `scripts/product-ready.integration.test.ts:1-10` は新位置・新importに書き換え済みで、旧 `scripts/product-ready/index.test.ts` / `targets.test.ts` への言及は残らない。`scripts/product-ready.integration.test.ts:155` は `scripts/product-ready.integration.test.ts:6-7` と一文重なるがセクション区切りの再掲で、文書・コメント・テストを古くしない。理由: 重複は削除しても良い程度で、Goalの Test cases / Structure を損なわない。
 - Unlisted:
+  - なし: `git diff aa38290b..HEAD --name-only` の3件 (`scripts/product-ready.integration.test.ts`、`scripts/product-ready/cli.test.ts`、`scripts/product-ready/targets.test.ts`) はいずれも `## Files` の add / update / drop (含 rename前 `scripts/product-ready/index.test.ts`) に指定済み。理由: `blocks.mjs` / `cli.mjs` / `index.mjs` / `targets.mjs` 等の実装変更は無く、Files外の変更は無い。
 - Gaps:
+  - なし: targets 11件 (`scripts/product-ready.integration.test.ts:42-153`) + index 27件 (`scripts/product-ready.integration.test.ts:362-666` 内計、分割+1込み) + cli 15件 (`scripts/product-ready/cli.test.ts:18-147`、分割+2込み) で元37件を維持し、全件が `(happy|error|empty|boundary) <given> → <result>` に沿う。Integrationは親dir直下にあり Structureを満たす。理由: 並び断言の削除はスライス3の明記通り (`scripts/product-ready/cli.test.ts:56-72` は指定コード通り) のため、計画決定により findingとしない。
 - Policy:
+  - なし: Forbiddenの「実装の振る舞いを変えること」を保ち、diffに `blocks.mjs` / `cli.mjs` / `index.mjs` / `targets.mjs` の変更は無い。「呼び出し検出の仕組み」の足しも無い。理由: Allowedの親dir配置・cli単体残留・333再実行残し (`scripts/product-ready.integration.test.ts:476`) ・262実物rules読み (`scripts/product-ready.integration.test.ts:242-246`) ・共有fixture使用を守る。
 - Unproven:
+  - なし: 分割 (`scripts/product-ready.integration.test.ts:581-601`、`scripts/product-ready/cli.test.ts:19-30,140-146`) は1入力1ケース化でむしろ強く、壊れれば落ちる。`brokenReadme` (`scripts/product-ready.integration.test.ts:273-287`) は元リテラルと等価のため、振る舞いが壊れれば赤くなる。理由: `scripts/product-ready/cli.test.ts:68-71` の `toContain` 弱化はスライス3 `### Steps` の指定コード通りのため、計画決定により findingとしない。
 - Noise:
+  - なし: `index === 1` (`scripts/product-ready.integration.test.ts:281`) ・ `SOURCE_HEADINGS[0]` (`scripts/product-ready.integration.test.ts:278`) ・ label文字列 (`scripts/product-ready/cli.test.ts:62-64` 等) はスライス2/4の Types / Stepsが明記指定した値のため、findingとしない。suppressionコメントの追加は無く、型・schemaが保証済みの自明なテストの新設も無い。理由: CLIの15件保持は Cleanupの keep判定済みのため、重複としない。
 - Doubts:
+  - `scripts/product-ready.integration.test.ts:505` の `(empty)` が妥当か: 入力は `[--only cycles]` で空でないが、結果の headings欠如を empty と見ている。同様に `scripts/product-ready.integration.test.ts:67` / `scripts/product-ready/cli.test.ts:39` も未知labelに `(empty)` を使う。理由: 計画切片4の kind規則は「空の入力」と書く一方、実際は空の結果にも `(empty)` を使う運用に見え、所有者の判断が要る。即時の修正は不要と判断し、findingとしない。
 
 ### Round 2
 
@@ -273,7 +289,7 @@ function brokenReadme(kind: 'no-section' | 'missing-paragraph' | 'one-heading'):
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: product-ready のテストが design.md の Test cases と Structure に沿う。
+- Ran: `pnpm test:related scripts/product-ready.integration.test.ts scripts/product-ready/cli.test.ts`、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check scripts/product-ready.integration.test.ts scripts/product-ready/cli.test.ts`、`pnpm format:check`（すべて緑、53 テスト）
+- Findings: なし
+- Doubts: なし
