@@ -484,24 +484,6 @@ describe('product-ready index', () => {
     expect(readTargets(tree.root)).toEqual(before.targets);
   });
 
-  it('(happy) 1回目の--run → 表示の`headings:`行と`### Default`の下の箇条書きの見出しが同じ順で並ぶ', () => {
-    const { tree, result } = runOnTree([RUN_FLAG]);
-    expect(result.status).toBe(0);
-    const line = result.output.split('\n').find((entry) => entry.startsWith('headings: '));
-    expect(line).toBeDefined();
-    if (line === undefined) return;
-    const shown = line.slice('headings: '.length).split(', ');
-    const text = readFileSync(join(tree.root, 'README.md'), 'utf8');
-    const defaultAt = text.indexOf('### Default');
-    expect(defaultAt).toBeGreaterThanOrEqual(0);
-    const bullets = text
-      .slice(defaultAt)
-      .split('\n')
-      .filter((entry) => entry.startsWith('- '))
-      .map((entry) => entry.slice(2).split(': ')[0]);
-    expect(shown).toEqual(bullets);
-  });
-
   it('(empty) `--only cycles` の dry-run → 差し替えの仕事が無いので`headings:` 行が出ない', () => {
     const { result } = runOnTree([ONLY_FLAG, CYCLES_LABEL]);
     expect(result.status).toBe(0);

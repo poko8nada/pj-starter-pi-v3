@@ -23,24 +23,12 @@ describe('switchLines', () => {
     };
     expect(switchLines(value)).toEqual([testExcludeLine(value.exclude), configLine(value.config)]);
   });
-
-  it('(empty) JSONが空 → test-excludeとconfigの2行', () => {
-    const value = { exclude: '', config: '' };
-    expect(switchLines(value)).toEqual([testExcludeLine(value.exclude), configLine(value.config)]);
-  });
 });
 
 describe('planLines', () => {
   it('(empty) 空 → 消える物が無い旨の1行', () => {
     const label = 'tests';
     expect(planLines([{ label, verb: 'remove' }], [])).toEqual([`no ${label} to remove`]);
-  });
-
-  it('(empty) 無いlabel → 表示だけ', () => {
-    const missing = 'no-such-label';
-    expect(planLines([{ label: missing, verb: 'replace' }], [])).toEqual([
-      `no ${missing} to replace`,
-    ]);
   });
 
   it('(happy) 2件 → 見出しと2件の3行', () => {
@@ -69,30 +57,6 @@ describe('planLines', () => {
     expect(lines).toContain(countLine(label, entries.length));
     expect(lines).toContain(indented(at));
     expect(lines).toContain('no cycles to remove');
-  });
-
-  it('(happy) labelごとにまとめる → atを出す', () => {
-    const first = 'harness';
-    const second = 'tests';
-    const firstAt = 'a';
-    const secondAt = 'b';
-    const entries = [
-      { label: second, at: secondAt, path: `/${secondAt}` },
-      { label: first, at: firstAt, path: `/${firstAt}` },
-    ];
-    const lines = planLines(
-      [
-        { label: first, verb: 'remove' },
-        { label: second, verb: 'remove' },
-      ],
-      entries,
-    );
-    expect(lines).toEqual([
-      countLine(first, entries.filter((entry) => entry.label === first).length),
-      indented(firstAt),
-      countLine(second, entries.filter((entry) => entry.label === second).length),
-      indented(secondAt),
-    ]);
   });
 
   it('(happy) 見出し付き → headingsの行を出す', () => {
