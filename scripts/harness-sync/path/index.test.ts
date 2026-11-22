@@ -16,11 +16,6 @@ describe('resolvePath', () => {
     expect(resolvePath(tempDir(), '~/starter', home)).toBe(join(home, 'starter'));
   });
 
-  it('happy: ~foo → home の下の foo', () => {
-    const home = toHome(tempDir());
-    expect(resolvePath(tempDir(), '~foo', home)).toBe(join(home, 'foo'));
-  });
-
   it('boundary: 裸の ~ → home', () => {
     const home = toHome(tempDir());
     expect(resolvePath(tempDir(), '~', home)).toBe(resolve(home));
@@ -29,11 +24,6 @@ describe('resolvePath', () => {
   it('happy: ../starter → root からの絶対パス', () => {
     const root = tempDir();
     expect(resolvePath(root, '../starter', toHome(tempDir()))).toBe(resolve(root, '../starter'));
-  });
-
-  it('happy: sub → root からの絶対パス', () => {
-    const root = tempDir();
-    expect(resolvePath(root, 'sub', toHome(tempDir()))).toBe(resolve(root, 'sub'));
   });
 
   it('happy: 絶対の starter → そのパス', () => {

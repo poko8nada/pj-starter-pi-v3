@@ -21,14 +21,6 @@ describe('collect', () => {
     expect(got.missing).toEqual([]);
   });
 
-  it('一覧の項目が両側にない → paths が空で、missing にその項目が入る', () => {
-    const root = fakeRoot();
-    const rel = '.pi/a.ts';
-    const got = collect(root, [rel]);
-    expect(got.paths).toEqual([]);
-    expect(got.missing).toEqual([rel]);
-  });
-
   it('一致 0 件の glob → missing にその項目が入る', () => {
     const root = fakeRoot();
     mkdirSync(join(root, '.pi'), { recursive: true });

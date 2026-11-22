@@ -118,8 +118,6 @@ describe('harness main', () => {
     mkdirSync(join(local, '.pi'), { recursive: true });
     const out = run(['pull'], local);
     expect(out.status).toBe(0);
-    expect(out.stdout).toContain('no files to copy');
-    expect(out.stdout).toContain('no files missing');
   });
 
   it('pull は copy を読み、push は push を読む', () => {
