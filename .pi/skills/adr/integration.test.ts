@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../test/temp-dir.ts';
 import { adrSkeleton } from './scripts/adr.mjs';
 import { cycleTree } from './scripts/cycle.fixture.ts';
+import { carried, decision, entry } from './scripts/entry.fixture.ts';
 import {
   appendEntry,
   createLeafDir,
@@ -78,53 +79,6 @@ describe('openCycleDir', () => {
     expect(openCycleDir(cyclesDir)).toBe(dirs[1]);
   });
 });
-
-const entry = (
-  decision: string,
-  context = '- C1: 前提\n- C2: 制約',
-  research = '- F1: 事実',
-  bodies: { details?: string; scope?: string } = {},
-) => {
-  const { details = '- 例\n  ```text\n  何か\n  ```', scope = '- In:\n  - format: 何か' } = bodies;
-  return `# ADR 001
-
-## 01: <トピック>
-
-Type: _Full_
-
-### Context
-
-${context}
-
-### Research & Trial
-
-${research}
-
-### Scope
-
-${scope}
-
-### Decision
-
-${decision}
-
-#### Details
-
-${details}
-
-### Definition
-
-- \`Unit.<name>\`(updated): 新しい行
-`;
-};
-
-const decision = (lines: string) => `- Status:
-- Main: この関心事は、何がどうなるか
-${lines}
-`;
-
-const carried =
-  '  - Add:\n      - 何か（C1, F1）\n- Policy:\n  - Allowed:\n    - 何か（C2）\n  - Forbidden:\n    - なし';
 
 describe('CLI', () => {
   const script = fileURLToPath(new URL('./scripts/index.mjs', import.meta.url));
