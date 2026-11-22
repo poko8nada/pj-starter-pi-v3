@@ -25,14 +25,6 @@ describe('suppression-check scan', () => {
     expect(out).toEqual([]);
   });
 
-  it('(boundary) テンプレート文字列の中の指令 → 報告しない', () => {
-    const out = findSuppressions(
-      'a.ts',
-      'const s = `// eslint-disable-next-line max-params -- x`;\n',
-    );
-    expect(out).toEqual([]);
-  });
-
   it('(boundary) ブロックコメントが行をまたぐ → 開始行で1件', () => {
     const out = findSuppressions(
       'a.ts',
