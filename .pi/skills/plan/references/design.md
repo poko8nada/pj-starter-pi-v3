@@ -60,6 +60,7 @@ Notes:
 
 - A case is `(happy|error|empty|boundary) <given> → <result>`.
 - `<given>` names a premise that can be built one way.
+- `(empty)` is for the empty input or the empty result.
 
 ### Unit test
 
