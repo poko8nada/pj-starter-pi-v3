@@ -146,33 +146,41 @@ vitest.config.ts            update
 ### Slice 1: 設定のテスト
 
 - Findings:
+  - なし
 - Unplanned:
-- Commit:
+  - なし
+- Commit: ad69b2a5213d284fbeff34e443e768730b72278f
 - Stopped:
+  - なし
 
 ### Slice 2: Fixture の振る舞い
 
 - Findings:
+  - なし
 - Unplanned:
-- Commit:
+  - なし
+- Commit: 5b17163c35fe2c5b39cbf5b078092f0234fd4889
 - Stopped:
+  - なし
 
 ### Cleanup: なし
 
 - Findings:
+  - なし
 - Unplanned:
+  - なし
 
 ## Work Review
 
 ### Round 1
 
-- Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
-- Doubts:
+- Stale: なし — `vitest.config.test.ts:1-22` の旧存在確認ケース削除と `vitest.config.ts:21-22` への理由コメント移設は計画どおりで、残った文書・コメントを陳腐化させない。`test/scripts.fixture.ts:15` の文言は計画の Steps と一字一句一致する。
+- Unlisted: なし — 差分（`test/scripts.fixture.ts`、`vitest.config.test.ts`、`vitest.config.ts` の3件）はいずれも計画の `## Files` に `update` として名前があり、計画外のファイル変更はない。
+- Gaps: なし — `vitest.config.test.ts:9-21` の2ケースは ADR Decision の `1` と空文字列を一前提ずつ確かめ、ケース名も `(happy|empty) <given> → <result>` の形で、Goal の Test cases と Structure（root 配置・`test/` 配置・helper 名維持）に沿う。`Verify Added: なし` のため追加の振る舞い確認の欠落もない。
+- Policy: なし — `vitest.config.ts:21-22` はコメント追加のみで設定値・関数不変（Forbidden の振る舞い変更なし）。`vitest.config.test.ts:10,17` は `vi.stubEnv` のみで `process.env` 直接代入・削除なし。検出仕組みの追加や `scripts.fixture.ts` の改名・移動もない。
+- Unproven: なし — 2ケースは `vi.stubEnv`→`vi.resetModules`→動的 `import` の順で分岐値を読み替え、`reporters` の不一致では落ちる。`afterEach`（`vitest.config.test.ts:4-7`）と `unstubEnvs: true` で隔離され、壊れた振る舞いのまま緑になるケースはない。
+- Noise: なし — `'1'`・`''`・`['verbose']`・`[['default', { summary: false }]]` は計画と ADR Details が決めた値であり指摘対象外。抑制コメント（linter/formatter/typecheck 抑止）は差分になく、単純存在確認は削除済み。
+- Doubts: なし
 
 ### Round 2
 
@@ -186,7 +194,7 @@ vitest.config.ts            update
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: 共通のテスト基盤が design.md の Test cases と Structure に沿う。
+- Ran: `pnpm test:related vitest.config.test.ts vitest.config.ts test/scripts.fixture.ts`、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check vitest.config.test.ts vitest.config.ts test/scripts.fixture.ts`、`pnpm format:check`（すべて緑）
+- Findings: なし
+- Doubts: なし
