@@ -269,23 +269,23 @@ adr の fixture に、テストの外から呼ばれたときの振る舞いを�
 ### Round 2
 
 - Stale:
-  - なし
+  - Round 1 の `fixed:` 1 件を確認済み。`.pi/skills/close/scripts/collect.test.ts:26` が `(happy) review の指摘がある → collectPlan が拾う` であり、本文は `collectPlan` の 2 断言（finding と place）のみで `writeClose` に触れないため、名前と本文が一致する。理由：名前が検証する振る舞いだけを約束する形に戻り、将来 writeClose が壊れても Unit が緑のまま通る状態が解消される。
 - Unlisted:
-  - なし
+  - Round 1 の `fixed:` 1 件を確認済み。`.pi/skills/adr/integration.test.ts:41` の `oldName` が `014-2026-10-09` であり、plan の「移す」（値変更なし）に合う。理由：作業ツリーは clean で復元が commit に含まれており、前提値の無断変更が残っていない。
 - Gaps:
-  - なし
+  - なし（`fixed:` の検証範囲では追加の欠落は見ない）。
 - Policy:
-  - なし
+  - なし（`fixed:` の検証範囲では規則違反は見ない）。
 - Unproven:
-  - なし
+  - なし（`fixed:` の検証範囲では裏付け不足は見ない）。
 - Noise:
-  - なし
+  - なし（`fixed:` の検証範囲では雑音は見ない）。
 - Doubts:
-  - Round 1 の指摘に対する `fixed:` の印がないため、検証対象はない。Round 1 の 2 件（Stale 1 件、Unlisted 1 件）の修正が出てから再検証が必要。
+  - Round 1 の `fixed:` 1 件を確認済み。`.pi/skills/close/integration.test.ts:17` が `(happy) Noの無いplan mdがある → 見出しが `ADR 未特定` になる` であり、Unit 側の 1 件は Stale と同じく `(happy) review の指摘がある → collectPlan が拾う` であるため、2 件とも design.md の `(happy|error|empty|boundary) <given> → <result>` の形に合う。理由：いずれも kind と `→` を備え、given と result が分かれている。疑義として残す事項はない。
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: サイクル系スキルのテストが design.md の Test cases と Structure に沿う。
+- Ran: `pnpm test:related .pi/skills/adr/integration.test.ts .pi/skills/adr/scripts/index.test.ts .pi/skills/adr/scripts/cycle.fixture.ts .pi/skills/plan/integration.test.ts .pi/skills/plan/scripts/index.test.ts .pi/skills/close/integration.test.ts .pi/skills/close/scripts/collect.test.ts`、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check <同じ 7 ファイル>`、`pnpm format:check`（すべて緑、115 テスト）
+- Findings: なし
+- Doubts: なし
