@@ -3,11 +3,11 @@ import { adrNo, normalPlan, planDoc, planFile, planId } from './collect.fixture.
 import { collectPlan, noOf, planName } from './collect.mjs';
 
 describe('planName', () => {
-  it('(happy) NN付きのファイル名から番号とidを出す', () => {
+  it('(happy) NN付き01-alpha.md → 番号とidを出す', () => {
     expect(planName(planFile)).toEqual({ nn: '01', id: planId });
   });
 
-  it('(error) 番号の無いファイル名では投げる', () => {
+  it('(error) 番号の無いalpha.md → 投げる', () => {
     expect(() => planName(`${planId}.md`)).toThrow();
   });
 });
@@ -17,7 +17,7 @@ describe('noOf', () => {
     expect(noOf(normalPlan)).toBe(adrNo);
   });
 
-  it('(empty) Noの無いplan mdはnullになる', () => {
+  it('(empty) Noの無いplan md → null', () => {
     expect(noOf(planDoc({ name: planId, notes: 'a hole' }))).toBeNull();
   });
 });

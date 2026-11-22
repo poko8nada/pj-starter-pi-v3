@@ -14,7 +14,7 @@ describe('writeClose', () => {
     expect(text.indexOf(`### 01 ${planId}`)).toBeLessThan(text.indexOf('### 02 beta'));
   });
 
-  it('(happy) Noの無いplan mdがある → 見出しが `ADR 未特定` になる', () => {
+  it('(empty) Noの無いplan md → 見出しが `ADR 未特定` になる', () => {
     const cycle = cycleTree({
       plans: [{ file: planFile, doc: planDoc({ name: planId, notes: 'a hole' }) }],
     });
@@ -38,7 +38,7 @@ describe('collectPlan with review', () => {
     expect(text).toContain('## Collected\n\nなし');
   });
 
-  it('(happy) 再実行で番号下の文脈を保つ → 鍵が `<plan id>:<line>` のままで文脈が残る', () => {
+  it('(happy) 追記文脈ありでplan追加 → 文脈を保ち2件になる', () => {
     const cycle = cycleTree({
       plans: [{ file: planFile, doc: planDoc({ no: adrNo, name: planId, notes: 'first hole' }) }],
       close: null,
