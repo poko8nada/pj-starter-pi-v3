@@ -115,15 +115,16 @@ describe('harness main', () => {
     expect(out.stdout).toContain('no files to copy');
   });
 
-  it('(empty) 両側のパスが空 → copy は 0 行で exit 0', () => {
+  it('(empty) 両側のパスが空 → 0 行で exit 0', () => {
     const { origin, local } = pair();
     mkdirSync(join(origin, '.pi'), { recursive: true });
     mkdirSync(join(local, '.pi'), { recursive: true });
     const out = run(['pull'], local);
     expect(out.status).toBe(0);
+    expect(out.stdout).toContain('no files to copy');
   });
 
-  it('(happy) pull と push で一覧を変える → 向きの一覧だけを読む', () => {
+  it('(happy) pull の一覧 → 向きの一覧だけを読む', () => {
     const { origin, local } = pair(['.pi/a.ts'], ['.pi/b.ts']);
     writeFile(origin, '.pi/a.ts', 'a\n');
     writeFile(origin, '.pi/b.ts', 'b\n');
@@ -131,6 +132,9 @@ describe('harness main', () => {
     expect(pullOut.status).toBe(0);
     expect(pullOut.stdout).toContain(indented('.pi/a.ts'));
     expect(pullOut.stdout).not.toContain(indented('.pi/b.ts'));
+  });
+
+  it('(happy) push の一覧 → 向きの一覧だけを読む', () => {
     const { local: pushLocal } = pair(['.pi/a.ts'], ['.pi/b.ts']);
     writeFile(pushLocal, '.pi/a.ts', 'a\n');
     writeFile(pushLocal, '.pi/b.ts', 'b\n');
@@ -208,7 +212,7 @@ describe('harness apply (--run)', () => {
     expect(readFileSync(join(origin, '.pi', 'a.ts'), 'utf8')).toBe('B\n');
   });
 
-  it('(happy) push --run → 逆の向きで同じ結果になる', () => {
+  it('(happy) push --run → originに写して exit 0', () => {
     const { origin, local } = pair(['.pi/a.ts'], ['.pi/a.ts', '.pi/extra.ts']);
     writeFile(local, '.pi/a.ts', 'A\n');
     writeFile(local, '.pi/extra.ts', 'extra\n');
@@ -284,14 +288,14 @@ describe('readList', () => {
     expect(() => readList(root)).toThrow(missing);
   });
 
-  it('(error) 一覧の starter が無い → 投げる', () => {
+  it('(error) 一覧の starter が無い → ファイルパス入りの1行エラーで投げる', () => {
     const root = fakeRoot();
     const file = join(root, 'scripts', 'harness-sync', 'setting.json');
     writeJson(root, 'scripts/harness-sync/setting.json', { copy: [] });
     expect(() => readList(root)).toThrow(file);
   });
 
-  it('(error) 一覧の copy が配列でない → 投げる', () => {
+  it('(error) 一覧の copy が配列でない → ファイルパス入りの1行エラーで投げる', () => {
     const root = fakeRoot();
     const file = join(root, 'scripts', 'harness-sync', 'setting.json');
     writeJson(root, 'scripts/harness-sync/setting.json', {
