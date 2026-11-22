@@ -1,20 +1,11 @@
 /**
  * `scripts/checks/suppression-check.mjs` の検出・収集・照合を試す（Unit）。
  *
- * 検出は文字列を `findSuppressions` に渡し、収集と照合は共有の `fakeRoot()` と
- * `writeFile`・`writeJson` で作った一時ツリーで試す。入口は `scripts/checks.integration.test.ts` で試す。
+ * 検出と照合は文字列を `findSuppressions` に渡して試す。入口は `scripts/checks.integration.test.ts` で試す。
  */
 
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile, writeJson } from '../../test/scripts.fixture.ts';
-import {
-  collectFiles,
-  findAll,
-  findSuppressions,
-  hasReason,
-  judge,
-  loadAllow,
-} from './suppression-check.mjs';
+import { findSuppressions, hasReason, judge } from './suppression-check.mjs';
 
 describe('suppression-check scan', () => {
   it('(boundary) 文字列の中の//と指令 → コメントとして読まず報告しない', () => {
@@ -140,86 +131,6 @@ describe('suppression-check rules', () => {
   });
 });
 
-describe('suppression-check collect', () => {
-  it('(happy) 8拡張子 → すべて集まる', () => {
-    const root = fakeRoot();
-    for (const name of ['a.js', 'b.jsx', 'c.ts', 'd.tsx', 'e.mts', 'f.cts', 'g.mjs', 'h.cjs']) {
-      writeFile(root, name);
-    }
-    const out = collectFiles(root);
-    expect(out).toContain('c.ts');
-    expect(out).toContain('a.js');
-    expect(out).toContain('h.cjs');
-  });
-
-  it('(happy) .piの中 → 集まる', () => {
-    const root = fakeRoot();
-    writeFile(root, '.pi/x.ts', 'ok\n');
-    expect(collectFiles(root)).toContain('.pi/x.ts');
-  });
-
-  it('(boundary) 生成物 → 飛ばす', () => {
-    const root = fakeRoot();
-    writeFile(root, 'node_modules/a.ts', 'ok\n');
-    writeFile(root, 'dist/a.ts', 'ok\n');
-    writeFile(root, '.next/a.ts', 'ok\n');
-    writeFile(root, '.git/a.ts', 'ok\n');
-    writeFile(root, 'keep.ts', 'ok\n');
-    const out = collectFiles(root);
-    expect(out).toEqual(['keep.ts']);
-  });
-
-  it('(empty) mdとjson → 集めない', () => {
-    const root = fakeRoot();
-    writeFile(root, 'a.md', '# hi\n');
-    writeFile(root, 'a.json', '{}\n');
-    expect(collectFiles(root)).toEqual([]);
-  });
-
-  it('(happy) findAll → (file,line)の順に並べる', () => {
-    const root = fakeRoot();
-    writeFile(root, 'b.ts', '// eslint-disable-next-line max-params -- x\n');
-    writeFile(root, 'a.ts', 'ok\n// eslint-disable-next-line max-params -- x\n');
-    const out = findAll(root);
-    expect(out.map((s) => `${s.file}:${s.line}`)).toEqual(['a.ts:2', 'b.ts:1']);
-    expect(out[0]?.before).toBe('ok');
-  });
-});
-
-describe('suppression-check config', () => {
-  it('(happy) 正しい形 → 読める', () => {
-    const root = fakeRoot();
-    writeJson(root, 'scripts/checks/suppression-check.json', {
-      allow: [{ path: 'src/*.ts', rules: ['max-params'] }],
-    });
-    expect(loadAllow(root)).toEqual([{ path: 'src/*.ts', rules: ['max-params'] }]);
-  });
-
-  it('(empty) 設定がない → 許可なし', () => {
-    expect(loadAllow(fakeRoot())).toEqual([]);
-  });
-
-  it('(error) allow以外の鍵 → 理由を持つエラー', () => {
-    const root = fakeRoot();
-    writeJson(root, 'scripts/checks/suppression-check.json', { allow: [], extra: 1 });
-    expect(reasonOf(() => loadAllow(root)).length).toBeGreaterThan(0);
-  });
-
-  it('(error) rulesが空 → 理由を持つエラー', () => {
-    const root = fakeRoot();
-    writeJson(root, 'scripts/checks/suppression-check.json', {
-      allow: [{ path: 'src/*.ts', rules: [] }],
-    });
-    expect(reasonOf(() => loadAllow(root)).length).toBeGreaterThan(0);
-  });
-
-  it('(error) JSONでない → 理由を持つエラー', () => {
-    const root = fakeRoot();
-    writeFile(root, 'scripts/checks/suppression-check.json', '{not json');
-    expect(reasonOf(() => loadAllow(root)).length).toBeGreaterThan(0);
-  });
-});
-
 describe('suppression-check match', () => {
   it('(happy) globが一致しReasonがある → allowed', () => {
     const record = findSuppressions('src/a.ts', '// eslint-disable-next-line max-params -- x\n')[0];
@@ -313,15 +224,3 @@ describe('suppression-check reason', () => {
     expect(hasReason('// Reason:   ')).toBe(false);
   });
 });
-
-function reasonOf(fn: () => unknown): string {
-  try {
-    fn();
-  } catch (error) {
-    if (error instanceof Error) {
-      return error.message;
-    }
-    return '';
-  }
-  return '';
-}

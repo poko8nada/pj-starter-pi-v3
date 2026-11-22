@@ -501,6 +501,97 @@ describe('suppression-check display', () => {
   });
 });
 
+describe('suppression-check files', () => {
+  it('(happy) 8つの拡張子 → 8ファイル', () => {
+    const root = fakeRoot();
+    for (const name of ['a.js', 'b.jsx', 'c.ts', 'd.tsx', 'e.mts', 'f.cts', 'g.mjs', 'h.cjs']) {
+      writeFile(root, name, 'ok\n');
+    }
+    const out = runCli(root, []);
+    expect(out.stdout).toContain('suppression-check: 8 files, 0 violations, 0 allowed.');
+  });
+
+  it('(happy) .piの中 → 1ファイル', () => {
+    const root = fakeRoot();
+    writeFile(root, '.pi/x.ts', 'ok\n');
+    const out = runCli(root, []);
+    expect(out.stdout).toContain('suppression-check: 1 files, 0 violations, 0 allowed.');
+  });
+
+  it('(boundary) 生成物 → 飛ばす', () => {
+    const root = fakeRoot();
+    writeFile(root, 'node_modules/a.ts', 'ok\n');
+    writeFile(root, 'dist/a.ts', 'ok\n');
+    writeFile(root, '.next/a.ts', 'ok\n');
+    writeFile(root, '.git/a.ts', 'ok\n');
+    writeFile(root, 'keep.ts', 'ok\n');
+    const out = runCli(root, []);
+    expect(out.stdout).toContain('suppression-check: 1 files, 0 violations, 0 allowed.');
+  });
+
+  it('(empty) mdとjson → 0ファイル', () => {
+    const root = fakeRoot();
+    writeFile(root, 'a.md', '# hi\n');
+    writeFile(root, 'a.json', '{}\n');
+    const out = runCli(root, []);
+    expect(out.stdout).toContain('suppression-check: 0 files, 0 violations, 0 allowed.');
+  });
+
+  it('(happy) findAll → (file,line)の順に並べる', () => {
+    const root = fakeRoot();
+    writeFile(root, 'b.ts', '// eslint-disable-next-line max-params -- x\n');
+    writeFile(root, 'a.ts', 'ok\n// eslint-disable-next-line max-params -- x\n');
+    const out = runCli(root, []);
+    expect(out.stdout.indexOf('a.ts:2:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
+  });
+
+  it('(happy) 正しい形の設定 → 1 allowed', () => {
+    const root = fakeRoot();
+    writeAllow(root, [{ path: 'src/*.ts', rules: ['max-params'] }]);
+    writeFile(
+      root,
+      'src/a.ts',
+      '// Reason: owner approved\n// eslint-disable-next-line max-params -- x\n',
+    );
+    const out = runCli(root, ['src/a.ts']);
+    expect(out.stdout).toContain('1 allowed');
+  });
+
+  it('(empty) 設定がない → 0 allowed', () => {
+    const root = fakeRoot();
+    writeFile(root, 'a.ts', 'ok\n');
+    const out = runCli(root, ['a.ts']);
+    expect(out.stdout).toContain('suppression-check: 1 files, 0 violations, 0 allowed.');
+  });
+
+  it('(error) allow以外の鍵 → 理由を出してexit 1', () => {
+    const root = fakeRoot();
+    writeJson(root, join('scripts', 'checks', 'suppression-check.json'), { allow: [], extra: 1 });
+    writeFile(root, 'a.ts', 'ok\n');
+    const out = runCli(root, ['a.ts']);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('suppression-check:');
+  });
+
+  it('(error) rulesが空 → 理由を出してexit 1', () => {
+    const root = fakeRoot();
+    writeJson(root, join('scripts', 'checks', 'suppression-check.json'), {
+      allow: [{ path: 'src/*.ts', rules: [] }],
+    });
+    const out = runCli(root, ['a.ts']);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('suppression-check:');
+  });
+
+  it('(error) JSONでない → 理由を出してexit 1', () => {
+    const root = fakeRoot();
+    writeFile(root, join('scripts', 'checks', 'suppression-check.json'), '{not json');
+    const out = runCli(root, ['a.ts']);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('suppression-check:');
+  });
+});
+
 const TYPECHECK_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'typecheck.mjs');
 
 interface TypecheckRunOut {
