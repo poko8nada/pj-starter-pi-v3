@@ -5,6 +5,7 @@
 // Skips files matching exclude without reading.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = process.cwd();
 const configPath = path.join(root, 'scripts', 'checks', 'ja-check.json');
@@ -117,9 +118,9 @@ function isExcluded(file) {
 // True when the hit at `at` with length `word.length` lies inside an exception word.
 // L is the exception length, N is the hit length; check each k in 0..L-N
 // whether line.slice(at - k, at - k + L) equals the exception word.
-function isCovered(line, at, word) {
+export function isCovered(line, at, word, exceptions) {
   const hitLen = word.length;
-  for (const exception of exceptionWords) {
+  for (const exception of exceptions) {
     const len = exception.length;
     if (len < hitLen) {
       continue;
@@ -149,7 +150,7 @@ function findUnquoted(line, word) {
     const before = line[at - 1];
     const after = line[at + word.length];
     const quoted = (before === "'" || before === '"' || before === '`') && before === after;
-    if (!quoted && !isCovered(line, at, word)) {
+    if (!quoted && !isCovered(line, at, word, exceptionWords)) {
       return at;
     }
     from = at + word.length;
@@ -162,49 +163,55 @@ function contextSnippet(line, word, at) {
   return `(…${before}[${word}]${after}…)`;
 }
 
-const files = process.argv.slice(2);
-let errors = 0;
-let warns = 0;
+function main() {
+  const files = process.argv.slice(2);
+  let errors = 0;
+  let warns = 0;
 
-printHeader();
+  printHeader();
 
-for (const file of files) {
-  if (isExcluded(file)) {
-    continue;
-  }
-  const abs = path.isAbsolute(file) ? file : path.join(root, file);
-  let content;
-  try {
-    content = fs.readFileSync(abs, 'utf8');
-  } catch {
-    continue;
-  }
-  const lines = content.split('\n');
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    for (const [word, replacement] of errorEntries) {
-      const at = findUnquoted(line, word);
-      if (at !== -1) {
-        console.log(
-          `${file}:${index + 1}: ${word} → ${replacement} [error] ${contextSnippet(line, word, at)}`,
-        );
-        errors += 1;
+  for (const file of files) {
+    if (isExcluded(file)) {
+      continue;
+    }
+    const abs = path.isAbsolute(file) ? file : path.join(root, file);
+    let content;
+    try {
+      content = fs.readFileSync(abs, 'utf8');
+    } catch {
+      continue;
+    }
+    const lines = content.split('\n');
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index];
+      for (const [word, replacement] of errorEntries) {
+        const at = findUnquoted(line, word);
+        if (at !== -1) {
+          console.log(
+            `${file}:${index + 1}: ${word} → ${replacement} [error] ${contextSnippet(line, word, at)}`,
+          );
+          errors += 1;
+        }
+      }
+      for (const [word, replacement] of warnEntries) {
+        const at = findUnquoted(line, word);
+        if (at !== -1) {
+          console.log(
+            `${file}:${index + 1}: ${word} → ${replacement} [warn] ${contextSnippet(line, word, at)}`,
+          );
+          warns += 1;
+        }
       }
     }
-    for (const [word, replacement] of warnEntries) {
-      const at = findUnquoted(line, word);
-      if (at !== -1) {
-        console.log(
-          `${file}:${index + 1}: ${word} → ${replacement} [warn] ${contextSnippet(line, word, at)}`,
-        );
-        warns += 1;
-      }
-    }
   }
+
+  if (errors + warns === 0) {
+    console.log('ja-check: No findings.');
+  }
+  console.log(`ja-check: ${files.length} files, error ${errors}, warn ${warns}.`);
+  return errors > 0 ? 1 : 0;
 }
 
-if (errors + warns === 0) {
-  console.log('ja-check: No findings.');
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exit(main());
 }
-console.log(`ja-check: ${files.length} files, error ${errors}, warn ${warns}.`);
-process.exit(errors > 0 ? 1 : 0);
