@@ -13,7 +13,7 @@ describe('planName', () => {
 });
 
 describe('noOf', () => {
-  it('plan mdのNoを読む', () => {
+  it('(happy) plan md の No 行 → No を読む', () => {
     expect(noOf(normalPlan)).toBe(adrNo);
   });
 

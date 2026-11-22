@@ -40,7 +40,7 @@ const setupCycle = () => {
 describe('CLI', () => {
   const script = fileURLToPath(new URL('./scripts/index.mjs', import.meta.url));
 
-  it('plan を作る → ファイルと Files ツリー', () => {
+  it('(happy) plan を作る → ファイルと Files ツリー', () => {
     const { root, cycleDir } = setupCycle();
     const done = spawnSync(
       process.execPath,
@@ -63,7 +63,7 @@ describe('CLI', () => {
     expect(markdown).toContain('```text\nsrc/\n  b/\n    c.ts\n  a.ts\nREADME.md\n```');
   });
 
-  it('開いたサイクルがない → 止まる', () => {
+  it('(error) 開いたサイクルがない → 止まる', () => {
     const root = tempDir();
     const done = spawnSync(
       process.execPath,
@@ -74,7 +74,7 @@ describe('CLI', () => {
     expect(`${done.stderr}${done.stdout}`).toMatch(/no open cycle/);
   });
 
-  it('ADR にないエントリ → 止まる', () => {
+  it('(error) ADR にないエントリ → 止まる', () => {
     const { root } = setupCycle();
     const done = spawnSync(
       process.execPath,
@@ -85,7 +85,7 @@ describe('CLI', () => {
     expect(`${done.stderr}${done.stdout}`).toMatch(/entry not found: 03/);
   });
 
-  it('plan が既にある → 止まる', () => {
+  it('(error) plan が既にある → 止まる', () => {
     const { root } = setupCycle();
     const args = [
       script,
