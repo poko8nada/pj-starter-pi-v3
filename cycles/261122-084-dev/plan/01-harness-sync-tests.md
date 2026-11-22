@@ -239,9 +239,9 @@ Integration の 24 件を `scripts/harness-sync.integration.test.ts` へ移す�
 
 ### Slice 4: setting.json の glob
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 424894e3c04a5b1a4d8e11d59ec025be82c3d18b
 - Stopped:
 
 ### Cleanup: なし
