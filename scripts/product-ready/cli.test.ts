@@ -31,7 +31,7 @@ describe('planLines', () => {
     expect(planLines([{ label, verb: 'remove' }], [])).toEqual([`no ${label} to remove`]);
   });
 
-  it('(happy) 2件 → 見出しと2件の3行', () => {
+  it('(happy) removeの2件 → 見出しと2件の3行', () => {
     const label = 'tests';
     const ats = ['a', 'b'];
     const entries = ats.map((at) => ({ label, at, path: `/${at}` }));
@@ -41,7 +41,7 @@ describe('planLines', () => {
     ]);
   });
 
-  it('(happy) 空の label がある → 空の label ごとに 1 行を出す', () => {
+  it('(happy) harnessとcyclesが空でtests1件 → 空ごとに1行とtestsの2行', () => {
     const label = 'tests';
     const at = 'a';
     const entries = [{ label, at, path: `/${at}` }];
@@ -59,7 +59,7 @@ describe('planLines', () => {
     expect(lines).toContain('no cycles to remove');
   });
 
-  it('(happy) 見出し付き → headingsの行を出す', () => {
+  it('(happy) 1件のheadings付き → headings行を出す', () => {
     const label = 'tests';
     const at = 'a';
     const headings = ['Roadmap & Cycle', 'Agent'];
@@ -70,22 +70,22 @@ describe('planLines', () => {
 });
 
 describe('parseArgs', () => {
-  it('(empty) 無し → 表示だけ', () => {
+  it('(empty) 引数無し → run:falseでonly無し', () => {
     expect(parseArgs([])).toEqual({ run: false, only: undefined });
   });
 
-  it('(happy) 旗あり → 実行する', () => {
+  it('(happy) --runあり → 実行する', () => {
     expect(parseArgs([RUN_FLAG])).toEqual({
       run: true,
       only: undefined,
     });
   });
 
-  it('(error) 未知の引数 → 投げる', () => {
+  it('(error) --bogus → 投げる', () => {
     expect(() => parseArgs(['--bogus'])).toThrow();
   });
 
-  it('(happy) 旗と値の2語 → 読む', () => {
+  it('(happy) --onlyと値の2語 → onlyに読む', () => {
     const only = 'tests';
     expect(parseArgs([ONLY_FLAG, only])).toEqual({
       run: false,
@@ -93,7 +93,7 @@ describe('parseArgs', () => {
     });
   });
 
-  it('(happy) 等号つきの1語 → 読む', () => {
+  it('(happy) --only=値の1語 → onlyに読む', () => {
     const only = 'tests';
     expect(parseArgs([onlyEquals(only)])).toEqual({
       run: false,
