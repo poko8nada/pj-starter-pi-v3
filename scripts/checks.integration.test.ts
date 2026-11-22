@@ -146,7 +146,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
   });
 
-  it('(happy) 引用語の前後に文字がある行 → warn行を出してexit 0', () => {
+  it("(happy) it('骨extra')の行 → warn行を出してexit 0", () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const content = `it('${WARN_WORD}extra')\n`;
@@ -160,7 +160,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
   });
 
-  it('(happy) 前後が長い行 → 前後10文字に切り詰めたwarn行を出してexit 0', () => {
+  it('(happy) 前後が15文字の行 → 前後10文字に切り詰めたwarn行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
     const prefix = 'x'.repeat(15);
@@ -373,7 +373,7 @@ describe('suppression-check cli', () => {
     expect(out.stderr).toContain('suppression-check: unknown argument');
   });
 
-  it('(boundary) 対象外の拡張子を渡す → 飛ばしてexit 0', () => {
+  it('(boundary) a.mdを渡す → 飛ばしてexit 0', () => {
     const root = fakeRoot();
     writeAllow(root, []);
     writeFile(root, 'a.md', '// eslint-disable-next-line max-params -- x\n');
@@ -382,7 +382,7 @@ describe('suppression-check cli', () => {
     expect(out.stdout).toContain('0 files');
   });
 
-  it('(boundary) 存在しないパスを渡す → 飛ばしてexit 0', () => {
+  it('(boundary) missing.tsを渡す → 飛ばしてexit 0', () => {
     const root = fakeRoot();
     writeAllow(root, []);
     const out = runCli(root, ['missing.ts']);
@@ -390,7 +390,7 @@ describe('suppression-check cli', () => {
     expect(out.stdout).toContain('0 files');
   });
 
-  it('(error) ディレクトリのパスを渡す → exit 1とstderr', () => {
+  it('(error) subディレクトリを渡す → exit 1とstderr', () => {
     const root = fakeRoot();
     writeAllow(root, []);
     writeFile(root, 'sub/a.ts', 'ok\n');

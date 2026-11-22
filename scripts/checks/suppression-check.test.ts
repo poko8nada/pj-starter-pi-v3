@@ -60,7 +60,7 @@ describe('suppression-check directive', () => {
     expect(out[0]?.tool).toBe('oxlint');
   });
 
-  it('(happy) eslintの綴り → toolがeslint', () => {
+  it('(happy) eslint-disable-next-lineを渡す → toolがeslint', () => {
     const out = findSuppressions('a.ts', '// eslint-disable-next-line max-params -- x\n');
     expect(out).toHaveLength(1);
     expect(out[0]?.tool).toBe('eslint');
