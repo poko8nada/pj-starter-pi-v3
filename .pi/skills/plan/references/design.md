@@ -21,6 +21,7 @@ The way in is one: the rest of the project comes in through the feature's `index
 1. **Avoid storing values that can be derived;** keep the use of hardcoded values to a minimum.
 2. Do not mix pure calculation with side effects in the same function.
 3. **Prefer dependency injection (DI)** or a thin adapter that can be faked.
+4. Refactor and use anything that already exists in the repository or can be shared and used by updating it.
 
 ## Type rules
 
