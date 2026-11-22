@@ -9,7 +9,7 @@ import { tempDir } from '../../../test/temp-dir.ts';
 describe('CLI', () => {
   const script = fileURLToPath(new URL('./scripts/index.mjs', import.meta.url));
 
-  it('(happy) plan を作る → ファイルと Files ツリー', () => {
+  it('(happy) affected2件と01,02指定 → ファイルとFilesツリー', () => {
     const { root, cycleDir } = setupCycle();
     const done = spawnSync(
       process.execPath,

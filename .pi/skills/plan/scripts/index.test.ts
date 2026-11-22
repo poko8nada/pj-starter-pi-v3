@@ -18,8 +18,11 @@ describe('parseArgs', () => {
     expect(args.entries).toEqual(['01', '02']);
   });
 
-  it('(happy) -w / -b の引数 → place として読む', () => {
+  it('(happy) -w → place は worktree', () => {
     expect(parseArgs(['xxx', '-w', '--order', '1', '--entries', '01']).place).toBe('worktree');
+  });
+
+  it('(happy) -b → place は base', () => {
     expect(parseArgs(['xxx', '-b', '--order', '1', '--entries', '01']).place).toBe('base');
   });
 
@@ -87,7 +90,7 @@ describe('filesTree', () => {
 });
 
 describe('planSkeleton', () => {
-  it('(happy) id と entries と place と files の材料 → 見出しの順と値を入れる', () => {
+  it('(happy) plan id と order と place と entries → 見出しの順と値を入れる', () => {
     const markdown = planSkeleton({
       id: 'xxx-update',
       entries: ['01', '02'],
