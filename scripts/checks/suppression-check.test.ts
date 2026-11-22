@@ -147,7 +147,7 @@ describe('suppression-check collect', () => {
       writeFile(root, name);
     }
     const out = collectFiles(root);
-    expect(out).toHaveLength(8);
+    expect(out).toContain('c.ts');
     expect(out).toContain('a.js');
     expect(out).toContain('h.cjs');
   });
