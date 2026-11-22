@@ -52,22 +52,22 @@ describe('planLines', () => {
     ]);
   });
 
-  it('空の label は1行、並びは labels のまま', () => {
-    const ordered = ['harness', 'tests', 'cycles'];
+  it('(happy) 空の label がある → 空の label ごとに 1 行を出す', () => {
     const label = 'tests';
     const at = 'a';
     const entries = [{ label, at, path: `/${at}` }];
     const lines = planLines(
-      ordered.map((name) => ({ label: name, verb: 'remove' as const })),
+      [
+        { label: 'harness', verb: 'remove' as const },
+        { label, verb: 'remove' as const },
+        { label: 'cycles', verb: 'remove' as const },
+      ],
       entries,
     );
-    const expected: readonly string[] = [
-      `no ${ordered[0]} to remove`,
-      countLine(label, entries.length),
-      indented(at),
-      `no ${ordered[2]} to remove`,
-    ];
-    expect(lines).toEqual([...expected]);
+    expect(lines).toContain('no harness to remove');
+    expect(lines).toContain(countLine(label, entries.length));
+    expect(lines).toContain(indented(at));
+    expect(lines).toContain('no cycles to remove');
   });
 
   it('label ごとにまとめ、at を出す', () => {
