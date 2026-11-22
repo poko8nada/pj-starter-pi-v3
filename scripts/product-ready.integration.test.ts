@@ -270,6 +270,22 @@ function sourceReadme(paragraphs: readonly string[]): string {
   return `# old\n\n## What is in it\n\n${body}`;
 }
 
+function brokenReadme(kind: 'no-section' | 'missing-paragraph' | 'one-heading'): string {
+  if (kind === 'no-section') {
+    return '# old\n\n## Getting started\n\nx\n';
+  }
+  if (kind === 'one-heading') {
+    return `# old\n\n## What is in it\n\n### ${SOURCE_HEADINGS[0]}\n\n${SOURCE_PARAGRAPHS_EN[0]}\n`;
+  }
+  const body = SOURCE_HEADINGS.map((heading, index) => {
+    if (index === 1) {
+      return `### ${heading}\n`;
+    }
+    return `### ${heading}\n\n${SOURCE_PARAGRAPHS_EN[index]}\n`;
+  }).join('\n');
+  return `# old\n\n## What is in it\n\n${body}`;
+}
+
 function writeReplaceTargets(root: string): void {
   writeFile(
     root,
@@ -605,9 +621,8 @@ describe('product-ready defaults', () => {
   });
 
   it('## What is in it を持たない README で --run → 1行のエラーで exit 1、ツリーは変わらない', () => {
-    const brokenReadme = '# old\n\n## Getting started\n\nx\n';
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      writeFile(t.root, 'README.md', brokenReadme);
+      writeFile(t.root, 'README.md', brokenReadme('no-section'));
     });
     expect(result.status).toBe(1);
     expect(result.output).toBe('');
@@ -616,32 +631,8 @@ describe('product-ready defaults', () => {
   });
 
   it('### の直後に段落がない README で --run → 1行のエラーで exit 1、ツリーは変わらない', () => {
-    const broken = [
-      '# old',
-      '',
-      '## What is in it',
-      '',
-      '### Roadmap & Cycle',
-      '',
-      'Direction stays traceable.',
-      '',
-      '### Agent',
-      '',
-      '### Checks',
-      '',
-      'Checks paragraph.',
-      '',
-      '### Handover',
-      '',
-      'Handover paragraph.',
-      '',
-      '### CI',
-      '',
-      'CI paragraph.',
-      '',
-    ].join('\n');
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      writeFile(t.root, 'README.md', broken);
+      writeFile(t.root, 'README.md', brokenReadme('missing-paragraph'));
     });
     expect(result.status).toBe(1);
     expect(result.output).toBe('');
@@ -650,18 +641,8 @@ describe('product-ready defaults', () => {
   });
 
   it('### が1つだけの README で --run → 1行のエラーで exit 1、ツリーは変わらない', () => {
-    const broken = [
-      '# old',
-      '',
-      '## What is in it',
-      '',
-      '### Roadmap & Cycle',
-      '',
-      'Direction stays traceable.',
-      '',
-    ].join('\n');
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      writeFile(t.root, 'README.md', broken);
+      writeFile(t.root, 'README.md', brokenReadme('one-heading'));
     });
     expect(result.status).toBe(1);
     expect(result.errors.trim().split('\n')).toHaveLength(1);
