@@ -218,62 +218,66 @@ Integration の 24 件を `scripts/harness-sync.integration.test.ts` へ移す�
 
 ### Slice 1: 重複の削除
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: cc7d2f455b199d9f0fbf39acc95ea31888cfaa28
 - Stopped:
 
 ### Slice 2: Integration テストの分離
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 519d314ddfe296f02fbf28181fc0d6c98df1dd99
 - Stopped:
 
 ### Slice 3: ケース名の形式
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 076cacbdb16da377a5509a624de6244ab5610a00
 - Stopped:
 
 ### Slice 4: setting.json の glob
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 424894e3c04a5b1a4d8e11d59ec025be82c3d18b
 - Stopped:
 
-### Cleanup: なし
+### Cleanup: path の単体テストに残っていた注釈
 
-- Findings:
-- Unplanned:
+- Findings: なし
+- Unplanned: `scripts/harness-sync/path/index.test.ts` の header が `resolveStarter` の振る舞いに言及していたのを消した。スライス 2 でその 5 件を integration へ移した後に残った stale で、読む者を誤らせるため待てなかった。
 
 ## Work Review
 
 ### Round 1
 
 - Stale:
-- Unlisted:
-- Gaps:
+  - `scripts/harness-sync/path/index.test.ts:5` — header が `resolveStarter` の振る舞いに言及したまま。スライス 2 で 5 件全てを integration へ移し、このファイルに `resolveStarter` の単体は残っていないため、読む者を誤らせる。理由: 移動手順(## 2.Steps 5)と矛盾する stale な注釈。(注: 作業ツリーでは当該行の削除済み・未 commit。Round 2 で確認する)
+    - fixed: 作業ツリーの削除を維持し、このコミットに含めた。header は `resolvePath` の説明だけになった。
+- Unlisted: なし — HEAD の変更は Files の add/drop/update と一致し、Files が挙げる `*.mjs`・fixture・`temp-dir.ts`・`package.json`・`design.md` は無変更。plan md 自体の Notes/Review 記入は運用の記録であり Files の対象外。旧 `index.test.ts` は rename 元として消滅しており drop と一致する。
+- Gaps: なし — 24 件(10+5+4+5)が中身を保って移動し、エラー経路は分岐を落とさず維持、削った 3 件は同分岐の重複で空出力は display の `(empty)` が担う。全 36 件に `(kind)` 接頭辞があり、describe 順・import 修正・glob 追加位置も手順通りで、Goal を外す穴はない。
 - Policy:
-- Unproven:
-- Noise:
-- Doubts:
+  - `scripts/harness-sync.integration.test.ts:126` `(happy) pull は copy を読み、push は push を読む` と `:179` `(happy) starter 自身は same の 1 行` — `→` がなく `(kind) <given> → <result>` の形になっていない。スライス 3 の Allowed(ケース名の形式)と design.md `## Test cases` の Basic rules を守っていない。他の 34 件は `→` を持つ。
+    - fixed: `:126` を `(happy) pull と push で一覧を変える → 向きの一覧だけを読む` に、`:179` を `(happy) starter が自身を指す → same の 1 行が出る` に直し、全 36 件が `→` を持つ形にした。
+- Unproven: なし — 断言が弱い箇所(例: `(empty) 両側のパスが空` の `status` のみ)はスライス 1 が明示決定し display 単体が担う。try/catch・toThrow 系は壊せば赤になる複合断言で、toEqual 系は厳密一致のため、壊しても緑のままの命名振る舞いはない。
+- Noise: なし — 型・スキーマが保証する前提の再現はなく、ハードコード文字列(期待出力・ダミーの starter 等)は現形維持をスライス 3 の Allowed が決定済み。抑制コメントの追加もない。
+- Doubts: なし
 
 ### Round 2
 
-- Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
-- Doubts:
+- Stale: 修正済みを確認 — `scripts/harness-sync/path/index.test.ts:1-5` の header は `resolvePath` の説明だけになり、`resolveStarter` への言及がない。理由: 当該ファイル全体を読み、header・import・`describe` のいずれにも `resolveStarter` の文字列が存在しないことを確認したため。
+- Unlisted: 対象外 — 今回は `fixed:` 行のみが確認対象のため判定しない。
+- Gaps: 対象外 — 今回は `fixed:` 行のみが確認対象のため判定しない。
+- Policy: 修正済みを確認 — `scripts/harness-sync.integration.test.ts:126` が `(happy) pull と push で一覧を変える → 向きの一覧だけを読む` に、`:179` が `(happy) starter が自身を指す → same の 1 行が出る` になり、全 36 件（integration 24＋diff 4＋display 3＋path 5）の `it` 名に `→` がある。理由: 4 ファイルの全 `it` 名を読み、`→` を持たない件名が 0 件であることを確認したため。
+- Unproven: 対象外 — 今回は `fixed:` 行のみが確認対象のため判定しない。
+- Noise: 対象外 — 今回は `fixed:` 行のみが確認対象のため判定しない。
+- Doubts: なし — `fixed:` 行の確認範囲では疑義は残らなかったため。
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: harness-sync のテストが design.md の Test cases と Structure に沿う。
+- Ran: `pnpm test:related scripts/harness-sync.integration.test.ts scripts/harness-sync/diff/index.test.ts scripts/harness-sync/display/index.test.ts scripts/harness-sync/path/index.test.ts`、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check <同じ 4 ファイル>`、`pnpm format:check`（すべて緑、36 テスト）
+- Findings: なし
+- Doubts: なし
