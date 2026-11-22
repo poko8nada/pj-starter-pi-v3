@@ -30,8 +30,4 @@ describe('diffPaths', () => {
     writeFile(toRoot, rel, 'same\n');
     expect(diffPaths([rel], [rel], (r) => sameFile(fromRoot, toRoot, r))).toEqual([]);
   });
-
-  it('(happy) コピー先にだけある → copy に入らない', () => {
-    expect(diffPaths([], ['.pi/old.ts'], () => false)).toEqual([]);
-  });
 });

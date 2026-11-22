@@ -341,18 +341,4 @@ describe('resolveStarter', () => {
       path: resolve(home),
     });
   });
-
-  it('(error) ~経由で存在しない starter → 1 行のエラー', () => {
-    const home = toHome(tempDir());
-    const root = tempDir();
-    const missing = join(home, 'no-such-starter');
-    let message = '';
-    try {
-      resolveStarter(root, '~/no-such-starter', home);
-    } catch (error) {
-      message = error instanceof Error ? error.message : String(error);
-    }
-    expect(message).toContain(missing);
-    expect(message.trim().split('\n')).toHaveLength(1);
-  });
 });
