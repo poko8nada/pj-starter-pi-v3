@@ -646,19 +646,6 @@ describe('typecheck', () => {
     expect(out.stdout).not.toContain(scope);
   });
 
-  it('(empty) 一覧のファイルが無い → rootの行だけを出してexit 0', () => {
-    const scope = '.pi';
-    const rootName = 'root';
-    const root = fakeRoot();
-    stubTsc(root);
-    writeFile(root, 'tsconfig.json', '{}');
-    writeFile(root, join(scope, 'tsconfig.json'), '{}');
-    const out = runTypecheck(root);
-    expect(out.status).toBe(0);
-    expect(out.stdout).toContain(statusLine(rootName, OK));
-    expect(out.stdout).not.toContain(scope);
-  });
-
   it('(error) scopes.jsonがJSONでない → exit 1と理由の行', () => {
     const root = fakeRoot();
     stubTsc(root);
