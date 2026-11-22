@@ -887,5 +887,7 @@ describe('typecheck-staged', () => {
     const line = out.stdout.split('\n').find((l) => l.startsWith(STUB_MARK));
     const path = line?.slice(STUB_MARK.length).trim() ?? '';
     expect(path).toMatch(/\.typecheck-staged-[0-9a-z]*\.json$/);
+    // 数字列だけの時刻（Date.now などの10進）は混ぜない
+    expect(path).not.toMatch(/-[0-9]+\.json$/);
   });
 });

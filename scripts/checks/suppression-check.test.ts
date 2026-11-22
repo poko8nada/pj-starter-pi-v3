@@ -52,7 +52,7 @@ describe('suppression-check scan', () => {
     expect(out[0]?.line).toBe(2);
   });
 
-  it('(boundary) 正規表現の中の// → 報告しない', () => {
+  it('(boundary) 正規表現の中の指令のない// → 報告しない', () => {
     const out = findSuppressions('a.ts', 'const re = /ab//cd/;\n');
     expect(out).toEqual([]);
   });
