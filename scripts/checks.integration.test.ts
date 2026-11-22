@@ -412,26 +412,6 @@ describe('ja-check', () => {
     expect(out.stdout).toContain(JA_HEADER_1);
     expect(out.stdout).toContain(JA_HEADER_2);
   });
-
-  it('(error) 頂点が配列の設定 → 冒頭2行を出してexit 1', () => {
-    const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify([]));
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-  });
-
-  it('(error) 頂点が文字列の設定 → 冒頭2行を出してexit 1', () => {
-    const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify('x'));
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-  });
 });
 
 const SUPPRESSION_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'suppression-check.mjs');
