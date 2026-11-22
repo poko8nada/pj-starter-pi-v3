@@ -232,9 +232,9 @@ Integration の 24 件を `scripts/harness-sync.integration.test.ts` へ移す�
 
 ### Slice 3: ケース名の形式
 
-- Findings:
-- Unplanned:
-- Commit:
+- Findings: なし
+- Unplanned: なし
+- Commit: 076cacbdb16da377a5509a624de6244ab5610a00
 - Stopped:
 
 ### Slice 4: setting.json の glob
