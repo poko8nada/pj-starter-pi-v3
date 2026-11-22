@@ -267,17 +267,17 @@ Integration の 24 件を `scripts/harness-sync.integration.test.ts` へ移す�
 
 ### Round 2
 
-- Stale:
-- Unlisted:
-- Gaps:
-- Policy:
-- Unproven:
-- Noise:
-- Doubts:
+- Stale: 修正済みを確認 — `scripts/harness-sync/path/index.test.ts:1-5` の header は `resolvePath` の説明だけになり、`resolveStarter` への言及がない。理由: 当該ファイル全体を読み、header・import・`describe` のいずれにも `resolveStarter` の文字列が存在しないことを確認したため。
+- Unlisted: 対象外 — 今回は `fixed:` 行のみが確認対象のため判定しない。
+- Gaps: 対象外 — 今回は `fixed:` 行のみが確認対象のため判定しない。
+- Policy: 修正済みを確認 — `scripts/harness-sync.integration.test.ts:126` が `(happy) pull と push で一覧を変える → 向きの一覧だけを読む` に、`:179` が `(happy) starter が自身を指す → same の 1 行が出る` になり、全 36 件（integration 24＋diff 4＋display 3＋path 5）の `it` 名に `→` がある。理由: 4 ファイルの全 `it` 名を読み、`→` を持たない件名が 0 件であることを確認したため。
+- Unproven: 対象外 — 今回は `fixed:` 行のみが確認対象のため判定しない。
+- Noise: 対象外 — 今回は `fixed:` 行のみが確認対象のため判定しない。
+- Doubts: なし — `fixed:` 行の確認範囲では疑義は残らなかったため。
 
 ## Acceptance
 
-- Goal:
-- Ran:
-- Findings:
-- Doubts:
+- Goal: harness-sync のテストが design.md の Test cases と Structure に沿う。
+- Ran: `pnpm test:related scripts/harness-sync.integration.test.ts scripts/harness-sync/diff/index.test.ts scripts/harness-sync/display/index.test.ts scripts/harness-sync/path/index.test.ts`、`pnpm typecheck`、`pnpm lint`、`pnpm suppression-check <同じ 4 ファイル>`、`pnpm format:check`（すべて緑、36 テスト）
+- Findings: なし
+- Doubts: なし
