@@ -91,7 +91,7 @@ function snapTree(root: string): Readonly<Record<string, string>> {
 }
 
 describe('harness main', () => {
-  it('中身違いの同じパス → copy に出て exit 0', () => {
+  it('(happy) 中身違いの同じパス → copy に出て exit 0', () => {
     const { origin, local } = pair();
     const rel = '.pi/a.ts';
     writeFile(origin, rel, 'B\n');
@@ -105,7 +105,7 @@ describe('harness main', () => {
     expect(out.stdout).toContain('no files missing');
   });
 
-  it('元に無いパス → missing に出て exit 1', () => {
+  it('(happy) 元に無いパス → missing に出て exit 1', () => {
     const rel = '.pi/a.ts';
     const { local } = pair([rel], [rel]);
     const out = run(['pull'], local);
@@ -115,7 +115,7 @@ describe('harness main', () => {
     expect(out.stdout).toContain('no files to copy');
   });
 
-  it('両側のパスが空 → copy は 0 行で exit 0', () => {
+  it('(empty) 両側のパスが空 → copy は 0 行で exit 0', () => {
     const { origin, local } = pair();
     mkdirSync(join(origin, '.pi'), { recursive: true });
     mkdirSync(join(local, '.pi'), { recursive: true });
@@ -123,7 +123,7 @@ describe('harness main', () => {
     expect(out.status).toBe(0);
   });
 
-  it('pull は copy を読み、push は push を読む', () => {
+  it('(happy) pull は copy を読み、push は push を読む', () => {
     const { origin, local } = pair(['.pi/a.ts'], ['.pi/b.ts']);
     writeFile(origin, '.pi/a.ts', 'a\n');
     writeFile(origin, '.pi/b.ts', 'b\n');
@@ -142,7 +142,7 @@ describe('harness main', () => {
 });
 
 describe('harness errors', () => {
-  it('copy が配列でない → 1 行で exit 1', () => {
+  it('(error) copy が配列でない → 1 行で exit 1', () => {
     const origin = fakeRoot();
     const local = fakeRoot();
     writeJson(local, 'scripts/harness-sync/setting.json', {
@@ -156,7 +156,7 @@ describe('harness errors', () => {
     expect(errorLines(out)).toHaveLength(1);
   });
 
-  it('starter の指すパスが無い → 1 行で exit 1', () => {
+  it('(error) starter の指すパスが無い → 1 行で exit 1', () => {
     const local = fakeRoot();
     writeList(local, join(local, 'no-such-starter'));
     writeFile(local, '.pi/a.ts', 'A\n');
@@ -166,7 +166,7 @@ describe('harness errors', () => {
     expect(errorLines(out)).toHaveLength(1);
   });
 
-  it('向きが無い → 1 行で exit 1', () => {
+  it('(error) 向きが無い → 1 行で exit 1', () => {
     const { local } = pair();
     const out = run([], local);
     expect(out.status).toBe(1);
@@ -176,7 +176,7 @@ describe('harness errors', () => {
 });
 
 describe('harness starter', () => {
-  it('starter 自身は same の 1 行', () => {
+  it('(happy) starter 自身は same の 1 行', () => {
     const local = fakeRoot();
     const origin = fakeRoot();
     writeList(local, local);
@@ -194,7 +194,7 @@ describe('harness starter', () => {
 });
 
 describe('harness apply (--run)', () => {
-  it('pull --run → 写す', () => {
+  it('(happy) pull --run → 写す', () => {
     const rels = ['.pi/a.ts', '.pi/extra.ts'];
     const { origin, local } = pair(rels, rels);
     writeFile(origin, '.pi/a.ts', 'B\n');
@@ -208,7 +208,7 @@ describe('harness apply (--run)', () => {
     expect(readFileSync(join(origin, '.pi', 'a.ts'), 'utf8')).toBe('B\n');
   });
 
-  it('push --run → 逆の向きで同じ結果になる', () => {
+  it('(happy) push --run → 逆の向きで同じ結果になる', () => {
     const { origin, local } = pair(['.pi/a.ts'], ['.pi/a.ts', '.pi/extra.ts']);
     writeFile(local, '.pi/a.ts', 'A\n');
     writeFile(local, '.pi/extra.ts', 'extra\n');
@@ -223,7 +223,7 @@ describe('harness apply (--run)', () => {
 });
 
 describe('collect', () => {
-  it('一覧の項目がコピー元にだけある → paths にそのパスが入る', () => {
+  it('(happy) 一覧の項目がコピー元にだけある → paths にそのパスが入る', () => {
     const root = fakeRoot();
     const rel = '.pi/a.ts';
     writeFile(root, rel);
@@ -232,7 +232,7 @@ describe('collect', () => {
     expect(got.missing).toEqual([]);
   });
 
-  it('一致 0 件の glob → missing にその項目が入る', () => {
+  it('(empty) 一致 0 件の glob → missing にその項目が入る', () => {
     const root = fakeRoot();
     mkdirSync(join(root, '.pi'), { recursive: true });
     const pattern = '.pi/*.nomatch';
@@ -241,7 +241,7 @@ describe('collect', () => {
     expect(got.missing).toEqual([pattern]);
   });
 
-  it('node_modules と .git の中のファイル → paths に入らない', () => {
+  it('(happy) node_modules と .git の中のファイル → paths に入らない', () => {
     const root = fakeRoot();
     writeFile(root, '.pi/a.ts', 'x\n');
     writeFile(root, '.pi/node_modules/b.js', 'x\n');
@@ -251,7 +251,7 @@ describe('collect', () => {
     expect(got.missing).toEqual([]);
   });
 
-  it('ディレクトリの項目 → その下のファイルが paths に入る', () => {
+  it('(happy) ディレクトリの項目 → その下のファイルが paths に入る', () => {
     const root = fakeRoot();
     writeFile(root, '.pi/a.ts', 'a\n');
     writeFile(root, '.pi/sub/b.ts', 'b\n');
@@ -260,7 +260,7 @@ describe('collect', () => {
     expect(got.missing).toEqual([]);
   });
 
-  it('同じパスが 2 つの項目から出る → paths で 1 つになる', () => {
+  it('(happy) 同じパスが 2 つの項目から出る → paths で 1 つになる', () => {
     const root = fakeRoot();
     const rel = '.pi/a.ts';
     writeFile(root, rel);
@@ -271,27 +271,27 @@ describe('collect', () => {
 });
 
 describe('readList', () => {
-  it('copy と push を書かない → 空として返す', () => {
+  it('(empty) copy と push を書かない → 空として返す', () => {
     const starter = '~/Desktop/main/_pj-starter-pi-v3';
     const root = fakeRoot();
     writeJson(root, 'scripts/harness-sync/setting.json', { starter });
     expect(readList(root)).toEqual({ starter, copy: [], push: [] });
   });
 
-  it('一覧のパスが無い → パスを入れた誤りで投げる', () => {
+  it('(error) 一覧のパスが無い → パスを入れた誤りで投げる', () => {
     const root = fakeRoot();
     const missing = join(root, 'scripts', 'harness-sync', 'setting.json');
     expect(() => readList(root)).toThrow(missing);
   });
 
-  it('一覧の starter が無い → 投げる', () => {
+  it('(error) 一覧の starter が無い → 投げる', () => {
     const root = fakeRoot();
     const file = join(root, 'scripts', 'harness-sync', 'setting.json');
     writeJson(root, 'scripts/harness-sync/setting.json', { copy: [] });
     expect(() => readList(root)).toThrow(file);
   });
 
-  it('一覧の copy が配列でない → 投げる', () => {
+  it('(error) 一覧の copy が配列でない → 投げる', () => {
     const root = fakeRoot();
     const file = join(root, 'scripts', 'harness-sync', 'setting.json');
     writeJson(root, 'scripts/harness-sync/setting.json', {
@@ -303,7 +303,7 @@ describe('readList', () => {
 });
 
 describe('resolveStarter', () => {
-  it('happy: ルートと同じ starter → self', () => {
+  it('(happy) ルートと同じ starter → self', () => {
     const root = tempDir();
     expect(resolveStarter(root, root, toHome(tempDir()))).toEqual({
       kind: 'self',
@@ -311,7 +311,7 @@ describe('resolveStarter', () => {
     });
   });
 
-  it('happy: ルートと違う starter → other', () => {
+  it('(happy) ルートと違う starter → other', () => {
     const origin = tempDir();
     const local = tempDir();
     expect(resolveStarter(local, origin, toHome(tempDir()))).toEqual({
@@ -320,7 +320,7 @@ describe('resolveStarter', () => {
     });
   });
 
-  it('error: 存在しない starter → 1 行のエラー', () => {
+  it('(error) 存在しない starter → 1 行のエラー', () => {
     const local = tempDir();
     const missing = join(local, 'no-such-starter');
     let message = '';
@@ -333,7 +333,7 @@ describe('resolveStarter', () => {
     expect(message.trim().split('\n')).toHaveLength(1);
   });
 
-  it('happy: ~で home を指す starter → other', () => {
+  it('(happy) ~で home を指す starter → other', () => {
     const home = toHome(tempDir());
     const root = tempDir();
     expect(resolveStarter(root, '~', home)).toEqual({
@@ -342,7 +342,7 @@ describe('resolveStarter', () => {
     });
   });
 
-  it('error: ~経由で存在しない starter → 1 行のエラー', () => {
+  it('(error) ~経由で存在しない starter → 1 行のエラー', () => {
     const home = toHome(tempDir());
     const root = tempDir();
     const missing = join(home, 'no-such-starter');

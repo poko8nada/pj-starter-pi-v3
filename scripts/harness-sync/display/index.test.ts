@@ -16,7 +16,7 @@ import {
 import { formatLines } from './index.mjs';
 
 describe('formatLines', () => {
-  it('missing と copy がある → 見出し、missing (n):、copy (n): の順に出る', () => {
+  it('(happy) missing と copy がある → 見出し、missing (n):、copy (n): の順に出る', () => {
     const starter = '/tmp/origin';
     const root = '/tmp/local';
     const missing = '.pi/b.ts';
@@ -29,13 +29,13 @@ describe('formatLines', () => {
     expect(lines[4]).toBe(indented(rel));
   });
 
-  it('missing も copy も空 → no files missing と no files to copy が出る', () => {
+  it('(empty) missing も copy も空 → no files missing と no files to copy が出る', () => {
     const lines = formatLines('pull', '/tmp/origin', '/tmp/local', { copy: [], missing: [] });
     expect(lines).toContain('no files missing');
     expect(lines).toContain('no files to copy');
   });
 
-  it('push → push: の見出しになる', () => {
+  it('(happy) push → push: の見出しになる', () => {
     const starter = '/tmp/origin';
     const root = '/tmp/local';
     const lines = formatLines('push', starter, root, { copy: [], missing: [] });
