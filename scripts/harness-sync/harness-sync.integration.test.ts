@@ -22,11 +22,11 @@ import {
   sameLine,
   writeFile,
   writeJson,
-} from '../test/scripts.fixture.ts';
-import { tempDir } from '../test/temp-dir.ts';
-import { collect } from './harness-sync/collect/index.mjs';
-import { readList } from './harness-sync/list/index.mjs';
-import { resolveStarter, toHome } from './harness-sync/path/index.mjs';
+} from '../../test/scripts.fixture.ts';
+import { tempDir } from '../../test/temp-dir.ts';
+import { collect } from './collect/index.mjs';
+import { readList } from './list/index.mjs';
+import { resolveStarter, toHome } from './path/index.mjs';
 
 const SCRIPT = join(process.cwd(), 'scripts', 'harness-sync', 'index.mjs');
 

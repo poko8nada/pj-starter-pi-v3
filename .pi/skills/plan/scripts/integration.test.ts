@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { setupCycle } from './integration.fixture.ts';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { tempDir } from '../../../../test/temp-dir.ts';
 
 describe('CLI', () => {
-  const script = fileURLToPath(new URL('./scripts/index.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('./index.mjs', import.meta.url));
 
   it('(happy) affected2件と01,02指定 → ファイルとFilesツリー', () => {
     const { root, cycleDir } = setupCycle();

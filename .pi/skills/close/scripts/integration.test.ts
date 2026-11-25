@@ -1,9 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { adrNo, planDoc, planFile, planId } from './scripts/collect.fixture.ts';
-import { cycleTree } from './scripts/cycle.fixture.ts';
-import { writeClose } from './scripts/collect.mjs';
+import { adrNo, planDoc, planFile, planId } from './collect.fixture.ts';
+import { cycleTree } from './cycle.fixture.ts';
+import { writeClose } from './collect.mjs';
 
 describe('writeClose', () => {
   it('(happy) 通常 2 件の一時ツリーで収集する → NN の数値の順に並ぶ', () => {

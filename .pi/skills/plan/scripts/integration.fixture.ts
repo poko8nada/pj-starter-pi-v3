@@ -1,7 +1,7 @@
 /** plan の Integration テストで共有する、サイクルの一時ツリー。 */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { tempDir } from '../../../../test/temp-dir.ts';
 
 export const setupCycle = () => {
   const root = tempDir();

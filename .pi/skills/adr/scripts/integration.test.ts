@@ -3,17 +3,17 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../test/temp-dir.ts';
-import { adrSkeleton } from './scripts/adr.mjs';
-import { cycleTree } from './scripts/cycle.fixture.ts';
-import { carried, decision, entry } from './scripts/entry.fixture.ts';
+import { tempDir } from '../../../../test/temp-dir.ts';
+import { adrSkeleton } from './adr.mjs';
+import { cycleTree } from '.././scripts/cycle.fixture.ts';
+import { carried, decision, entry } from '.././scripts/entry.fixture.ts';
 import {
   appendEntry,
   createLeafDir,
   cycleDirName,
   dirNames,
   openCycleDir,
-} from './scripts/cycle.mjs';
+} from '.././scripts/cycle.mjs';
 
 describe('createLeafDir', () => {
   it('(happy) 空の tmp → 葉 dir を作る', () => {
@@ -81,7 +81,7 @@ describe('openCycleDir', () => {
 });
 
 describe('CLI', () => {
-  const script = fileURLToPath(new URL('./scripts/index.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('./index.mjs', import.meta.url));
 
   it('(happy) --add → adr.md に追記し affected を作る', () => {
     const { root, dirs } = cycleTree([

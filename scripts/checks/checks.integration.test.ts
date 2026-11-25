@@ -16,9 +16,9 @@ import {
   statusLine,
   writeFile,
   writeJson,
-} from '../test/scripts.fixture.ts';
-import { stubTsc } from '../test/tsc.fixture.ts';
-import { writeScopes } from './checks/checks.fixture.ts';
+} from '../../test/scripts.fixture.ts';
+import { stubTsc } from '../../test/tsc.fixture.ts';
+import { writeScopes } from './checks.fixture.ts';
 
 const JA_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'ja-check.mjs');
 

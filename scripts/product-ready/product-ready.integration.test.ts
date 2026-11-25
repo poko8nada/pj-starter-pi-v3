@@ -21,9 +21,9 @@ import {
   testExcludeLine,
   writeFile,
   writeJson,
-} from '../test/scripts.fixture.ts';
-import { tempDir } from '../test/temp-dir.ts';
-import { plan, remove, skeletonFor } from './product-ready/targets.mjs';
+} from '../../test/scripts.fixture.ts';
+import { tempDir } from '../../test/temp-dir.ts';
+import { plan, remove, skeletonFor } from './targets.mjs';
 
 function makeCycleNames(): readonly string[] {
   return ['001-a', '002-b'];
