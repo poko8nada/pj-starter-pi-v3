@@ -3,8 +3,8 @@
  *
  * 保存場所は 6 つのフォルダで、名がそのまま状態を表す。`issue/` の下に置く。
  *
- * - `01not_yet` → `10wip` → `20in_review` → `30done` は隣同士だけを移れる。
- * - `40pending` と `99archive` へは、どの状態からでも移れる。
+ * - `01not_yet` → `10wip` → `20in_review` → `30done` は隣同士だけを移動できる。
+ * - `40pending` と `99archive` へは、どの状態からでも移動できる。
  *
  * 判定（`canMove`、`stateOf`）は純粋な関数にして、fs の読み書きはその外に出す。
  */
@@ -40,7 +40,7 @@ const DIRECTORIES: Readonly<Record<State, string>> = {
   archive: '99archive',
 };
 
-/** 隣同士しか移れない 4 つの状態。残る `pending` と `archive` へは自由に移れる */
+/** 隣同士しか移動できない 4 つの状態。残る `pending` と `archive` へは自由に移動できる */
 const CHAIN = ['not_yet', 'wip', 'in_review', 'done'] as const satisfies readonly State[];
 
 /**
@@ -67,10 +67,10 @@ export function stateOf(directory: string): State | null {
 }
 
 /**
- * 移れるか返す。
+ * 移動できるか返す。
  * @param from いまの状態
  * @param to 移る先
- * @returns 移れるなら true。同じ状態は移ることではないので false
+ * @returns 移動できるなら true。同じ状態は移ることではないので false
  */
 export function canMove(from: State, to: State): boolean {
   if (from === to) {

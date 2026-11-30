@@ -64,47 +64,47 @@ describe('stateOf', () => {
 });
 
 describe('canMove', () => {
-  it('(happy) not_yet から wip → 移れる', () => {
+  it('(happy) not_yet から wip → 移動できる', () => {
     expect(canMove('not_yet', 'wip')).toBe(true);
   });
 
-  it('(happy) wip から not_yet → 移れる', () => {
+  it('(happy) wip から not_yet → 移動できる', () => {
     expect(canMove('wip', 'not_yet')).toBe(true);
   });
 
-  it('(happy) in_review から done → 移れる', () => {
+  it('(happy) in_review から done → 移動できる', () => {
     expect(canMove('in_review', 'done')).toBe(true);
   });
 
-  it('(happy) done から in_review → 移れる', () => {
+  it('(happy) done から in_review → 移動できる', () => {
     expect(canMove('done', 'in_review')).toBe(true);
   });
 
-  it('(error) not_yet から in_review → 移れない', () => {
+  it('(error) not_yet から in_review → 移動できない', () => {
     expect(canMove('not_yet', 'in_review')).toBe(false);
   });
 
-  it('(error) done から not_yet → 移れない', () => {
+  it('(error) done から not_yet → 移動できない', () => {
     expect(canMove('done', 'not_yet')).toBe(false);
   });
 
-  it('(happy) not_yet から pending → 移れる', () => {
+  it('(happy) not_yet から pending → 移動できる', () => {
     expect(canMove('not_yet', 'pending')).toBe(true);
   });
 
-  it('(happy) done から archive → 移れる', () => {
+  it('(happy) done から archive → 移動できる', () => {
     expect(canMove('done', 'archive')).toBe(true);
   });
 
-  it('(happy) pending から archive → 移れる', () => {
+  it('(happy) pending から archive → 移動できる', () => {
     expect(canMove('pending', 'archive')).toBe(true);
   });
 
-  it('(happy) archive から not_yet → 移れる', () => {
+  it('(happy) archive から not_yet → 移動できる', () => {
     expect(canMove('archive', 'not_yet')).toBe(true);
   });
 
-  it('(error) wip から wip → 移れない', () => {
+  it('(error) wip から wip → 移動できない', () => {
     expect(canMove('wip', 'wip')).toBe(false);
   });
 });

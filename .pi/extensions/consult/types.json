@@ -21,7 +21,7 @@
         "bash"
       ],
       "isolated": false,
-      "paths": ["cycles/*/affected/*.md"],
+      "paths": ["issue/**/*.md"],
       "bash": ["git grep", "git ls-files", "git log", "rg"],
       "continueByDefault": false,
       "limits": { "turns": 50, "output": 70000 },
@@ -35,7 +35,7 @@
       ],
       "tools": ["bash", "read", "ls", "find", "grep", "web_search", "quick_edit", "target_edit"],
       "isolated": false,
-      "paths": ["cycles/*/plan/*.md"],
+      "paths": ["issue/**/*.md"],
       "bash": ["git diff", "git status", "git log"],
       "continueByDefault": false,
       "limits": { "turns": 40, "output": 60000 },
