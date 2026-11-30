@@ -1,5 +1,3 @@
-# AGENTS.md For This Project
+# AGENTS.md for project
 
-- All issues are managed on the [ROADMAP.md](./ROADMAP.md).
-- Work happens in "cycles". 1 cycle starts with the `adr`, then plan→work→close.
 - Not prohibited from creating files like `memo-*.*` or temp files, but don't commit them. **Delete files that YOU created** once that cycle is close.
