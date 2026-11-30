@@ -4,6 +4,7 @@
     ".pi",
     "rules",
     "lib",
+    "issue/_scripts",
     ".github/workflows",
     "test/temp-dir.ts",
     "test/settings.fixture.ts",
@@ -25,6 +26,7 @@
   ],
   "push": [
     "lib",
+    "issue/_scripts",
     "scripts/checks",
     "scripts/harness-sync/*.mjs",
     "scripts/harness-sync/*.test.ts",

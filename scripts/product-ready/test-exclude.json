@@ -1,6 +1,7 @@
 [
   "scripts/harness-sync",
   ".pi",
+  "issue/_scripts",
   "scripts/checks",
   "scripts/product-ready",
   "test/temp-dir.ts",
