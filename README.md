@@ -8,26 +8,25 @@ A starter where a project and its **agent harness** are in place from the start.
 
 ## What is in it
 
-### Roadmap & Cycle
+### Roadmap & Issue
 
-Product direction and cycle decisions stay traceable from intent to record.
+Product direction and issue decisions stay traceable from intent to record.
 
-- [DEFINITION.md](DEFINITION.md): Holds the product picture; cycle decisions record intent against its parts and keep the picture current.
-- [ROADMAP.md](ROADMAP.md): Holds versioned items; cycles pick items with owner agreement and append cycle numbers on close.
+- [DEFINITION.md](DEFINITION.md): Holds the product picture; issue decisions record intent against its parts and keep the picture current.
+- [ROADMAP.md](ROADMAP.md): Holds versioned items; an issue picks items with owner agreement.
 - rules: `rules/*` - Holds shapes and wording rules for definition, roadmap, and readme.
 
 ### Agent
 
 Daily work runs through a pi harness with settled roles and bounded duties.
 
-- [AGENTS.md](AGENTS.md): Project rules read every session; issues live on the roadmap and work runs in cycles from adr to close.
+- [AGENTS.md](AGENTS.md): Project rules read every session; items come from the roadmap as issues, and each issue runs from creation to review.
 - skills:
-  - `adr`: Settles intent, roadmap item, and entries, recording decisions on the definition.
-  - `plan`: Cuts agreed entries into ordered work units with files and checks.
-  - `work`: Runs plan slices in order and leaves records in plan notes.
-  - `close`: Collects plan outputs, triages with the owner, and updates the roadmap.
-  - `yolo`: Walks cycle stages without owner confirmations and stops at triage.
-  - `upgrade`: Upgrades dependencies on its own, apart from cycles.
+  - `issue`: Settles the intent, splits it into issues, and makes each issue ready to work.
+  - `work`: Runs an issue's Todos in order and leaves the record in the issue.
+  - `review`: Runs three rounds of review, reports each finding, and closes the issue as done.
+  - `yolo`: Walks the issue stages without owner confirmations and stops before done.
+  - `upgrade`: Upgrades dependencies on its own, apart from issues.
 - extensions:
   - `consult`: Runs one subagent pi with a role and a place, plus worktree and commit helpers.
   - `quality-gate`: Checks only changed parts on each turn, with fix and check stages.

@@ -8,26 +8,25 @@ English: [README.md](README.md)
 
 ## What is in it
 
-### Roadmap & Cycle
+### Roadmap & Issue
 
-プロダクトの方向とサイクルの判断は、意図から記録まで追跡できるように残る。
+プロダクトの方向と issue の判断は、意図から記録まで追跡できるように残る。
 
-- [DEFINITION.md](DEFINITION.md): プロダクト像を保ち、サイクルの判断をその中の項目と対応付けて残す。
-- [ROADMAP.md](ROADMAP.md): バージョンごとの項目を持ち、サイクルが選んだ番号をオーナーの合意のもとで追記する。
+- [DEFINITION.md](DEFINITION.md): プロダクト像を保ち、issue の判断をその中の項目と対応付けて残す。
+- [ROADMAP.md](ROADMAP.md): バージョンごとの項目を持ち、issue がオーナーの合意のもとで選ぶ。
 - rules: `rules/*` - 定義と roadmap と readme の形と言葉の規則をまとめる。
 
 ### Agent
 
 日常の作業は、役割を定めた pi の harness 上で進む。
 
-- [AGENTS.md](AGENTS.md): 毎回読むべき規則を示し、項目は roadmap で管理し、サイクルは adr から close まで進む。
+- [AGENTS.md](AGENTS.md): 毎回読むべき規則を示し、項目は roadmap から issue として取り出し、issue は作成からレビューまで進む。
 - skills:
-  - `adr`: 意図と対象項目とエントリーを定め、定義に関する判断を記録に残す。
-  - `plan`: 合意済みの項目を順序付きの作業単位に切り分け、対象ファイルと確認方法を添える。
-  - `work`: 作業単位を順に実行し、記録を plan のノートに残す。
-  - `close`: 作業の成果を集め、オーナーとともにトリアージし、roadmap を更新する。
-  - `yolo`: オーナーの確認を挟まずにサイクルのステージを進め、トリアージで止まる。
-  - `upgrade`: 依存をサイクルとは別に単独で更新し、監査まで行う。
+  - `issue`: 意図を定め、issue に分解し、作業できる形にする。
+  - `work`: issue の Todos を順に実行し、記録を issue に残す。
+  - `review`: 3 ラウンドのレビューを行い、指摘ごとに報告し、issue を done にする。
+  - `yolo`: オーナーの確認を挟まずに issue の段階を進め、done の手前で止まる。
+  - `upgrade`: 依存を issue とは別に単独で更新し、監査まで行う。
 - extensions:
   - `consult`: 役割と場所を指定して pi の子エージェントを1体起動し、worktree と commit の補助も持つ。
   - `quality-gate`: ターンの変更分だけを検査し、修正と確認を分けて進める。

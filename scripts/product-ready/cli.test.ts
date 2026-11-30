@@ -41,7 +41,7 @@ describe('planLines', () => {
     ]);
   });
 
-  it('(happy) harnessとcyclesが空でtests1件 → 空ごとに1行とtestsの2行', () => {
+  it('(happy) harnessとissuesが空でtests1件 → 空ごとに1行とtestsの2行', () => {
     const label = 'tests';
     const at = 'a';
     const entries = [{ label, at, path: `/${at}` }];
@@ -49,20 +49,20 @@ describe('planLines', () => {
       [
         { label: 'harness', verb: 'remove' as const },
         { label, verb: 'remove' as const },
-        { label: 'cycles', verb: 'remove' as const },
+        { label: 'issues', verb: 'remove' as const },
       ],
       entries,
     );
     expect(lines).toContain('no harness to remove');
     expect(lines).toContain(countLine(label, entries.length));
     expect(lines).toContain(indented(at));
-    expect(lines).toContain('no cycles to remove');
+    expect(lines).toContain('no issues to remove');
   });
 
   it('(happy) 1件のheadings付き → headings行を出す', () => {
     const label = 'tests';
     const at = 'a';
-    const headings = ['Roadmap & Cycle', 'Agent'];
+    const headings = ['Roadmap & Issue', 'Agent'];
     expect(
       planLines([{ label, verb: 'remove' }], [{ label, at, path: `/${at}` }], headings),
     ).toEqual([countLine(label, 1), indented(at), `headings: ${headings.join(', ')}`]);

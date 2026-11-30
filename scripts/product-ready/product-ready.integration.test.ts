@@ -25,43 +25,43 @@ import {
 import { tempDir } from '../../test/temp-dir.ts';
 import { plan, remove, skeletonFor } from './targets.mjs';
 
-function makeCycleNames(): readonly string[] {
-  return ['001-a', '002-b'];
+function makeIssueDirs(): readonly string[] {
+  return ['01not_yet', '10wip'];
 }
 
-function cycleAt(name: string): string {
-  return join('cycles', name);
+function issueAt(name: string): string {
+  return join('issue', name);
 }
 
 describe('plan', () => {
-  it('(happy) cyclesに2件とREADMEがある → 2件を集めREADMEは入れない', () => {
-    const names = makeCycleNames();
+  it('(happy) issueに2件と_scriptsがある → 2件を集め_scriptsは入れない', () => {
+    const names = makeIssueDirs();
     const root = tempDir();
     for (const name of names) {
-      mkdirSync(join(root, cycleAt(name)), { recursive: true });
+      mkdirSync(join(root, issueAt(name)), { recursive: true });
     }
-    writeFile(root, join('cycles', 'README.md'), '');
+    mkdirSync(join(root, issueAt('_scripts')), { recursive: true });
     const found = plan(root);
     expect(found).toHaveLength(names.length);
     for (const name of names) {
-      const at = cycleAt(name);
-      expect(found).toContainEqual({ action: 'remove', label: 'cycles', at, path: join(root, at) });
+      const at = issueAt(name);
+      expect(found).toContainEqual({ action: 'remove', label: 'issues', at, path: join(root, at) });
     }
   });
 
-  it("(happy) plan(root, 'cycles') → cyclesの行だけ", () => {
-    const only = 'cycles';
-    const name = '001-a';
+  it("(happy) plan(root, 'issues') → issuesの行だけ", () => {
+    const only = 'issues';
+    const name = '01not_yet';
     const root = tempDir();
-    mkdirSync(join(root, cycleAt(name)), { recursive: true });
-    const at = cycleAt(name);
+    mkdirSync(join(root, issueAt(name)), { recursive: true });
+    const at = issueAt(name);
     expect(plan(root, only)).toEqual([{ action: 'remove', label: only, at, path: join(root, at) }]);
   });
 
   it('(empty) 知らないlabelのonly → []', () => {
     const unknown = 'harness';
     const root = tempDir();
-    mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
+    mkdirSync(join(root, issueAt('01not_yet')), { recursive: true });
     expect(plan(root, unknown)).toEqual([]);
   });
 
@@ -74,14 +74,14 @@ describe('plan', () => {
     const names = ['b', 'a'];
     const root = tempDir();
     for (const name of names) {
-      mkdirSync(join(root, cycleAt(name)), { recursive: true });
+      mkdirSync(join(root, issueAt(name)), { recursive: true });
     }
     const found = plan(root);
     const sorted = [...names].toSorted();
     expect(found).toEqual(
       sorted.map((name) => {
-        const at = cycleAt(name);
-        return { action: 'remove', label: 'cycles', at, path: join(root, at) };
+        const at = issueAt(name);
+        return { action: 'remove', label: 'issues', at, path: join(root, at) };
       }),
     );
   });
@@ -114,9 +114,9 @@ describe('replace', () => {
     });
   });
 
-  it('(happy) cycles1件とROADMAPありでonlyがreplace → ROADMAP行だけ', () => {
+  it('(happy) issue1件とROADMAPありでonlyがreplace → ROADMAP行だけ', () => {
     const root = tempDir();
-    mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
+    mkdirSync(join(root, issueAt('01not_yet')), { recursive: true });
     writeFile(root, 'ROADMAP.md', '');
     const found = plan(root, 'replace');
     expect(found.map((entry) => entry.at)).toEqual(['ROADMAP.md']);
@@ -136,9 +136,9 @@ describe('replace', () => {
 });
 
 describe('remove', () => {
-  it('(happy) cyclesに1件 → 消したatを返す', () => {
+  it('(happy) issueに1件 → 消したatを返す', () => {
     const root = tempDir();
-    mkdirSync(join(root, cycleAt('001-a')), { recursive: true });
+    mkdirSync(join(root, issueAt('01not_yet')), { recursive: true });
     const removing = plan(root).filter((entry) => entry.action === 'remove');
     expect(remove(removing)).toEqual(removing.map((entry) => entry.at));
     expect(plan(root)).toEqual([]);
@@ -152,7 +152,8 @@ const INDEX = join(process.cwd(), 'scripts', 'product-ready', 'index.mjs');
 const RULES = join(process.cwd(), 'rules');
 const VITEST_CONFIG_AT = 'vitest.config.ts';
 const TEST_EXCLUDE_AT = join('scripts', 'product-ready', 'test-exclude.json');
-const CYCLES_LABEL = 'cycles';
+const ISSUE_DIR = 'issue';
+const ISSUES_LABEL = 'issues';
 const REPLACE_LABEL = 'replace';
 const RULE_FILES = ['roadmap.md', 'definition.format.md', 'readme.format.md'];
 const TEST_EXCLUDE_ENTRIES: readonly string[] = [
@@ -181,7 +182,7 @@ const SKELETON_WITHOUT_PRODUCT = [
   '',
 ].join('\n');
 
-type Tree = { readonly root: string; readonly cycleA: string };
+type Tree = { readonly root: string; readonly issueDir: string };
 type RunOut = { readonly status: number; readonly output: string; readonly errors: string };
 type Before = {
   readonly pkg: string;
@@ -239,7 +240,7 @@ function writeRules(root: string): void {
   }
 }
 
-const SOURCE_HEADINGS: readonly string[] = ['Roadmap & Cycle', 'Agent', 'Checks', 'Handover', 'CI'];
+const SOURCE_HEADINGS: readonly string[] = ['Roadmap & Issue', 'Agent', 'Checks', 'Handover', 'CI'];
 
 const SOURCE_PARAGRAPHS_EN: readonly string[] = [
   'Direction stays traceable.',
@@ -303,16 +304,17 @@ function readTargets(root: string): readonly string[] {
 }
 
 function makeTree(): Tree {
-  const names = makeCycleNames();
+  const names = makeIssueDirs();
   const root = fakeRoot();
   for (const name of names) {
-    writeFile(root, join(CYCLES_LABEL, name, 'note.txt'));
+    writeFile(root, join(ISSUE_DIR, name, '261130_01.md'));
   }
+  writeFile(root, join(ISSUE_DIR, '_scripts', 'issue-management', 'index.ts'));
   writePackageJson(root, baseScripts());
   writeVitestConfig(root);
   writeTestExclude(root);
   writeReplaceTargets(root);
-  return { root, cycleA: join(root, CYCLES_LABEL, names[0]) };
+  return { root, issueDir: join(root, ISSUE_DIR, names[0]) };
 }
 
 function run(script: string, args: readonly string[], cwd: string): RunOut {
@@ -346,7 +348,8 @@ function snapshot(tree: Tree): Before {
 }
 
 function expectUnchanged(tree: Tree, before: Before): void {
-  expect(existsSync(tree.cycleA)).toBe(true);
+  expect(existsSync(tree.issueDir)).toBe(true);
+  expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
   expect(readFileSync(join(tree.root, 'package.json'), 'utf8')).toBe(before.pkg);
   expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.config);
   expect(readExclude(tree)).toBe(before.exclude);
@@ -356,11 +359,12 @@ function expectUnchanged(tree: Tree, before: Before): void {
 describe('product-ready index', () => {
   it('(happy) --run → 目印の間に7件が入りJSONが残る', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG]);
-    const names = makeCycleNames();
+    const names = makeIssueDirs();
     expect(result.status).toBe(0);
     for (const name of names) {
-      expect(existsSync(join(tree.root, CYCLES_LABEL, name))).toBe(false);
+      expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
     }
+    expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
     const beforeLines = before.config.split('\n');
     const start = beforeLines.findIndex((line) =>
       line.includes('product-ready: test-exclude start'),
@@ -447,22 +451,22 @@ describe('product-ready index', () => {
 
   it('(happy) --runなし → 表示だけでツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([]);
-    const names = makeCycleNames();
+    const names = makeIssueDirs();
     expect(result.status).toBe(0);
     expect(result.output).toContain(testExcludeLine(join(tree.root, TEST_EXCLUDE_AT)));
     expect(result.output).toContain(configLine(join(tree.root, VITEST_CONFIG_AT)));
-    expect(result.output).toContain(countLine(CYCLES_LABEL, names.length));
+    expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
     expect(result.output).toContain(countLine(REPLACE_LABEL, 4));
     expectUnchanged(tree, before);
   });
 
-  it('(happy) --only cycles付き--run → cyclesだけ消える', () => {
-    const { tree, result } = runOnTree([RUN_FLAG, ONLY_FLAG, CYCLES_LABEL]);
-    const names = makeCycleNames();
+  it('(happy) --only issues付き--run → issuesだけ消える', () => {
+    const { tree, result } = runOnTree([RUN_FLAG, ONLY_FLAG, ISSUES_LABEL]);
+    const names = makeIssueDirs();
     expect(result.status).toBe(0);
-    expect(result.output).toContain(countLine(CYCLES_LABEL, names.length));
+    expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
     for (const name of names) {
-      expect(existsSync(join(tree.root, CYCLES_LABEL, name))).toBe(false);
+      expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
     }
     expect(readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8')).toContain('old');
   });
@@ -478,8 +482,8 @@ describe('product-ready index', () => {
     expect(readTargets(tree.root)).toEqual(before.targets);
   });
 
-  it('(happy) cyclesのみのdry-run → headings行が出ない', () => {
-    const { result } = runOnTree([ONLY_FLAG, CYCLES_LABEL]);
+  it('(happy) issueのみのdry-run → headings行が出ない', () => {
+    const { result } = runOnTree([ONLY_FLAG, ISSUES_LABEL]);
     expect(result.status).toBe(0);
     expect(result.output).not.toContain('headings:');
   });
@@ -529,7 +533,7 @@ describe('product-ready index', () => {
 });
 
 describe('product-ready index exclude errors', () => {
-  it('(error) 目印が無い config で --run → エラー1行で exit 1、cycles は残る', () => {
+  it('(error) 目印が無い config で --run → エラー1行で exit 1、issue は残る', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       writeFile(
         t.root,

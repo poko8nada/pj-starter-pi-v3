@@ -10,7 +10,7 @@ import { join } from 'node:path';
 /** @typedef {{ readonly file: string, readonly heading: string, readonly part: Part }} Skeleton */
 
 /** 消す対象の 1 行 */
-/** @typedef {{ readonly action: 'remove', readonly label: string, readonly at: string, readonly pick: 'dirs' | 'files' }} RemoveTarget */
+/** @typedef {{ readonly action: 'remove', readonly label: string, readonly at: string, readonly pick: 'dirs' | 'files', readonly keep?: readonly string[] }} RemoveTarget */
 
 /** テンプレートに差し替える対象の 1 行 */
 /** @typedef {{ readonly action: 'replace', readonly label: string, readonly at: string }} ReplaceTarget */
@@ -22,7 +22,9 @@ import { join } from 'node:path';
 /** @typedef {{ readonly label: string, readonly verb: 'remove' | 'replace' }} Label */
 
 /** スターターだけの物のうち、消す物 */
-export const REMOVE_TARGETS = [{ action: 'remove', label: 'cycles', at: 'cycles', pick: 'dirs' }];
+export const REMOVE_TARGETS = [
+  { action: 'remove', label: 'issues', at: 'issue', pick: 'dirs', keep: ['_scripts'] },
+];
 
 /** スターターだけの物のうち、テンプレートに差し替える物 */
 export const REPLACE_TARGETS = [
@@ -34,7 +36,7 @@ export const REPLACE_TARGETS = [
 
 /** 表示する並び */
 export const LABELS = [
-  { label: 'cycles', verb: 'remove' },
+  { label: 'issues', verb: 'remove' },
   { label: 'replace', verb: 'replace' },
 ];
 
@@ -118,7 +120,7 @@ export function plan(root, only) {
         continue;
       }
       for (const entry of readdirSync(base, { withFileTypes: true })) {
-        if (entry.isDirectory()) {
+        if (entry.isDirectory() && !row.keep?.includes(entry.name)) {
           out.push({
             action: 'remove',
             label: row.label,

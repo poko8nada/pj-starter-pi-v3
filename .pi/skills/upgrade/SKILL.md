@@ -73,7 +73,7 @@ Steps:
    1. `package.json`.
    2. `pnpm-workspace.yaml`.
    3. The package's entry in `pnpm-lock.yaml`.
-   4. Every tracked file `git grep -l '<the package>'` returns, except `cycles/`.
+   4. Every tracked file `git grep -l '<the package>'` returns, except `issue/`.
 3. Wait for all of them.
 
 Notes:
