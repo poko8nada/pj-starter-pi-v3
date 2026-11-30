@@ -33,6 +33,7 @@ This part runs once, and it makes every issue of the split.
 Steps:
 
 1. Read what the owner names, and the code it touches, to grab the context.
+   - The intent is the only measure of what follows.
 2. Write what you understood, in three groups. Each becomes a part of every issue:
    - what it achieves — the issue's purpose
    - the changes it may make — its `In`
@@ -40,16 +41,13 @@ Steps:
 3. Let the owner correct it.
 4. Repeat until no point is left in dispute.
 
-Notes:
-
-- The intent is the only measure of what follows.
-- Do not write the issue yet. The split comes next.
+Notes: Do not write the issue yet. The split comes next.
 
 ### 2. Split into issues
 
 Steps:
 
-1. Make one issue when the change is one of:
+1. Decide how many issues the change needs. Make one issue when the change is one of:
    - one closed feature or Unit
    - the same change across features or Units that are loosely coupled
    - a change to features or Units that are tightly coupled: one has an upstream or a downstream of the other, and the effect reaches both
@@ -94,7 +92,11 @@ This part runs once per issue, in the order the split gave. Walk it to its end b
 Steps:
 
 1. Answer every question in the table below, and put each kind in `In` or `Out`.
+   - A kind is `In` only when the change fully meets the question. Being related to the topic is not enough.
+   - An `Out` kind carries its reason.
+   - Every kind belongs to `In` or `Out`, and to only one of them.
 2. In `In`, write the concrete requirement or the necessary condition of each item, from the pre-research.
+   - An `In` kind carries at least one requirement. A requirement with nothing concrete in it is not written.
    - When the discussion settles how a change is made, write it as the requirement of the kind it affects: **what must hold, not what you will do.**
 3. Discuss the approach with the owner, kind by kind.
 4. Let the owner correct the list.
@@ -119,21 +121,16 @@ View:
 | release             | Does it affect how the change is published, distributed, or applied, or how it can be rolled back?                                               |
 | other               | Is there a concern that none of the above covers?                                                                                                |
 
-Every kind belongs to `In` or `Out`, and to only one of them.
-
-Notes:
-
-- A kind is `In` only when the change fully meets the question. Being related to the topic is not enough.
-- An `Out` kind carries its reason.
-- An `In` kind carries at least one requirement. A requirement with nothing concrete in it is not written.
-
 ### 2. Feature acceptance
 
 Steps:
 
 1. Read the codebase, and find the tests that guarantee the behaviour of the feature this issue touches.
+   - The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.
+   - A test that the types, the schema or a constraint already hold is not written.
 2. Decide each one's mark: `Add`, `Update` or `Keep`.
 3. Write each line in the shape the template gives.
+   - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
 4. Let the owner correct the list.
 5. Repeat until no point is left in dispute.
 
@@ -145,17 +142,12 @@ View:
 | `Update` | one that exists, and the change moves its premise or its values |
 | `Keep`   | one that exists and stands as it is, and the acceptance needs   |
 
-Notes:
-
-- The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.
-- An issue that changes only documents answers `なし` under `## Feature Acceptance`.
-- A test that the types, the schema or a constraint already hold is not written.
-
 ### 3. Definition
 
 Steps:
 
 1. Name the parts of `DEFINITION.md` this issue relates to, and write each with one operation.
+   - A part is named, not summarised. A part left unnamed is a part the issue did not weigh.
 2. Let the owner correct the list.
 3. Repeat until no point is left in dispute.
 4. **Rewrite `DEFINITION.md` with the agreed lines at this time.**
@@ -169,16 +161,14 @@ View:
 | `(dropped)` | nothing                    |
 | `(kept)`    | the reason the line stands |
 
-Notes:
-
-- A part is named, not summarised. A part left unnamed is a part the issue did not weigh.
-- Do not commit here. The last commit of the review skill carries the change.
+Notes: Do not commit here. The last commit of the review skill carries the change.
 
 ### 4. The affected and the proofread
 
 Steps:
 
 1. Run one `research` subagent on this issue to write its `## Affected`.
+   - The affected research and the proofread run one issue at a time. They do not wait for each other.
 2. When an affected is reported, run one `proofreader` subagent on that issue.
 3. When a proofread is reported, hold it, and walk the next issue.
 
@@ -186,7 +176,6 @@ Notes:
 
 - The task is in the `Look at the affected` and the `Proofread the issue` sections of `references/tasks.md`.
 - The subagent writes into the issue. Do not reword its affected when the report arrives; `Every issue, together` checks it.
-- The affected research and the proofread run one issue at a time. They do not wait for each other.
 
 ## Every issue, together
 

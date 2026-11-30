@@ -1,206 +1,147 @@
 ---
 name: work
-description: Use when a plan md is agreed after the owner reads it. It runs the slices, review, acceptance and merge, leaving the record in the plan md.
+description: Use when the owner asks to work an issue. It takes one issue from wip to in_review, making the code and writing its record back into the issue.
 ---
 
 # work
 
-A plan runs in a worktree or in the base, as the plan md's `Place` says. A worktree plan is a branch and a merge; a base plan runs in the agent's own tree and has neither. Work is done from the plan md, and the record goes back into it.
+A work takes one issue from `wip` to `in_review`. It reads the issue, changes the code, and writes its record back into the issue. Nothing else is written for it.
 
-Judgment belongs to the agent and the owner.
+`rules/work.rules.md` holds the rules the code follows. Every commit passes the checks, so a change that breaks them stops the work.
 
-- In a worktree plan, a `code` subagent runs its slice's check and reports; the review and the acceptance are not its business.
-- In a base plan, the agent does the slices itself. When the run disproves a premise, triage it with the owner first.
+`--set wip` adds two parts to the issue. This skill fills both.
 
-Work keeps its own business: slices, checks, commits, review, acceptance, merge and record.
+| the part   | what it holds                                                   |
+| ---------- | --------------------------------------------------------------- |
+| `## Files` | the paths the work changes, each with `add`, `update` or `drop` |
+| `## Todos` | the changes, one commit each, in the order they are made        |
 
-## Procedure
+A Todo is one commit. The issue is committed again when its Todos are done.
 
-### 1. Read the plan and its record
+## The issue
+
+This part runs once, for a new issue and for one already under way.
+
+### 1. Find the issue
 
 Steps:
 
-1. Read the whole plan md: `cycles/<YYMMDD>-<NNN>-<slug>/plan/<NN>-<plan id>.md`.
+1. Show the owner the titles of the issues in `01not_yet` and `10wip`.
+2. Take the one the owner names.
+3. When it sits in `01not_yet`, run `--set wip <YYMMDD_NN>`.
 
 Notes:
 
-- Work writes no file of its own. It writes into the plan md: the slices' records under `## Notes`, and `## Work Review` and `## Acceptance`.
-- `Place` is `worktree` or `base`.
+- An issue already under way keeps its `## Files` and `## Todos`. A move never removes a part.
+- `--set wip` writes `## Files` from the affected. The branches come from the paths the affected names.
 
-### 2. Commit the documents
+### 2. Read the issue
 
 Steps:
 
-1. Commit the cycle's files: `cycles/<YYMMDD>-<NNN>-<slug>/adr.md`, `affected/*.md` and `plan/*.md`.
+1. Read the issue in full.
+2. Read every path the affected names, so that the change rests on the code as it is.
+3. When the issue is already under way, ask the owner for the next Todo after reading.
 
 Notes:
 
-- The commit message is `update: NNN-<suffix>'s ADR, affected and plan`.
-- `<suffix>` is the part right of the number in the cycle folder name (`261104-054-dev` gives `dev`).
+- Do not read the issue as a list of steps. Read it as the change it decides.
 
-### 3. Set the place
+### 3. Write the files
 
 Steps:
 
-1. Keep the base hash (`git rev-parse HEAD`) before the first slice, for the review.
-2. Set up the place:
-   - _Worktree_: run `consult_worktree new <plan id>`.
-   - _Base_: make no worktree. The agent works in its own tree.
+1. Read the `## Structure` section of `rules/work.rules.md`.
+2. Decide whether the paths merge, split or move, and rewrite `## Files` with the result.
+3. Put `add`, `update` or `drop` on the paths the work changes.
+   - A path it does not change carries no badge.
+
+### 4. Write the Todos
+
+Steps:
+
+1. Make one Todo per independent change.
+   - Aim at about five files for one Todo. A change that cannot be split stays one Todo.
+   - So a Todo leaves every check green on its own: the linter, the formatter, the type checker, the tests, the Japanese check and the suppression check.
+2. When the issue's `## Feature Acceptance` adds or updates a test, put it in the Todo whose implementation moves the test, and name the test in that Todo's title.
+3. Write each title as the concern the Todo carries, in at most three lines.
+4. Let the owner correct the list. The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.
+5. Repeat until no point is left in dispute.
+6. Commit the issue:
+
+```bash
+git commit -F- <<'EOF'
+YYMMDD_NN todos created: <one liner description in English>
+EOF
+```
+
+## One Todo
+
+This part runs once per Todo, in the order the Todos give. Walk it to its end before you start the next.
+
+### 1. Make the change
+
+Steps:
+
+1. Make the change, following `rules/work.rules.md`.
+2. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone.
+   - `なし` when there is nothing.
 
 Notes:
 
-- The base hash is the review's `<base hash>`.
-- `Place` is read in step 1.
+- A `Findings` line is a fact the issue did not plan. Do not fix it here.
 
-### 4. Run the slices
+### 2. The owner's look
 
 Steps:
 
-1. Work the slices in order, as far as you can. Do each slice's `Steps` and `Policy`, run its `Verify`, and commit it after it passes.
-   - _Worktree_:
-     - Hand the plan md to one `code` subagent in the worktree. Read its report and the worktree's plan md when it stops.
-     - Continue it with `continue: true` when it stopped only because the run ended, or when it did not write the record.
-     - If any implementation or commits violations are discovered, **issue instructions for corrections within that slice and ensure that the correct commits are made.**
-   - _Base_: do the slices yourself in the base. Show the owner after each slice, wait for their OK, and commit with `base(<plan id>): <subject>`.
-2. Write the slice's record in `## Notes` as `### Slice N: <name>`, in the shape of format.
+1. Show the owner the change before the commit.
+2. When the owner agrees, commit:
 
-View:
+```bash
+git commit -F- <<'EOF'
+YYMMDD_NN todo N done: <one liner description in English>
+EOF
+```
 
-| case                        | answer                        |
-| --------------------------- | ----------------------------- |
-| the run disproves a premise | triage it here with the owner |
-| what work cannot absorb     | the owner decides             |
-
-When the plan is dropped:
-
-- _Worktree_: copy the worktree's plan md into the base's plan md as it is, commit it in the base, remove the worktree, and merge nothing.
-- _Base_: write `Stopped` and the reason in the base's plan md, and commit it in the base.
+3. Write the commit's short hash in that Todo's `Commit:`.
 
 Notes:
 
-- The task is in the `Slices` section of `references/tasks.md`.
--
-- A `Commit` means the slice's check passed. The agent closes no slice whose check did not run.
-- A dropped plan is not carried to the close; the close reads its record as a dropped plan.
+- When a hook stops the commit, fix the code as the message says, and commit again.
+- The Todo is closed when its commit passes. A Todo whose check did not run is not closed.
 
-### 5. Clean the tests
+### 3. Out of scope
 
 Steps:
 
-1. Work the cleanup:
-   - _Worktree_: continue the `code` subagent that ran the slices.
-   - _Base_: do it by the main agent in the base.
-2. Read the plan md and the test files the plan's `Files` updates.
-3. Drop the tests the View gives, fix the premises it gives, and keep the suite green.
-4. Write the record in `## Notes` as `### Cleanup: <what it cleaned>`, with `Findings` and `Unplanned`. A fixed premise goes in `Unplanned`. It has no `Commit` and no `Stopped`.
+1. Stop the work, and explain the situation to the owner as a whole flow: what came up, why it is outside the issue, and what it would take.
+   - What belongs here is a change the issue's scope does not hold, and that is heavy: the stack, or a file of another feature outside `## Files`.
+2. When the owner approves it, do it here, and write it under `OutOfScope` as `Approved`.
+3. When the owner stops it, run `--set pending <YYMMDD_NN>`, and commit the issue:
 
-View of the tests to drop:
+```bash
+git commit -F- <<'EOF'
+YYMMDD_NN pending: <one liner description in English>
+EOF
+```
 
-- two or more tests that check the same behavior
-- a test for a behavior that is gone
-- a test for a branch this plan's change stops making
+Notes: A change the Todo needed inside the scope is not this. It goes in `Unplanned`.
 
-View of the tests to fix:
+## After the Todos
 
-- a test that hides the premise the behavior needs: move the premise into the test, and leave only the values that do not affect the behavior in the setup.
-- a test that builds a premise another test already shares: share it when nobody changes it, and keep a mutable premise in each test.
-
-Notes:
-
-- The task is in the `Clean the tests` section of `references/tasks.md`.
-- A premise a type, a schema or a DB constraint already settles, a test nobody would notice, and an `Add`, `Update` or `Drop` line with no case are the ones the plan would not write.
-- The cleanup is not a slice. What went stale is known only after the change.
-
-### 6. Review
+This part runs once, after the last Todo is closed.
 
 Steps:
 
-1. When the slices and the test cleanup are done, run a `review` subagent in a new conversation with the plan md and `<base hash>`. The reviewer runs `git diff <base hash>..HEAD` itself.
-2. Read the Round 1 findings, and fix them:
-   - _Worktree_: continue the fixing `code` subagent for them.
-   - _Base_: fix them yourself.
-3. Run Round 2 in the reviewer's own conversation. It looks only at the `fixed:` lines.
-4. Fix what is still open once more:
-   - _Worktree_: with the fixing subagent.
-   - _Base_: yourself.
+1. Let the owner correct the issue, and repeat until no point is left in dispute.
+2. Run `--set in_review <YYMMDD_NN>`.
+3. Commit the issue:
 
-View:
+```bash
+git commit -F- <<'EOF'
+YYMMDD_NN in_review: <one liner description in English>
+EOF
+```
 
-| round   | conversation       | looks at                |
-| ------- | ------------------ | ----------------------- |
-| Round 1 | a new conversation | the diff and the plan   |
-| Round 2 | the reviewer's own | the `fixed:` lines only |
-
-Notes:
-
-- The task is in the `Review` section of `references/tasks.md`; the fixes are in the `Fixes` section.
-- The reviewer writes `## Work Review`, `### Round 1` and `### Round 2`, in the plan md of the place it reviews.
-- The reviewer writes under the each viewpoints and `Doubts`. A doubt or a note that is not a finding goes under `- Doubts:` in the round it came from, and nowhere else.
-- The reviewer reads the test steps' cases by `.pi/skills/plan/references/design.md`'s `## Test cases`.
-- The reviewer reads each `Verify` by what it proves.
-- The fixer reads the plan md, and writes a `fixed:` line for what it adopts and a `left:` line for what it leaves, under each Round 1 finding.
-  - _Worktree_: committed by the `code` subagent as `consult(<plan id>): round <N> fixes`.
-  - _Base_: commits with `base(<plan id>): round <N> fixes`.
-- A Round 1 that finds nothing ends the review. Round 2 is the last look; the review ends there; no third round.
-- The fixer writes what it cannot fix as `left: <why>` under the Round 1 finding in the same plan md. The close reads it as a leftover.
-
-### 7. Acceptance & Commit
-
-Steps:
-
-1. Run the plan's checks the agent can run, in the place the plan runs.
-2. Acceptance methods:
-   - Plan that adds behavior: break the code that carries more than 2 of the main concern behaviors, run the plan's executable check, confirm it goes red, and restore it.
-   - Plan that adds no behavior, read what it changed.
-3. Say whether the implementation achieves the plan's `Goal`.
-4. Write `## Acceptance` with `Goal`, `Ran`, `Findings` and `Doubts`. The field says `なし` when there is nothing.
-5. If something in `Findings`
-   - _Worktree_: with the fixing subagent.
-   - _Base_: yourself.
-6. Commit it:
-   - _Worktree_: in the worktree, with `consult(<plan id>): acceptance`.
-   - _Base_: in the base, with `base(<plan id>): acceptance`.
-7. When a finding is fixed, run the acceptance again and write it again in the same plan md.
-
-Notes:
-
-- `Goal` is the plan's `Goal`. A gap between the `Goal` and the implementation is a `Findings` line.
-- A check that is red with the change in place is a `Findings` line, not a note. A check that stays green with the behavior removed is a finding.
-- A `Findings` line is a fix instruction. The fixer writes `fixed:` or `left:` under the line it was handed, in the same plan md.
-- The task is in the `Acceptance's findings` section of `references/tasks.md`.
-
-### 9. Merge
-
-Steps:
-
-_Worktree_:
-
-1. Run `git merge --no-ff consult/<plan id>` in the agent's tree.
-2. Resolve a conflict there. Two plans that changed different parts of the same path keep both changes. When keeping both would change either side's meaning, stop and ask the owner.
-3. Set the dependencies again in the base.
-4. Run the whole typecheck and test on the base.
-5. When red, undo the merge (`git reset --hard ORIG_HEAD`), keep the worktree, fix it in the plan, and merge again when it is green.
-6. When green, run `consult_worktree remove <plan id>`.
-
-_Base_:
-
-1. Nothing. A base plan has nothing to merge.
-
-Notes:
-
-- A plan that waits for another has not merged yet. The plan md's `Boundary Plans` names the wait. Nothing else fixes the order.
-- A done plan merges when it is done.
-
-### 10. Report
-
-Steps:
-
-1. Report once to the owner: what the plan delivered, the holes the record holds, and what the next plan waits on.
-
-## How not to do this
-
-- When the plan is dropped:
-  - _Worktree_: do not author its plan md; it is copied as it is.
-  - _Base_: write `Stopped` and the reason in the base's plan md.
-- When you fix a hole, do not do it silently. It goes in the record.
-- When you run the slices, do not drop the plan's `Policy` and `Goal`.
+Notes: `--set in_review` adds `## Review` right after the title. The review fills it; the work does not.
