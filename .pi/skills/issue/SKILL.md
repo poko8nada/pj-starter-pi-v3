@@ -28,7 +28,7 @@ This skill makes an issue and stops. The work carries it out; the review looks a
 
 This part runs once, and it makes every issue of the split.
 
-### 1. The intent
+### 1. Intent
 
 Steps:
 
@@ -163,7 +163,7 @@ View:
 
 Notes: Do not commit here. The last commit of the review skill carries the change.
 
-### 4. The affected and the proofread
+### 4. Affected and proofread
 
 Steps:
 

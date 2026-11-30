@@ -302,9 +302,12 @@ function todoShape(index: number): string {
  */
 function reviewBlock(): string {
   const rounds = ROUNDS.map((round) => {
-    const items = VIEWPOINTS.map((viewpoint, index) =>
-      [`${index + 1}. ${viewpoint[0]}:`, `   - <${viewpoint[1]}>: <Fixed|Rejected>`].join('\n'),
-    );
+    const items = VIEWPOINTS.map((viewpoint, index) => {
+      const head = `${index + 1}. ${viewpoint[0]}:`;
+      const line = `   - <${viewpoint[1]}>: <Fixed|Rejected>`;
+      // 先頭の観点だけ 2 行にして、指摘が 1 つに限らないことを形で示す
+      return (index === 0 ? [head, line, line] : [head, line]).join('\n');
+    });
     return [`### Round ${round}`, '', items.join('\n')].join('\n');
   });
   return ['## Review', '', rounds.join('\n\n')].join('\n');

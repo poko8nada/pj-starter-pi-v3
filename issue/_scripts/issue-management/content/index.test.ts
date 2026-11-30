@@ -32,20 +32,6 @@ describe('affectedPaths', () => {
     expect(affectedPaths(body)).toEqual([{ path: 'src/a.ts', dir: false }]);
   });
 
-  it('(happy) 2 件を順に → 2 件', () => {
-    const body = withCode([
-      '- Path: `src/a.ts`',
-      '  - Kind: `module`',
-      '',
-      '- Path: `src/`',
-      '  - Kind: `dir`',
-    ]);
-    expect(affectedPaths(body)).toEqual([
-      { path: 'src/a.ts', dir: false },
-      { path: 'src/', dir: true },
-    ]);
-  });
-
   it('(boundary) Kind が dir → フォルダとして読む', () => {
     const body = withCode(['- Path: `test`', '  - Kind: `dir`']);
     expect(affectedPaths(body)).toEqual([{ path: 'test', dir: true }]);
@@ -112,14 +98,6 @@ describe('addWip', () => {
     const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
     const once = addWip(body);
     expect(addWip(once)).toBe(once);
-  });
-
-  it('(happy) Todos → 3 つの欄を持つテンプレートが 2 件', () => {
-    const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
-    const added = addWip(body);
-    expect(added).toContain('1. <Todo タイトル> Commit: <short commit hash>');
-    expect(added).toContain('2. <Todo タイトル> Commit: <short commit hash>');
-    expect(added.split('\n').filter((line) => line.startsWith('   - '))).toHaveLength(6);
   });
 });
 

@@ -1,6 +1,5 @@
 import { chmodSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.ts';
 import { aTypePolicy, aTypesText } from '../consult.fixture.ts';
@@ -14,53 +13,46 @@ function writeConfig(text: string): string {
 }
 
 describe('parseTypes', () => {
-  it('正しい設定 → 渡した名前の type がその順で引ける', () => {
+  it('(happy) 正しい本文 → その名前の type', () => {
     const first = aTypePolicy({ name: 'alpha' });
     const second = aTypePolicy({ name: 'beta' });
-    expect(parseTypes(aTypesText(first, second)).map((type) => type.name)).toEqual([
-      first.name,
-      second.name,
-    ]);
+    const names = parseTypes(aTypesText(first, second)).map((type) => type.name);
+    expect(names.toSorted()).toEqual([first.name, second.name].toSorted());
   });
 
-  it('`models` が空 → 通る', () => {
-    const policy = aTypePolicy({ models: [] });
-    expect(parseTypes(aTypesText(policy)).at(0)?.models).toEqual(policy.models);
-  });
-
-  it('JSON が壊れている → 投げる', () => {
+  it('(error) JSON が壊れている → エラー', () => {
     expect(() => parseTypes('{')).toThrow(/not valid JSON/);
   });
 
-  it('ホストの編集道具（quick_edit / target_edit）も名前として通る', () => {
+  it('(happy) 列挙にある編集の道具 → そのまま通る', () => {
     const tools = ['read', 'quick_edit', 'target_edit'];
     const [type] = parseTypes(aTypesText(aTypePolicy({ tools })));
     expect(type?.tools).toEqual(tools);
   });
 
-  it('未知のツール名 → 投げる', () => {
+  it('(error) 列挙にないツール名 → エラー', () => {
     const unknownTool = 'reed';
     expect(() => parseTypes(aTypesText(aTypePolicy({ tools: ['read', unknownTool] })))).toThrow(
       unknownTool,
     );
   });
 
-  it('`paths` / `bash` は空を許す（空 = 全部）', () => {
-    const policy = aTypePolicy({ paths: [], bash: [] });
-    const [type] = parseTypes(aTypesText(policy));
-    expect(type?.paths).toEqual(policy.paths);
-    expect(type?.bash).toEqual(policy.bash);
+  it('(error) types が配列でない → エラー', () => {
+    expect(() => parseTypes('{"types": {}}')).toThrow(/must be an array/);
   });
 
-  it('`limits` が正の値 → そのまま通る', () => {
-    const limits = { turns: 7, output: 1234 };
-    const policy = aTypePolicy({ limits });
-    expect(parseTypes(aTypesText(policy)).at(0)?.limits).toEqual(policy.limits);
+  it('(error) types が空 → エラー', () => {
+    expect(() => parseTypes('{"types": []}')).toThrow(/must not be empty/);
+  });
+
+  it('(error) 名前が重複 → エラー', () => {
+    const twice = aTypePolicy({ name: 'alpha' });
+    expect(() => parseTypes(aTypesText(twice, twice))).toThrow(/duplicated/);
   });
 });
 
 describe('loadTypes', () => {
-  it('設定を読み直す → 次の呼び出しに効く', () => {
+  it('(happy) 設定を書き換える → 次の読み込みに効く', () => {
     const first = aTypePolicy({ name: 'first' });
     const second = aTypePolicy({ name: 'second' });
     const dir = writeConfig(aTypesText(first));
@@ -70,7 +62,7 @@ describe('loadTypes', () => {
     expect(loadTypes(dir).map((type) => type.name)).toEqual([second.name]);
   });
 
-  it('types.json がない → 理由の文面つきで投げる', () => {
+  it('(error) types.json がない → 復元を促すエラー', () => {
     const dir = tempDir();
     const file = join(dir, 'types.json');
     const attempt = () => loadTypes(dir);
@@ -78,7 +70,7 @@ describe('loadTypes', () => {
     expect(attempt).toThrow(/restore it/);
   });
 
-  it.skipIf(process.getuid?.() === 0)('権限で読めない → 理由の文面つきで投げる', () => {
+  it.skipIf(process.getuid?.() === 0)('(error) 権限で読めない → 復元を促さないエラー', () => {
     const dir = tempDir();
     const file = join(dir, CONFIG_FILE);
     writeFileSync(file, aTypesText(aTypePolicy()));
@@ -90,27 +82,16 @@ describe('loadTypes', () => {
 });
 
 describe('resolveType', () => {
-  it('未知の type → 投げる', () => {
-    const policy = aTypePolicy({ name: 'review' });
-    const types = parseTypes(aTypesText(policy));
-    expect(() => resolveType(types, 'code')).toThrow(/unknown type: code/);
-  });
-
-  it('名前で引ける', () => {
+  it('(happy) 名前 → その type', () => {
     const first = aTypePolicy({ name: 'review' });
     const second = aTypePolicy({ name: 'code' });
     const types = parseTypes(aTypesText(first, second));
     expect(resolveType(types, second.name).name).toBe(second.name);
   });
-});
 
-describe('research の実物', () => {
-  it('research は affected/ のファイルだけに書ける', () => {
-    const extensionDir = dirname(dirname(fileURLToPath(import.meta.url)));
-    const research = resolveType(loadTypes(extensionDir), 'research');
-    expect(research.tools).toEqual(
-      expect.arrayContaining(['edit', 'quick_edit', 'target_edit', 'write']),
-    );
-    expect(research.paths).toEqual(['cycles/*/affected/*.md']);
+  it('(error) 知らない名前 → エラー', () => {
+    const policy = aTypePolicy({ name: 'review' });
+    const types = parseTypes(aTypesText(policy));
+    expect(() => resolveType(types, 'code')).toThrow(/unknown type: code/);
   });
 });

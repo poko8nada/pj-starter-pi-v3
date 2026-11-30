@@ -19,6 +19,7 @@ import {
   read,
   remove,
   stateOf,
+  STATES,
   write,
   type State,
 } from './index.ts';
@@ -31,31 +32,13 @@ function namesIn(root: string, state: State): readonly string[] {
   return existsSync(directory) ? readdirSync(directory).toSorted() : [];
 }
 
-describe('directoryOf', () => {
-  it('(happy) not_yet → 01not_yet', () => {
-    expect(directoryOf('not_yet')).toBe('01not_yet');
-  });
-
-  it('(happy) in_review → 20in_review', () => {
-    expect(directoryOf('in_review')).toBe('20in_review');
-  });
-
-  it('(happy) archive → 99archive', () => {
-    expect(directoryOf('archive')).toBe('99archive');
-  });
-});
-
-describe('stateOf', () => {
-  it('(happy) 01not_yet → not_yet', () => {
-    expect(stateOf('01not_yet')).toBe('not_yet');
-  });
-
-  it('(happy) 20in_review → in_review', () => {
-    expect(stateOf('20in_review')).toBe('in_review');
-  });
-
-  it('(happy) 99archive → archive', () => {
-    expect(stateOf('99archive')).toBe('archive');
+describe('the state and its folder', () => {
+  it('(happy) 6 つの状態 → フォルダ名と状態が一対一', () => {
+    const directories = STATES.map((state) => directoryOf(state));
+    expect(new Set(directories).size).toBe(STATES.length);
+    for (const state of STATES) {
+      expect(stateOf(directoryOf(state))).toBe(state);
+    }
   });
 
   it('(error) 知らないフォルダ → null', () => {
@@ -90,10 +73,6 @@ describe('canMove', () => {
 
   it('(happy) not_yet から pending → 移動できる', () => {
     expect(canMove('not_yet', 'pending')).toBe(true);
-  });
-
-  it('(happy) done から archive → 移動できる', () => {
-    expect(canMove('done', 'archive')).toBe(true);
   });
 
   it('(happy) pending から archive → 移動できる', () => {

@@ -5,7 +5,7 @@ description: Use when the owner asks to work an issue. It takes one issue from w
 
 # work
 
-A work takes one issue from `wip` to `in_review`. It reads the issue, changes the code, and writes its record back into the issue. Nothing else is written for it.
+A work takes one issue from `wip` to `in_review`. Nothing else is written for it.
 
 `rules/work.rules.md` holds the rules the code follows. Every commit passes the checks, so a change that breaks them stops the work.
 
@@ -16,9 +16,7 @@ A work takes one issue from `wip` to `in_review`. It reads the issue, changes th
 | `## Files` | the paths the work changes, each with `add`, `update` or `drop` |
 | `## Todos` | the changes, one commit each, in the order they are made        |
 
-A Todo is one commit. The issue is committed again when its Todos are done.
-
-## The issue
+## Issue
 
 This part runs once, for a new issue and for one already under way.
 
@@ -91,7 +89,7 @@ Notes:
 
 - A `Findings` line is a fact the issue did not plan. Do not fix it here.
 
-### 2. The owner's look
+### 2. Owner's look
 
 Steps:
 
@@ -118,7 +116,10 @@ Steps:
 1. Stop the work, and explain the situation to the owner as a whole flow: what came up, why it is outside the issue, and what it would take.
    - What belongs here is a change the issue's scope does not hold, and that is heavy: the stack, or a file of another feature outside `## Files`.
 2. When the owner approves it, do it here, and write it under `OutOfScope` as `Approved`.
-3. When the owner stops it, run `--set pending <YYMMDD_NN>`, and commit the issue:
+3. When the owner stops it:
+   - Put back what this issue changed and did not commit: the lines it wrote to `DEFINITION.md`, and the change the Todo had in hand.
+   - Run `--set pending <YYMMDD_NN>`.
+   - Commit the issue:
 
 ```bash
 git commit -F- <<'EOF'
@@ -126,7 +127,10 @@ YYMMDD_NN pending: <one liner description in English>
 EOF
 ```
 
-Notes: A change the Todo needed inside the scope is not this. It goes in `Unplanned`.
+Notes:
+
+- A stopped issue leaves nothing uncommitted behind, and its commit carries only the move.
+- A change the Todo needed inside the scope is not this. It goes in `Unplanned`.
 
 ## After the Todos
 

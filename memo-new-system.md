@@ -272,6 +272,7 @@ desc: オーナーのワーク要求時にトリガー。該当issueのステー
 
      1. Purpose:
         - <目的の達成を満たしていない穴、またはなし>: <Fixed|Rejected>
+        - <目的の達成を満たしていない穴、またはなし>: <Fixed|Rejected>
      2. Rules.Structure:
         - <ストラクチャ配下のルール違反、またはなし>: <Fixed|Rejected>
      3. Rules.Coding:
@@ -285,6 +286,7 @@ desc: オーナーのワーク要求時にトリガー。該当issueのステー
 
      1. Purpose:
         - <目的の達成を満たしていない穴、またはなし>: <Fixed|Rejected>
+        - <目的の達成を満たしていない穴、またはなし>: <Fixed|Rejected>
      2. Rules.Structure:
         - <ストラクチャ配下のルール違反、またはなし>: <Fixed|Rejected>
      3. Rules.Coding:
@@ -297,6 +299,7 @@ desc: オーナーのワーク要求時にトリガー。該当issueのステー
      ### Round 3
 
      1. Purpose:
+        - <目的の達成を満たしていない穴、またはなし>: <Fixed|Rejected>
         - <目的の達成を満たしていない穴、またはなし>: <Fixed|Rejected>
      2. Rules.Structure:
         - <ストラクチャ配下のルール違反、またはなし>: <Fixed|Rejected>

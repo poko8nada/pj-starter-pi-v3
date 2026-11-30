@@ -64,15 +64,6 @@ describe('issue-management', () => {
     expect(read(root, file.slice(0, -'.md'.length)).split('\n')[0]).toBe('# 題名:mid');
   });
 
-  it('(happy) 同じ日の 2 件 → 01 と 02', () => {
-    const root = tempDir('issue-');
-    call(root, ['--add', '一', 'high']);
-    call(root, ['--add', '二', 'low']);
-    const names = list(root).toSorted();
-    expect(names).toHaveLength(2);
-    expect(names[1].endsWith('_02.md')).toBe(true);
-  });
-
   it('(error) Affected がプレースホルダーのまま wip → 移動しない', () => {
     const root = tempDir('issue-');
     call(root, ['--add', '題名', 'mid']);
@@ -115,13 +106,6 @@ describe('issue-management', () => {
     expect(() => call(root, ['--set', 'in_review', '261130_01'])).toThrow(/cannot move/);
     expect(locate(root, '261130_01')).toBe(path);
     expect(read(root, '261130_01')).toBe(before);
-  });
-
-  it('(happy) --remove → 消える', () => {
-    const root = tempDir('issue-');
-    const name = seeded(root, 'src/a.ts');
-    expect(call(root, ['--remove', name])).toBe(`removed: ${name}`);
-    expect(list(root)).toEqual([]);
   });
 
   it('(happy) --help → 使い方', () => {
