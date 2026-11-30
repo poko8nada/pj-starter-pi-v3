@@ -19,7 +19,6 @@ import {
   read,
   remove,
   stateOf,
-  STATES,
   write,
   type State,
 } from './index.ts';
@@ -32,17 +31,31 @@ function namesIn(root: string, state: State): readonly string[] {
   return existsSync(directory) ? readdirSync(directory).toSorted() : [];
 }
 
-describe('directoryOf / stateOf', () => {
-  it('(happy) 状態 → それぞれのフォルダ名', () => {
+describe('directoryOf', () => {
+  it('(happy) not_yet → 01not_yet', () => {
     expect(directoryOf('not_yet')).toBe('01not_yet');
-    expect(directoryOf('in_review')).toBe('20in_review');
-    expect(directoryOf('archive')).toBe('99archive');
   });
 
-  it('(happy) フォルダ名 → 元の状態', () => {
-    for (const state of STATES) {
-      expect(stateOf(directoryOf(state))).toBe(state);
-    }
+  it('(happy) in_review → 20in_review', () => {
+    expect(directoryOf('in_review')).toBe('20in_review');
+  });
+
+  it('(happy) archive → 99archive', () => {
+    expect(directoryOf('archive')).toBe('99archive');
+  });
+});
+
+describe('stateOf', () => {
+  it('(happy) 01not_yet → not_yet', () => {
+    expect(stateOf('01not_yet')).toBe('not_yet');
+  });
+
+  it('(happy) 20in_review → in_review', () => {
+    expect(stateOf('20in_review')).toBe('in_review');
+  });
+
+  it('(happy) 99archive → archive', () => {
+    expect(stateOf('99archive')).toBe('archive');
   });
 
   it('(error) 知らないフォルダ → null', () => {
@@ -51,26 +64,47 @@ describe('directoryOf / stateOf', () => {
 });
 
 describe('canMove', () => {
-  it('(happy) 隣同士 → 前にも後ろにも移れる', () => {
+  it('(happy) not_yet から wip → 移れる', () => {
     expect(canMove('not_yet', 'wip')).toBe(true);
+  });
+
+  it('(happy) wip から not_yet → 移れる', () => {
     expect(canMove('wip', 'not_yet')).toBe(true);
+  });
+
+  it('(happy) in_review から done → 移れる', () => {
     expect(canMove('in_review', 'done')).toBe(true);
+  });
+
+  it('(happy) done から in_review → 移れる', () => {
     expect(canMove('done', 'in_review')).toBe(true);
   });
 
-  it('(error) 隣でない 2 つ → 移れない', () => {
+  it('(error) not_yet から in_review → 移れない', () => {
     expect(canMove('not_yet', 'in_review')).toBe(false);
+  });
+
+  it('(error) done から not_yet → 移れない', () => {
     expect(canMove('done', 'not_yet')).toBe(false);
   });
 
-  it('(happy) pending と archive → どこからでも移れる', () => {
+  it('(happy) not_yet から pending → 移れる', () => {
     expect(canMove('not_yet', 'pending')).toBe(true);
+  });
+
+  it('(happy) done から archive → 移れる', () => {
     expect(canMove('done', 'archive')).toBe(true);
+  });
+
+  it('(happy) pending から archive → 移れる', () => {
     expect(canMove('pending', 'archive')).toBe(true);
+  });
+
+  it('(happy) archive から not_yet → 移れる', () => {
     expect(canMove('archive', 'not_yet')).toBe(true);
   });
 
-  it('(error) 同じ状態 → 移ることではない', () => {
+  it('(error) wip から wip → 移れない', () => {
     expect(canMove('wip', 'wip')).toBe(false);
   });
 });

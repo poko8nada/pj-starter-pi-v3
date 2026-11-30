@@ -7,7 +7,8 @@
  * - issue は `--set` でフォルダを移るが、名は動かない。
  * - 数える範囲をフォルダの中に閉じると、移った先の別の issue と番号が重なる。
  *
- * 形の検査は `toDateStamp`、`toSequence`、`toIssueName` の 3 つだけが持つ。
+ * 値を確かめて返すのは `toDateStamp`、`toSequence`、`toIssueName` の 3 つ。
+ * 形を読むだけの `isDateStamp` と `parseName` は値を作らない。
  */
 
 /** `YYMMDD` の 6 桁 */

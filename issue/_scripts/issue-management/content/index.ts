@@ -14,6 +14,13 @@ export type AffectedPath = {
   readonly dir: boolean;
 };
 
+/** ツリーの 1 ノード */
+type Node = {
+  readonly name: string;
+  readonly dir: boolean;
+  readonly children: Map<string, Node>;
+};
+
 /** レビューの 5 つの観点と、その欄に書く案内 */
 const VIEWPOINTS = [
   ['Purpose', '目的の達成を満たしていない穴、またはなし'],
@@ -223,13 +230,6 @@ export function addReview(body: string): string {
   }
   return afterTitle(body, reviewBlock());
 }
-
-/** ツリーの 1 ノード */
-type Node = {
-  readonly name: string;
-  readonly dir: boolean;
-  readonly children: Map<string, Node>;
-};
 
 /**
  * フォルダを先に、同じ深さは名前順に並べて描く。
