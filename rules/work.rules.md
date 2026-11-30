@@ -98,9 +98,10 @@ Notes:
 
 1. Test case
    - Only data transfer and sequencing (including I/O).
-     - Entails multiple units or upstream/downstream components.
+     - Entails multiple completely different features or upstream/downstream components.
      - Data type mismatches, discrepancies in field names, and issues with invocation order or integration.
-   - They cannot be collocation style, so parent dir of the feature to be integrated or project root (followng placement rules of `## Sturcture`)
+     - When a function with an I/O, it should be tested via an entry-point test file.
+   - They cannot be collocation style, so parent dir of the feature to be integrated or project root.
 2. Not to test
    - Items already verified by existing tests (and thus redundant)
    - Senarios that is unlikely to happen, and whose breakage nobody would notice

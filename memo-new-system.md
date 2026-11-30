@@ -64,12 +64,16 @@ desc: オーナーのissue化の要求（ROADMAP.md、DEFINITION.mdの変更、�
    - 変更がないが、アクセプタンスとして必要なtest→Keep
    - ドキュメントの変更のみが対象の場合は、`なし`で良い
    - オーナーに指摘がないか確認。指摘があった場合修正、修正後再度確認をループして収束するまで続ける。
-7. アフェクティッド & 日本語校正
+7. Definition
+   - 目的に関わる `DEFINITION.md` の部分を挙げ、`(added)`、`(updated)`、`(dropped)`、`(kept)` のいずれかで issue の `## Definition` に書く
+   - オーナーに指摘がないか確認。指摘があった場合修正、修正後再度確認をループして収束するまで続ける。
+   - 合意できた箇所は `DEFINITION.md` を書き換える。変更はここではコミットせず、レビュースキルの最後のコミットに含める
+8. アフェクティッド & 日本語校正
    - adrのアフェクティッドを実行（これもリサーチサブエージェントは書き込み権限を持っているので、そのまま書かせる）
-   - 分割したissueが残っていればそちらへ移動。
+   - 分割したissueが残っていれば、そのissueへ移り、同じ手順（affected→日本語校正）をおこなう。
    - affectedが報告された後、そのissueにたいして次は日本語校正を走らせる
    - 校正が報告されても、一旦保留して現在をおこなっていることを続ける
-8. 全issueが日本語校正まで完了したあと
+9. 全issueが日本語校正まで完了したあと
    - エージェントが全てのissueを下記の2点で確認。
      - affectedに明らかな、不要なキーワードや内容がないか
      - 日本語校正後、内容が本来の物と変わっていないか
@@ -105,14 +109,14 @@ issue/
 ```md
 # <タイトル>:<high|mid|low>
 
-## Purpuse & Description
+## Purpose & Description
 
 - Purpose: <目的>
 - Description: <簡潔な説明>
 
 ### Research & Trial
 
-- Outside(from offical, knowledge, and web source)
+- Outside(from official, knowledge, and web source)
   - <知見や事実> [出典名](url)
 - Inside(from code, log, and etc)
   - <知見や事実> [ファイルパス](path)
@@ -173,7 +177,7 @@ desc: オーナーのワーク要求時にトリガー。該当issueのステー
    - not yetか、wipのフォルダに入っているissueのタイトルを確認し、オーナーが要求するissueがどれかを確認する
    - オーナーの同意を得る
    - not yet の場合、wipへ移動する
-     - issue-management.tsで --set wipをする
+     - issue-management.tsで --set wip <YYMMDD_NN> を実行する
 2. issueのTodos作成または確認
    - setした場合、issueには、新しい項目が#タイトルのすぐ後に追加される(FilesとTodos)
      - Filesは、今プランスキルがやってる、affectedからツリーを自動作成するロジックを使う
@@ -182,7 +186,7 @@ desc: オーナーのワーク要求時にトリガー。該当issueのステー
    - work.rules.mdのStructureに従い、ファイルの統廃合やリファクタを検討し、Filesを書き直す。また同時に、add,update,dropバッジをつける。（変更がないファイルにバッジはつけなくて良い）
    - Todos作成
      - それぞれのTodoは、独立した変更にそれぞれまとめること（コミット時に、フックで検査される、リンターフォーマッタータイプチェック、テストパス、日本語チェック、コメント抑制チェックが通る前提）
-     - `Featrue accpetance`のテストのaddまたは、updateが必要な場合は、実装がテストの追従を要求するタイミングのTodoに予定すること（タイトルで明示すること）
+     - `Feature acceptance`のテストのaddまたは、updateが必要な場合は、実装がテストの追従を要求するタイミングのTodoに予定すること（タイトルで明示すること）
      - 1つのTodoの大きさの目安は5ファイル程度、ただしTodoの分割が難しければ、その限りでない
      - タイトルを、Todoの関心に合わせてで書く（最大3行まで）
      - オーナーに指摘がないか確認。指摘があった場合修正、修正後再度確認をループして収束するまで続ける。（Commit,Unplanned,Findings,Stoppedのプレースホルダーはそのままで良い）
@@ -231,7 +235,7 @@ desc: オーナーのワーク要求時にトリガー。該当issueのステー
         - <issueの関心外もしくは、スコープ外でかつ変更強度が大きいものに遭遇したときに記入（スタックの変更、Files外かつ他機能のファイル変更）orなし> : <Approved|Stopped>
         - ...
 
-   ## Purpuse & Description
+   ## Purpose & Description
 
    - Purpose: <目的>
    - Description: <簡潔な説明>
@@ -253,11 +257,11 @@ desc: オーナーのワーク要求時にトリガー。該当issueのステー
    ```
    - OutOfScopeに当たる状況に遭遇した場合、その時点で作業をとめ、オーナーに状況をフローで説明すること
    - オーナーの質問と協議をおこなう。
-     - 同意があれば、 Approved として対処を行い作業を実行する。Stoppedの場合は、issue自体の実行をストップし、pendingに --set pendingする（移動）
+     - 同意があれば、 Approved として対処を行い作業を実行する。Stoppedの場合は、issue自体の実行をストップし、`--set pending <YYMMDD_NN>` でpendingへ移す
      - 移動後issueはコミット
 4. Todos実行後、オーナーに確認。
    - オーナーに指摘がないか確認。指摘があった場合修正、修正後再度確認をループして収束するまで続ける。
-   - 終了後、--set in_reviewに移動し、issueをコミット
+   - 終了後、`--set in_review <YYMMDD_NN>` でin_reviewへ移動し、issueをコミット
      - setした場合、issueには、新しい項目が#タイトルのすぐ後に追加される(Review)
      ````md
      # <タイトル>:<high|mid|low>
@@ -339,12 +343,12 @@ desc:オーナーがin_reviewに入ってるissueにたいして、reviewをし�
    ```bash
    git commit -F- <<'EOF'
    YYMMDD_NN review and fixed: <one liner description in English>
-   <Purpose|Structure|Coding|Test|Doc>: <何を修正したかを関心ごとに日本語で説明>
-   <Purpose|Structure|Coding|Test|Doc>: <何を修正したかを関心ごとに日本語で説明>
+   <Purpose|Structure|Coding|Test|Docs>: <何を修正したかを関心ごとに日本語で説明>
+   <Purpose|Structure|Coding|Test|Docs>: <何を修正したかを関心ごとに日本語で説明>
    ...
    EOF
    ```
-6. 問題なければ、--set doneで終了。
+6. 問題なければ、`--set done <YYMMDD_NN>` で終了。
 
 ## スクリプトについて
 
@@ -354,9 +358,11 @@ desc:オーナーがin_reviewに入ってるissueにたいして、reviewをし�
 - --remove <YYMMDD_NN>
 - --help
 - setは、wipとin_review時に、スキルの説明で行っている見出しやフォーマット部分を追加する
-- wipからnot_yetなどの移動で、wipで加えたフォーマット部分は消えたりしない。ほかの操作も同様。一度フォーマット部分が追加されたらされたらそのままという理解
+- wipからnot_yetなどの移動で、wipで加えたフォーマット部分は消えたりしない。ほかの操作も同様。一度フォーマット部分が追加されたらそのままという理解
 - not_yet↔️wip↔️in_review↔️doneの移動は、隣同士しかできない。not_yetからin_reviewなどは不可。
 - それ以外、pendingとarchiveへの移動は自由。
+- 同じ状態への `--set` はエラー。移ることではないため。
+- Affected の `Path` が `<...>` のままなら、`--set wip` はエラー。プレースホルダーを Files に入れないため。
 
 ```text
 issue/
