@@ -8,21 +8,19 @@ It is the layer outside `DEFINITION.md`: the picture says what the product is, a
 
 - `No` — the item's number, from `001`, in each version.
 - `Ver` — the version the item belongs to. The person writes it; it is not tied to a `git tag` or to `package.json`'s `version`.
-- `status` — `_todo_`, `wip` or `done`. `_todo_` is not started, `wip` is under way, `done` is finished. Only `_todo_` is wrapped in underscores so it renders in italics and the not-started rows stand out in the table.
-- `cycles` — the cycle's number that handled the item, which `close` appends, written as `NNN-m`, `NNN-d` or `NNN-f` and separated by `,`. More than one is allowed. `m` is a `main` cycle, `d` is a `dev` cycle, `f` is a `feat` cycle. The last letter is the first letter of the first word of the cycle folder name's suffix (`main`, `dev`, `feat`).
-- A number in `cycles` does not mean the item is done: several cycles may handle one item. `done` is `status`'s word, and nothing else's.
+- `issue` — the issue that took the item, written as its file name (`YYMMDD_NN`). It stays empty while no issue has taken the item.
 - `priority` — `high`, `mid` or `low`.
 - `title` — one line.
 
 ## Who writes it
 
-- `adr` picks the item the cycle fits, and sets its `status` to `wip`. When no item fits, `adr` adds one. Either way the owner agrees first.
-- `close` appends the cycle's number to `cycles`, and sets `status` to `done` or leaves it `wip`, with the owner's word.
+- The owner. The agent reads it.
+- An item is where an issue comes from. To find the issue an item became, take its `issue` and look for that file under `issue/`.
 
 ## What is not here
 
-- The argument, the options, the decision: the ADR's.
-- The steps: the plan's.
+- The argument, the options, the decision: the issue's.
+- The steps: the issue's `Todos`.
 - What is not decided yet.
 
 ## Skeleton
@@ -32,22 +30,12 @@ It is the layer outside `DEFINITION.md`: the picture says what the product is, a
 ```md
 # Roadmap
 
-## 1.0.x (.4 or less)
+## 0.1.x (.5 or more)
 
-| No  | Ver | status | cycles | priority | title |
-| --- | --- | ------ | ------ | -------- | ----- |
+## 0.1.x (.4 or less)
 
-### <Ver> <No>
-
-- description:
-  - <何をするか。1 行>
-- ideas:
-  - <思いついた形>
-
-## 0.9.x (.5 or more)
-
-| No  | Ver | status | cycles | priority | title |
-| --- | --- | ------ | ------ | -------- | ----- |
+| No  | Ver | Issue | Priority | Title |
+| --- | --- | ----- | -------- | ----- |
 
 ### <Ver> <No>
 

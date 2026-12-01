@@ -23,6 +23,7 @@ import {
   writeJson,
 } from '../../test/scripts.fixture.ts';
 import { tempDir } from '../../test/temp-dir.ts';
+import { blockUnder } from './blocks.mjs';
 import { plan, remove, skeletonFor } from './targets.mjs';
 
 function makeIssueDirs(): readonly string[] {
@@ -405,8 +406,8 @@ describe('product-ready index', () => {
     expect(result.status).toBe(0);
     const roadmap = readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8');
     expect(roadmap).not.toContain('old');
-    expect(roadmap).toContain('## 0.9.x (.5 or more)');
-    expect(roadmap).toContain('<何をするか。1 行>');
+    const skeleton = blockUnder(readFileSync(join(RULES, 'roadmap.md'), 'utf8'), '## Skeleton');
+    expect(roadmap).toBe(`${skeleton}\n`);
   });
 
   it('(happy) --run → DEFINITION.mdのProductとWhatだけが入れ替わる', () => {

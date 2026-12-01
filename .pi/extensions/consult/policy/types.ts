@@ -64,7 +64,7 @@ const TypePolicySchema = Type.Object({
   /**
    * 書ける場所を表す。空なら全部を許す。読みは縛らない。
    *
-   * エントリは、ファイル、ディレクトリ、または glob（`cycles/<YYMMDD-NNN-<branch>>/plan/<plan id>.md`）。
+   * エントリは、ファイル、ディレクトリ、または glob（`issue/*.md`）。
    * サブエージェントの cwd（worktree）からの相対で当てる。
    */
   paths: Type.Array(Type.String({ minLength: 1 })),
