@@ -23,7 +23,7 @@ type Node = {
 
 /** レビューの 5 つの観点と、その欄に書く案内 */
 const VIEWPOINTS = [
-  ['Purpose', '目的の達成を満たしていない穴、またはなし'],
+  ['Purpose', '目的の達成を満たしていない抜け漏れ、またはなし'],
   ['Rules.Structure', 'ストラクチャ配下のルール違反、またはなし'],
   ['Rules.Coding', 'コーディグ配下のルール違反、またはなし'],
   ['Rules.Test', 'テスト配下のルール違反、またはなし'],
@@ -53,9 +53,11 @@ export function scaffold(title: string, priority: Priority): string {
 ### Research & Trial
 
 - Outside(from official, knowledge, and web source)
-  - <知見や事実> [出典名](url)
+  - <知見や事実>
+    - [出典名](url)
 - Inside(from code, log, and etc)
-  - <知見や事実> [ファイルパス](path)
+  - <知見や事実>
+    - [ファイルパス](path)
 - Trial(from worktree)
   - <知見や事実>
 
@@ -63,20 +65,20 @@ export function scaffold(title: string, priority: Priority): string {
 
 - In:
   - <kind>:
-    - <スコープに対する具体的な要件、もしくは必要条件>
-    - <スコープに対する具体的な要件、もしくは必要条件>
+    - <スコープに対する要件、もしくはアプローチ>
+    - <スコープに対する要件、もしくはアプローチ>
   - <kind>:
-    - <スコープに対する具体的な要件、もしくは必要条件>
+    - <スコープに対する要件、もしくはアプローチ>
 - Out:
   - <kind>: <Outである理由>
 
 ## Feature Acceptance
 
-1. <Add|Update|Keep>: <テストの説明。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定)\`
+1. <Add|Update|Keep>: <テストの説明。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定パス)\`
    - Given: <前提条件>
    - When: <何をしたら>
    - Then: <どうなるか>
-2. <Add|Update|Keep>: <テストの説明。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定)\`
+2. <Add|Update|Keep>: <テストの説明。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定パス)\`
    - Given: <前提条件>
    - When: <何をしたら>
    - Then: <どうなるか>

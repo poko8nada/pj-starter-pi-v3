@@ -13,9 +13,9 @@ Write the answer into the issue's `### Research & Trial`, in the two parts below
 
 1. `Outside` — the official source of the thing the issue touches, and the way it is done where it is already done.
 2. `Inside` — how the code is now, and whether the same work is already there.
-3. One line is one fact, and the fact comes first. The source follows it, in the bracket the part's heading gives.
+3. One line is one concern, and the fact comes first. The source follows it as child's bullet, in the bracket the part's heading gives.
    - A fact nobody can find is a fact too: write it, and say what it is holding up.
-4. Do not propose a change. Do not write a plan. Do not edit a part of the issue other than `### Research & Trial`.
+4. Do not edit a part of the issue other than `### Research & Trial`.
 ```
 
 - The agent puts the issue's path and its purpose in the task.
@@ -84,8 +84,7 @@ Proofread the Japanese of one issue file, and nothing else.
 
 1. Keep the sections, the field names and the fences as they are. Do not move a heading.
 2. Do not change a decision, a reason, a number, a name, a path or a scope line.
-3. The wording of a quoted passage is not a change of meaning. Keep that correction.
-4. Edit the file itself.
+3. Edit the file itself.
 ```
 
 - The agent puts the issue's path in the task.

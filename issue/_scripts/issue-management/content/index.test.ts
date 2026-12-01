@@ -20,6 +20,13 @@ describe('scaffold', () => {
   it('(happy) タイトルと優先度 → 1 行目', () => {
     expect(scaffold('題名', 'high').split('\n')[0]).toBe('# 題名:high');
   });
+
+  it('(happy) Research & Trial → 出典は子バレット', () => {
+    const lines = scaffold('題名', 'mid').split('\n');
+    const fact = lines.indexOf('  - <知見や事実>');
+    expect(fact).toBeGreaterThanOrEqual(0);
+    expect(lines[fact + 1]).toBe('    - [出典名](url)');
+  });
 });
 
 describe('affectedPaths', () => {

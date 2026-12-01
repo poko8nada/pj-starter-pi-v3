@@ -5,24 +5,12 @@ description: Use when the owner asks for an issue of any kind, whether a ROADMAP
 
 # issue
 
-An issue is one file: `issue/<state>/<YYMMDD>_<NN>.md`. It holds the purpose, the pre-research, the scope, the acceptance, the definition and the affected. The work and the review read this file, and nothing else is written for an issue.
+**The goal of this skill is to define "what" is to be done, "how" it is being done, and "what the criteria for completion are." It does not involve determining "what specific details" it should be done.**
 
-The state is the folder the file sits in, and a `--set` moves an issue one step: `not_yet` → `wip` → `in_review` → `done`. `pending` and `archive` take it from anywhere.
+## script
 
-The script is `issue/_scripts/issue-management/index.ts`. It makes the file, names it, moves it and removes it, and makes the folder a state needs. `--help` lists what it takes.
-
-Two of the states add a block to the issue:
-
-| the state   | the block it adds         |
-| ----------- | ------------------------- |
-| `wip`       | `## Files` and `## Todos` |
-| `in_review` | `## Review`               |
-
-A block goes right after the title, and is added once.
-
-The agent does not decide: the intent, the split, the scope, the acceptance and the definition each end on the owner's word.
-
-This skill makes an issue and stops. The work carries it out; the review looks at it.
+- The script is `issue/_scripts/issue-management/index.ts`.
+- Run it with `--help` for the file, its name, the states, the moves, and the parts a move adds.
 
 ## All issues
 
@@ -36,10 +24,9 @@ Steps:
    - The intent is the only measure of what follows.
 2. Write what you understood, in three groups. Each becomes a part of every issue:
    - what it achieves — the issue's purpose
-   - the changes it may make — its `In`
-   - the changes it must not make — its `Out`
+   - the changes it may make or not — its `scope in & out`, written in the issue's description as scope in & out
 3. Let the owner correct it.
-4. Repeat until no point is left in dispute.
+4. Repeat until no point is left in dispute. The owner has the only right to finish them.
 
 Notes: Do not write the issue yet. The split comes next.
 
@@ -55,7 +42,7 @@ Steps:
 3. Give each issue a title, a priority, a purpose, and its relation to the intent.
    - A ROADMAP item's priority follows `ROADMAP.md`. If not, you propose it.
 4. Let the owner correct the split.
-5. Repeat until no point is left in dispute.
+5. Repeat until no point is left in dispute. The owner has the only right to finish them.
 
 Notes: A priority is one of `high`, `mid`, `low`. It is written by scripts in the title line.
 
@@ -65,8 +52,6 @@ Steps:
 
 1. Run `--add` once per issue, for every issue of the split, before you fill any of them.
 2. Fill each issue's `- Purpose:` and `- Description:`.
-
-Notes: You do not name the file or make a folder. The script does both.
 
 ### 4. Pre-research
 
@@ -91,16 +76,16 @@ This part runs once per issue, in the order the split gave. Walk it to its end b
 
 Steps:
 
-1. Answer every question in the table below, and put each kind in `In` or `Out`.
-   - A kind is `In` only when the change fully meets the question. Being related to the topic is not enough.
-   - An `Out` kind carries its reason.
+1. Must answer every question in the table below, and put each kind in `In` or `Out`.
+   - Formulate an answer **by using the purpose of the issue and the results of the pre-research as inputs** for your inquiry.
    - Every kind belongs to `In` or `Out`, and to only one of them.
-2. In `In`, write the concrete requirement or the necessary condition of each item, from the pre-research.
-   - An `In` kind carries at least one requirement. A requirement with nothing concrete in it is not written.
-   - When the discussion settles how a change is made, write it as the requirement of the kind it affects: **what must hold, not what you will do.**
-3. Discuss the approach with the owner, kind by kind.
+2. In `In`, write the requirement or the approach of each item.
+   - An `In` kind carries at least one thing.
+   - **"Requirement" is what must hold, not what you will do.**
+   - **"Approach" is the overall approach, not the specific code.**
+3. Discuss with the owner, kind by kind.
 4. Let the owner correct the list.
-5. Repeat until no point is left in dispute.
+5. Repeat until no point is left in dispute. The owner has the only right to finish them.
 
 View:
 
@@ -125,14 +110,16 @@ View:
 
 Steps:
 
-1. Read the codebase, and find the tests that guarantee the behaviour of the feature this issue touches.
-   - The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.
-   - A test that the types, the schema or a constraint already hold is not written.
+1. Read the codebase that issue have concern, and find the tests that guarantee the behaviour of the feature this issue touches.
+   - **The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.**
+   - **What is being accepted is NOT the change itself, but the feature continues to function properly following that change.**
 2. Decide each one's mark: `Add`, `Update` or `Keep`.
+   - It is rare for something to be an `Add` when the functionality already exists.
+   - The absence of any guarantee regarding functionality is, above all else, a major problem.
 3. Write each line in the shape the template gives.
    - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
 4. Let the owner correct the list.
-5. Repeat until no point is left in dispute.
+5. Repeat until no point is left in dispute. The owner has the only right to finish them.
 
 View:
 
@@ -149,7 +136,7 @@ Steps:
 1. Name the parts of `DEFINITION.md` this issue relates to, and write each with one operation.
    - A part is named, not summarised. A part left unnamed is a part the issue did not weigh.
 2. Let the owner correct the list.
-3. Repeat until no point is left in dispute.
+3. Repeat until no point is left in dispute. The owner has the only right to finish them.
 4. **Rewrite `DEFINITION.md` with the agreed lines at this time.**
 
 View:

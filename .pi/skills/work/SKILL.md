@@ -5,16 +5,12 @@ description: Use when the owner asks to work an issue. It takes one issue from w
 
 # work
 
-A work takes one issue from `wip` to `in_review`. Nothing else is written for it.
+**The goal of this skill is to make todos and implement them.**
 
-`rules/work.rules.md` holds the rules the code follows. Every commit passes the checks, so a change that breaks them stops the work.
+## script
 
-`--set wip` adds two parts to the issue. This skill fills both.
-
-| the part   | what it holds                                                   |
-| ---------- | --------------------------------------------------------------- |
-| `## Files` | the paths the work changes, each with `add`, `update` or `drop` |
-| `## Todos` | the changes, one commit each, in the order they are made        |
+- The script is `issue/_scripts/issue-management/index.ts`.
+- Run it with `--help` for the states and the parts a move adds.
 
 ## Issue
 
@@ -45,27 +41,30 @@ Notes:
 
 - Do not read the issue as a list of steps. Read it as the change it decides.
 
-### 3. Write the files
-
-Steps:
-
-1. Read the `## Structure` section of `rules/work.rules.md`.
-2. Decide whether the paths merge, split or move, and rewrite `## Files` with the result.
-3. Put `add`, `update` or `drop` on the paths the work changes.
-   - A path it does not change carries no badge.
-
-### 4. Write the Todos
+### 3. Write the Todos
 
 Steps:
 
 1. Make one Todo per independent change.
    - Aim at about five files for one Todo. A change that cannot be split stays one Todo.
    - So a Todo leaves every check green on its own: the linter, the formatter, the type checker, the tests, the Japanese check and the suppression check.
-2. When the issue's `## Feature Acceptance` adds or updates a test, put it in the Todo whose implementation moves the test, and name the test in that Todo's title.
-3. Write each title as the concern the Todo carries, in at most three lines.
-4. Let the owner correct the list. The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.
-5. Repeat until no point is left in dispute.
-6. Commit the issue:
+   - When the issue's `## Feature Acceptance` adds or updates a test, put it in the Todo whose implementation moves the test, and name the test in that Todo's title.
+2. Write each title as the concern the Todo carries, in at most three lines.
+   - Todo's title should keep easy to understand what you do in this.
+3. Let the owner correct the list. The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.
+4. Repeat until no point is left in dispute. The owner has the only right to finish them.
+
+### 4. Write the files
+
+Steps:
+
+1. Read the `## Structure` section of `rules/work.rules.md`.
+2. Decide whether the paths merge, split or move, and rewrite `## Files` with the result.
+   - **Make a judgment based on the structure of the results according to the Todo you created.**
+3. Put `add`, `update` or `drop` on the paths the work changes.
+   - A path it does not change carries no badge.
+4. Repeat until no point is left in dispute. The owner has the only right to finish them.
+5. Commit the issue:
 
 ```bash
 git commit -F- <<'EOF'
@@ -82,6 +81,7 @@ This part runs once per Todo, in the order the Todos give. Walk it to its end be
 Steps:
 
 1. Make the change, following `rules/work.rules.md`.
+   - **While implementing, follow the rules strictly.** If you do not comply, this issue will not be closed.
 2. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone.
    - `なし` when there is nothing.
 
@@ -138,7 +138,7 @@ This part runs once, after the last Todo is closed.
 
 Steps:
 
-1. Let the owner correct the issue, and repeat until no point is left in dispute.
+1. Repeat until no point is left in dispute. The owner has the only right to finish them.
 2. Run `--set in_review <YYMMDD_NN>`.
 3. Commit the issue:
 
@@ -148,4 +148,4 @@ YYMMDD_NN in_review: <one liner description in English>
 EOF
 ```
 
-Notes: `--set in_review` adds `## Review` right after the title. The review fills it; the work does not.
+Notes: The review fills `## Review`; the work does not.

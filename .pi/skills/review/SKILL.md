@@ -5,7 +5,12 @@ description: Use when the owner asks for a review of an issue in in_review. It r
 
 # review
 
-`--set in_review` writes `## Review` right after the title, one block per round, with five viewpoints in each.
+**The goal of this skill is to receive the verdict, fix what is accepted, and close the issue as done.**
+
+## script
+
+- The script is `issue/_scripts/issue-management/index.ts`.
+- Run it with `--help` for the states and the `## Review` block.
 
 The review changes the code a finding points at. It leaves `## Files` and `## Todos` as the work wrote them.
 

@@ -11,17 +11,39 @@
 
 import type { Priority } from '../content/index.ts';
 import { toIssueName, type IssueName } from '../name/index.ts';
-import { STATES, type State } from '../store/index.ts';
+import { directoryOf, STATES, type State } from '../store/index.ts';
 
 /** `--help` が表示する文 */
 export const USAGE = `usage: issue-management <command>
 
-  --add <title> <high|mid|low>   create an issue in 01not_yet
-  --set <state> <YYMMDD_NN>      move an issue, and add the headings the state needs
+  --add <title> <high|mid|low>   make an issue
+  --set <state> <YYMMDD_NN>      move an issue, and add the parts the state needs
   --remove <YYMMDD_NN>           remove an issue
   --help                         show this
 
-state: ${STATES.join(' | ')}
+state: ${STATES.map((state) => `${state}(${directoryOf(state)})`).join('  ')}
+
+An issue is one file, issue/<state>/<YYMMDD_NN>.md. The state is the folder the file sits in.
+
+A move takes one step: not_yet -> wip -> in_review -> done.
+pending and archive take an issue from anywhere.
+A move to the state it is already in is an error, because it is not a move.
+
+The script names the file, from the day it is made and the issues made that day.
+You do not choose the name, and you do not make a folder.
+
+--add writes the issue's scaffold:
+Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, and Affected.
+
+--set wip adds two parts, right after the title:
+Files, made from the issue's Affected, and Todos.
+A Path in Affected that is still a placeholder is an error, since Files would carry it.
+
+--set in_review adds Review, right after the title:
+Three rounds of five viewpoints.
+Its first viewpoint carries two lines, so that a viewpoint can hold more than one finding.
+
+A part that is already there is not added again, and a move never removes one.
 `;
 
 /** 読み取った命令 */

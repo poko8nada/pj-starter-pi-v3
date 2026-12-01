@@ -5,7 +5,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { parse } from './index.ts';
+import { parse, USAGE } from './index.ts';
+
+describe('USAGE', () => {
+  it('(happy) USAGE → help の文', () => {
+    expect(USAGE).toContain('usage: issue-management <command>');
+  });
+});
 
 describe('parse', () => {
   it('(empty) 引数がない → help', () => {
