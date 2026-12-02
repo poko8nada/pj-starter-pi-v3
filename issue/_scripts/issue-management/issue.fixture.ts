@@ -9,8 +9,8 @@
  * - `const root = issueRoot([['wip', '261130_01']]);`
  * - 呼んだ側は消さない。`tempDir` が、読まれたテストファイルの `afterEach` でまとめて消す。
  *
- * テストの外から呼ぶと
- * - `tempDir` の `afterEach` が走らないので、作ったディレクトリは残る。止まらず、保存場所を返すだけ。
+ * テストの外で読むと
+ * - `tempDir` の `afterEach` が `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs';

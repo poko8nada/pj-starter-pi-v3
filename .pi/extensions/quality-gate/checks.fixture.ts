@@ -3,7 +3,7 @@
  *
  * `checksSetup()` は、一時ディレクトリ、その中のファイルを作る関数、偽の `pi` を返す。
  * `fakePi()` と `tsFile()` は、このファイルの中だけで使う。
- * この fixture はテストの中だけで使う。テストの外で `checksSetup()` を呼ぶと、`tempDir()` がディレクトリを作り、`vitest` の `afterEach` が無いため残る。止まらない。
+ * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.ts` の `afterEach` が `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
  */
 
 import { writeFileSync } from 'node:fs';

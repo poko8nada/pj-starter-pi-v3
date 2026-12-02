@@ -5,7 +5,7 @@
  * thinking-scrub、context-precompact、sound-notify のテストが読む共有の品。
  *
  * 値と文字列を組み立て、一時ファイルを開く。
- * テストの外から読まれても、何も起きずに止まらない。
+ * この fixture はテストの中だけで使う。テストの外で読むと、`temp-dir.ts` の `afterEach` が `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
