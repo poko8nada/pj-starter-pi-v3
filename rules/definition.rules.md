@@ -69,7 +69,7 @@ A Sub is one thing the `Who` can do with a Unit, below the Unit's main function.
 ### A Unit's name
 
 - A Unit's name is two or more words joined with hyphens. Two shapes:
-  - a thing and its kind: `lefthook-gate`, `adr-skill`, `agent-rules`
+  - a thing and its kind: `lefthook-gate`, `issue-skill`, `agent-rules`
   - an object and its work: `sound-notify`
 - A bare word is not written: `lint`, `test`, `consult`, `readme`.
 - The tool's name belongs to the `Stack`: `oxlint` is written there, and the Unit is named for what the `Who` uses.
@@ -81,7 +81,7 @@ A Sub is one thing the `Who` can do with a Unit, below the Unit's main function.
 
 ### Spelling lists
 
-- The lists below are the spelling. They are not a gate: a name that is not in them is decided in the ADR entry, and written in `DEFINITION.md`. The list gains the name later, outside a cycle.
+- The lists below are the spelling. They are not a gate: a name that is not in them is decided in the issue, and written in `DEFINITION.md` by the work. The list gains the name later, in a later issue.
 - `Who` and `Stack` themselves are defined in `rules/definition.format.md`.
 - `Who`:
   - people: owner / administrator / operator / moderator / staff / member / user / customer / subscriber / guest / visitor / author / editor / reader / viewer / buyer / seller / player / student / teacher
@@ -95,6 +95,6 @@ A Sub is one thing the `Who` can do with a Unit, below the Unit's main function.
 
 ## What does not come here
 
-- The argument, the options, the research, the trials, the dropped plans: the ADR's.
+- The argument, the options, the research, the trials: the issue's.
 - What is not decided yet. The definition holds what is decided.
-- The cycle's work: the plan and git hold it.
+- The work: the issue's `Todos` and git hold it.

@@ -22,11 +22,11 @@ Steps:
 
 1. Read what the owner names, and the code it touches, to grab the context.
    - The intent is the only measure of what follows.
-2. Write what you understood, in three groups. Each becomes a part of every issue:
+2. Write down your understanding in your own words, in three groups. Each becomes a part of every issue:
    - what it achieves — the issue's purpose
    - the changes it may make or not — its `scope in & out`, written in the issue's description as scope in & out
 3. Let the owner correct it.
-4. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
+4. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 Notes: Do not write the issue yet. The split comes next.
 
@@ -42,7 +42,7 @@ Steps:
 3. Give each issue a title, a priority, a purpose, and its relation to the intent.
    - A ROADMAP item's priority follows `ROADMAP.md`. If not, you propose it.
 4. Let the owner correct the split.
-5. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
+5. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 Notes: A priority is one of `high`, `mid`, `low`. It is written by scripts in the title line.
 
@@ -83,9 +83,9 @@ Steps:
    - An `In` kind carries at least one thing.
    - **"Requirement" is what must hold, not what you will do.**
    - **"Approach" is the overall approach, not the specific code.**
-3. Discuss with the owner, kind by kind.
+3. Discuss with the owner, kind by kind. (Write first, then discuss.)
 4. Let the owner correct the list.
-5. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
+5. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
@@ -119,7 +119,7 @@ Steps:
 3. Write each line in the shape the template gives.
    - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
 4. Let the owner correct the list.
-5. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
+5. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
@@ -138,8 +138,7 @@ Steps:
 1. Name the parts of `DEFINITION.md` this issue relates to, and write each with one operation.
    - A part is named, not summarised. A part left unnamed is a part the issue did not weigh.
 2. Let the owner correct the list.
-3. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
-4. **Rewrite `DEFINITION.md` with the agreed lines at this time.**
+3. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
@@ -149,8 +148,6 @@ View:
 | `(updated)` | the new line               |
 | `(dropped)` | nothing                    |
 | `(kept)`    | the reason the line stands |
-
-Notes: Do not commit here. The last commit of the review skill carries the change.
 
 ### 4. Affected and proofread
 

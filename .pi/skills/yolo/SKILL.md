@@ -1,6 +1,6 @@
 ---
 name: yolo
-description: Use when the owner says to run an issue through without their confirmations, at any time after the issue's first file is made.
+description: Use when the owner says to run an issue through without their confirmations, "yolo" at any time after the issue's first file is made.
 disable-model-invocation: true
 ---
 

@@ -24,7 +24,7 @@ Steps:
 2. Read the issue in full.
 3. Find the commit that started the work: the one whose message begins with `YYMMDD_NN todos created`. Its parent is where the diff starts.
 
-Notes: The diff is what the review looks at, not the chat and not the plan.
+Notes: The diff is what the review looks at, not the chat.
 
 ## Round Loop
 
@@ -93,7 +93,7 @@ This part runs once, after the last round of every type.
      3. Create a one-time script and check the results.
      4. Read through the changed part and explain why the change does not prevent the function from functioning.
 3. Remove what the check made for itself.
-4. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the issue skill rewrote and left uncommitted:
+4. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
 
 ```bash
 git commit -F- <<'EOF'

@@ -52,7 +52,7 @@ Steps:
 2. Write each title as the concern the Todo carries, in at most three lines.
    - Todo's title should keep easy to understand what you do in this.
 3. Let the owner correct the list. The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.
-4. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
+4. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 ### 4. Write the files
 
@@ -63,14 +63,31 @@ Steps:
    - **Make a judgment based on the structure of the results according to the Todo you created.**
 3. Put `add`, `update` or `drop` on the paths the work changes.
    - A path it does not change carries no badge.
-4. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
-5. Commit the issue:
+4. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+
+### 5. Review the plan
+
+Steps:
+
+1. Run one `review` subagent on the plan: the issue's `Scope`, its `Feature Acceptance`, `## Files` and `## Todos`.
+2. Read its findings, and report each to the owner.
+3. Fix what is accepted, and keep asking "anything else ?" until the owner says "ok, go next".
+4. Commit the issue:
 
 ```bash
 git commit -F- <<'EOF'
 YYMMDD_NN todos created: <one liner description in English>
 EOF
 ```
+
+Notes:
+
+- The task is in the `Review the plan` section of `references/tasks.md`.
+- The plan is cheaper to fix than the work it starts. A gap left here reaches the code.
+
+## Definition change before Todos
+
+If the issue has `## Definition` items to change into `added`, `updated` or `dropped`, **rewrite `DEFINITION.md` with the agreed lines at this time.** Do not commit it here: the last commit of the review skill carries it.
 
 ## One Todo
 

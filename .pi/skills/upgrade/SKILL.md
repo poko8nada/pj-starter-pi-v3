@@ -1,15 +1,15 @@
 ---
 name: upgrade
-description: Use when the owner asks to update the packages. It runs on its own, outside a cycle. The report and the audit are its stops, and its record is the commits.
+description: Use when the owner asks to update the packages. It runs on its own, outside an issue. The report and the audit are its stops, and its record is the commits.
 ---
 
 # upgrade
 
 A package is updated in two parts: inside the declared range, and past it. The first part is mechanical; the second is read, reported and chosen before it is applied.
 
-This skill is routine: it keeps the ground the product stands on, and it does not decide what the product becomes. It writes no ADR, no affected and no plan.
+This skill is routine: it keeps the ground the product stands on, and it does not decide what the product becomes. It writes none of an issue's record.
 
-When an update forces a decision the product owns — a behavior, a line of `DEFINITION.md`, a choice between two ways — stops the upgrade, and opens a cycle for that part.
+When an update forces a decision the product owns — a behavior, a line of `DEFINITION.md`, a choice between two ways — stops the upgrade, and opens an issue for that part.
 
 ## Procedure
 
@@ -104,7 +104,7 @@ Steps:
 - When the trial subagent stops at the turn limit:
   - IF its report says the trial is going well → continue the same subagent.
   - IF its report says something cannot be resolved → treat it as a failure.
-- The owner decides: narrow the trial to a subset, or open a cycle.
+- The owner decides: narrow the trial to a subset, or open an issue.
 
 ### 7. Apply one package at a time
 

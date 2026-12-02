@@ -8,7 +8,7 @@ It is the layer outside `DEFINITION.md`: the picture says what the product is, a
 
 - `No` — the item's number, from `001`, in each version.
 - `Ver` — the version the item belongs to. The person writes it; it is not tied to a `git tag` or to `package.json`'s `version`.
-- `issue` — the issue that took the item, written as its file name (`YYMMDD_NN`). It stays empty while no issue has taken the item.
+- `issue` — the issue that took the item, written as its file name (`YYMMDD_NN`) or consecutive numbers(`YYMMDD_NN-NN`). It stays empty while no issue has taken the item.
 - `priority` — `high`, `mid` or `low`.
 - `title` — one line.
 

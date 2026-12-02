@@ -48,7 +48,7 @@ Answer one question for one issue, and nothing else: what does this change reach
 
 The change is the issue's `Scope`. The record is the issue's `## Affected`; its shape is the one the heading already holds.
 
-Do not read another issue, a memo, or a plan: the answers are there, and the facts come from the issue and the repository.
+Do not read another issue or a memo: the answers are there, and the facts come from the issue and the repository.
 
 1. Read the issue in full: `Purpose & Description`, `Research & Trial` (the fact, not the source part), `Scope`'s `In`, and `Feature Acceptance`.
 2. Take every keyword there that is a name in this repository: a path, a directory, a heading, a key, an identifier, a string or a command. Do not take a free sentence, or a common word that names no specific thing. Write the list under `### Keywords`, in one line, separated by commas.
