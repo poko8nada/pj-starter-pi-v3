@@ -101,6 +101,7 @@ Steps:
    - **While implementing, follow the rules strictly.** If you do not comply, this issue will not be closed.
 2. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone.
    - `なし` when there is nothing.
+   - If having `OutOfScope`, go to the `Out of scope` step. Otherwise can write `なし`.
 
 Notes:
 
