@@ -52,7 +52,7 @@ Steps:
 2. Write each title as the concern the Todo carries, in at most three lines.
    - Todo's title should keep easy to understand what you do in this.
 3. Let the owner correct the list. The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.
-4. Repeat until no point is left in dispute. The owner has the only right to finish them.
+4. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
 
 ### 4. Write the files
 
@@ -63,7 +63,7 @@ Steps:
    - **Make a judgment based on the structure of the results according to the Todo you created.**
 3. Put `add`, `update` or `drop` on the paths the work changes.
    - A path it does not change carries no badge.
-4. Repeat until no point is left in dispute. The owner has the only right to finish them.
+4. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
 5. Commit the issue:
 
 ```bash

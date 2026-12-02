@@ -26,7 +26,7 @@ Steps:
    - what it achieves — the issue's purpose
    - the changes it may make or not — its `scope in & out`, written in the issue's description as scope in & out
 3. Let the owner correct it.
-4. Repeat until no point is left in dispute. The owner has the only right to finish them.
+4. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
 
 Notes: Do not write the issue yet. The split comes next.
 
@@ -42,7 +42,7 @@ Steps:
 3. Give each issue a title, a priority, a purpose, and its relation to the intent.
    - A ROADMAP item's priority follows `ROADMAP.md`. If not, you propose it.
 4. Let the owner correct the split.
-5. Repeat until no point is left in dispute. The owner has the only right to finish them.
+5. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
 
 Notes: A priority is one of `high`, `mid`, `low`. It is written by scripts in the title line.
 
@@ -85,7 +85,7 @@ Steps:
    - **"Approach" is the overall approach, not the specific code.**
 3. Discuss with the owner, kind by kind.
 4. Let the owner correct the list.
-5. Repeat until no point is left in dispute. The owner has the only right to finish them.
+5. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
 
 View:
 
@@ -112,14 +112,14 @@ Steps:
 
 1. Read the codebase that issue have concern, and find the tests that guarantee the behaviour of the feature this issue touches.
    - **The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.**
-   - **What is being accepted is NOT the change itself, but the feature continues to function properly following that change.**
+   - **It is a test that does not have to be within the issue's acutual concern, but is affected by changes made by the issue.**
 2. Decide each one's mark: `Add`, `Update` or `Keep`.
    - It is rare for something to be an `Add` when the functionality already exists.
    - The absence of any guarantee regarding functionality is, above all else, a major problem.
 3. Write each line in the shape the template gives.
    - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
 4. Let the owner correct the list.
-5. Repeat until no point is left in dispute. The owner has the only right to finish them.
+5. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
 
 View:
 
@@ -129,6 +129,8 @@ View:
 | `Update` | one that exists, and the change moves its premise or its values |
 | `Keep`   | one that exists and stands as it is, and the acceptance needs   |
 
+Note: For test rules, refer to `work.rules.md`
+
 ### 3. Definition
 
 Steps:
@@ -136,7 +138,7 @@ Steps:
 1. Name the parts of `DEFINITION.md` this issue relates to, and write each with one operation.
    - A part is named, not summarised. A part left unnamed is a part the issue did not weigh.
 2. Let the owner correct the list.
-3. Repeat until no point is left in dispute. The owner has the only right to finish them.
+3. Repeat until no point is left in dispute. **Agent do NOT have the right to finish them**
 4. **Rewrite `DEFINITION.md` with the agreed lines at this time.**
 
 View:
@@ -155,9 +157,10 @@ Notes: Do not commit here. The last commit of the review skill carries the chang
 Steps:
 
 1. Run one `research` subagent on this issue to write its `## Affected`.
-   - The affected research and the proofread run one issue at a time. They do not wait for each other.
-2. When an affected is reported, run one `proofreader` subagent on that issue.
-3. When a proofread is reported, hold it, and walk the next issue.
+2. **If having another issue, move to focus it while subagent running.**
+3. When an affected is reported, run one `proofreader` subagent on that issue.
+   - do NOT need to check the `affected` report. Keep to focus the another issue.
+4. When a proofread is reported, hold it.
 
 Notes:
 
