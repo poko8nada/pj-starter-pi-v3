@@ -1,7 +1,7 @@
 /**
  * `issue/_scripts/issue-management/content/index.ts` の振る舞いを試す。
  *
- * 差し込みの位置と、二度入れないことを見る。
+ * 骨組み、Affected のパス、Files のツリー、wip と in_review の差し込み、review の型を見る。
  */
 
 import { describe, expect, it } from 'vitest';

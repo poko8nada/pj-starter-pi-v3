@@ -2,7 +2,7 @@
  * `issue/_scripts/issue-management/name/index.ts` の振る舞いを試す。
  *
  * 採番と読み取りだけを持つ module なので、ファイルも時計も作らずに試せる。
- * 前提の日付とファイル名は、このファイルの factory から作る。
+ * 置いてあるファイル名はこのファイルの factory から作り、形が違うファイル名はケースごとに書く。
  */
 
 import { describe, expect, it } from 'vitest';

@@ -1,7 +1,7 @@
 /**
  * sound-notify の設定の解析 `parseSettings` と、その使い方 `settingsOrDefault` を試す。
  *
- * 文書は sound-notify の `settings.fixture.ts` の factory から作る。ファイルの読み込みは入口 `index.test.ts` が見る。
+ * 通る文書は `settings.fixture.ts` の factory から作り、型が違う文書はケースごとに書く。ファイルの読み込みは入口 `index.test.ts` が見る。
  */
 
 import { describe, expect, it } from 'vitest';
