@@ -51,6 +51,7 @@ Notes:
 - The task is in the `Review one round` section of `references/tasks.md`.
 - The reviewer writes into the issue. Do not reword its findings.
 - In the second round, the reviewer looks only at what the first round marked `Fixed`.
+- **If no pointing out that reviewer had, skip round 2 as `なし`.**
 
 ### 2. Verdict
 
