@@ -1,5 +1,5 @@
 /**
- * 品質ゲートのテストの前提を組み立てる fixture である。
+ * 品質ゲートの I/O のテストの前提を組み立てる fixture である。
  *
  * `checksSetup()` は、一時ディレクトリ、その中のファイルを作る関数、偽の `pi` を返す。
  * `fakePi()` と `tsFile()` は、このファイルの中だけで使う。
@@ -8,8 +8,8 @@
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tempDir } from '../../../../test/temp-dir.ts';
-import type { ExecPort } from './checks.ts';
+import { tempDir } from '../../../test/temp-dir.ts';
+import type { ExecPort } from './gate/checks.ts';
 
 interface ExecCall {
   readonly command: string;

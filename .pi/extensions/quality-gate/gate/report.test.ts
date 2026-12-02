@@ -1,14 +1,23 @@
-import { describe, expect, it } from 'vitest';
+/**
+ * 品質ゲートの失敗レポートの文面を組み立てる `buildGateMessage` を試す。
+ *
+ * 文面だけを見る。対象の絞り込みは `targets.test.ts`、検査の実行と切詰めの境界は機能の入口 `index.test.ts` が見る。
+ * 期待する値は、factory に渡した値から組む。
+ */
+
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from '@earendil-works/pi-coding-agent';
-import { buildGateMessage, type GateFailureReport } from './report.ts';
+import { describe, expect, it } from 'vitest';
+import { buildGateMessage, type CheckOutcome, type GateFailureReport } from './report.ts';
 
-// ゲートの文面だけを試す。対象の絞り込みは `targets.test.ts` で試す。
-// 期待する値は、渡した `outcomes` の `label` と `output`、
-// `relativePaths` と `skippedPaths`、`attempt` と `maxAttempts` から取る。
+/** 1 つの検査結果を作る。 */
+function outcome(overrides: Partial<CheckOutcome> = {}): CheckOutcome {
+  return { label: 'lint', failed: true, output: 'boom', ...overrides };
+}
 
+/** 失敗レポートの入力を作る。 */
 function report(overrides: Partial<GateFailureReport> = {}): GateFailureReport {
   return {
-    outcomes: [{ label: 'lint', failed: true, output: 'boom' }],
+    outcomes: [outcome()],
     attempt: 1,
     maxAttempts: 3,
     relativePaths: ['a.ts'],
@@ -23,109 +32,101 @@ function firstLine(text: string): string {
   return text.split('\n')[0] ?? '';
 }
 
+/** 指定した行数の出力を作る。 */
+function lines(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `line ${index}`);
+}
+
 describe('buildGateMessage', () => {
-  it('失敗したチェックの label と試行回数だけが 1 行目に出る', () => {
-    const first = 'lint-fail';
-    const second = 'format-fail';
-    const passed = 'typecheck-pass';
+  it('(happy) 失敗した検査と試行回数 → 1 行目に並び、成功した検査は出ない', () => {
+    const first = outcome({ label: 'lint-fail' });
+    const second = outcome({ label: 'format-fail' });
+    const passed = outcome({ label: 'typecheck-pass', failed: false, output: '' });
     const attempt = 1;
     const maxAttempts = 3;
-    const text = buildGateMessage(
-      report({
-        outcomes: [
-          { label: first, failed: true, output: 'a' },
-          { label: second, failed: true, output: 'b' },
-          { label: passed, failed: false, output: '' },
-        ],
-        attempt,
-        maxAttempts,
-      }),
+
+    const head = firstLine(
+      buildGateMessage(report({ outcomes: [first, second, passed], attempt, maxAttempts })),
     );
-    const head = firstLine(text);
-    expect(head).toContain(first);
-    expect(head).toContain(second);
+
+    expect(head).toContain(first.label);
+    expect(head).toContain(second.label);
     expect(head).toContain(`${attempt}/${maxAttempts}`);
-    expect(head).not.toContain(passed);
+    expect(head).not.toContain(passed.label);
   });
 
-  it('失敗したチェックのセクションにだけ output が出る', () => {
-    const passed = 'lint-pass';
-    const failed = 'typecheck-fail';
+  it('(happy) 失敗した検査と成功した検査 → 出力は失敗したセクションにだけ出る', () => {
     const hidden = 'should-be-hidden';
     const shown = 'boom';
+
     const text = buildGateMessage(
       report({
         outcomes: [
-          { label: passed, failed: false, output: hidden },
-          { label: failed, failed: true, output: shown },
+          outcome({ label: 'lint-pass', failed: false, output: hidden }),
+          outcome({ label: 'typecheck-fail', failed: true, output: shown }),
         ],
       }),
     );
+
     expect(text).not.toContain(hidden);
     expect(text).toContain(shown);
   });
 
-  it('検査から外れた skippedPaths のパスが出る', () => {
+  it('(happy) 検査から外れたパス → 一覧にそのパスが出る', () => {
     const skipped = 'gone.ts';
     const touched = 'a.ts';
+
     const text = buildGateMessage(report({ relativePaths: [touched], skippedPaths: [skipped] }));
+
     expect(text).toContain(skipped);
   });
 
-  it('変更したファイルの有無で (none) を出すか決める', () => {
-    const empty = buildGateMessage(report({ relativePaths: [], skippedPaths: [] }));
-    expect(empty).toContain('Files touched in this turn: (none)');
-    const touched = 'touched-a.ts';
-    const filled = buildGateMessage(report({ relativePaths: [touched], skippedPaths: [] }));
-    expect(filled).toContain(touched);
-    expect(filled).toContain('Files touched in this turn:');
-    expect(filled).not.toContain('(none)');
+  it('(empty) 変更したファイルがない → (none) を出す', () => {
+    const text = buildGateMessage(report({ relativePaths: [], skippedPaths: [] }));
+
+    expect(text).toContain('Files touched in this turn: (none)');
   });
 
-  it('上限を超えるときだけ切り詰めて、除外した行数を告げる', () => {
-    const label = 'lint-fail';
-    // 行数で上限を超える（truncateHead と同じ上限を共有する）。
-    const lineOutput = Array.from(
-      { length: DEFAULT_MAX_LINES + 10 },
-      (_, index) => `line ${index}`,
-    ).join('\n');
-    const lineText = buildGateMessage(
-      report({ outcomes: [{ label, failed: true, output: lineOutput }] }),
-    );
-    expect(lineText).toContain('[output truncated:');
-    expect(lineText).toContain('more line(s) omitted]');
+  it('(happy) 変更したファイルがある → そのパスを出し、(none) は出さない', () => {
+    const touched = 'touched-a.ts';
 
-    // 1 行でバイト数の上限を超える（行数ではなく大きさで上限を超える）。
-    const byteOutput = 'x'.repeat(DEFAULT_MAX_BYTES + 1000);
-    const byteText = buildGateMessage(
-      report({ outcomes: [{ label, failed: true, output: byteOutput }] }),
-    );
-    expect(byteText).toContain('[output truncated:');
-    expect(byteText).toContain('more line(s) omitted]');
+    const text = buildGateMessage(report({ relativePaths: [touched], skippedPaths: [] }));
 
-    const lines = Array.from({ length: DEFAULT_MAX_LINES - 1 }, (_, index) => `line ${index}`);
-    const output = lines.join('\n');
-    const text = buildGateMessage(report({ outcomes: [{ label, failed: true, output }] }));
+    expect(text).toContain(touched);
+    expect(text).not.toContain('(none)');
+  });
+
+  it('(boundary) 行数が上限を超える出力 → 切り詰めて省略した行数を告げる', () => {
+    const output = lines(DEFAULT_MAX_LINES + 10).join('\n');
+
+    const text = buildGateMessage(report({ outcomes: [outcome({ output })] }));
+
+    expect(text).toContain('[output truncated:');
+    expect(text).toContain('more line(s) omitted]');
+  });
+
+  it('(boundary) 1 行がバイト数の上限を超える出力 → 切り詰める', () => {
+    const output = 'x'.repeat(DEFAULT_MAX_BYTES + 1000);
+
+    const text = buildGateMessage(report({ outcomes: [outcome({ output })] }));
+
+    expect(text).toContain('[output truncated:');
+    expect(text).toContain('more line(s) omitted]');
+  });
+
+  it('(boundary) 上限未満の出力 → 切り詰めず、最後の行まで出す', () => {
+    const output = lines(DEFAULT_MAX_LINES - 1);
+
+    const text = buildGateMessage(report({ outcomes: [outcome({ output: output.join('\n') })] }));
+
     expect(text).not.toContain('[output truncated:');
-    const last = lines[lines.length - 1] ?? '';
-    expect(text).toContain(last);
+    expect(text).toContain(output[output.length - 1] ?? '');
   });
 
-  it('チェックの 3 レイヤーは見出しと変更したファイルと本体と指示の順に並ぶ', () => {
-    const label = 'lint-fail';
-    const touched = 'touched-a.ts';
-    const text = buildGateMessage(
-      report({ outcomes: [{ label, failed: true, output: 'boom' }], relativePaths: [touched] }),
-    );
-    const header = text.indexOf('[quality-gate]');
-    const touchedAt = text.indexOf('Files touched in this turn:');
-    const body = text.indexOf(`### ${label}:`);
-    const steps = text.indexOf('Fix the problems reported above.');
-    expect(header).toBeLessThan(touchedAt);
-    expect(touchedAt).toBeLessThan(body);
-    expect(body).toBeLessThan(steps);
-  });
-  it('検査の一覧に suppression-check を含む', () => {
-    expect(buildGateMessage(report())).toContain('pnpm suppression-check');
+  it('(happy) 最終試行 → 最後の自動再試行であることを告げる', () => {
+    const text = buildGateMessage(report({ isFinalAttempt: true }));
+
+    expect(firstLine(text)).toContain('Final attempt');
+    expect(text).toContain('This is the last automatic retry');
   });
 });

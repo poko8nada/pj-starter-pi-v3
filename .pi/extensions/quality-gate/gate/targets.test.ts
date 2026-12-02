@@ -1,11 +1,12 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../../test/temp-dir.ts';
-import { changedSince, filterByExtensions, fingerprint, parseStatus } from './targets.ts';
+/**
+ * 品質ゲートが対象を決めるための純粋な関数を試す。
+ *
+ * `git` の起動とファイルの stat（I/O）は機能の入口 `index.test.ts` が見る。
+ * 入力と期待する値は表にし、`it.each` で前提ごとに実行する。
+ */
 
-// porcelain の解析、差分、フィンガープリント、拡張子の絞り込みを試す。`git` の起動は試さない。
-// porcelain の入力と期待するパスの一覧は表にし、断言は表の値から取る。
+import { describe, expect, it } from 'vitest';
+import { changedSince, filterByExtensions, parseStatus } from './targets.ts';
 
 const trackedA = 'src/a.ts';
 const trackedB = 'src/b.ts';
@@ -15,74 +16,170 @@ const renamedTo = 'renamed-new.md';
 const renamedFrom = 'renamed-old.md';
 const kept = 'keep.md';
 
-const statusTable: ReadonlyArray<{ readonly raw: string; readonly expected: readonly string[] }> = [
+type StatusRow = {
+  readonly kind: 'happy' | 'boundary' | 'empty';
+  readonly given: string;
+  readonly result: string;
+  readonly raw: string;
+  readonly expected: readonly string[];
+};
+
+const statusRows: readonly StatusRow[] = [
   {
+    kind: 'happy',
+    given: '変更と追加と未追跡',
+    result: '現れるパスをすべて返す',
     raw: ` M ${trackedA}\0A  ${trackedB}\0?? ${untracked}\0`,
     expected: [trackedA, trackedB, untracked],
   },
-  { raw: `?? ${spaced}\0`, expected: [spaced] },
-  { raw: `R  ${renamedTo}\0${renamedFrom}\0 M ${kept}\0`, expected: [renamedTo, kept] },
-  { raw: '', expected: [] },
+  {
+    kind: 'boundary',
+    given: '空白を含むパス',
+    result: 'そのパスを返す',
+    raw: `?? ${spaced}\0`,
+    expected: [spaced],
+  },
+  {
+    kind: 'boundary',
+    given: '名前の変更',
+    result: '新しいパスだけを返す',
+    raw: `R  ${renamedTo}\0${renamedFrom}\0 M ${kept}\0`,
+    expected: [renamedTo, kept],
+  },
+  {
+    kind: 'empty',
+    given: '出力が空',
+    result: '空を返す',
+    raw: '',
+    expected: [],
+  },
 ];
 
 describe('parseStatus', () => {
-  it('porcelain の表通りパスを取り出す', () => {
-    for (const row of statusTable) {
-      expect(parseStatus(row.raw)).toEqual(row.expected);
-    }
+  it.each(statusRows)('($kind) $given → $result', ({ raw, expected }) => {
+    expect(parseStatus(raw)).toEqual(expected);
   });
 });
+
+const pathA = 'a.ts';
+const pathB = 'b.ts';
+const pathC = 'c.ts';
+const printA = '1:10';
+const printB = '2:20';
+const printC = '3:30';
+const printA2 = '9:10';
+
+/** パスとフィンガープリントの組から写像を作る。 */
+function prints(entries: ReadonlyArray<readonly [string, string]>): Map<string, string> {
+  return new Map(entries);
+}
+
+const before = prints([
+  [pathA, printA],
+  [pathB, printB],
+]);
+
+type ChangedRow = {
+  readonly kind: 'happy' | 'empty';
+  readonly given: string;
+  readonly result: string;
+  readonly after: ReadonlyMap<string, string>;
+  readonly expected: readonly string[];
+};
+
+const changedRows: readonly ChangedRow[] = [
+  {
+    kind: 'happy',
+    given: '新しく現れたパス',
+    result: 'そのパスを返す',
+    after: prints([
+      [pathA, printA],
+      [pathB, printB],
+      [pathC, printC],
+    ]),
+    expected: [pathC],
+  },
+  {
+    kind: 'happy',
+    given: '再編集されたパス',
+    result: 'そのパスを返す',
+    after: prints([
+      [pathA, printA2],
+      [pathB, printB],
+    ]),
+    expected: [pathA],
+  },
+  {
+    kind: 'empty',
+    given: '変わらないパス',
+    result: '空を返す',
+    after: prints([
+      [pathA, printA],
+      [pathB, printB],
+    ]),
+    expected: [],
+  },
+  {
+    kind: 'empty',
+    given: '消えたパス',
+    result: '空を返す',
+    after: prints([[pathB, printB]]),
+    expected: [],
+  },
+];
 
 describe('changedSince', () => {
-  const pathA = 'a.ts';
-  const pathB = 'b.ts';
-  const pathC = 'c.ts';
-  const printA = '1:10';
-  const printB = '2:20';
-  const printC = '3:30';
-  const printA2 = '9:10';
-  const before = new Map([
-    [pathA, printA],
-    [pathB, printB],
-  ]);
-
-  it('新しく現れたパスと、再編集されたパスだけを返し、変わらなければ空になる', () => {
-    const afterNew = new Map(before);
-    afterNew.set(pathC, printC);
-    expect(changedSince(before, afterNew)).toEqual([pathC]);
-    const afterReedit = new Map(before);
-    afterReedit.set(pathA, printA2);
-    expect(changedSince(before, afterReedit)).toEqual([pathA]);
-    expect(changedSince(before, new Map(before))).toEqual([]);
-    const afterDeleted = new Map([[pathB, printB]]);
-    expect(changedSince(before, afterDeleted)).toEqual([]);
+  it.each(changedRows)('($kind) $given → $result', ({ after, expected }) => {
+    expect(changedSince(before, after)).toEqual(expected);
   });
 });
 
-describe('fingerprint', () => {
-  it('存在するファイルだけフィンガープリントを持ち、ないパスは入れない', () => {
-    const missing = join(tempDir(), 'nope-quality-gate');
-    expect(fingerprint([missing]).size).toBe(0);
-    const file = join(tempDir(), 'a.txt');
-    writeFileSync(file, 'x');
-    const prints = fingerprint([file]);
-    expect(prints.has(file)).toBe(true);
-  });
-});
+const ts = 'a.ts';
+const md = 'b.md';
+const json = 'c.json';
+const png = 'd.png';
+const paths = [ts, md, json, png];
+
+type FilterRow = {
+  readonly kind: 'happy';
+  readonly given: string;
+  readonly result: string;
+  readonly targets: 'format' | 'lint' | 'all';
+  readonly expected: readonly string[];
+};
+
+const filterRows: readonly FilterRow[] = [
+  {
+    kind: 'happy',
+    given: 'format',
+    result: '整形できる拡張子を通す',
+    targets: 'format',
+    expected: [ts, md, json],
+  },
+  {
+    kind: 'happy',
+    given: 'lint',
+    result: '検査できる拡張子を通す',
+    targets: 'lint',
+    expected: [ts],
+  },
+  {
+    kind: 'happy',
+    given: 'all',
+    result: '拡張子で絞らない',
+    targets: 'all',
+    expected: paths,
+  },
+];
 
 describe('filterByExtensions', () => {
-  const ts = 'a.ts';
-  const md = 'b.md';
-  const json = 'c.json';
-  const png = 'd.png';
-  const paths = [ts, md, json, png];
-  it('format と lint の拡張子を通し、大文字も通す', () => {
-    expect(filterByExtensions(paths, 'format')).toEqual([ts, md, json]);
-    expect(filterByExtensions(paths, 'lint')).toEqual([ts]);
-    const upper = 'A.TS';
-    expect(filterByExtensions([upper], 'lint')).toEqual([upper]);
+  it.each(filterRows)('($kind) $given → $result', ({ targets, expected }) => {
+    expect(filterByExtensions(paths, targets)).toEqual(expected);
   });
-  it('filter: happy targets が all → 拡張子で絞らない', () => {
-    expect(filterByExtensions(paths, 'all')).toEqual(paths);
+
+  it('(boundary) 大文字の拡張子 → lint も通す', () => {
+    const upper = 'A.TS';
+
+    expect(filterByExtensions([upper], 'lint')).toEqual([upper]);
   });
 });

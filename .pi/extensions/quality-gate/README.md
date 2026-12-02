@@ -58,4 +58,4 @@ lefthook.yaml runs format, lint, typecheck and test at commit time. This extensi
 pnpm test:run .pi/extensions/quality-gate
 ```
 
-`gate/targets.test.ts` covers the porcelain parsing — including renames, where git appends the original path — and the fingerprint diff. The checks shell out to `pnpm` and the rest is event wiring; both need a real pi session to exercise.
+`gate/targets.test.ts` covers the porcelain parsing — including renames, where git appends the original path — and the extension filter. `gate/report.test.ts` covers the failure message. `index.test.ts` covers the checks and the fingerprint with a fake `exec` and a temporary directory. The event wiring needs a real pi session to exercise.
