@@ -1,9 +1,16 @@
+/**
+ * sound-notify の設定の解析 `parseSettings` と、その使い方 `settingsOrDefault` を試す。
+ *
+ * 文書は sound-notify の `settings.fixture.ts` の factory から作る。ファイルの読み込みは入口 `index.test.ts` が見る。
+ */
+
 import { describe, expect, it } from 'vitest';
+import { aSettings, aSettingsText, type SettingsOverride } from '../settings.fixture.ts';
 import { defaultSettings, parseSettings, settingsOrDefault } from './schema.ts';
 
 describe('parseSettings', () => {
-  it('5 種類の sounds とフラグを持つ JSON なら ok で入力値がそのまま返る', () => {
-    const input = JSON.stringify({
+  it('(happy) 5 種類の sounds とフラグを持つ文書 → 入力値がそのまま返る', () => {
+    const overrides: SettingsOverride = {
       enabled: false,
       notifications: false,
       sounds: {
@@ -13,54 +20,44 @@ describe('parseSettings', () => {
         commit: 'Glass',
         compact: 'Pop',
       },
-    });
-    expect(parseSettings(input)).toEqual({
+    };
+
+    expect(parseSettings(aSettingsText(overrides))).toEqual({
       kind: 'ok',
-      settings: {
-        enabled: false,
-        notifications: false,
-        sounds: {
-          permission: 'Basso',
-          question: 'Blow',
-          done: 'Ping',
-          commit: 'Glass',
-          compact: 'Pop',
-        },
-      },
+      settings: aSettings(overrides),
     });
   });
 
-  it('空の文書なら ok で defaultSettings() が返る', () => {
+  it('(empty) 空の文書 → defaultSettings() が返る', () => {
     expect(parseSettings('{}')).toEqual({ kind: 'ok', settings: defaultSettings() });
   });
 
-  it('enabled が文字列なら broken を返す', () => {
-    expect(parseSettings('{"enabled":"yes"}').kind).toBe('broken');
+  it('(error) enabled が文字列 → broken を返す', () => {
+    expect(parseSettings(JSON.stringify({ enabled: 'yes' })).kind).toBe('broken');
   });
 
-  it('sounds.permission が数値なら broken を返す', () => {
-    expect(parseSettings('{"sounds":{"permission":7}}').kind).toBe('broken');
+  it('(error) sounds.permission が数値 → broken を返す', () => {
+    expect(parseSettings(JSON.stringify({ sounds: { permission: 7 } })).kind).toBe('broken');
   });
 
-  it('未知のキーを持つ JSON なら ok で未知のキーを無視して既定値と入力値を返す', () => {
-    const input = JSON.stringify({ enabled: false, unknown: 1, sounds: { commit: 'Basso' } });
-    expect(parseSettings(input)).toEqual({
-      kind: 'ok',
-      settings: {
-        ...defaultSettings(),
-        enabled: false,
-        sounds: { ...defaultSettings().sounds, commit: 'Basso' },
-      },
-    });
+  it('(happy) 未知のキーを持つ文書 → 未知のキーを無視して既定と入力値を返す', () => {
+    const expected = aSettings({ enabled: false, sounds: { commit: 'Basso' } });
+    const document = { ...expected, unknown: 1, sounds: { commit: 'Basso' } };
+
+    expect(parseSettings(JSON.stringify(document))).toEqual({ kind: 'ok', settings: expected });
   });
 });
 
 describe('settingsOrDefault', () => {
-  it('broken なら defaultSettings() を返し、ok ならその設定をそのまま返す', () => {
-    expect(
-      settingsOrDefault({ kind: 'broken', reason: 'sound-notify settings: must be an object' }),
-    ).toEqual(defaultSettings());
-    const settings = { ...defaultSettings(), enabled: false };
+  it('(error) broken の読み → defaultSettings() を返す', () => {
+    const broken = { kind: 'broken', reason: 'sound-notify settings: must be an object' } as const;
+
+    expect(settingsOrDefault(broken)).toEqual(defaultSettings());
+  });
+
+  it('(happy) ok の読み → その設定をそのまま返す', () => {
+    const settings = aSettings({ enabled: false });
+
     expect(settingsOrDefault({ kind: 'ok', settings })).toBe(settings);
   });
 });

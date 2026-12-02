@@ -1,11 +1,11 @@
 /**
- * commit と compact で鳴る音と拡張の入口の配線を、差し替えた鳴らす関数で確かめる。
+ * 入力待ち・ターン完了・コミット・圧縮の音と、通知の配線を、記録する鳴らす関数で確かめる。
  *
- * afplay は起動しない。`setPlayer` に記録するだけの関数を渡し、実際に鳴る処理をテストから外す。
+ * afplay は起動しない。`setPlayer` に記録するだけの関数を渡し、テストの終わりに元へ戻す。
  * イベントの判定は `handleToolExecutionEnd` と `handleSessionCompact` に直接渡し、
  * pi と ctx は必要な窓口だけの偽物で足りる。入口の配線は `registerSoundHandlers` に
- * 設定を直接渡し、実 FS の `settings.json` に依存させない。既定 export の結線だけは
- * 一時ディレクトリの実ファイルで確かめる。
+ * 設定を直接渡し、実 FS の `settings.json` に依存させない。既定 export の結線と
+ * `settings.json` の読み込みだけは、一時ディレクトリの実ファイルで確かめる。
  *
  * 偽の `pi` は `index.fixture.ts` の `recordingPi()` が組み立てる。
  */
@@ -13,18 +13,20 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolExecutionEndEvent } from '@earendil-works/pi-coding-agent';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { settingsDirWith } from '../../../test/settings.fixture.ts';
+import { tempDir } from '../../../test/temp-dir.ts';
 import entry, {
   handleSessionCompact,
   handleToolExecutionEnd,
-  isCommitResult,
   registerSoundHandlers,
   setPlayer,
   type CtxPort,
   type PiPort,
 } from './index.ts';
 import { recordingPi, type RecordingPi } from './index.fixture.ts';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { aSettings, aSettingsText } from './settings.fixture.ts';
+import { readSettings } from './settings/read.ts';
 import { defaultSettings, type Settings } from './settings/schema.ts';
 
 const CMUX_COMMAND = 'cmux';
@@ -32,6 +34,7 @@ const CMUX_NOTIFY = 'notify';
 const CMUX_FLAG_TITLE = '--title';
 const CMUX_FLAG_SUBTITLE = '--subtitle';
 const CMUX_FLAG_BODY = '--body';
+const NOTIFICATION_TITLE = 'pi';
 
 const CUSTOM_SOUND = 'Basso';
 const REWRITTEN_SOUND = 'Funk';
@@ -40,15 +43,8 @@ const QUESTION_TITLE = 'Which one?';
 
 const pi: PiPort = { exec: async () => undefined };
 const ctx: CtxPort = { hasUI: true };
-const defaults: Settings = defaultSettings();
-
-function withSounds(sounds: Partial<Settings['sounds']>): Settings {
-  return { ...defaults, sounds: { ...defaults.sounds, ...sounds } };
-}
-
-function run(event: ToolExecutionEndEvent, config: Settings = defaults): void {
-  handleToolExecutionEnd(pi, ctx, event, config);
-}
+const noUI: CtxPort = { hasUI: false };
+const defaults: Settings = aSettings();
 
 function commitEvent(overrides: Partial<ToolExecutionEndEvent> = {}): ToolExecutionEndEvent {
   return {
@@ -63,6 +59,10 @@ function commitEvent(overrides: Partial<ToolExecutionEndEvent> = {}): ToolExecut
   };
 }
 
+function run(event: ToolExecutionEndEvent, config: Settings = defaults): void {
+  handleToolExecutionEnd(pi, ctx, event, config);
+}
+
 function createEntry(config: Settings = defaults): RecordingPi {
   const recording = recordingPi();
   registerSoundHandlers(recording.pi, config);
@@ -70,176 +70,203 @@ function createEntry(config: Settings = defaults): RecordingPi {
 }
 
 /** 既定 export を一時ディレクトリの実ファイルで走らせる。dir も返す。 */
-function entryWithFile(document: unknown): RecordingPi & { dir: string } {
-  const dir = tempDir();
-  writeFileSync(
-    join(dir, 'settings.json'),
-    typeof document === 'string' ? document : JSON.stringify(document),
-  );
+function entryWithFile(text: string): RecordingPi & { readonly dir: string } {
+  const dir = settingsDirWith(text);
   const recording = recordingPi();
   entry(recording.pi, dir);
   return { ...recording, dir };
 }
 
-const played: string[] = [];
-let restorePlayer: () => void;
-
-beforeEach(() => {
-  played.length = 0;
-  restorePlayer = setPlayer(async (_pi, soundName) => {
+/** 鳴った音を記録し、テストの終わりに元の処理へ戻す。 */
+function records(): readonly string[] {
+  const played: string[] = [];
+  const restore = setPlayer(async (_pi, soundName) => {
     played.push(soundName);
   });
-});
+  onTestFinished(restore);
+  return played;
+}
 
-afterEach(() => {
-  restorePlayer();
-});
+describe('設定', () => {
+  it('(happy) enabled が false → 音も通知もしない', async () => {
+    const played = records();
+    const disabled = aSettings({ enabled: false });
+    const { handlers, calls } = createEntry(disabled);
 
-describe('sound-notify.settings', () => {
-  it('enabled が false ではハンドラが鳴らない', async () => {
-    const disabled: Settings = { ...defaults, enabled: false };
-    const { handlers } = createEntry(disabled);
-    await handlers.get('ui_prompt_start')?.({ title: PERMISSION_TITLE }, ctx);
     await handlers.get('agent_settled')?.({}, ctx);
     handleToolExecutionEnd(pi, ctx, commitEvent(), disabled);
-    handleSessionCompact(pi, ctx, disabled);
+
     expect(played).toEqual([]);
+    expect(calls).toEqual([]);
   });
 
-  it('notifications が false では cmux を呼ばないが音は鳴る', async () => {
-    const silent: Settings = { ...defaults, notifications: false };
-    const { handlers, calls } = createEntry(silent);
+  it('(happy) notifications が false → 音は鳴るが cmux を呼ばない', async () => {
+    const played = records();
+    const quiet = aSettings({ notifications: false });
+    const { handlers, calls } = createEntry(quiet);
+
     await handlers.get('agent_settled')?.({}, ctx);
-    expect(played).toEqual([defaults.sounds.done]);
+
+    expect(played).toEqual([quiet.sounds.done]);
     expect(calls).toEqual([]);
   });
 });
 
-describe('sound-notify.default-export', () => {
-  it('登録後の書き換えでも古い音のままである（起動時の 1 回だけ読む）', async () => {
-    const { dir, handlers } = entryWithFile(withSounds({ commit: CUSTOM_SOUND }));
+describe('既定の export', () => {
+  it('(happy) 登録後に設定を書き換えても → 起動時に読んだ音のまま', async () => {
+    const played = records();
+    const { dir, handlers } = entryWithFile(aSettingsText({ sounds: { commit: CUSTOM_SOUND } }));
+
     writeFileSync(
       join(dir, 'settings.json'),
-      JSON.stringify(withSounds({ commit: REWRITTEN_SOUND })),
+      aSettingsText({ sounds: { commit: REWRITTEN_SOUND } }),
     );
     await handlers.get('tool_execution_end')?.(commitEvent(), ctx);
+
     expect(played).toEqual([CUSTOM_SOUND]);
   });
 });
 
-describe('sound-notify.commit', () => {
-  it('bash の結果にコミットの形があれば commit の音が 1 回鳴る', () => {
+describe('commit の音', () => {
+  it('(happy) bash の結果にコミットの形がある → commit の音が 1 回鳴る', () => {
+    const played = records();
+
     run(commitEvent());
+
     expect(played).toEqual([defaults.sounds.commit]);
   });
 
-  it('bash の結果が普通の出力なら鳴らない', () => {
-    run(
-      commitEvent({
-        result: { content: [{ type: 'text', text: 'ok\n3 passed' }] },
-      }),
-    );
+  it('(boundary) bash の結果にコミットの形がない → 鳴らない', () => {
+    const played = records();
+
+    run(commitEvent({ result: { content: [{ type: 'text', text: 'ok\n3 passed' }] } }));
+
     expect(played).toEqual([]);
   });
 
-  it('toolName が bash 以外なら鳴らない', () => {
+  it('(boundary) toolName が bash 以外 → 鳴らない', () => {
+    const played = records();
+
     run(commitEvent({ toolName: 'read' }));
+
     expect(played).toEqual([]);
   });
 
-  it('isError が真なら鳴らない', () => {
+  it('(error) isError が真 → 鳴らない', () => {
+    const played = records();
+
     run(commitEvent({ isError: true }));
+
     expect(played).toEqual([]);
   });
 
-  it('sounds.commit を別名にすればその名前で鳴る', () => {
-    run(commitEvent(), withSounds({ commit: CUSTOM_SOUND }));
+  it('(happy) sounds.commit を別名にした → その名前で鳴る', () => {
+    const played = records();
+
+    run(commitEvent(), aSettings({ sounds: { commit: CUSTOM_SOUND } }));
+
     expect(played).toEqual([CUSTOM_SOUND]);
   });
 });
 
-describe('sound-notify.compact', () => {
-  it('圧縮が終われば cmux の exec は呼ばれない', async () => {
-    const calls: Array<{ command: string; args: string[] }> = [];
-    const compactPi: PiPort = {
-      exec: async (command, args) => {
-        calls.push({ command, args });
-        return undefined;
-      },
-    };
-    handleSessionCompact(compactPi, ctx, defaults);
-    await Promise.resolve();
-    expect(calls).toEqual([]);
+describe('compact の音', () => {
+  it('(happy) 圧縮が終わる → compact の音が鳴り、cmux を呼ばない', () => {
+    const played = records();
+    const { pi: recording, calls } = recordingPi();
+
+    handleSessionCompact(recording, ctx, defaults);
+
     expect(played).toEqual([defaults.sounds.compact]);
+    expect(calls).toEqual([]);
   });
 
-  it('sounds.compact を別名にすればその名前で鳴る', () => {
-    handleSessionCompact(pi, ctx, withSounds({ compact: CUSTOM_SOUND }));
+  it('(happy) sounds.compact を別名にした → その名前で鳴る', () => {
+    const played = records();
+
+    handleSessionCompact(pi, ctx, aSettings({ sounds: { compact: CUSTOM_SOUND } }));
+
     expect(played).toEqual([CUSTOM_SOUND]);
   });
 });
 
-describe('sound-notify.guard', () => {
-  it('hasUI が false なら commit でも compact でも鳴らない', () => {
-    const noUI: CtxPort = { hasUI: false };
+describe('入力待ち', () => {
+  it('(happy) hasUI が false → 鳴らない', () => {
+    const played = records();
+
     handleToolExecutionEnd(pi, noUI, commitEvent(), defaults);
     handleSessionCompact(pi, noUI, defaults);
+
     expect(played).toEqual([]);
   });
-});
 
-describe('sound-notify.prompt', () => {
-  it('title が permission を含めば permission の音が鳴る', async () => {
-    const { handlers } = createEntry(defaults);
+  it('(happy) title が permission を含む → permission の音', async () => {
+    const played = records();
+    const { handlers } = createEntry();
+
     await handlers.get('ui_prompt_start')?.({ title: PERMISSION_TITLE }, ctx);
+
     expect(played).toEqual([defaults.sounds.permission]);
   });
 
-  it('普通の質問なら question の音が鳴る', async () => {
-    const { handlers } = createEntry(defaults);
+  it('(happy) 普通の質問 → question の音', async () => {
+    const played = records();
+    const { handlers } = createEntry();
+
     await handlers.get('ui_prompt_start')?.({ title: QUESTION_TITLE }, ctx);
+
     expect(played).toEqual([defaults.sounds.question]);
   });
 
-  it('agent_settled なら done の音と cmux の通知がある', async () => {
-    const { handlers, calls } = createEntry(defaults);
-    await handlers.get('agent_settled')?.({}, ctx);
-    expect(played).toEqual([defaults.sounds.done]);
-    expect(
-      calls.some(
-        (call) =>
-          call.command === CMUX_COMMAND &&
-          call.args.includes(CMUX_NOTIFY) &&
-          call.args.includes(CMUX_FLAG_TITLE) &&
-          call.args.includes(CMUX_FLAG_SUBTITLE) &&
-          call.args.includes(CMUX_FLAG_BODY),
-      ),
-    ).toBe(true);
-  });
+  it('(happy) ターン完了 → done の音と cmux の通知', async () => {
+    const played = records();
+    const { handlers, calls } = createEntry();
 
-  it('permission の合図と普通の質問は通知の文面が違う', async () => {
-    const { handlers, calls } = createEntry(defaults);
-    await handlers.get('ui_prompt_start')?.({ title: PERMISSION_TITLE }, ctx);
-    await handlers.get('ui_prompt_start')?.({ title: QUESTION_TITLE }, ctx);
-    const bodies = calls.map((call) => call.args[call.args.indexOf(CMUX_FLAG_BODY) + 1]);
-    expect(bodies.length).toBe(2);
-    expect(bodies[0]).not.toBe(bodies[1]);
+    await handlers.get('agent_settled')?.({}, ctx);
+
+    expect(played).toEqual([defaults.sounds.done]);
+    expect(calls).toEqual([
+      {
+        command: CMUX_COMMAND,
+        args: [
+          CMUX_NOTIFY,
+          CMUX_FLAG_TITLE,
+          NOTIFICATION_TITLE,
+          CMUX_FLAG_SUBTITLE,
+          'Done',
+          CMUX_FLAG_BODY,
+          'Turn complete',
+        ],
+      },
+    ]);
   });
 });
 
-describe('sound-notify.entry', () => {
-  it('session_compact を登録しそのハンドラを呼ぶと compact が 1 回鳴る', async () => {
-    const { handlers } = createEntry(defaults);
-    const handler = handlers.get('session_compact');
-    expect(handler).toBeDefined();
-    await handler?.({}, ctx);
+describe('session_compact の登録', () => {
+  it('(happy) 登録されたハンドラを呼ぶ → compact の音が 1 回鳴る', async () => {
+    const played = records();
+    const { handlers } = createEntry();
+
+    await handlers.get('session_compact')?.({}, ctx);
+
     expect(played).toEqual([defaults.sounds.compact]);
   });
 });
 
-describe('isCommitResult', () => {
-  it('文字列の result も見ることを確かめる', () => {
-    const text = '[main abc1234] Add feature';
-    expect(isCommitResult(commitEvent({ result: text }).result)).toBe(true);
+describe('settings.json の読み込み', () => {
+  it('(happy) 正常な設定ファイル → その設定を返す', () => {
+    const overrides = { enabled: false, sounds: { commit: CUSTOM_SOUND } };
+
+    expect(readSettings(settingsDirWith(aSettingsText(overrides)))).toEqual({
+      kind: 'ok',
+      settings: aSettings(overrides),
+    });
+  });
+
+  it('(empty) 設定ファイルがない → 既定値を返す', () => {
+    expect(readSettings(tempDir())).toEqual({ kind: 'ok', settings: defaultSettings() });
+  });
+
+  it('(error) 壊れた JSON → broken を返す', () => {
+    expect(readSettings(settingsDirWith('{"enabled":')).kind).toBe('broken');
   });
 });

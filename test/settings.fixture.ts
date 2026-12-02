@@ -2,7 +2,7 @@
  * テストが使う settings.json のファクトリ。
  *
  * 一時ディレクトリを作り、settings.json を書いて、そのディレクトリを返す。
- * thinking-scrub と context-precompact のテストが読む共有の品。
+ * thinking-scrub、context-precompact、sound-notify のテストが読む共有の品。
  *
  * 値と文字列を組み立て、一時ファイルを開く。
  * テストの外から読まれても、何も起きずに止まらない。
