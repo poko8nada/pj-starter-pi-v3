@@ -82,19 +82,26 @@ Notes:
 This part runs once, after the last round of every type.
 
 1. Explain the digest that this issue changed in chat.
-2. Perform **agent-led verification of actual feature**,and let it see the result to the owner.
-   - If in the following cases where the feature cannot be confirmed as is, an alternative confirmation method is proposed.
-     1. It is not possible to arrange conditions on the spot.
-     2. There is an impact on the production environment
-     3. The expected monetary or time costs are large.
-     4. If there is a reasonable reason other than the above.
+2. Perform agent-led verification of ACTUAL feature, and let it see the result to the owner.
+   - A "feature" refers not to the outcome of an issue's intent, **but to the WHOLE ACTUAL functionality by the changes introduced.**
+   - A passing test is not a substitute for the confirmation of the owner.
+   - **Demonstrating to the owner that a feature is currently working, or that it has worked.**
+3. If in the following cases where the feature cannot be confirmed as is, an alternative confirmation method is proposed.
+   1. It is not possible to arrange conditions on the spot.
+   2. There is an impact on the production environment
+   3. The expected monetary or time costs are large.
+   4. If there is a reasonable reason other than the above.
    - Alternative confirmation methods shall be prioritized as follows:
      1. Start up the dev environment and visually inspect it.
      2. Prepare mocks and data that simulate the real thing, run it in a simulated manner, and check the results.
      3. Create a one-time script and check the results.
      4. Read through the changed part and explain why the change does not prevent the function from functioning.
-3. Remove what the check made for itself.
-4. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
+4. Verify each function one by one.
+   1. explain how you demonstrate the function first.
+   2. Demonstrate the function.
+   3. Ask the owner if the function is working as expected.
+5. Remove what the check made for itself.
+6. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
 
 ```bash
 git commit -F- <<'EOF'
@@ -102,7 +109,4 @@ YYMMDD_NN done: <one liner description in English>
 EOF
 ```
 
-Notes:
-
-- A passing test is not a substitute for the confirmation of the owner.
-- An issue with a finding still open does not become `done`.
+Notes: An issue with a finding still open does not become `done`.
