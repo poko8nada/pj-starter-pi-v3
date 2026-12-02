@@ -112,7 +112,7 @@ describe('prepare', () => {
 describe('subagentEnv', () => {
   it('メインエージェントが解決した上限と許可だけを載せる（サブエージェントは types.json を読まない）', () => {
     const base = policy(false);
-    const paths = ['cycles/*/plan/*.md'];
+    const paths = ['issue/**/*.md'];
     const bash = ['git'];
     const env = subagentEnv({ ...base, paths, bash });
     expect(env.CONSULT_TURNS).toBe(String(base.limits.turns));

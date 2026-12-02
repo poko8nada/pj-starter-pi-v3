@@ -22,8 +22,8 @@ beforeEach(() => {
   writeFileSync(join(dir, '.env.bak'), 'x\n');
   writeFileSync(join(dir, '.ENV'), 'x\n');
   writeFileSync(join(dir, 'foo.env'), 'x\n');
-  mkdirSync(join(dir, 'cycles/010/affected'), { recursive: true });
-  writeFileSync(join(dir, 'cycles/010/affected/01.md'), 'x\n');
+  mkdirSync(join(dir, 'issue/10wip'), { recursive: true });
+  writeFileSync(join(dir, 'issue/10wip/261201_01.md'), 'x\n');
   symlinkSync(join(dir, '.env'), join(dir, 'link-to-env'));
 });
 
@@ -99,9 +99,9 @@ describe('parseLimits', () => {
   });
 
   it('メインエージェントが渡した JSON → その値', () => {
-    expect(parseLimits('{"paths":["cycles/*/plan/*.md"],"bash":["git"]}')).toEqual({
+    expect(parseLimits('{"paths":["issue/*/*.md"],"bash":["git"]}')).toEqual({
       state: 'set',
-      paths: ['cycles/*/plan/*.md'],
+      paths: ['issue/*/*.md'],
       bash: ['git'],
     });
   });
@@ -127,29 +127,29 @@ describe('pathAllowed', () => {
 });
 
 describe('judgeToolCall + 役割の許可', () => {
-  const limits: Limits = { state: 'set', paths: ['cycles/*/plan/*.md'], bash: ['git'] };
+  const limits: Limits = { state: 'set', paths: ['issue/*/*.md'], bash: ['git'] };
 
   it('許可されたパターンの下なら、書く道具を通す', () => {
     expect(pathAllowed('src/a.ts', '/w', ['src/a.ts'])).toBe(true);
     expect(pathAllowed('src/b.ts', '/w', ['src'])).toBe(true);
-    expect(pathAllowed('cycles/010-2026-09-29/plan/x.md', '/w', ['cycles/*/plan/*.md'])).toBe(true);
-    expect(existsSync(join(dir, 'cycles/010/affected/01.md'))).toBe(true);
-    expect(pathAllowed('cycles/010/affected/01.md', dir, ['cycles/*/affected/*.md'])).toBe(true);
-    expect(judgeToolCall('edit', { path: 'cycles/010/plan/x.md' }, dir, limits)).toEqual({});
-    expect(judgeToolCall('quick_edit', { path: 'cycles/010/plan/x.md' }, dir, limits)).toEqual({});
+    expect(pathAllowed('issue/10wip/261201_01.md', '/w', ['issue/*/*.md'])).toBe(true);
+    expect(existsSync(join(dir, 'issue/10wip/261201_01.md'))).toBe(true);
+    expect(pathAllowed('issue/10wip/261201_01.md', dir, ['issue/*/*.md'])).toBe(true);
+    expect(judgeToolCall('edit', { path: 'issue/10wip/261201_01.md' }, dir, limits)).toEqual({});
+    expect(judgeToolCall('quick_edit', { path: 'issue/10wip/261201_01.md' }, dir, limits)).toEqual(
+      {},
+    );
     expect(
-      judgeToolCall('write', { path: 'cycles/010/affected/01.md' }, dir, {
+      judgeToolCall('write', { path: 'issue/10wip/261201_01.md' }, dir, {
         state: 'set',
-        paths: ['cycles/*/affected/*.md'],
+        paths: ['issue/*/*.md'],
         bash: [],
       }),
     ).toEqual({});
-    expect(pathAllowed('cycles/261026-042-dev/adr.md', '/w', ['**/*.md', '**/.*/**/*.md'])).toBe(
-      true,
-    );
-    expect(pathAllowed('.pi/skills/adr/SKILL.md', '/w', ['**/*.md', '**/.*/**/*.md'])).toBe(true);
+    expect(pathAllowed('issue/30done/261130_01.md', '/w', ['**/*.md', '**/.*/**/*.md'])).toBe(true);
+    expect(pathAllowed('.pi/skills/issue/SKILL.md', '/w', ['**/*.md', '**/.*/**/*.md'])).toBe(true);
     expect(
-      judgeToolCall('write', { path: 'cycles/261026-042-dev/affected/01.md' }, '/w', {
+      judgeToolCall('write', { path: 'issue/30done/261130_01.md' }, '/w', {
         state: 'set',
         paths: ['**/*.md', '**/.*/**/*.md'],
         bash: [],
@@ -174,7 +174,9 @@ describe('judgeToolCall + 役割の許可', () => {
 
   it('メインエージェントの許可が壊れている → 書く道具と bash を止める（読むのは通す）', () => {
     const broken: Limits = { state: 'broken' };
-    expect(judgeToolCall('edit', { path: 'cycles/010/plan/x.md' }, dir, broken).block).toBe(true);
+    expect(judgeToolCall('edit', { path: 'issue/10wip/261201_01.md' }, dir, broken).block).toBe(
+      true,
+    );
     expect(judgeToolCall('bash', { command: 'git status' }, dir, broken).block).toBe(true);
     expect(judgeToolCall('read', { path: 'src/a.ts' }, dir, broken)).toEqual({});
   });

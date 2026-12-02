@@ -190,14 +190,10 @@ describe('ja-check exclude', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
   });
 
-  it('(happy) excludeが**/affected/*.mdで行がcycles配下のaffected/01.mdのerror語 → 報告せずにexit 0', () => {
+  it('(happy) excludeが**/affected/*.mdで行がissue配下のaffected/01.mdのerror語 → 報告せずにexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, { ...validJaConfig(), exclude: ['**/affected/*.md'] });
-    const file = writeFile(
-      root,
-      join('cycles', '999-test', 'affected', '01.md'),
-      `${ERROR_WORD}\n`,
-    );
+    const file = writeFile(root, join('issue', '999-test', 'affected', '01.md'), `${ERROR_WORD}\n`);
     const out = runJa(root, [file]);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(JA_HEADER_1);

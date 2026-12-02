@@ -51,7 +51,7 @@ Steps:
    - When the issue's `## Feature Acceptance` adds or updates a test, put it in the Todo whose implementation moves the test, and name the test in that Todo's title.
 2. Write each title as the concern the Todo carries, in at most three lines.
    - Todo's title should keep easy to understand what you do in this.
-3. Let the owner correct the list. The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.
+3. Let the owner correct the list. **The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.**
 4. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 ### 4. Write the files

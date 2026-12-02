@@ -64,7 +64,7 @@ A Sub is one thing the `Who` can do with a Unit, below the Unit's main function.
 ### Name
 
 - The name is the `Who`'s word for the thing.
-- The name says what the Unit is. The feature layer is gone, so the name is the only place that says it.
+- The name says what the Unit is: it is the only place that says it.
 
 ### A Unit's name
 

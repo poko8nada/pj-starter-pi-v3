@@ -286,7 +286,7 @@ function writeReplaceTargets(root: string): void {
   writeFile(
     root,
     'ROADMAP.md',
-    '# Roadmap\n\n## 1.x.x\n\n| No | Ver | cycles | priority | title |\n| --- | --- | --- | --- | --- |\n| 001 | 1.0.0 | | high | old |\n',
+    '# Roadmap\n\n## 1.x.x\n\n| No | Ver | issue | priority | title |\n| --- | --- | --- | --- | --- |\n| 001 | 1.0.0 | | high | old |\n',
   );
   writeFile(
     root,

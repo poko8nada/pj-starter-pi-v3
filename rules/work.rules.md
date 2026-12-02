@@ -74,6 +74,8 @@ Notes:
 
 ## Test
 
+**Tests written by AI for one's own changes tend to simply mirror the implementation, so do NOT add them unless there is a specific reason to do so.**
+
 ### Basic rules
 
 - A case is `(happy|error|empty|boundary) <given> → <result>`.
