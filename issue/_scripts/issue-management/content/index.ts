@@ -21,17 +21,36 @@ type Node = {
   readonly children: Map<string, Node>;
 };
 
-/** レビューの 5 つの観点と、その欄に書く案内 */
-const VIEWPOINTS = [
-  ['Purpose', '目的の達成を満たしていない抜け漏れ、またはなし'],
-  ['Rules.Structure', 'ストラクチャ配下のルール違反、またはなし'],
-  ['Rules.Coding', 'コーディグ配下のルール違反、またはなし'],
-  ['Rules.Test', 'テスト配下のルール違反、またはなし'],
-  ['Rules.Docs', 'ドック配下のルール違反、またはなし'],
+/** レビューのタイプと、その観点 */
+const REVIEW_TYPES = [
+  { key: 'A', title: 'Structure', viewpoints: [['Structure', '構造のルール違反、またはなし']] },
+  {
+    key: 'B',
+    title: 'Coding and code comments',
+    viewpoints: [
+      ['Coding', 'コーディングのルール違反、またはなし'],
+      ['Code comments', 'コードコメントのルール違反、またはなし'],
+    ],
+  },
+  {
+    key: 'C',
+    title: 'Test and test comments',
+    viewpoints: [
+      ['Test', 'テストのルール違反、またはなし'],
+      ['Test comments', 'テストコメントのルール違反、またはなし'],
+    ],
+  },
+  { key: 'D', title: 'Docs', viewpoints: [['Docs', 'ドキュメントのルール違反、またはなし']] },
 ] as const;
 
+/** レビューのタイプ */
+type ReviewType = (typeof REVIEW_TYPES)[number];
+
 /** レビューのラウンド数 */
-const ROUNDS = [1, 2, 3] as const;
+const ROUNDS = [1, 2] as const;
+
+/** `## Files` の変更のバッジ */
+const BADGE = /\s+(add|update|drop)$/;
 
 /** Todos に置くテンプレートの数 */
 const TODOS = [1, 2] as const;
@@ -222,7 +241,7 @@ export function addWip(body: string): string {
 }
 
 /**
- * `--set in_review` が差し込む塊（Review）を入れる。
+ * `--set in_review` が差し込む塊（Review）を入れる。タイプは `## Files` のバッジで決まる。
  * @param body issue の本文
  * @returns 塊を入れた本文。すでに入っていれば、そのまま
  */
@@ -230,7 +249,7 @@ export function addReview(body: string): string {
   if (hasHeading(body, '## Review')) {
     return body;
   }
-  return afterTitle(body, reviewBlock());
+  return afterTitle(body, reviewBlock(body));
 }
 
 /**
@@ -300,19 +319,100 @@ function todoShape(index: number): string {
 
 /**
  * レビューの塊を作る。
- * @returns `## Review` から始まる塊
+ * @param body issue の本文
+ * @returns `## Review` から始まる塊。タイプは `## Files` のバッジで決まる
  */
-function reviewBlock(): string {
-  const rounds = ROUNDS.map((round) => {
-    const items = VIEWPOINTS.map((viewpoint, index) => {
-      const head = `${index + 1}. ${viewpoint[0]}:`;
-      const line = `   - <${viewpoint[1]}>: <Fixed|Rejected>`;
-      // 先頭の観点だけ 2 行にして、指摘が 1 つに限らないことを形で示す
-      return (index === 0 ? [head, line, line] : [head, line]).join('\n');
-    });
-    return [`### Round ${round}`, '', items.join('\n')].join('\n');
+function reviewBlock(body: string): string {
+  const wanted = reviewTypes(body);
+  const blocks = REVIEW_TYPES.filter((type) => wanted.includes(type.key)).map((type) =>
+    typeBlock(type),
+  );
+  return ['## Review', '', blocks.join('\n\n')].join('\n');
+}
+
+/**
+ * 1 つのタイプの塊を作る。
+ * @param type レビューのタイプ
+ * @returns そのタイプの見出しと、2 回分
+ */
+function typeBlock(type: ReviewType): string {
+  const rounds = ROUNDS.map((round) => roundBlock(type, round));
+  return [`### ${type.key}. ${type.title}`, '', rounds.join('\n\n')].join('\n');
+}
+
+/**
+ * 1 つのラウンドの塊を作る。
+ * @param type レビューのタイプ
+ * @param round 何回目か
+ * @returns そのラウンドの見出しと観点
+ */
+function roundBlock(type: ReviewType, round: number): string {
+  const items = type.viewpoints.map((viewpoint, index) => {
+    const head = `${index + 1}. ${viewpoint[0]}:`;
+    const line = `   - <${viewpoint[1]}>: <Fixed|Rejected>`;
+    // 先頭の観点だけ 2 行にして、指摘が 1 つに限らないことを形で示す
+    return (index === 0 ? [head, line, line] : [head, line]).join('\n');
   });
-  return ['## Review', '', rounds.join('\n\n')].join('\n');
+  return [`#### Round ${round}`, '', items.join('\n')].join('\n');
+}
+
+/**
+ * レビューのタイプを決める。
+ * @param body issue の本文
+ * @returns A と、`## Files` のバッジから決まる B・C・D
+ */
+export function reviewTypes(body: string): readonly ('A' | 'B' | 'C' | 'D')[] {
+  const kinds = changedKinds(body);
+  const types: ('A' | 'B' | 'C' | 'D')[] = ['A'];
+  if (kinds.has('code')) {
+    types.push('B');
+  }
+  if (kinds.has('test')) {
+    types.push('C');
+  }
+  if (kinds.has('doc')) {
+    types.push('D');
+  }
+  return types;
+}
+
+/**
+ * `## Files` のバッジから、変更の種類を集める。
+ * @param body issue の本文
+ * @returns 変更のある種類
+ */
+function changedKinds(body: string): ReadonlySet<'code' | 'test' | 'doc'> {
+  const lines = body.split('\n');
+  const start = lines.findIndex((line) => line.trimEnd() === '## Files');
+  if (start === -1) {
+    throw new Error('issue has no ## Files');
+  }
+  const kinds = new Set<'code' | 'test' | 'doc'>();
+  for (const line of lines.slice(start + 1)) {
+    if (line.startsWith('#')) {
+      break;
+    }
+    if (BADGE.exec(line) === null) {
+      continue;
+    }
+    kinds.add(kindOf(line.trim().replace(BADGE, '')));
+  }
+  return kinds;
+}
+
+/**
+ * バッジが付いたパスの種類を返す。
+ * @param name `## Files` の 1 行からバッジを除いたパス
+ * @returns コード・テスト・doc のどれか
+ */
+function kindOf(name: string): 'code' | 'test' | 'doc' {
+  if (name.endsWith('.md') || name.endsWith('.mdx')) {
+    return 'doc';
+  }
+  if (/\.(test|spec)\./.test(name)) {
+    return 'test';
+  }
+  return 'code';
 }
 
 /**

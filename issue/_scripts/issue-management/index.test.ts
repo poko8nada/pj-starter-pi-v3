@@ -9,9 +9,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../test/temp-dir.ts';
 import { parse } from './args/index.ts';
-import { scaffold } from './content/index.ts';
 import { run } from './index.ts';
-import { create, list, locate, read, write } from './store/index.ts';
+import { list, locate, read, write } from './store/index.ts';
 
 /** 試験で固定する日付 */
 const TODAY = '261130';
@@ -90,10 +89,15 @@ describe('issue-management', () => {
       '```',
     ]);
 
+    write(root, name, read(root, name).replace('  a.ts', '  a.ts                update'));
     call(root, ['--set', 'in_review', name]);
     const lines = read(root, name).split('\n');
     expect(lines.indexOf('## Review')).toBeLessThan(lines.indexOf('## Files'));
-    expect(lines.filter((line) => line.startsWith('### Round '))).toHaveLength(3);
+    expect(lines.filter((line) => /^### [A-D]\. /.test(line))).toEqual([
+      '### A. Structure',
+      '### B. Coding and code comments',
+    ]);
+    expect(lines.filter((line) => line.startsWith('#### Round '))).toHaveLength(4);
 
     call(root, ['--set', 'done', name]);
     expect(locate(root, name)).toBe(join(root, '30done', `${name}.md`));
@@ -101,11 +105,12 @@ describe('issue-management', () => {
 
   it('(error) 隣でない先へ → 移らず、本文も変わらない', () => {
     const root = tempDir('issue-');
-    const path = create(root, '261130_01', scaffold('題名', 'mid'));
-    const before = read(root, '261130_01');
-    expect(() => call(root, ['--set', 'in_review', '261130_01'])).toThrow(/cannot move/);
-    expect(locate(root, '261130_01')).toBe(path);
-    expect(read(root, '261130_01')).toBe(before);
+    const name = seeded(root, 'src/a.ts');
+    call(root, ['--set', 'wip', name]);
+    const before = read(root, name);
+    expect(() => call(root, ['--set', 'done', name])).toThrow(/cannot move/);
+    expect(locate(root, name)).toBe(join(root, '10wip', `${name}.md`));
+    expect(read(root, name)).toBe(before);
   });
 
   it('(happy) --help → 使い方', () => {

@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { addReview, addWip, affectedPaths, filesTree, scaffold } from './index.ts';
+import { addReview, addWip, affectedPaths, filesTree, reviewTypes, scaffold } from './index.ts';
 
 /**
  * `## Affected` と `### Code` だけを持つ本文。
@@ -14,6 +14,15 @@ import { addReview, addWip, affectedPaths, filesTree, scaffold } from './index.t
  */
 function withCode(lines: readonly string[]): string {
   return ['# 題名:mid', '', '## Affected', '', '### Code', '', ...lines].join('\n');
+}
+
+/**
+ * `## Files` だけを持つ本文。
+ * @param lines ツリーの中身（バッジ付き）
+ * @returns issue の本文
+ */
+function withFiles(lines: readonly string[]): string {
+  return ['# 題名:mid', '', '## Files', '', '```text', ...lines, '```', '', '## Todos'].join('\n');
 }
 
 describe('scaffold', () => {
@@ -108,27 +117,65 @@ describe('addWip', () => {
   });
 });
 
-describe('addReview', () => {
-  it('(happy) 3 ラウンド → 15 個の観点', () => {
-    const body = withCode(['なし']);
-    const lines = addReview(body).split('\n');
-    expect(lines.filter((line) => line.startsWith('### Round '))).toEqual([
-      '### Round 1',
-      '### Round 2',
-      '### Round 3',
+describe('reviewTypes', () => {
+  it('(empty) バッジが無い → A だけ', () => {
+    expect(reviewTypes(withFiles(['src/a.ts']))).toEqual(['A']);
+  });
+
+  it('(happy) コードにバッジ → A と B', () => {
+    expect(reviewTypes(withFiles(['src/a.ts        update']))).toEqual(['A', 'B']);
+  });
+
+  it('(happy) テストにバッジ → A と C', () => {
+    expect(reviewTypes(withFiles(['src/a.test.ts   add']))).toEqual(['A', 'C']);
+  });
+
+  it('(happy) doc にバッジ → A と D', () => {
+    expect(reviewTypes(withFiles(['README.md       drop']))).toEqual(['A', 'D']);
+  });
+
+  it('(happy) コードとテストと doc → A と B と C と D', () => {
+    const body = withFiles([
+      'src/a.ts        update',
+      'src/a.test.ts   add',
+      'README.md       drop',
     ]);
-    expect(lines.filter((line) => /^\d\. .+:$/.test(line))).toHaveLength(15);
+    expect(reviewTypes(body)).toEqual(['A', 'B', 'C', 'D']);
+  });
+});
+
+describe('addReview', () => {
+  it('(happy) A だけ → Structure の 2 ラウンド', () => {
+    const lines = addReview(withFiles(['src/a.ts'])).split('\n');
+    expect(lines.filter((line) => line.startsWith('### '))).toEqual(['### A. Structure']);
+    expect(lines.filter((line) => line.startsWith('#### Round '))).toEqual([
+      '#### Round 1',
+      '#### Round 2',
+    ]);
+  });
+
+  it('(happy) コードとテスト → A と B と C', () => {
+    const body = withFiles(['src/a.ts        update', 'src/a.test.ts   add']);
+    const titles = addReview(body)
+      .split('\n')
+      .filter((line) => line.startsWith('### '));
+    expect(titles).toEqual([
+      '### A. Structure',
+      '### B. Coding and code comments',
+      '### C. Test and test comments',
+    ]);
   });
 
   it('(boundary) 2 度呼ぶ → 本文が変わらない', () => {
-    const body = withCode(['なし']);
+    const body = withFiles(['src/a.ts        update']);
     const once = addReview(body);
     expect(addReview(once)).toBe(once);
   });
 
   it('(happy) wip の後に呼ぶ → Review が Files より上', () => {
     const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
-    const lines = addReview(addWip(body)).split('\n');
+    const files = addWip(body).replace('  a.ts', '  a.ts                update');
+    const lines = addReview(files).split('\n');
     expect(lines.indexOf('## Review')).toBeLessThan(lines.indexOf('## Files'));
   });
 });
