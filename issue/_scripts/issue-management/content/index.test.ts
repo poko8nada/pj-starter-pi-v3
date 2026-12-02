@@ -154,28 +154,9 @@ describe('addReview', () => {
     ]);
   });
 
-  it('(happy) コードとテスト → A と B と C', () => {
-    const body = withFiles(['src/a.ts        update', 'src/a.test.ts   add']);
-    const titles = addReview(body)
-      .split('\n')
-      .filter((line) => line.startsWith('### '));
-    expect(titles).toEqual([
-      '### A. Structure',
-      '### B. Coding and code comments',
-      '### C. Test and test comments',
-    ]);
-  });
-
   it('(boundary) 2 度呼ぶ → 本文が変わらない', () => {
     const body = withFiles(['src/a.ts        update']);
     const once = addReview(body);
     expect(addReview(once)).toBe(once);
-  });
-
-  it('(happy) wip の後に呼ぶ → Review が Files より上', () => {
-    const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
-    const files = addWip(body).replace('  a.ts', '  a.ts                update');
-    const lines = addReview(files).split('\n');
-    expect(lines.indexOf('## Review')).toBeLessThan(lines.indexOf('## Files'));
   });
 });

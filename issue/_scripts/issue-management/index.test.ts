@@ -2,15 +2,17 @@
  * `issue-management` の入口を、`--add` から `--set done` まで通す。
  *
  * `run` は I/O を持つので、feature の入口の試験としてここに置く。
+ * store の I/O（list・locate・create・read・write・remove）も、単体の I/O 試験としてここに集める。
  * 単位ごとの細かい規則は、各 dir のテストが持つ。
  */
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../test/temp-dir.ts';
-import { parse } from './args/index.ts';
+import { parse, USAGE } from './args/index.ts';
 import { run } from './index.ts';
-import { list, locate, read, write } from './store/index.ts';
+import { issueRoot } from './issue.fixture.ts';
+import { create, list, locate, read, remove, write } from './store/index.ts';
 
 /** 試験で固定する日付 */
 const TODAY = '261130';
@@ -54,29 +56,36 @@ function seeded(root: string, path: string): string {
   return name;
 }
 
-describe('issue-management', () => {
-  it('(happy) --add → not_yet に骨組みができる', () => {
+describe('入口', () => {
+  it('(happy) --add 題名 mid → not_yet に骨組みができる', () => {
     const root = tempDir('issue-');
+
     const message = call(root, ['--add', '題名', 'mid']);
+
     const [file] = list(root);
     expect(message).toBe(`created: ${join(root, '01not_yet', file)}`);
     expect(read(root, file.slice(0, -'.md'.length)).split('\n')[0]).toBe('# 題名:mid');
   });
 
-  it('(error) Affected がプレースホルダーのまま wip → 移動しない', () => {
+  it('(error) Affected がプレースホルダーのまま wip → 移らず、本文も変わらない', () => {
     const root = tempDir('issue-');
     call(root, ['--add', '題名', 'mid']);
     const [file] = list(root);
     const name = file.slice(0, -'.md'.length);
+    const before = read(root, name);
+
     expect(() => call(root, ['--set', 'wip', name])).toThrow(/placeholder/);
+
     expect(locate(root, name)).toBe(join(root, '01not_yet', file));
+    expect(read(root, name)).toBe(before);
   });
 
-  it('(happy) wip で Files と Todos、in_review で Review がその上 → 見出しの順', () => {
+  it('(happy) wip へ移す → Files と Todos が付き、10wip に移る', () => {
     const root = tempDir('issue-');
     const name = seeded(root, 'src/a.ts');
 
     call(root, ['--set', 'wip', name]);
+
     expect(locate(root, name)).toBe(join(root, '10wip', `${name}.md`));
     expect(read(root, name).split('\n').slice(0, 8)).toEqual([
       '# 題名:mid',
@@ -88,32 +97,104 @@ describe('issue-management', () => {
       '  a.ts',
       '```',
     ]);
+  });
 
+  it('(happy) wip のあと in_review へ移す → Review が Files より上に付く', () => {
+    const root = tempDir('issue-');
+    const name = seeded(root, 'src/a.ts');
+    call(root, ['--set', 'wip', name]);
     write(root, name, read(root, name).replace('  a.ts', '  a.ts                update'));
+
     call(root, ['--set', 'in_review', name]);
+
     const lines = read(root, name).split('\n');
+    expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
     expect(lines.indexOf('## Review')).toBeLessThan(lines.indexOf('## Files'));
     expect(lines.filter((line) => /^### [A-D]\. /.test(line))).toEqual([
       '### A. Structure',
       '### B. Coding and code comments',
     ]);
     expect(lines.filter((line) => line.startsWith('#### Round '))).toHaveLength(4);
+  });
+
+  it('(happy) in_review から done へ移す → 30done に移る', () => {
+    const root = tempDir('issue-');
+    const name = seeded(root, 'src/a.ts');
+    call(root, ['--set', 'wip', name]);
+    call(root, ['--set', 'in_review', name]);
 
     call(root, ['--set', 'done', name]);
+
     expect(locate(root, name)).toBe(join(root, '30done', `${name}.md`));
   });
 
-  it('(error) 隣でない先へ → 移らず、本文も変わらない', () => {
+  it('(error) 隣でない先へ移す → 移らず、本文も変わらない', () => {
     const root = tempDir('issue-');
     const name = seeded(root, 'src/a.ts');
     call(root, ['--set', 'wip', name]);
     const before = read(root, name);
+
     expect(() => call(root, ['--set', 'done', name])).toThrow(/cannot move/);
+
     expect(locate(root, name)).toBe(join(root, '10wip', `${name}.md`));
     expect(read(root, name)).toBe(before);
   });
 
-  it('(happy) --help → 使い方', () => {
-    expect(call(tempDir('issue-'), ['--help'])).toContain('usage: issue-management');
+  it('(happy) --help → 使い方の文をそのまま返す', () => {
+    const root = tempDir('issue-');
+
+    expect(call(root, ['--help'])).toBe(USAGE.trimEnd());
+  });
+});
+
+describe('store の I/O', () => {
+  it('(happy) 6 つのフォルダをまたいで置く → すべてのファイル名を集める', () => {
+    const root = issueRoot([
+      ['not_yet', '261130_01'],
+      ['wip', '261130_02'],
+      ['archive', '261129_01'],
+    ]);
+
+    expect(list(root).toSorted()).toEqual(['261129_01.md', '261130_01.md', '261130_02.md']);
+  });
+
+  it('(happy) 保存済みの名 → その場所を返す', () => {
+    const root = issueRoot([['in_review', '261130_01']]);
+
+    expect(locate(root, '261130_01')).toBe(join(root, '20in_review', '261130_01.md'));
+  });
+
+  it('(error) 同じ名が 2 か所にある → エラー', () => {
+    const root = issueRoot([
+      ['not_yet', '261130_01'],
+      ['wip', '261130_01'],
+    ]);
+
+    expect(() => locate(root, '261130_01')).toThrow(/more than one place/);
+  });
+
+  it('(error) 同じ名が既にある → 作成しない', () => {
+    const root = issueRoot([['wip', '261130_01']]);
+
+    expect(() => create(root, '261130_01', '')).toThrow(/already exists/);
+  });
+
+  it('(happy) 書いた本文 → そのまま読める', () => {
+    const root = issueRoot([['wip', '261130_01']]);
+    write(root, '261130_01', '一行目\n二行目\n');
+
+    expect(read(root, '261130_01')).toBe('一行目\n二行目\n');
+  });
+
+  it('(error) ない名を読む → エラー', () => {
+    expect(() => read(tempDir('issue-'), '261130_01')).toThrow(/no such issue/);
+  });
+
+  it('(happy) done にある issue → 消える', () => {
+    const root = issueRoot([['done', '261130_01']]);
+
+    remove(root, '261130_01');
+
+    expect(list(root)).toEqual([]);
   });
 });
