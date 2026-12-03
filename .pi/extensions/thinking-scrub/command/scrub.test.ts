@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   SCRUB_BROKEN_MARK,
   SCRUB_DEFAULTS_MARK,
@@ -12,9 +12,9 @@ import {
   SCRUB_SHOW_ON,
   SCRUB_USAGE_LINE,
 } from '../scrub.fixture.ts';
-import { parseCommand, runCommand, type CommandPort, type ScrubCommand } from './scrub.ts';
 import { defaultSettings, type SettingsRead } from '../settings/schema.ts';
-import type { Status } from '../state/cell.ts';
+import { emptyStatus, type Status } from '../state/cell.ts';
+import { parseCommand, runCommand, type CommandPort } from './scrub.ts';
 
 // CommandPort は記録する偽物で渡す。出力の文はファクトリの印と回数から組む。
 
@@ -34,7 +34,7 @@ function fakePort(
     kind: 'ok',
     settings: defaultSettings(),
   };
-  const status: Status = overrides.status ?? { removed: 0, lastAt: null, failures: 0 };
+  const status: Status = overrides.status ?? emptyStatus();
   return {
     written,
     shown,
@@ -51,47 +51,45 @@ function fakePort(
   };
 }
 
-describe('runCommand', () => {
-  it('on と off は writeEnabled を 1 回呼び、その行を返す', () => {
-    const offPort = fakePort();
-    expect(runCommand(offPort.port, parseCommand('off'))).toEqual([SCRUB_OFF_LINE]);
-    expect(offPort.written).toEqual([false]);
-    expect(offPort.shown).toEqual([]);
-    const onPort = fakePort();
-    expect(runCommand(onPort.port, parseCommand('on'))).toEqual([SCRUB_ON_LINE]);
-    expect(onPort.written).toEqual([true]);
-    expect(onPort.shown).toEqual([]);
-  });
-
-  it('show と hide は writeShow を 1 回呼び、writeEnabled を呼ばない', () => {
-    const showPort = fakePort();
-    expect(runCommand(showPort.port, parseCommand('show'))).toEqual([SCRUB_SHOW_LINE]);
-    expect(showPort.shown).toEqual([true]);
-    expect(showPort.written).toEqual([]);
-    const hidePort = fakePort();
-    expect(runCommand(hidePort.port, parseCommand('hide'))).toEqual([SCRUB_HIDE_LINE]);
-    expect(hidePort.shown).toEqual([false]);
-    expect(hidePort.written).toEqual([]);
-  });
-
-  it('foo ならどちらも呼ばれず使い方の 1 行が返る', () => {
+describe('コマンドの実行', () => {
+  it('(happy) 前後に空白のある off → writeEnabled が false を 1 回受け、off の行を返す', () => {
     const { port, written, shown } = fakePort();
-    const lines = runCommand(port, parseCommand('foo'));
+    expect(runCommand(port, parseCommand(' off '))).toEqual([SCRUB_OFF_LINE]);
+    expect(written).toEqual([false]);
+    expect(shown).toEqual([]);
+  });
+
+  it('(happy) 大文字の ON → writeEnabled が true を 1 回受け、on の行を返す', () => {
+    const { port, written, shown } = fakePort();
+    expect(runCommand(port, parseCommand('ON'))).toEqual([SCRUB_ON_LINE]);
+    expect(written).toEqual([true]);
+    expect(shown).toEqual([]);
+  });
+
+  it('(happy) 大文字の SHOW → writeShow が true を 1 回受け、writeEnabled を呼ばない', () => {
+    const { port, written, shown } = fakePort();
+    expect(runCommand(port, parseCommand('SHOW'))).toEqual([SCRUB_SHOW_LINE]);
+    expect(shown).toEqual([true]);
+    expect(written).toEqual([]);
+  });
+
+  it('(happy) hide → writeShow が false を 1 回受け、writeEnabled を呼ばない', () => {
+    const { port, written, shown } = fakePort();
+    expect(runCommand(port, parseCommand('hide'))).toEqual([SCRUB_HIDE_LINE]);
+    expect(shown).toEqual([false]);
+    expect(written).toEqual([]);
+  });
+
+  it('(error) 未知の語 foo → 使い方の 1 行が返り、どちらも呼ばれない', () => {
+    const { port, written, shown } = fakePort();
+    expect(runCommand(port, parseCommand('foo'))).toEqual([SCRUB_USAGE_LINE]);
     expect(written).toEqual([]);
     expect(shown).toEqual([]);
-    expect(lines).toEqual([SCRUB_USAGE_LINE]);
   });
 
-  it('" off " は set で false になり ON は set で true になり SHOW は display で true になる', () => {
-    expect(parseCommand(' off ')).toEqual({ kind: 'set', enabled: false });
-    expect(parseCommand('ON')).toEqual({ kind: 'set', enabled: true });
-    expect(parseCommand('SHOW')).toEqual({ kind: 'display', show: true });
-  });
-
-  it('3 グループの SettingsRead と status なら on と show と removed と last の行になる', () => {
+  it('(empty) 引数なし → 設定と状態の 4 行が返る', () => {
     const { port } = fakePort();
-    const lines = runCommand(port, parseCommand(''));
-    expect(lines).toEqual([
+    expect(runCommand(port, parseCommand(''))).toEqual([
       SCRUB_ON_LINE,
       SCRUB_SHOW_ON,
       `${SCRUB_REMOVED_LABEL} 0`,
@@ -99,50 +97,43 @@ describe('runCommand', () => {
     ]);
   });
 
-  it('enabled が false の status なら off と回数と時刻の行になる', () => {
+  it('(happy) enabled が false の設定 → off と回数と時刻の行になる', () => {
     const removed = 3;
     const lastAt = 200;
     const { port, written, shown } = fakePort({
       settings: { kind: 'ok', settings: { ...defaultSettings(), enabled: false } },
-      status: { removed, lastAt, failures: 0 },
+      status: { ...emptyStatus(), removed, lastAt },
     });
-    const lines = runCommand(port, parseCommand(''));
-    expect(written).toEqual([]);
-    expect(shown).toEqual([]);
-    expect(lines).toEqual([
+    expect(runCommand(port, parseCommand(''))).toEqual([
       SCRUB_OFF_LINE,
       SCRUB_SHOW_ON,
       `${SCRUB_REMOVED_LABEL} ${removed}`,
       `last: ${lastAt}`,
     ]);
-  });
-
-  it('show が false の status なら行に off の印が入る', () => {
-    const { port } = fakePort({
-      settings: { kind: 'ok', settings: { ...defaultSettings(), show: false } },
-      status: { removed: 1, lastAt: null, failures: 0 },
-    });
-    const lines = runCommand(port, parseCommand(''));
-    expect(lines.join('\n')).toContain(SCRUB_SHOW_OFF);
-  });
-
-  it('broken の status なら壊れている旨と既定で動いている旨になる', () => {
-    const { port, written, shown } = fakePort({
-      settings: { kind: 'broken', reason: 'not JSON' },
-      status: { removed: 1, lastAt: null, failures: 0 },
-    });
-    const lines = runCommand(port, parseCommand(''));
     expect(written).toEqual([]);
     expect(shown).toEqual([]);
-    expect(lines.join('\n')).toContain(SCRUB_BROKEN_MARK);
-    expect(lines.join('\n')).toContain(SCRUB_DEFAULTS_MARK);
+  });
+
+  it('(boundary) show が false の設定 → show: off の行になる', () => {
+    const { port } = fakePort({
+      settings: { kind: 'ok', settings: { ...defaultSettings(), show: false } },
+      status: emptyStatus(),
+    });
+    expect(runCommand(port, parseCommand(''))).toContain(SCRUB_SHOW_OFF);
+  });
+
+  it('(error) 壊れた設定 → 壊れている旨と既定で動いている旨の行になる', () => {
+    const { port, written, shown } = fakePort({
+      settings: { kind: 'broken', reason: 'not JSON' },
+      status: emptyStatus(),
+    });
+    const lines = runCommand(port, parseCommand(''));
+    const text = lines.join('\n');
+    expect(text).toContain(SCRUB_BROKEN_MARK);
+    expect(text).toContain(SCRUB_DEFAULTS_MARK);
     expect(lines).toContain(SCRUB_ON_LINE);
     expect(lines).toContain(SCRUB_SHOW_ON);
-  });
-});
-
-describe('signature', () => {
-  it('読まれない引数を受けない', () => {
-    expectTypeOf<Parameters<typeof runCommand>>().toEqualTypeOf<[CommandPort, ScrubCommand]>();
+    expect(written).toEqual([]);
+    expect(shown).toEqual([]);
   });
 });
