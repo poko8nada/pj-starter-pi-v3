@@ -1,7 +1,7 @@
 /**
  * context-precompact のテストが使う準備の前提である。
  *
- * 準備と認証の窓口とモデルの偽物を作り、セッションの entry を projection の形にする。同じものを作らない。
+ * 準備と認証の窓口の偽物を作り、セッションの entry を projection の形にする。同じものを作らない。
  * 実行しても外へ出ない。ファイルだけ読まれても何も走らない。テストの外で読み込んでも hang はしない。
  */
 import {
@@ -34,16 +34,8 @@ export function preparedCompaction(
 export function projectEntries(entries: readonly SessionEntry[]): ProjectedEntry[] {
   return entries.map((sourceEntry) => ({
     sourceEntry,
-    messages: [...sessionEntryToContextMessages(sourceEntry)] as ProjectedEntry['messages'],
+    messages: [...sessionEntryToContextMessages(sourceEntry)],
   }));
-}
-
-/** モデルの偽物を作る。 */
-export function modelFake(contextWindow = 200_000): ExtensionContext['model'] {
-  const model = { provider: 'test', id: 'm1', maxTokens: 8000, contextWindow };
-  // Reason: compact が本物の Model を要求するためポートを狭められず、テストは使う欄だけを持つ偽物を渡す
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return model as unknown as ExtensionContext['model'];
 }
 
 /** 認証の偽物を作る。 */

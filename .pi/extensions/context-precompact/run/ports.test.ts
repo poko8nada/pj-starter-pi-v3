@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CompactionResult } from '@earendil-works/pi-coding-agent';
 import { createSummaryPorts, NO_MODEL_REASON, type SessionPort, type SummaryCtx } from './ports.ts';
-import { modelFake, preparedCompaction, registryFake } from '../prepared.fixture.ts';
+import { modelFake } from '../../../../test/model.fixture.ts';
+import { preparedCompaction, registryFake } from '../prepared.fixture.ts';
 
 const SESSION_ID = 'sess-1';
 const API_KEY = 'k2';
@@ -38,7 +39,7 @@ function ctxOf(overrides: Partial<SummaryCtx>): SummaryCtx {
   };
 }
 
-describe('createSummaryPorts', () => {
+describe('createSummaryPorts の窓口', () => {
   it('(happy) compactFn が結果を返す → その結果を返す', async () => {
     const expected = resultOf();
     const ports = createSummaryPorts(ctxOf({ compactFn: async () => expected }));

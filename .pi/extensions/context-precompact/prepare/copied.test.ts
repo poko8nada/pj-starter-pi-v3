@@ -14,7 +14,7 @@ function settingsOf(keepRecentTokens: number): CompactionSettings {
   return { enabled: true, reserveTokens: RESERVE_TOKENS, keepRecentTokens };
 }
 
-describe('prepareFromProjection', () => {
+describe('prepareFromProjection の準備', () => {
   it('(happy) 3 ターンで keep が最後のターンより小さい → firstKept が最後の user になり要約対象が空でない', () => {
     const { branch } = sessionWithTurns(3);
     const prepared = prepareFromProjection({

@@ -30,7 +30,7 @@ function base(): PreparedCompaction {
   });
 }
 
-describe('compare', () => {
+describe('compare の照合', () => {
   it('(happy) 5 項目が同じなら → match になる', () => {
     expect(compare(base(), base())).toEqual({ kind: 'match' });
   });

@@ -9,7 +9,7 @@ function grouped(value: number): string {
   return value.toLocaleString('en-US');
 }
 
-describe('formatCount', () => {
+describe('formatCount の整形', () => {
   it('(happy) 0 を整形する → 区切りなしの 0 になる', () => {
     expect(formatCount(0)).toBe(grouped(0));
   });

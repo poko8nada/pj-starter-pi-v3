@@ -28,7 +28,7 @@ function inputOf(overrides: Partial<GuardInput> = {}): GuardInput {
   };
 }
 
-describe('guard', () => {
+describe('guard の stale 判定', () => {
   it('(happy) 印が今の session・leaf・firstKept・latest と一致すれば → ok になる', () => {
     expect(guard(inputOf())).toEqual({ kind: 'ok' });
   });

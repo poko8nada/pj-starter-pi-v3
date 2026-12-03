@@ -13,7 +13,7 @@ function lastAppliedOf(): number {
   return 20_000;
 }
 
-describe('parseCommand', () => {
+describe('parseCommand の解析', () => {
   it.each([
     { args: '', kind: 'status' },
     { args: 'status', kind: 'status' },
@@ -29,7 +29,7 @@ describe('parseCommand', () => {
   });
 });
 
-describe('statusLines', () => {
+describe('statusLines の行', () => {
   it.each([{ kind: 'idle' }, { kind: 'preparing' }, { kind: 'discarded' }] as const)(
     '(happy) 状態が $kind なら → 最後の行が status: $kind になる',
     (status) => {

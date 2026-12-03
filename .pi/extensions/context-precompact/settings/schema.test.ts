@@ -13,7 +13,7 @@ function documentOf(overrides: Record<string, unknown> = {}): Record<string, unk
   return { keepRecentTokens: KEEP_RECENT_TOKENS, thresholdRatio: THRESHOLD_RATIO, ...overrides };
 }
 
-describe('parseSettings', () => {
+describe('parseSettings の解析', () => {
   it('(empty) 空の文書 → 既定の 3 値になる', () => {
     expect(parseSettings('{}')).toEqual({ kind: 'ok', settings: defaultSettings() });
   });

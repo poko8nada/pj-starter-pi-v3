@@ -16,7 +16,7 @@ function resultOf(): CompactionResult {
   };
 }
 
-describe('summarize', () => {
+describe('summarize の要約', () => {
   it('(happy) port が結果を返す → done と結果を返す', async () => {
     const expected = resultOf();
     const ports: SummaryPorts = { compact: async () => expected };

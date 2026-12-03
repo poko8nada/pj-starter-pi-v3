@@ -22,7 +22,7 @@ function makeInput(overrides: Partial<GateInput> = {}): GateInput {
   };
 }
 
-describe('gate', () => {
+describe('gate の判定', () => {
   it('(boundary) 比率がしきい値と等しく準備がなければ → start になる', () => {
     expect(gate(makeInput())).toEqual({ kind: 'start' });
   });

@@ -27,7 +27,7 @@ function stampOf(): PrepareStamp {
   return { sessionId: 's1', leafId: 'leaf', latestCompactionId: undefined };
 }
 
-describe('readyFrom', () => {
+describe('readyFrom の draft', () => {
   it('(happy) 要約結果と準備と前後の数がある → draft が結果を写し tokensAfter が kept と要約の見積もりの合計になる', () => {
     const tokens = tokensOf();
     const result = resultOf(summaryOf());

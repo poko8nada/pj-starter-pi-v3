@@ -24,7 +24,7 @@ function makeInput(
   };
 }
 
-describe('prepare', () => {
+describe('prepare の準備', () => {
   it('(happy) 前回が fromHook で details に path がある → fileOps の read と edited に入る', () => {
     const { session, branch: turns } = sessionWithTurns(3);
     const prev = session.compaction('prev', {

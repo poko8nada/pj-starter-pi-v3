@@ -8,13 +8,14 @@ import type {
   SessionEntry,
 } from '@earendil-works/pi-coding-agent';
 import { llmUsage } from '../../../test/llm-usage.fixture.ts';
+import { modelFake } from '../../../test/model.fixture.ts';
 import { sessionWithTurns } from '../../../test/session-entries.fixture.ts';
 import { settingsDirWith } from '../../../test/settings.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.ts';
 import { usageText } from './command/precompact.ts';
 import { createPrecompactWiring, type PiPort, type PrecompactCtx } from './index.ts';
 import { prepareFromProjection } from './prepare/copied.ts';
-import { modelFake, projectEntries, registryFake } from './prepared.fixture.ts';
+import { projectEntries, registryFake } from './prepared.fixture.ts';
 import { NO_MODEL_REASON, type SessionPort, type SummaryCtx } from './run/ports.ts';
 import { DEFAULT_THRESHOLD_RATIO, LEAD_RATIO, RESERVE_TOKENS } from './settings/constants.ts';
 import { readSettings, writeEnabled } from './settings/read.ts';
@@ -132,41 +133,16 @@ function fakeCtx(options: {
   return { ctx, notified, statuses };
 }
 
-interface PiSetup {
-  readonly pi: PiPort;
-  readonly events: string[];
-  readonly commands: Map<string, (args: string, ctx: PrecompactCtx) => Promise<void>>;
-  readonly setPiEnabled: (value: boolean) => void;
-}
-
-function fakePi(piEnabled = true): PiSetup {
-  const events: string[] = [];
-  const commands = new Map<string, (args: string, ctx: PrecompactCtx) => Promise<void>>();
-  let enabled = piEnabled;
-  const impl = {
-    on: (event: string, _handler: (event: unknown, ctx: PrecompactCtx) => unknown) => {
-      events.push(event);
-      return () => undefined;
-    },
-    registerCommand: (
-      name: string,
-      options: { handler: (args: string, ctx: PrecompactCtx) => Promise<void> },
-    ) => {
-      commands.set(name, options.handler);
-    },
-    getSettings: () => ({ compaction: { enabled } }),
-    setPiEnabled: (value: boolean) => {
-      enabled = value;
-    },
-  };
-  // Reason: ExtensionAPI['on'] は overload 群で記録用の偽物を満たせないため、使う窓口だけを持つ偽物を渡す
+function fakePi(piEnabled = true): PiPort {
+  const impl = { getSettings: () => ({ compaction: { enabled: piEnabled } }) };
+  // Reason: PiPort の偽物は getSettings だけを実装する。on と registerCommand は配線が呼ばない
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const pi = impl as unknown as PiPort;
-  return { pi, events, commands, setPiEnabled: impl.setPiEnabled };
+  return pi;
 }
 
 function wiringWith(dir?: string) {
-  const { pi } = fakePi();
+  const pi = fakePi();
   return createPrecompactWiring(pi, {
     settingsDir: dir ?? settingsDirWith(settingsDocument()),
     now: () => 0,
@@ -216,42 +192,41 @@ function appliedChat(before: number, after: number): string {
 }
 
 type Wiring = ReturnType<typeof createPrecompactWiring>;
-type EntryApply = (wiring: Wiring, ctx: PrecompactCtx) => Promise<readonly unknown[] | undefined>;
-type GuardRun = (
-  wiring: Wiring,
-  ctx: PrecompactCtx,
-  branch: readonly SessionEntry[],
-) => Promise<unknown>;
 
-const APPLY_ENTRIES: readonly { readonly name: string; readonly apply: EntryApply }[] = [
-  {
-    name: 'turn_end',
-    apply: async (wiring, ctx) => (await wiring.onTurnEnd(ctx))?.entries,
-  },
-  {
-    name: 'agent_before_settle',
-    apply: async (wiring, ctx) => wiring.onBeforeSettle(ctx)?.entries,
-  },
-];
+interface Entry {
+  readonly name: string;
+  readonly run: (
+    wiring: Wiring,
+    ctx: PrecompactCtx,
+    branch: readonly SessionEntry[],
+  ) => Promise<readonly unknown[] | undefined>;
+}
 
-const GUARD_ENTRIES: readonly { readonly name: string; readonly run: GuardRun }[] = [
-  {
-    name: 'turn_end',
-    run: async (wiring, ctx) => (await wiring.onTurnEnd(ctx))?.entries,
-  },
-  {
-    name: 'agent_before_settle',
-    run: async (wiring, ctx) => wiring.onBeforeSettle(ctx)?.entries,
-  },
-  {
-    name: 'session_before_compact',
-    run: async (wiring, ctx, branch) =>
-      wiring.onSessionBeforeCompact(compactEvent(matchingPreparation(branch), branch), ctx)
-        ?.compaction,
-  },
-];
+const TURN_END: Entry = {
+  name: 'turn_end',
+  run: async (wiring, ctx) => (await wiring.onTurnEnd(ctx))?.entries,
+};
 
-describe('settings file', () => {
+const BEFORE_SETTLE: Entry = {
+  name: 'agent_before_settle',
+  run: async (wiring, ctx) => wiring.onBeforeSettle(ctx)?.entries,
+};
+
+const SESSION_BEFORE_COMPACT: Entry = {
+  name: 'session_before_compact',
+  run: async (wiring, ctx, branch) => {
+    const outcome = wiring.onSessionBeforeCompact(
+      compactEvent(matchingPreparation(branch), branch),
+      ctx,
+    );
+    return outcome?.compaction === undefined ? undefined : [outcome.compaction];
+  },
+};
+
+const APPLY_ENTRIES: readonly Entry[] = [TURN_END, BEFORE_SETTLE];
+const GUARD_ENTRIES: readonly Entry[] = [TURN_END, BEFORE_SETTLE, SESSION_BEFORE_COMPACT];
+
+describe('設定ファイルの読み書き', () => {
   it('(empty) settings.json がない → 既定の設定になる', () => {
     expect(readSettings(tempDir())).toEqual({ kind: 'ok', settings: defaultSettings() });
   });
@@ -281,10 +256,10 @@ describe('settings file', () => {
   });
 });
 
-describe('precompact apply', () => {
+describe('準備の適用', () => {
   it.each(APPLY_ENTRIES)(
     '(happy) 自動の準備があり比率がしきい値以上なら → $name が draft を 1 件返す',
-    async ({ apply }) => {
+    async ({ run }) => {
       const { branch } = sessionWithTurns(3);
       const wiring = wiringWith();
       const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
@@ -295,9 +270,9 @@ describe('precompact apply', () => {
         throw new Error('prepared must be ready');
       }
       const hot = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
-      const entries = await apply(wiring, hot.ctx);
-      expect(entries).toHaveLength(1);
-      expect(entries?.[0]).toMatchObject({ type: 'compaction' });
+      const draftEntries = await run(wiring, hot.ctx, branch);
+      expect(draftEntries).toHaveLength(1);
+      expect(draftEntries?.[0]).toMatchObject({ type: 'compaction' });
       const applied = appliedChat(THRESHOLD_TOKENS, ready.tokensAfter);
       expect(hot.notified).toContainEqual({ message: applied, type: 'info' });
       expect(hot.statuses.at(-1)).toBe(applied);
@@ -307,11 +282,11 @@ describe('precompact apply', () => {
 
   it.each(APPLY_ENTRIES)(
     '(happy) now の準備があり比率がしきい値未満なら → $name が draft を 1 件返す',
-    async ({ apply }) => {
+    async ({ run }) => {
       const setup = await nowSetup();
       const ready = setup.ready;
       const cold = fakeCtx({ branch: setup.branch, usage: contextUsageOf(LEAD_TOKENS) });
-      expect(await apply(setup.wiring, cold.ctx)).toHaveLength(1);
+      expect(await run(setup.wiring, cold.ctx, setup.branch)).toHaveLength(1);
       expect(cold.notified).toContainEqual({
         message: appliedChat(LEAD_TOKENS, ready.tokensAfter),
         type: 'info',
@@ -331,7 +306,7 @@ describe('precompact apply', () => {
 
   it.each(APPLY_ENTRIES)(
     '(error) 準備の印が stale なら → $name は draft を返さずフォールバックを通知する',
-    async ({ apply }) => {
+    async ({ run }) => {
       const { branch } = sessionWithTurns(3);
       const wiring = wiringWith();
       const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
@@ -341,14 +316,14 @@ describe('precompact apply', () => {
         branch: branch.slice(0, -1),
         usage: contextUsageOf(THRESHOLD_TOKENS),
       });
-      expect(await apply(wiring, stale.ctx)).toBeUndefined();
+      expect(await run(wiring, stale.ctx, branch)).toBeUndefined();
       expect(wiring.getState().prepared).toBeUndefined();
       expect(stale.notified).toContainEqual({ message: FALLBACK_TEXT, type: 'warning' });
     },
   );
 });
 
-describe('precompact boundary', () => {
+describe('照合と Pi の境界', () => {
   it('(happy) Pi の準備と 5 項目が一致すれば → compaction を返し tokensBefore が現在値になる', async () => {
     const { branch } = sessionWithTurns(3);
     const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
@@ -395,7 +370,7 @@ describe('precompact boundary', () => {
   });
 });
 
-describe('precompact lifecycle', () => {
+describe('壊れた設定の通知', () => {
   it('(error) 設定が壊れていれば → 1 回だけ通知する', async () => {
     const dir = tempDir();
     writeFileSync(join(dir, 'settings.json'), '{');
@@ -404,7 +379,7 @@ describe('precompact lifecycle', () => {
       throw new Error('settings must be broken');
     }
     const { branch } = sessionWithTurns(3);
-    const { pi } = fakePi();
+    const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
       settingsDir: dir,
       now: () => 0,
@@ -422,10 +397,10 @@ describe('precompact lifecycle', () => {
   });
 });
 
-describe('precompact failure reason', () => {
+describe('要約の失敗理由', () => {
   it('(error) 2 回目の要約が失敗すると → preparing と warning の 2 通で failed になる', async () => {
     const { branch } = sessionWithTurns(3);
-    const { pi } = fakePi();
+    const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
       settingsDir: settingsDirWith(settingsDocument()),
       now: () => 0,
@@ -448,7 +423,7 @@ describe('precompact failure reason', () => {
 
   it('(error) 2 回目にモデルがないと → failed の理由がモデルなしになる', async () => {
     const { branch } = sessionWithTurns(3);
-    const { pi } = fakePi();
+    const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
       settingsDir: settingsDirWith(settingsDocument()),
       now: () => 0,
@@ -470,12 +445,12 @@ describe('precompact failure reason', () => {
   });
 });
 
-describe('precompact now response', () => {
+describe('now の応答', () => {
   it.each([
     {
       name: '拡張が off',
       make: () =>
-        createPrecompactWiring(fakePi().pi, {
+        createPrecompactWiring(fakePi(), {
           settingsDir: settingsDirWith(settingsDocument({ enabled: false })),
           now: () => 0,
           compactFn: compactOk(),
@@ -484,7 +459,7 @@ describe('precompact now response', () => {
     {
       name: 'Pi が off',
       make: () =>
-        createPrecompactWiring(fakePi(false).pi, {
+        createPrecompactWiring(fakePi(false), {
           settingsDir: settingsDirWith(settingsDocument()),
           now: () => 0,
           compactFn: compactOk(),
@@ -521,7 +496,7 @@ describe('precompact now response', () => {
   });
 });
 
-describe('precompact commands', () => {
+describe('コマンドの応答', () => {
   it('(happy) 引数が空なら → status 行を通知する', async () => {
     const { branch } = sessionWithTurns(3);
     const wiring = wiringWith();
@@ -540,7 +515,7 @@ describe('precompact commands', () => {
 
   it('(happy) off を渡す → enabled が false になり off を通知する', async () => {
     const dir = settingsDirWith(settingsDocument());
-    const wiring = createPrecompactWiring(fakePi().pi, {
+    const wiring = createPrecompactWiring(fakePi(), {
       settingsDir: dir,
       now: () => 0,
       compactFn: compactOk(),
@@ -560,7 +535,7 @@ describe('precompact commands', () => {
 
   it('(happy) on を渡す → enabled が true になり on を通知する', async () => {
     const dir = settingsDirWith(settingsDocument({ enabled: false }));
-    const wiring = createPrecompactWiring(fakePi().pi, {
+    const wiring = createPrecompactWiring(fakePi(), {
       settingsDir: dir,
       now: () => 0,
       compactFn: compactOk(),
@@ -595,6 +570,7 @@ describe('precompact commands', () => {
     await setup.wiring.onCommand('now', busy.ctx);
     expect(busy.notified).toEqual([{ message: noticeText('running'), type: 'info' }]);
     expect(setup.wiring.getState().status).toEqual({ kind: 'preparing' });
+    expect(setup.calls()).toBe(1);
     setup.release();
     await setup.wiring.flush();
   });
@@ -618,7 +594,7 @@ describe('precompact commands', () => {
 
   it('(error) 失敗の後に status を渡す → status 行に理由が出る', async () => {
     const { branch } = sessionWithTurns(3);
-    const { pi } = fakePi();
+    const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
       settingsDir: settingsDirWith(settingsDocument()),
       now: () => 0,
@@ -653,13 +629,12 @@ async function nowSetup(compactFn: SummaryCtx['compactFn'] = compactOk()): Promi
   readonly branch: readonly SessionEntry[];
   readonly wiring: ReturnType<typeof createPrecompactWiring>;
   readonly dir: string;
-  readonly setPiEnabled: (value: boolean) => void;
   readonly ready: NonNullable<
     ReturnType<ReturnType<typeof createPrecompactWiring>['getState']>['prepared']
   >;
 }> {
   const { branch } = sessionWithTurns(3);
-  const { pi, setPiEnabled } = fakePi();
+  const pi = fakePi();
   const dir = settingsDirWith(settingsDocument());
   const wiring = createPrecompactWiring(pi, { settingsDir: dir, now: () => 0, compactFn });
   const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
@@ -669,33 +644,37 @@ async function nowSetup(compactFn: SummaryCtx['compactFn'] = compactOk()): Promi
   if (ready === undefined) {
     throw new Error('prepared must be ready');
   }
-  return { branch, wiring, dir, setPiEnabled, ready };
+  return { branch, wiring, dir, ready };
 }
 
 function deferredCompact(): {
   readonly compactFn: SummaryCtx['compactFn'];
+  readonly calls: () => number;
   readonly release: () => void;
 } {
   let release!: () => void;
+  let calls = 0;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
   const compactFn: SummaryCtx['compactFn'] = async (preparation) => {
+    calls += 1;
     await gate;
     return okResult(preparation);
   };
-  return { compactFn, release };
+  return { compactFn, calls: () => calls, release };
 }
 
 async function nowRunning(): Promise<{
   readonly wiring: ReturnType<typeof createPrecompactWiring>;
   readonly branch: readonly SessionEntry[];
   readonly running: CtxSetup;
+  readonly calls: () => number;
   readonly release: () => void;
 }> {
   const { branch } = sessionWithTurns(3);
-  const { pi } = fakePi();
-  const { compactFn, release } = deferredCompact();
+  const pi = fakePi();
+  const { compactFn, calls, release } = deferredCompact();
   const wiring = createPrecompactWiring(pi, {
     settingsDir: settingsDirWith(settingsDocument()),
     now: () => 0,
@@ -703,10 +682,10 @@ async function nowRunning(): Promise<{
   });
   const running = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
   await wiring.onCommand('now', running.ctx);
-  return { wiring, branch, running, release };
+  return { wiring, branch, running, calls, release };
 }
 
-describe('precompact now apply', () => {
+describe('now の準備の適用', () => {
   it('(happy) 実行中に now を渡し、終わった後 → 次の turn_end が draft を返す', async () => {
     const { wiring, branch, release } = await nowRunning();
     const busy = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
@@ -718,7 +697,7 @@ describe('precompact now apply', () => {
     expect((await wiring.onTurnEnd(cold.ctx))?.entries).toHaveLength(1);
   });
 
-  it('(error) now が失敗した後 → しきい値未満の turn_end が draft を返さない', async () => {
+  it('(error) now が失敗した後に自動の準備ができても → しきい値未満の turn_end は draft を返さない', async () => {
     let calls = 0;
     const onceFails: SummaryCtx['compactFn'] = async (prep) => {
       calls += 1;
@@ -728,7 +707,7 @@ describe('precompact now apply', () => {
       return okResult(prep);
     };
     const { branch } = sessionWithTurns(3);
-    const wiring = createPrecompactWiring(fakePi().pi, {
+    const wiring = createPrecompactWiring(fakePi(), {
       settingsDir: settingsDirWith(settingsDocument()),
       now: () => 0,
       compactFn: onceFails,
@@ -745,7 +724,7 @@ describe('precompact now apply', () => {
   });
 });
 
-describe('precompact tokens after', () => {
+describe('適用後の数', () => {
   it('(boundary) usage が不明なら → turn_end の適用前は準備時の値になる', async () => {
     const setup = await nowSetup();
     const ready = setup.ready;
@@ -769,7 +748,7 @@ describe('precompact tokens after', () => {
   });
 });
 
-describe('precompact guards', () => {
+describe('拡張と Pi が off の見送り', () => {
   it.each(GUARD_ENTRIES)('(error) 拡張が off なら → $name は何も返さない', async ({ run }) => {
     const setup = await nowSetup();
     writeFileSync(
@@ -781,7 +760,7 @@ describe('precompact guards', () => {
   });
 });
 
-describe('precompact error path', () => {
+describe('取得と通知の失敗', () => {
   it.each([
     { name: 'projection', throws: 'projection' },
     { name: 'branch', throws: 'branch' },
@@ -808,10 +787,10 @@ describe('precompact error path', () => {
   });
 });
 
-describe('precompact session reset', () => {
+describe('session の切替', () => {
   it('(error) session を切り替えた後 → 古いパスが状態を書かない', async () => {
     const { branch } = sessionWithTurns(3);
-    const { pi } = fakePi();
+    const pi = fakePi();
     const { compactFn, release } = deferredCompact();
     const wiring = createPrecompactWiring(pi, {
       settingsDir: settingsDirWith(settingsDocument()),
@@ -836,7 +815,7 @@ describe('precompact session reset', () => {
       return okResult(prep);
     };
     const { branch } = sessionWithTurns(3);
-    const { pi } = fakePi();
+    const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
       settingsDir: settingsDirWith(settingsDocument()),
       now: () => 0,
@@ -864,13 +843,13 @@ describe('precompact session reset', () => {
   });
 });
 
-describe('precompact command edges', () => {
+describe('壊れた設定でのコマンド', () => {
   it.each(['on', 'off'] as const)(
     '(error) 壊れた settings で $command → warning になる',
     async (command) => {
       const dir = tempDir();
       writeFileSync(join(dir, 'settings.json'), '{');
-      const wiring = createPrecompactWiring(fakePi().pi, {
+      const wiring = createPrecompactWiring(fakePi(), {
         settingsDir: dir,
         now: () => 0,
         compactFn: compactOk(),

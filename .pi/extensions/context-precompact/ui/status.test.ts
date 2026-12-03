@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brokenText, chatText, failureText, statusLine, statusText } from './status.ts';
+import { brokenText, chatText, failureText, statusLine } from './status.ts';
 import { formatCount } from './count.ts';
 
 function pairOf() {
@@ -10,7 +10,7 @@ function reasonOf(): string {
   return 'reason';
 }
 
-describe('chatText', () => {
+describe('chatText の文面', () => {
   it.each([
     { kind: 'ready', ...pairOf() },
     { kind: 'applied', ...pairOf() },
@@ -21,16 +21,7 @@ describe('chatText', () => {
   });
 });
 
-describe('statusText', () => {
-  it.each([{ kind: 'idle' }, { kind: 'discarded' }] as const)(
-    '(empty) $kind → 文言がない',
-    (state) => {
-      expect(statusText(state)).toBeUndefined();
-    },
-  );
-});
-
-describe('statusLine', () => {
+describe('statusLine の行', () => {
   it.each([
     { kind: 'ready', ...pairOf() },
     { kind: 'applied', ...pairOf() },
@@ -40,22 +31,22 @@ describe('statusLine', () => {
     expect(line).toContain(formatCount(state.after));
   });
 
-  it('(error) failed に理由がある → 理由が入る', () => {
+  it('(error) failed に理由がある → failed（理由）の行になる', () => {
     const reason = reasonOf();
-    expect(statusLine({ kind: 'failed', reason })).toContain(reason);
+    expect(statusLine({ kind: 'failed', reason })).toBe(`failed (${reason})`);
   });
 });
 
-describe('failureText', () => {
-  it('(error) 失敗の理由がある → 理由が入る', () => {
+describe('failureText の警告', () => {
+  it('(error) 失敗の理由がある → 理由入りの警告文になる', () => {
     const reason = reasonOf();
-    expect(failureText(reason)).toContain(reason);
+    expect(failureText(reason)).toBe(`precompact: failed (${reason}); default compaction will run`);
   });
 });
 
-describe('brokenText', () => {
-  it('(error) 設定が壊れた理由がある → 理由が入る', () => {
+describe('brokenText の警告', () => {
+  it('(error) 設定が壊れた理由がある → 理由入りの警告文になる', () => {
     const reason = reasonOf();
-    expect(brokenText(reason)).toContain(reason);
+    expect(brokenText(reason)).toBe(`context-precompact: settings broken (${reason})`);
   });
 });
