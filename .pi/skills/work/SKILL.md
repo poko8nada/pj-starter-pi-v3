@@ -5,7 +5,7 @@ description: Use when the owner asks to work an issue. It takes one issue from w
 
 # work
 
-**The goal of this skill is to make todos and implement them.**
+_The goal of this skill is to make todos and implement them._
 
 ## script
 

@@ -5,7 +5,7 @@ description: Use when the owner asks for an issue of any kind, whether a ROADMAP
 
 # issue
 
-**The goal of this skill is to define "what" is to be done, "how" it is being done, and "what the criteria for completion are." It does not involve determining "what specific details" it should be done.**
+_The goal of this skill is to define "what" is to be done, "how" it is being done, and "what the criteria for completion are." It does not involve determining "what specific details" it should be done._
 
 ## script
 

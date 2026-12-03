@@ -5,7 +5,7 @@ description: Use when the owner asks for a review of an issue in in_review. It r
 
 # review
 
-**The goal of this skill is to receive the verdict, fix what is accepted, and close the issue as done.**
+_The goal of this skill is to receive the verdict, fix what is accepted, and close the issue as done._
 
 ## script
 
