@@ -74,12 +74,10 @@ describe('設定の解析', () => {
 
   it('(happy) live.scanEvery だけを指定 → 他の項目は既定になる', () => {
     const read = parseSettings(JSON.stringify({ live: { scanEvery: 3000 } }));
-    expect(read.kind).toBe('ok');
-    if (read.kind !== 'ok') {
-      throw new Error('must be ok');
-    }
-    expect(read.settings.live.scanEvery).toBe(3000);
-    expect(read.settings.live.tail).toBe(defaultSettings().live.tail);
+    expect(read).toEqual({
+      kind: 'ok',
+      settings: { ...defaultSettings(), live: { ...defaultSettings().live, scanEvery: 3000 } },
+    });
   });
 
   it('(happy) 未知のキーだけを持つ文書 → 既定の設定になる', () => {

@@ -56,7 +56,7 @@ function removedLine(runs: number, chars: number): string {
 
 type AgentMessage = MessageEndEvent['message'];
 
-// PiPort は on と registerCommand と sendMessage を記録する偽物で渡す。
+// PiPort は on と registerCommand を記録する偽物で渡す。sendMessage は何もしない。
 
 function fakePi(): {
   readonly events: string[];

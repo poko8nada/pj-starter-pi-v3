@@ -27,6 +27,7 @@ describe('生成中の監視', () => {
     }
     expect(step.guard.aborts).toBe(1);
     expect(step.guard.scanned).toBe(tuning.live.minThinking);
+    expect(step.guard.pending).toBe(true);
   });
 
   it('(boundary) minThinking より十分短い thinking → idle で scanned が進まない', () => {

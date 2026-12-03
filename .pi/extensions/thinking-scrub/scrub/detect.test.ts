@@ -36,7 +36,7 @@ describe('文字の周期検出', () => {
     expect(detectRuns(text, tuning.char)).toHaveLength(1);
   });
 
-  it('(boundary) 4 文字の周期が 4 回続く → 0 区間になる', () => {
+  it('(boundary) 周期 4 文字の 4 回が minLength 未満の 16 文字 → 0 区間になる', () => {
     const text = PERIODIC_UNIT.repeat(4);
     expect(detectRuns(text, tuning.char)).toHaveLength(0);
   });

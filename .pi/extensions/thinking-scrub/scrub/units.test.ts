@@ -32,6 +32,7 @@ describe('文の分割', () => {
     const text = expected.join('');
     const units = splitUnits(text);
     expect(units).toHaveLength(expected.length);
+    expect(units.map((unit) => unit.text)).toEqual(expected);
     for (const unit of units) {
       expect(text.slice(unit.start, unit.end)).toBe(unit.text);
     }
@@ -124,23 +125,19 @@ describe('周期の検出', () => {
 
   it('(boundary) 表の行を含む繰り返し → ランがない', () => {
     const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
-    const first = cycleText(pattern, 1);
-    const second = cycleText(pattern, 1);
-    const third = cycleText(pattern, 1);
-    const text = [`${first} ${unitSentence(0)}`, '| a | b |', `${second} ${third}`].join('\n');
+    const cycle = cycleText(pattern, 1);
+    const text = [`${cycle} ${unitSentence(0)}`, '| a | b |', `${cycle} ${cycle}`].join('\n');
     const units = splitUnits(text);
     expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
   });
 
   it('(boundary) diff の行を含む繰り返し → ランがない', () => {
     const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
-    const first = cycleText(pattern, 1);
-    const second = cycleText(pattern, 1);
-    const third = cycleText(pattern, 1);
+    const cycle = cycleText(pattern, 1);
     const text = [
-      `${first} ${unitSentence(0)}`,
+      `${cycle} ${unitSentence(0)}`,
       'diff --git a/foo b/foo',
-      `${second} ${third}`,
+      `${cycle} ${cycle}`,
     ].join('\n');
     const units = splitUnits(text);
     expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
@@ -148,10 +145,8 @@ describe('周期の検出', () => {
 
   it('(boundary) 柵を含む繰り返し → ランがない', () => {
     const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
-    const first = cycleText(pattern, 1);
-    const second = cycleText(pattern, 1);
-    const third = cycleText(pattern, 1);
-    const text = [`${first} ${unitSentence(0)}`, '```', 'code', '```', `${second} ${third}`].join(
+    const cycle = cycleText(pattern, 1);
+    const text = [`${cycle} ${unitSentence(0)}`, '```', 'code', '```', `${cycle} ${cycle}`].join(
       '\n',
     );
     const units = splitUnits(text);
