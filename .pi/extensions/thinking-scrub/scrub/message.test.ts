@@ -5,11 +5,13 @@ import {
   DEGENERATE_REPEATS,
   DEGENERATE_SUFFIX,
   DEGENERATE_UNIT,
+  NORMAL_THINKING,
+  PERIODIC_UNIT,
   assistantMessage,
+  assistantThinking,
   degenerate,
   degenerateExpected,
   piUsage,
-  type PiAssistantMessage,
 } from '../scrub.fixture.ts';
 import { defaultSettings } from '../settings/schema.ts';
 import { detectRuns } from './detect.ts';
@@ -17,12 +19,6 @@ import { isAssistantMessage, scrubMessage } from './message.ts';
 
 type AgentMessage = MessageEndEvent['message'];
 type UserMessage = Extract<AgentMessage, { role: 'user' }>;
-
-function thinkingMessage(thinking: string, signature: string): PiAssistantMessage {
-  return assistantMessage({
-    content: [{ type: 'thinking', thinking, thinkingSignature: signature }],
-  });
-}
 
 const tuning = defaultSettings();
 
@@ -49,16 +45,16 @@ describe('scrubMessage', () => {
   });
 
   it('thinkingSignature が reasoning と reasoning_text なら対象になる', () => {
-    const reasoning = thinkingMessage(degenerate(), 'reasoning');
+    const reasoning = assistantThinking(degenerate(), 'reasoning');
     expect(scrubMessage(reasoning, tuning)).toBeDefined();
-    const reasoningText = thinkingMessage(degenerate(), 'reasoning_text');
+    const reasoningText = assistantThinking(degenerate(), 'reasoning_text');
     expect(scrubMessage(reasoningText, tuning)).toBeDefined();
   });
 
   it('char.minLength を 100 にした設定で退化は差し替えない', () => {
     const strict = { ...tuning, char: { ...tuning.char, minLength: 100 } };
     expect(degenerate().length).toBeLessThan(strict.char.minLength);
-    const message = thinkingMessage(degenerate(), 'reasoning_content');
+    const message = assistantThinking(degenerate(), 'reasoning_content');
     expect(scrubMessage(message, strict)).toBeUndefined();
   });
 
@@ -84,7 +80,7 @@ describe('scrubMessage', () => {
   });
 
   it('対象ブロックがない配列なら undefined になる', () => {
-    const text = 'hi';
+    const text = NORMAL_THINKING;
     const message = assistantMessage({ content: [{ type: 'text', text }] });
     expect(scrubMessage(message, tuning)).toBeUndefined();
   });
@@ -114,7 +110,7 @@ describe('scrubMessage', () => {
   });
 
   it('2 ブロックのうち 1 つだけ退化すればその 1 つだけ書き換わる', () => {
-    const fresh = 'normal thinking here';
+    const fresh = NORMAL_THINKING;
     const message = assistantMessage({
       content: [
         { type: 'thinking', thinking: degenerate(), thinkingSignature: 'reasoning_content' },
@@ -178,14 +174,14 @@ describe('scrubMessage', () => {
 
   it('本文が 1 つの区間だけなら undefined になる', () => {
     const fullRun = DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS);
-    const message = thinkingMessage(fullRun, 'reasoning_content');
+    const message = assistantThinking(fullRun, 'reasoning_content');
     expect(scrubMessage(message, tuning)).toBeUndefined();
   });
 
   it('2 ブロックのうち片方が全部区間なら片方は元のままで removed はまとめた分だけになる', () => {
     const fullRun = DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS);
-    const middle = 'hello';
-    const charBlock = 'abcd'.repeat(15);
+    const middle = NORMAL_THINKING;
+    const charBlock = PERIODIC_UNIT.repeat(15);
     const twoRuns = `${DEGENERATE_PREFIX}${DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS)} ${middle} ${charBlock}${DEGENERATE_SUFFIX}`;
     const expectedSecond = `${DEGENERATE_PREFIX} ${middle} ${DEGENERATE_SUFFIX}`;
     const message = assistantMessage({

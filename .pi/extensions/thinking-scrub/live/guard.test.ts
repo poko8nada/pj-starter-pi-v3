@@ -1,26 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { observeIn, thinkingWithRun } from '../scrub.fixture.ts';
+import { observeIn, plainThinking, thinkingWithRun } from '../scrub.fixture.ts';
 import { defaultSettings } from '../settings/schema.ts';
 import { emptyGuard, observe, resetOnUser, takeFollowUp } from './guard.ts';
 
 // 長い thinking はファクトリで組み立てる。既定値は defaultSettings から読む。
-
-function plainSentence(index: number): string {
-  return `plain note ${index} walks through a different idea about the task at hand.`;
-}
-
-function plainThinking(length: number): string {
-  const parts: string[] = [];
-  let index = 0;
-  let text = '';
-  while (text.length < length) {
-    const next = plainSentence(index);
-    index += 1;
-    parts.push(next);
-    text = parts.join(' ');
-  }
-  return text.slice(0, length);
-}
 
 const tuning = defaultSettings();
 

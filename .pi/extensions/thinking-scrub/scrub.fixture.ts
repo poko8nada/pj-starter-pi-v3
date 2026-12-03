@@ -12,6 +12,7 @@ import type { MessageEndEvent } from '@earendil-works/pi-coding-agent';
 import { settingsDirWith } from '../../../test/settings.fixture.ts';
 import { createScrubWiring, type ScrubWiring } from './index.ts';
 import { emptyGuard, observe, type GuardStep } from './live/guard.ts';
+import type { ThinkingBlock } from './scrub/message.ts';
 import { readSettings } from './settings/read.ts';
 import { defaultSettings, type SettingsRead, type Tuning } from './settings/schema.ts';
 
@@ -35,6 +36,12 @@ export const DEGENERATE_SUFFIX = 'bar';
 export const DEGENERATE_UNIT = 'the *';
 export const DEGENERATE_REPEATS = 12;
 
+/** 退化ではない thinking の本文である。 */
+export const NORMAL_THINKING = 'normal thinking here';
+
+/** 周期の検出に使う 4 文字の単位である。 */
+export const PERIODIC_UNIT = 'abcd';
+
 /** 退化した thinking の本文である。前後の印の間に短い周期が続く。 */
 export function degenerate(): string {
   return `${DEGENERATE_PREFIX}${DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS)}${DEGENERATE_SUFFIX}`;
@@ -50,20 +57,52 @@ export function loopSentence(index: number): string {
   return `scrub loop ${index} proceeds with steady reasoning about the task and its details.`;
 }
 
+/** 単位検出の 1 文である。`mark` で末尾の印を選ぶ。 */
+export function unitSentence(index: number, mark = '.'): string {
+  return `analysis ${index} proceeds with steady reasoning about the task${mark}`;
+}
+
+/** 同じ文を 3 つ並べた長い 1 文である。 */
+export function longUnitSentence(index: number): string {
+  return `${unitSentence(index, '')} ${unitSentence(index, '')} ${unitSentence(index, '')}.`;
+}
+
+/** 反復のない 1 文である。 */
+export function plainSentence(index = 0): string {
+  return `plain note ${index} walks through a different idea about the task at hand.`;
+}
+
+/** 退化した文字の周期を中に含む 1 文である。 */
+export function charLoopSentence(index: number): string {
+  return `${DEGENERATE_UNIT} ${index} thinks ${DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS)} end.`;
+}
+
 /** 文の並びを `cycles` 回つなげる。区切りは既定で空白 1 個である。 */
 export function cycleText(pattern: readonly string[], cycles: number, sep = ' '): string {
   return Array.from({ length: cycles }, () => pattern.join(' ')).join(sep);
 }
 
-/** `loopSentence` の 3 文周期で `length` 文字の thinking を作る。`base` は開始番号である。 */
-export function thinkingWithRun(length: number, base = 0): string {
-  const pattern = [loopSentence(base), loopSentence(base + 1), loopSentence(base + 2)];
-  const cycle = pattern.join(' ');
+/** 文を 1 つずつ足して `length` 文字まで切り詰める。 */
+function filledWith(sentence: (index: number) => string, length: number): string {
+  const parts: string[] = [];
+  let index = 0;
   let text = '';
   while (text.length < length) {
-    text += (text.length === 0 ? '' : ' ') + cycle;
+    parts.push(sentence(index));
+    index += 1;
+    text = parts.join(' ');
   }
   return text.slice(0, length);
+}
+
+/** `loopSentence` の 3 文周期で `length` 文字の thinking を作る。`base` は開始番号である。 */
+export function thinkingWithRun(length: number, base = 0): string {
+  return filledWith((index) => loopSentence(base + (index % 3)), length);
+}
+
+/** `plainSentence` を `length` 文字まで並べた thinking である。 */
+export function plainThinking(length: number): string {
+  return filledWith(plainSentence, length);
 }
 
 /** assistant メッセージを作る。既定は退化した thinking 1 件である。 */
@@ -79,6 +118,15 @@ export function assistantMessage(overrides: Partial<PiAssistantMessage> = {}): P
     timestamp: 123,
   };
   return Object.assign({}, base, overrides);
+}
+
+/** thinking 1 件の assistant メッセージを作る。署名は省ける。 */
+export function assistantThinking(thinking: string, signature?: string): PiAssistantMessage {
+  const block: ThinkingBlock =
+    signature === undefined
+      ? { type: 'thinking', thinking }
+      : { type: 'thinking', thinking, thinkingSignature: signature };
+  return assistantMessage({ content: [block] });
 }
 
 /** テストが期待する文言を 1 箇所に集める。製品の文言は実装側にもあるため、変えるときは両方を修正する。 */
