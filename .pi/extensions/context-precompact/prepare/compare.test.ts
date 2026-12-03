@@ -31,48 +31,46 @@ function base(): PreparedCompaction {
 }
 
 describe('compare', () => {
-  it('5 項目が同じなら match になる', () => {
+  it('(happy) 5 項目が同じなら → match になる', () => {
     expect(compare(base(), base())).toEqual({ kind: 'match' });
   });
 
-  it('firstKeptEntryId が違えば mismatch の firstKeptEntryId になる', () => {
+  it('(error) firstKeptEntryId が違えば → mismatch の firstKeptEntryId になる', () => {
     expect(compare(base(), { ...base(), firstKeptEntryId: 'kept-2' })).toEqual({
       kind: 'mismatch',
       fields: ['firstKeptEntryId'],
     });
   });
 
-  it('メッセージ数が違えば mismatch の messagesToSummarize になる', () => {
+  it('(error) メッセージ数が違えば → mismatch の messagesToSummarize になる', () => {
     expect(compare(base(), { ...base(), messagesToSummarize: [] })).toEqual({
       kind: 'mismatch',
       fields: ['messagesToSummarize'],
     });
   });
 
-  it('turnPrefix の数が違えば mismatch の turnPrefixMessages になる', () => {
+  it('(error) turnPrefix の数が違えば → mismatch の turnPrefixMessages になる', () => {
     expect(compare(base(), { ...base(), turnPrefixMessages: [messageOf()] })).toEqual({
       kind: 'mismatch',
       fields: ['turnPrefixMessages'],
     });
   });
 
-  it('previousSummary が違えば mismatch の previousSummary になる', () => {
+  it('(error) previousSummary が違えば → mismatch の previousSummary になる', () => {
     expect(compare(base(), { ...base(), previousSummary: 'other' })).toEqual({
       kind: 'mismatch',
       fields: ['previousSummary'],
     });
   });
 
-  it('fileOps のどれかが違えば mismatch の fileOps になる', () => {
-    expect(compare(base(), { ...base(), fileOps: fileOpsOf({ read: ['b.ts'] }) })).toEqual({
+  it.each([
+    { name: 'read', fileOps: fileOpsOf({ read: ['b.ts'] }) },
+    { name: 'written', fileOps: fileOpsOf({ read: ['a.ts'], written: ['b.ts'] }) },
+    { name: 'edited', fileOps: fileOpsOf({ read: ['a.ts'], edited: ['b.ts'] }) },
+  ])('(error) fileOps の $name が違えば → mismatch の fileOps になる', ({ fileOps }) => {
+    expect(compare(base(), { ...base(), fileOps })).toEqual({
       kind: 'mismatch',
       fields: ['fileOps'],
     });
-    expect(
-      compare(base(), { ...base(), fileOps: fileOpsOf({ read: ['a.ts'], written: ['b.ts'] }) }),
-    ).toEqual({ kind: 'mismatch', fields: ['fileOps'] });
-    expect(
-      compare(base(), { ...base(), fileOps: fileOpsOf({ read: ['a.ts'], edited: ['b.ts'] }) }),
-    ).toEqual({ kind: 'mismatch', fields: ['fileOps'] });
   });
 });

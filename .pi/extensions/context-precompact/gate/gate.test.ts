@@ -23,11 +23,11 @@ function makeInput(overrides: Partial<GateInput> = {}): GateInput {
 }
 
 describe('gate', () => {
-  it('比率がしきい値で prepared でなければ start になる', () => {
+  it('(boundary) 比率がしきい値と等しく準備がなければ → start になる', () => {
     expect(gate(makeInput())).toEqual({ kind: 'start' });
   });
 
-  it('比率がしきい値から LEAD の半分だけ低く prepared なら wait の prepared-below-threshold になる', () => {
+  it('(happy) 準備済みで比率がしきい値未満なら → wait の prepared-below-threshold になる', () => {
     const tokens = Math.floor((THRESHOLD_RATIO - LEAD_RATIO / 2) * CONTEXT_WINDOW);
     expect(gate(makeInput({ tokens, prepared: true }))).toEqual({
       kind: 'wait',
@@ -35,31 +35,33 @@ describe('gate', () => {
     });
   });
 
-  it('比率がしきい値から LEAD を引いた値未満なら wait の below-lead になる', () => {
+  it('(boundary) 比率がしきい値から LEAD を引いた値未満なら → wait の below-lead になる', () => {
     const tokens = Math.floor((THRESHOLD_RATIO - LEAD_RATIO) * CONTEXT_WINDOW) - 1;
     expect(gate(makeInput({ tokens }))).toEqual({ kind: 'wait', reason: 'below-lead' });
   });
 
-  it('いずれかが無効なら skip の disabled になる', () => {
-    expect(gate(makeInput({ enabled: false }))).toEqual({ kind: 'skip', reason: 'disabled' });
-    expect(gate(makeInput({ piEnabled: false }))).toEqual({ kind: 'skip', reason: 'disabled' });
+  it.each([
+    { name: '拡張が無効', overrides: { enabled: false } },
+    { name: 'Pi が無効', overrides: { piEnabled: false } },
+  ])('(error) $name なら → skip の disabled になる', ({ overrides }) => {
+    expect(gate(makeInput(overrides))).toEqual({ kind: 'skip', reason: 'disabled' });
   });
 
-  it('tokens が不明か contextWindow が 0 なら skip の unknown になる', () => {
-    expect(gate(makeInput({ tokens: null }))).toEqual({ kind: 'skip', reason: 'unknown' });
-    expect(gate(makeInput({ contextWindow: 0, tokens: THRESHOLD_RATIO * CONTEXT_WINDOW }))).toEqual(
-      {
-        kind: 'skip',
-        reason: 'unknown',
-      },
-    );
+  it.each([
+    { name: '使用量が不明', overrides: { tokens: null } },
+    {
+      name: 'contextWindow が 0',
+      overrides: { contextWindow: 0, tokens: THRESHOLD_RATIO * CONTEXT_WINDOW },
+    },
+  ])('(error) $name なら → skip の unknown になる', ({ overrides }) => {
+    expect(gate(makeInput(overrides))).toEqual({ kind: 'skip', reason: 'unknown' });
   });
 
-  it('running が true なら skip の running になる', () => {
+  it('(error) 実行中なら → skip の running になる', () => {
     expect(gate(makeInput({ running: true }))).toEqual({ kind: 'skip', reason: 'running' });
   });
 
-  it('古い領域が MIN_OLD_RATIO 未満なら wait の old-region-too-small になる', () => {
+  it('(boundary) 古い領域が最小値未満なら → wait の old-region-too-small になる', () => {
     const tokens = Math.floor(THRESHOLD_RATIO * SMALL_CONTEXT_WINDOW);
     expect(
       gate(
@@ -72,7 +74,7 @@ describe('gate', () => {
     ).toEqual({ kind: 'wait', reason: 'old-region-too-small' });
   });
 
-  it('lastAppliedTokens から REARM 未満の差なら wait の cooling になる', () => {
+  it('(boundary) 最後の適用から REARM 未満しか増えていなければ → wait の cooling になる', () => {
     const tokens = Math.floor(THRESHOLD_RATIO * CONTEXT_WINDOW);
     const lastAppliedTokens = tokens - Math.floor(REARM_RATIO * CONTEXT_WINDOW) + 1;
     expect(gate(makeInput({ tokens, lastAppliedTokens }))).toEqual({
@@ -81,7 +83,7 @@ describe('gate', () => {
     });
   });
 
-  it('lastAppliedTokens から REARM 以上の差なら start になる', () => {
+  it('(boundary) 最後の適用から REARM ちょうど増えれば → start になる', () => {
     const tokens = Math.floor(THRESHOLD_RATIO * CONTEXT_WINDOW);
     const lastAppliedTokens = tokens - Math.floor(REARM_RATIO * CONTEXT_WINDOW);
     expect(gate(makeInput({ tokens, lastAppliedTokens }))).toEqual({ kind: 'start' });
