@@ -58,7 +58,8 @@ Notes:
 
 - A constraint the compiler cannot check: a brand, a template literal built from a runtime string, or a value that must be validated.
 - Assertions are a last resort. Prefer type guards, generics, or overloads first
-  1. Allowed with suppression comment and `Reason: <日本語>` above it.
+  1. Allowed only with the **owner's explicit approval**, recorded as an allow entry in
+     `scripts/checks/suppression-check.json`, with a suppression comment and `Reason: <日本語>` above it.
      - After runtime validation at boundaries (`JSON.parse`, `fetch`)
      - DOM access with a known element type (handle `null`)
      - Wrong third-party typings
@@ -120,17 +121,25 @@ Notes: **I/O testing for a single unit is performed in root of feature (index.te
 
 ### Fixture or double
 
-- A shape the feature does not own: the host, the OS, or a format several units share.
-- `test/` is shared, not the harness's own, and a project may keep its own files there.
+- A fixture provides a shape the feature does not own: the host, the OS, or a format several units share.
+- Where it lives follows its consumers, not the owner of the shape.
+
+| the thing                                   | where it lives             |
+| ------------------------------------------- | -------------------------- |
+| a fixture one unit uses                     | beside that unit           |
+| a fixture several units of one feature use  | the feature's root         |
+| a fixture several features use              | `test/`                    |
+| a fixture that fakes an OS or host boundary | `test/`, even for one unit |
+
+- Colocated means beside the unit that uses it.
+  When several units inside one feature share it, its colocated place is that feature's root.
+- `test/` is for shared fixtures only, not one feature's own. The boundary exception above is the one case a single unit's fixture may sit there.
+- The exception covers boundaries that are not a feature's: process, git, time, fs.
+  Ask: if every feature were removed, would it still have a reason to exist? Yes → `test/`.
 - Name a fixture `<name>.fixture.ts`, wherever it sits. A helper that is not a double keeps its own name.
 - Use fixtures when sharing the same prerequisites.
   - Initial test data, mock objects, fixed states for databases or files, and setup/teardown procedures performed before and after test execution.
 - Say how a double or a fixture behaves when it is run outside its test: refuse, do not hang.
-
-| the thing                                      | where it lives                                          |
-| ---------------------------------------------- | ------------------------------------------------------- |
-| a new double or fixture                        | a file, at the root of the feature whose shape it holds |
-| a fixture for a shape the feature does not own | `test/`                                                 |
 
 ## Docs
 
