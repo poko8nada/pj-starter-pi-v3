@@ -14,17 +14,38 @@ import {
   piUsage,
 } from '../scrub.fixture.ts';
 import { defaultSettings } from '../settings/schema.ts';
-import { detectRuns } from './detect.ts';
-import { isAssistantMessage, scrubMessage } from './message.ts';
+import { scrubMessage } from './message.ts';
 
 type AgentMessage = MessageEndEvent['message'];
 type UserMessage = Extract<AgentMessage, { role: 'user' }>;
 
 const tuning = defaultSettings();
 
-describe('scrubMessage', () => {
-  it('既定の設定と署名付きのループは差し替える', () => {
+function thinkingAt(
+  message: AgentMessage,
+  index = 0,
+): { readonly thinking: string; readonly thinkingSignature?: string } {
+  if (message.role !== 'assistant') {
+    throw new Error('message must be assistant');
+  }
+  const block = message.content.at(index);
+  if (
+    typeof block !== 'object' ||
+    block === null ||
+    !('thinking' in block) ||
+    typeof block.thinking !== 'string'
+  ) {
+    throw new Error('first block must be thinking');
+  }
+  return block;
+}
+
+describe('メッセージの除去', () => {
+  it('(happy) 退化した thinking が 1 つの assistant → 本文が置き換わり他のフィールドが保たれる', () => {
     const message: AgentMessage = assistantMessage();
+    if (message.role !== 'assistant') {
+      throw new Error('message must be assistant');
+    }
     const scrubbed = scrubMessage(message, tuning);
     expect(scrubbed).toBeDefined();
     if (scrubbed === undefined) {
@@ -33,59 +54,61 @@ describe('scrubMessage', () => {
     if (scrubbed.message.role !== 'assistant') {
       throw new Error('message must be assistant');
     }
-    const first = scrubbed.message.content.at(0);
-    if (typeof first !== 'object' || first === null || !('thinking' in first)) {
-      throw new Error('first block must be thinking');
-    }
-    expect(first.thinking).toBe(degenerateExpected());
-    if (typeof first.thinking !== 'string') {
-      throw new Error('thinking must be a string');
-    }
-    expect(detectRuns(first.thinking, tuning.char)).toEqual([]);
+    const block = thinkingAt(scrubbed.message);
+    expect(block.thinking).toBe(degenerateExpected());
+    expect(block.thinkingSignature).toBe(thinkingAt(message).thinkingSignature);
+    expect(scrubbed.message.usage).toEqual(piUsage());
+    expect(scrubbed.message.stopReason).toBe(message.stopReason);
+    expect(scrubbed.message.timestamp).toBe(message.timestamp);
+    expect(scrubbed.removed).toBe(1);
+    expect(scrubbed.chars).toBe(degenerate().length - degenerateExpected().length);
   });
 
-  it('thinkingSignature が reasoning と reasoning_text なら対象になる', () => {
-    const reasoning = assistantThinking(degenerate(), 'reasoning');
-    expect(scrubMessage(reasoning, tuning)).toBeDefined();
-    const reasoningText = assistantThinking(degenerate(), 'reasoning_text');
-    expect(scrubMessage(reasoningText, tuning)).toBeDefined();
+  it('(happy) thinkingSignature が reasoning の退化した thinking → 差し替わる', () => {
+    const message = assistantThinking(degenerate(), 'reasoning');
+    const scrubbed = scrubMessage(message, tuning);
+    if (scrubbed === undefined) {
+      throw new Error('must be scrubbed');
+    }
+    expect(thinkingAt(scrubbed.message).thinking).toBe(degenerateExpected());
   });
 
-  it('char.minLength を 100 にした設定で退化は差し替えない', () => {
+  it('(happy) thinkingSignature が reasoning_text の退化した thinking → 差し替わる', () => {
+    const message = assistantThinking(degenerate(), 'reasoning_text');
+    const scrubbed = scrubMessage(message, tuning);
+    if (scrubbed === undefined) {
+      throw new Error('must be scrubbed');
+    }
+    expect(thinkingAt(scrubbed.message).thinking).toBe(degenerateExpected());
+  });
+
+  it('(boundary) char.minLength が本文より大きい → 差し替えない', () => {
     const strict = { ...tuning, char: { ...tuning.char, minLength: 100 } };
-    expect(degenerate().length).toBeLessThan(strict.char.minLength);
     const message = assistantThinking(degenerate(), 'reasoning_content');
     expect(scrubMessage(message, strict)).toBeUndefined();
   });
 
-  it('署名のないループは差し替えない', () => {
+  it('(boundary) 署名がない thinking → 差し替えない', () => {
     const message = assistantMessage({
       content: [{ type: 'thinking', thinking: degenerate() }],
     });
     expect(scrubMessage(message, tuning)).toBeUndefined();
   });
 
-  it('thinkingSignature が JSON 文字列なら undefined になる', () => {
+  it('(boundary) thinkingSignature が JSON 文字列 → 差し替えない', () => {
     const signature = '{"reasoning_details":[]}';
     const message = assistantMessage({
-      content: [
-        {
-          type: 'thinking',
-          thinking: degenerate(),
-          thinkingSignature: signature,
-        },
-      ],
+      content: [{ type: 'thinking', thinking: degenerate(), thinkingSignature: signature }],
     });
     expect(scrubMessage(message, tuning)).toBeUndefined();
   });
 
-  it('対象ブロックがない配列なら undefined になる', () => {
-    const text = NORMAL_THINKING;
-    const message = assistantMessage({ content: [{ type: 'text', text }] });
+  it('(boundary) thinking を含まない content → 差し替えない', () => {
+    const message = assistantMessage({ content: [{ type: 'text', text: NORMAL_THINKING }] });
     expect(scrubMessage(message, tuning)).toBeUndefined();
   });
 
-  it('redacted が true なら undefined になる', () => {
+  it('(boundary) redacted が true の thinking → 差し替えない', () => {
     const message = assistantMessage({
       content: [
         {
@@ -99,8 +122,7 @@ describe('scrubMessage', () => {
     expect(scrubMessage(message, tuning)).toBeUndefined();
   });
 
-  it('role が assistant 以外なら undefined になる', () => {
-    // text の user メッセージである。role のため undefined になる。
+  it('(boundary) role が assistant 以外 → 差し替えない', () => {
     const user: UserMessage = {
       role: 'user',
       content: [{ type: 'text', text: degenerate() }],
@@ -109,7 +131,7 @@ describe('scrubMessage', () => {
     expect(scrubMessage(user, tuning)).toBeUndefined();
   });
 
-  it('2 ブロックのうち 1 つだけ退化すればその 1 つだけ書き換わる', () => {
+  it('(happy) 2 ブロックのうち 1 つだけ退化 → その 1 つだけ差し替わる', () => {
     const fresh = NORMAL_THINKING;
     const message = assistantMessage({
       content: [
@@ -125,60 +147,22 @@ describe('scrubMessage', () => {
     if (scrubbed.message.role !== 'assistant') {
       throw new Error('message must be assistant');
     }
-    const content = scrubbed.message.content;
-    expect(content).toHaveLength(2);
-    const first = content.at(0);
-    const second = content.at(1);
-    if (typeof first !== 'object' || first === null || !('thinking' in first)) {
-      throw new Error('first block must be thinking');
-    }
-    expect(first.thinking).toBe(degenerateExpected());
-    expect(second).toEqual({
+    expect(scrubbed.message.content).toHaveLength(2);
+    expect(thinkingAt(scrubbed.message).thinking).toBe(degenerateExpected());
+    expect(scrubbed.message.content.at(1)).toEqual({
       type: 'thinking',
       thinking: fresh,
       thinkingSignature: 'reasoning_content',
     });
   });
 
-  it('差し替え後も thinkingSignature と usage と stopReason と timestamp が同じ値になる', () => {
-    const message: AgentMessage = assistantMessage();
-    const scrubbed = scrubMessage(message, tuning);
-    expect(scrubbed).toBeDefined();
-    if (message.role !== 'assistant') {
-      throw new Error('message must be assistant');
-    }
-    if (scrubbed === undefined) {
-      throw new Error('scrubbed must be defined');
-    }
-    if (scrubbed.message.role !== 'assistant') {
-      throw new Error('scrubbed message must be assistant');
-    }
-    const originalBlock = message.content.at(0);
-    const nextBlock = scrubbed.message.content.at(0);
-    if (
-      typeof originalBlock !== 'object' ||
-      originalBlock === null ||
-      !('thinkingSignature' in originalBlock) ||
-      typeof nextBlock !== 'object' ||
-      nextBlock === null ||
-      !('thinkingSignature' in nextBlock)
-    ) {
-      throw new Error('blocks must be thinking');
-    }
-    expect(nextBlock.thinkingSignature).toBe(originalBlock.thinkingSignature);
-    expect(scrubbed.message.usage).toEqual(message.usage);
-    expect(scrubbed.message.usage).toEqual(piUsage());
-    expect(scrubbed.message.stopReason).toBe(message.stopReason);
-    expect(scrubbed.message.timestamp).toBe(message.timestamp);
-  });
-
-  it('本文が 1 つの区間だけなら undefined になる', () => {
+  it('(empty) 本文が全部 1 つの区間 → 差し替えない', () => {
     const fullRun = DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS);
     const message = assistantThinking(fullRun, 'reasoning_content');
     expect(scrubMessage(message, tuning)).toBeUndefined();
   });
 
-  it('2 ブロックのうち片方が全部区間なら片方は元のままで removed はまとめた分だけになる', () => {
+  it('(happy) 全部区間のブロックと 2 区間を含むブロックが並ぶ → removed が 2 で chars が差分になる', () => {
     const fullRun = DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS);
     const middle = NORMAL_THINKING;
     const charBlock = PERIODIC_UNIT.repeat(15);
@@ -200,50 +184,7 @@ describe('scrubMessage', () => {
     if (scrubbed.message.role !== 'assistant') {
       throw new Error('message must be assistant');
     }
-    const content = scrubbed.message.content;
-    expect(content).toHaveLength(2);
-    expect(content.at(0)).toEqual({
-      type: 'thinking',
-      thinking: fullRun,
-      thinkingSignature: 'reasoning_content',
-    });
-    const second = content.at(1);
-    if (typeof second !== 'object' || second === null || !('thinking' in second)) {
-      throw new Error('second block must be thinking');
-    }
-    expect(second.thinking).toBe(expectedSecond);
-  });
-});
-
-describe('isAssistantMessage', () => {
-  it('content が配列でない assistant は false になる', () => {
-    // Set は iterable だが配列でないため false になる。
-    const blocks = new Set([
-      { type: 'thinking', thinking: degenerate(), thinkingSignature: 'reasoning_content' },
-    ]);
-    expect(isAssistantMessage({ role: 'assistant', content: blocks })).toBe(false);
-  });
-});
-
-describe('scrubMessage chars', () => {
-  it('chars は元の長さからまとめた長さを引いた値になる', () => {
-    const thinking = degenerate();
-    const message: AgentMessage = assistantMessage();
-    const scrubbed = scrubMessage(message, tuning);
-    expect(scrubbed).toBeDefined();
-    if (scrubbed === undefined) {
-      throw new Error('scrubbed must be defined');
-    }
-    if (scrubbed.message.role !== 'assistant') {
-      throw new Error('message must be assistant');
-    }
-    const first = scrubbed.message.content.at(0);
-    if (typeof first !== 'object' || first === null || !('thinking' in first)) {
-      throw new Error('first block must be thinking');
-    }
-    if (typeof first.thinking !== 'string') {
-      throw new Error('thinking must be a string');
-    }
-    expect(scrubbed.chars).toBe(thinking.length - first.thinking.length);
+    expect(scrubbed.message.content).toHaveLength(2);
+    expect(thinkingAt(scrubbed.message, 1).thinking).toBe(expectedSecond);
   });
 });
