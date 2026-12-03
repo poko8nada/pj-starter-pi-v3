@@ -1,11 +1,13 @@
 /**
- * セッション entry を作るファクトリ。テストの前提データを 1 箇所にまとめる。
+ * テストが使う Pi の `SessionEntry` のファクトリ。テストの前提データを 1 箇所にまとめる。
  *
- * 実行しても外へ出ない。ファイルを直接動かしても何も走らない。
+ * 1 ターンの user と assistant、ツール呼び出し、compaction の entry を作る。
+ * context-precompact のテストが読む共有の品。
+ *
+ * 実行しても外へ出ない。ファイルだけ読まれても何も走らない。テストの外で読み込んでも hang はしない。
  */
-import { sessionEntryToContextMessages, type SessionEntry } from '@earendil-works/pi-coding-agent';
-import type { ProjectedEntry } from '../prepare/types.ts';
-import { llmUsage } from './prepared.fixture.ts';
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { llmUsage } from './llm-usage.fixture.ts';
 
 /** 1 メッセージの本文。約 1000 トークンになる長さ */
 const TURN_TEXT = 'x'.repeat(4_000);
@@ -93,14 +95,6 @@ function compactionEntry(
     details: options.details,
     fromHook: options.fromHook,
   };
-}
-
-/** entry を projection の形にする */
-export function projectEntries(entries: readonly SessionEntry[]): ProjectedEntry[] {
-  return entries.map((sourceEntry) => ({
-    sourceEntry,
-    messages: [...sessionEntryToContextMessages(sourceEntry)] as ProjectedEntry['messages'],
-  }));
 }
 
 /** entry を作るファクトリ。id は作った順の連番である。 */

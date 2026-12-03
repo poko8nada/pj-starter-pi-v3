@@ -17,8 +17,9 @@ import {
 } from './index.ts';
 import { NO_MODEL_REASON, type SessionPort, type SummaryCtx } from './run/ports.ts';
 import { readSettings } from './settings/read.ts';
-import { projectEntries, sessionWithTurns } from './test/session-entries.ts';
-import { llmUsage, modelFake, registryFake } from './test/prepared.fixture.ts';
+import { llmUsage } from '../../../test/llm-usage.fixture.ts';
+import { sessionWithTurns } from '../../../test/session-entries.fixture.ts';
+import { modelFake, projectEntries, registryFake } from './prepared.fixture.ts';
 import { usageText } from './command/precompact.ts';
 import { prepareFromProjection } from './prepare/copied.ts';
 import { DEFAULT_THRESHOLD_RATIO, LEAD_RATIO, RESERVE_TOKENS } from './settings/constants.ts';

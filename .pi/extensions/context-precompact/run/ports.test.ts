@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CompactionResult } from '@earendil-works/pi-coding-agent';
 import { createSummaryPorts, NO_MODEL_REASON, type SessionPort, type SummaryCtx } from './ports.ts';
-import { modelFake, preparedCompaction, registryFake } from '../test/prepared.fixture.ts';
+import { modelFake, preparedCompaction, registryFake } from '../prepared.fixture.ts';
 
 const SESSION_ID = 'sess-1';
 const OTHER_SESSION_ID = 'sess-9';

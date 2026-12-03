@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compare } from './compare.ts';
 import type { PreparedCompaction } from './types.ts';
-import { preparedCompaction } from '../test/prepared.fixture.ts';
+import { preparedCompaction } from '../prepared.fixture.ts';
 
 interface FileOpsInput {
   readonly read?: readonly string[];

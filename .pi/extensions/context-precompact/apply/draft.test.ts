@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CompactionResult } from '@earendil-works/pi-coding-agent';
 import { readyFrom, summaryTokens } from './draft.ts';
 import type { PrepareStamp } from '../prepare/types.ts';
-import { llmUsage, preparedCompaction } from '../test/prepared.fixture.ts';
+import { llmUsage } from '../../../../test/llm-usage.fixture.ts';
+import { preparedCompaction } from '../prepared.fixture.ts';
 
 function tokensOf(): { readonly before: number; readonly kept: number } {
   return { before: 1_000, kept: 400 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CompactionResult } from '@earendil-works/pi-coding-agent';
 import { summarize } from './summarize.ts';
 import type { SummaryPorts } from './ports.ts';
-import { preparedCompaction } from '../test/prepared.fixture.ts';
+import { preparedCompaction } from '../prepared.fixture.ts';
 
 const FAILURE = 'boom';
 

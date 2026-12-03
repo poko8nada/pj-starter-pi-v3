@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { prepare } from './prepare.ts';
 import type { PrepareInput } from './types.ts';
 import { defaultSettings } from '../settings/schema.ts';
-import { projectEntries, sessionWithTurns } from '../test/session-entries.ts';
+import { sessionWithTurns } from '../../../../test/session-entries.fixture.ts';
+import { projectEntries } from '../prepared.fixture.ts';
 
 const KEEP_RECENT_TOKENS = 1_500;
 const TOKENS_BEFORE = 6_000;

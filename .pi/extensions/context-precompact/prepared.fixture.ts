@@ -1,25 +1,17 @@
 /**
  * context-precompact のテストが使う準備の前提である。
  *
- * 要約の使用量と準備とモデルの偽物を作る。同じものを作らない。
- * 実行しても外へ出ない。ファイルだけ読まれても何も走らない。
+ * 準備と認証の窓口とモデルの偽物を作り、セッションの entry を projection の形にする。同じものを作らない。
+ * 実行しても外へ出ない。ファイルだけ読まれても何も走らない。テストの外で読み込んでも hang はしない。
  */
-import type { CompactionResult, ExtensionContext } from '@earendil-works/pi-coding-agent';
-import type { PreparedCompaction } from '../prepare/types.ts';
-import type { RegistryPort } from '../run/ports.ts';
-import { RESERVE_TOKENS } from '../settings/constants.ts';
-
-/** 要約の使用量を作る。 */
-export function llmUsage(): NonNullable<CompactionResult['usage']> {
-  return {
-    input: 1,
-    output: 1,
-    cacheRead: 0,
-    cacheWrite: 0,
-    totalTokens: 2,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-  };
-}
+import {
+  sessionEntryToContextMessages,
+  type ExtensionContext,
+  type SessionEntry,
+} from '@earendil-works/pi-coding-agent';
+import type { PreparedCompaction, ProjectedEntry } from './prepare/types.ts';
+import type { RegistryPort } from './run/ports.ts';
+import { RESERVE_TOKENS } from './settings/constants.ts';
 
 /** 準備を作る。既定と違う値だけ `overrides` で渡す。 */
 export function preparedCompaction(
@@ -36,6 +28,14 @@ export function preparedCompaction(
     settings: { enabled: true, reserveTokens: RESERVE_TOKENS, keepRecentTokens: 2000 },
     ...overrides,
   };
+}
+
+/** entry を projection の形にする。 */
+export function projectEntries(entries: readonly SessionEntry[]): ProjectedEntry[] {
+  return entries.map((sourceEntry) => ({
+    sourceEntry,
+    messages: [...sessionEntryToContextMessages(sourceEntry)] as ProjectedEntry['messages'],
+  }));
 }
 
 /** モデルの偽物を作る。 */
