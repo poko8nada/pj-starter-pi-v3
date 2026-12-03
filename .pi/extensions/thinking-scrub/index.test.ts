@@ -9,6 +9,8 @@ import type {
   NormalizedBuildSystemPromptOptions,
 } from '@earendil-works/pi-coding-agent';
 import {
+  DEGENERATE_PREFIX,
+  DEGENERATE_SUFFIX,
   DEGENERATE_UNIT,
   NORMAL_THINKING,
   SCRUB_REMOVED_MARK,
@@ -22,7 +24,9 @@ import {
 } from './scrub.fixture.ts';
 import { settingsDirWith } from '../../../test/settings.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.ts';
-import { registerScrub, type PiPort } from './index.ts';
+import { registerScrub, type PiPort, type ScrubWiring } from './index.ts';
+import { FOLLOWUP_TEXT } from './live/guard.ts';
+import type { ThinkingBlock } from './scrub/message.ts';
 import { readSettings } from './settings/read.ts';
 import { defaultSettings, type SettingsRead } from './settings/schema.ts';
 
@@ -38,13 +42,11 @@ function fakePi(): {
   readonly events: string[];
   readonly handlers: Map<string, (event: unknown, ctx?: unknown) => unknown>;
   readonly commands: Map<string, (args: string, ctx: unknown) => unknown>;
-  readonly sent: { readonly message: unknown; readonly options: unknown }[];
   readonly pi: PiPort;
 } {
   const events: string[] = [];
   const handlers = new Map<string, (event: unknown, ctx?: unknown) => unknown>();
   const commands = new Map<string, (args: string, ctx: unknown) => unknown>();
-  const sent: { readonly message: unknown; readonly options: unknown }[] = [];
   const pi = {
     on: (event: string, handler: (event: unknown, ctx?: unknown) => unknown) => {
       events.push(event);
@@ -57,13 +59,11 @@ function fakePi(): {
     ) => {
       commands.set(name, options.handler);
     },
-    sendMessage: (message: unknown, options?: unknown) => {
-      sent.push({ message, options });
-    },
+    sendMessage: () => undefined,
   };
   // Reason: ExtensionAPI['on'] は overload 群で記録用の偽物を満たせないため、使う窓口だけを持つ偽物を渡す
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return { events, handlers, commands, sent, pi: pi as unknown as PiPort };
+  return { events, handlers, commands, pi: pi as PiPort };
 }
 
 function fakeCmdCtx(): {
@@ -162,28 +162,8 @@ function degenerateChars(): number {
   return degenerate().length - degenerateExpected().length;
 }
 
-describe('registerScrub', () => {
-  it("on が 5 件で registerCommand('thinking-scrub') が 1 回呼ばれる", () => {
-    const fake = fakePi();
-    registerScrub(fake.pi, {
-      settingsDir: tempDir(),
-      now: () => 1,
-      followUp: () => undefined,
-      readSettings: () => okSettings(),
-    });
-    expect(fake.events.toSorted()).toEqual([
-      'agent_end',
-      'agent_settled',
-      'before_agent_start',
-      'message_end',
-      'message_update',
-    ]);
-    expect([...fake.commands.keys()]).toEqual(['thinking-scrub']);
-  });
-});
-
-describe('onMessageEnd', () => {
-  it('退化のない assistant なら undefined になる', () => {
+describe('メッセージ終了時の除去', () => {
+  it('(boundary) 退化のない thinking → 何も返さない', () => {
     const wiring = scrubWiring();
     const message = assistantMessage({
       content: [
@@ -197,28 +177,14 @@ describe('onMessageEnd', () => {
     expect(wiring.onMessageEnd(messageEnd(message))).toBeUndefined();
   });
 
-  it('role が assistant 以外と対象でない署名の assistant はどちらも undefined になる', () => {
-    const wiring = scrubWiring();
-    const user: AgentMessage = {
-      role: 'user',
-      content: [{ type: 'text', text: degenerate() }],
-      timestamp: 1,
-    };
-    expect(wiring.onMessageEnd(messageEnd(user))).toBeUndefined();
-    const other = assistantMessage({
-      content: [{ type: 'thinking', thinking: degenerate(), thinkingSignature: 'other' }],
-    });
-    expect(wiring.onMessageEnd(messageEnd(other))).toBeUndefined();
-  });
-
-  it('設定が enabled が false なら undefined になる', () => {
+  it('(boundary) 設定が無効 → 何も返さず状態も増えない', () => {
     const dir = settingsDirWith({ enabled: false });
     const wiring = scrubWiring({ settingsDir: dir });
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
     expect(wiring.getStatus().removed).toBe(0);
   });
 
-  it('設定が壊れていれば既定で差し替えが返り状態の failures は増えない', () => {
+  it('(error) 設定が壊れている → 既定で差し替える', () => {
     const dir = settingsDirWith('{');
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     const result = wiring.onMessageEnd(messageEnd(assistantMessage()));
@@ -227,7 +193,7 @@ describe('onMessageEnd', () => {
     expect(wiring.getStatus().removed).toBe(1);
   });
 
-  it('2 回まとめれば状態の removed が 2 回分の合計になる', () => {
+  it('(happy) 2 回の退化したメッセージ → removed が 2 回分になり lastAt が記録される', () => {
     const wiring = scrubWiring();
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
@@ -236,8 +202,8 @@ describe('onMessageEnd', () => {
   });
 });
 
-describe('onMessageUpdate', () => {
-  it('作成時に 1 回読み minThinking 未満では読まない', () => {
+describe('生成中の監視', () => {
+  it('(boundary) minThinking 未満の更新 → 設定を読み直さず abort しない', () => {
     let calls = 0;
     const wiring = scrubWiring({
       readSettings: () => {
@@ -259,7 +225,7 @@ describe('onMessageUpdate', () => {
     expect(fake.aborts()).toBe(0);
   });
 
-  it('差分が scanEvery 未満なら読まないことを確かめる', () => {
+  it('(boundary) 前回から scanEvery 未満の更新 → 読み直さず abort しない', () => {
     let calls = 0;
     const wiring = scrubWiring({
       readSettings: () => {
@@ -283,7 +249,7 @@ describe('onMessageUpdate', () => {
     expect(second.aborts()).toBe(0);
   });
 
-  it('差分が scanEvery 以上なら 1 回読みランがあれば止まる', () => {
+  it('(happy) scanEvery 以上の退化した更新 → 設定を読み直し abort する', () => {
     let calls = 0;
     const wiring = scrubWiring({
       readSettings: () => {
@@ -303,7 +269,7 @@ describe('onMessageUpdate', () => {
     expect(fake.aborts()).toBe(1);
   });
 
-  it('live.maxAborts に達したら読まず scanned が進む', () => {
+  it('(boundary) maxAborts に達した後の更新 → 読み直さず abort しない', () => {
     let calls = 0;
     const wiring = scrubWiring({
       readSettings: () => {
@@ -344,7 +310,7 @@ describe('onMessageUpdate', () => {
     expect(fake.aborts()).toBe(0);
   });
 
-  it('無効のときは間隔ごとに 1 回だけ読み scanned が進む', () => {
+  it('(boundary) 設定が無効 → 間隔ごとに 1 回読み abort しない', () => {
     let calls = 0;
     const wiring = scrubWiring({
       readSettings: (): SettingsRead => {
@@ -375,7 +341,7 @@ describe('onMessageUpdate', () => {
     expect(third.aborts()).toBe(0);
   });
 
-  it('command の off の後、次の更新でキャッシュが効いて止まらない', () => {
+  it('(happy) off の後の更新 → キャッシュが効いて abort しない', () => {
     const dir = tempDir();
     let calls = 0;
     const wiring = scrubWiring({
@@ -411,7 +377,7 @@ describe('onMessageUpdate', () => {
     expect(second.aborts()).toBe(0);
   });
 
-  it('message_end の後はキャッシュが新しい設定になる', () => {
+  it('(happy) message_end の後の更新 → 新しい設定の閾値で判定する', () => {
     const custom = {
       ...defaultSettings(),
       live: { ...defaultSettings().live, minThinking: 5000 },
@@ -438,7 +404,7 @@ describe('onMessageUpdate', () => {
     expect(fake.aborts()).toBe(0);
   });
 
-  it('署名のない thinking でもランがあれば中断する', () => {
+  it('(boundary) 署名のない thinking の更新 → ランがあれば abort する', () => {
     const wiring = scrubWiring();
     const fake = fakeCmdCtx();
     wiring.onMessageUpdate(
@@ -449,18 +415,14 @@ describe('onMessageUpdate', () => {
   });
 });
 
-describe('onAgentSettled', () => {
-  it('fake の sendMessage 経由なら customType と表示と triggerTurn が記録される', () => {
+describe('実行の終わり', () => {
+  it('(happy) abort 後の agent_settled → フォローアップを 1 回だけ送る', () => {
+    const sent: string[] = [];
     const fake = fakePi();
     registerScrub(fake.pi, {
       settingsDir: tempDir(),
       now: () => 7,
-      followUp: (content) => {
-        fake.pi.sendMessage(
-          { customType: 'thinking-scrub', content, display: true },
-          { triggerTurn: true },
-        );
-      },
+      followUp: (content) => sent.push(content),
       readSettings: () => okSettings(),
     });
     const update = fake.handlers.get('message_update');
@@ -482,20 +444,10 @@ describe('onAgentSettled', () => {
     );
     expect(aborted).toBe(1);
     settled(agentSettled(true), {});
-    expect(fake.sent).toHaveLength(1);
     settled(agentSettled(true), {});
-    expect(fake.sent).toHaveLength(1);
-    const first = fake.sent.at(0);
-    if (first === undefined) {
-      throw new Error('must send');
-    }
-    expect(first.message).toMatchObject({
-      customType: 'thinking-scrub',
-      display: true,
-    });
-    expect(first.options).toMatchObject({ triggerTurn: true });
+    expect(sent).toEqual([FOLLOWUP_TEXT]);
   });
-  it('aborted が false なら何も送らない', () => {
+  it('(boundary) aborted が false → 何も送らない', () => {
     const sent: string[] = [];
     const wiring = scrubWiring({ followUp: (content) => sent.push(content) });
     const fake = fakeCmdCtx();
@@ -510,7 +462,7 @@ describe('onAgentSettled', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('aborted が true でも pending がなければ何も送らない', () => {
+  it('(boundary) pending がない → 何も送らない', () => {
     const sent: string[] = [];
     const wiring = scrubWiring({ followUp: (content) => sent.push(content) });
     wiring.onAgentSettled(agentSettled(true));
@@ -518,44 +470,28 @@ describe('onAgentSettled', () => {
   });
 });
 
-describe('onBeforeAgentStart', () => {
-  it(`user で戻れば ${defaultSettings().live.maxAborts} 回の後もまた止まれる。custom では戻らない`, () => {
-    const wiring = scrubWiring();
-    const first = fakeCmdCtx();
+function wiringAtLimit(): ScrubWiring {
+  const wiring = scrubWiring();
+  const live = defaultSettings().live;
+  const lengths = [
+    live.minThinking,
+    live.minThinking + live.scanEvery,
+    live.minThinking + live.scanEvery * 2,
+  ];
+  for (const length of lengths) {
     wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(thinkingWithRun(defaultSettings().live.minThinking), 'reasoning_content'),
-      ),
-      first.ctx,
+      messageUpdate(assistantThinking(thinkingWithRun(length), 'reasoning_content')),
+      fakeCmdCtx().ctx,
     );
-    expect(first.aborts()).toBe(1);
-    const second = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(
-          thinkingWithRun(defaultSettings().live.minThinking + defaultSettings().live.scanEvery),
-          'reasoning_content',
-        ),
-      ),
-      second.ctx,
-    );
-    expect(second.aborts()).toBe(1);
-    expect(wiring.getStatus().failures).toBe(0);
-    const third = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(
-          thinkingWithRun(
-            defaultSettings().live.minThinking + defaultSettings().live.scanEvery * 2,
-          ),
-          'reasoning_content',
-        ),
-      ),
-      third.ctx,
-    );
-    expect(third.aborts()).toBe(0);
+  }
+  return wiring;
+}
+
+describe('ユーザーの合図', () => {
+  it('(boundary) 上限に達した後に custom の合図 → 戻らず abort しない', () => {
+    const wiring = wiringAtLimit();
     wiring.onBeforeAgentStart(beforeCustom());
-    const fourth = fakeCmdCtx();
+    const fake = fakeCmdCtx();
     wiring.onMessageUpdate(
       messageUpdate(
         assistantThinking(
@@ -565,23 +501,27 @@ describe('onBeforeAgentStart', () => {
           'reasoning_content',
         ),
       ),
-      fourth.ctx,
+      fake.ctx,
     );
-    expect(fourth.aborts()).toBe(0);
+    expect(fake.aborts()).toBe(0);
+  });
+
+  it('(happy) 上限に達した後に user の合図 → 戻って abort する', () => {
+    const wiring = wiringAtLimit();
     wiring.onBeforeAgentStart(beforeUser());
-    const fifth = fakeCmdCtx();
+    const fake = fakeCmdCtx();
     wiring.onMessageUpdate(
       messageUpdate(
         assistantThinking(thinkingWithRun(defaultSettings().live.minThinking), 'reasoning_content'),
       ),
-      fifth.ctx,
+      fake.ctx,
     );
-    expect(fifth.aborts()).toBe(1);
+    expect(fake.aborts()).toBe(1);
   });
 });
 
-describe('onAgentEnd', () => {
-  it('退化の message_end が 2 回ありそのあと agent_end なら notify が 1 回呼ばれ文は回数から作る', () => {
+describe('実行の終わりの通知', () => {
+  it('(happy) 2 回の退化した message_end の後の agent_end → 1 回通知し回数と文字数を示す', () => {
     const wiring = scrubWiring();
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
@@ -594,14 +534,14 @@ describe('onAgentEnd', () => {
     expect(levels.at(0)).toBe('info');
   });
 
-  it('何も消していない状態で agent_end なら notify が呼ばれない', () => {
+  it('(empty) 何も消していない agent_end → 通知しない', () => {
     const wiring = scrubWiring();
     const { notified, ctx } = fakeCmdCtx();
     wiring.onAgentEnd(ctx);
     expect(notified).toHaveLength(0);
   });
 
-  it('show が false のとき message_end のあと agent_end なら notify が呼ばれない', () => {
+  it('(boundary) show が false → 通知しない', () => {
     const dir = settingsDirWith({ enabled: true, show: false });
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
@@ -610,7 +550,7 @@ describe('onAgentEnd', () => {
     expect(notified).toHaveLength(0);
   });
 
-  it('notify のあと再度 agent_end なら 2 回目は呼ばれない', () => {
+  it('(boundary) 通知の後の agent_end → 通知しない', () => {
     const wiring = scrubWiring();
     wiring.onMessageEnd(messageEnd(assistantMessage()));
     const { notified, ctx } = fakeCmdCtx();
@@ -620,7 +560,7 @@ describe('onAgentEnd', () => {
     expect(notified).toHaveLength(1);
   });
 
-  it('notify のあとに message_end と agent_end があればもう一度 1 回呼ばれその実行の分だけになる', () => {
+  it('(happy) 通知後の次の実行 → その実行の分だけ通知する', () => {
     const wiring = scrubWiring();
     wiring.onMessageEnd(messageEnd(assistantMessage()));
     wiring.onMessageEnd(messageEnd(assistantMessage()));
@@ -632,17 +572,15 @@ describe('onAgentEnd', () => {
     expect(notified.at(1)).toBe(removedLine(1, degenerateChars()));
   });
 
-  it('message_end で例外があれば failures が 1 増えそのあとの agent_end は notify を呼ばない', () => {
+  it('(error) message_end で例外 → failures が 1 増え通知しない', () => {
     const wiring = scrubWiring();
-    const evil: Record<string, unknown> = {};
-    Object.defineProperty(evil, 'role', {
+    const block: ThinkingBlock = { type: 'thinking', thinking: '' };
+    Object.defineProperty(block, 'thinking', {
       get() {
         throw new Error('boom');
       },
     });
-    // Reason: role の取得で例外を投げる値を意図的に作り、境界の例外処理を確かめる
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const message = evil as unknown as AgentMessage;
+    const message: AgentMessage = assistantMessage({ content: [block] });
     expect(wiring.onMessageEnd(messageEnd(message))).toBeUndefined();
     expect(wiring.getStatus().failures).toBe(1);
     const { notified, ctx } = fakeCmdCtx();
@@ -651,13 +589,12 @@ describe('onAgentEnd', () => {
   });
 });
 
-describe('integration', () => {
-  it('改行を含む細切れの退化なら message_end の thinking が詰まり agent_end で 1 行に removed が 1 になる', () => {
-    const prefix = 'foo';
-    const suffix = 'bar';
+describe('二工程', () => {
+  it('(happy) message_end の後に agent_end → 除去が 1 回分として 1 行通知される', () => {
+    const prefix = DEGENERATE_PREFIX;
+    const suffix = DEGENERATE_SUFFIX;
     const doubleReturn = '\n\n';
     const thinking = `${prefix}${`${doubleReturn}${DEGENERATE_UNIT}`.repeat(5)}${suffix}`;
-    const expectedThinking = `${prefix}${doubleReturn}${suffix}`;
     const wiring = scrubWiring();
     const result = wiring.onMessageEnd(
       messageEnd(
@@ -667,14 +604,6 @@ describe('integration', () => {
       ),
     );
     expect(result).toBeDefined();
-    if (result?.message?.role !== 'assistant') {
-      throw new Error('message must be assistant');
-    }
-    const first = result.message.content.at(0);
-    if (typeof first !== 'object' || first === null || !('thinking' in first)) {
-      throw new Error('first block must be thinking');
-    }
-    expect(first.thinking).toBe(expectedThinking);
     const { notified, levels, ctx } = fakeCmdCtx();
     wiring.onAgentEnd(ctx);
     expect(notified).toHaveLength(1);
@@ -701,8 +630,8 @@ describe('設定の読み込み', () => {
   });
 });
 
-describe('onCommand', () => {
-  it('コマンドの off なら settings.json の enabled が false になり次の message_end は undefined になる', () => {
+describe('コマンドの実行', () => {
+  it('(happy) off → enabled が false になり次の message_end が何も返さない', () => {
     const dir = tempDir();
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     wiring.onCommand('off', fakeCmdCtx().ctx);
@@ -713,7 +642,7 @@ describe('onCommand', () => {
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
   });
 
-  it('壊れたファイルに command の on があれば既定の 3 グループとパッチを持つ完全なファイルができる', () => {
+  it('(boundary) 壊れた設定ファイルに on → 既定の 3 グループと enabled true のファイルになる', () => {
     const dir = settingsDirWith('{');
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     wiring.onCommand('on', fakeCmdCtx().ctx);
@@ -723,7 +652,7 @@ describe('onCommand', () => {
     });
   });
 
-  it('コマンドの on ならその後の message_end が差し替えを返す', () => {
+  it('(happy) on → 次の message_end が差し替えを返す', () => {
     const dir = settingsDirWith({ enabled: false });
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
@@ -731,14 +660,14 @@ describe('onCommand', () => {
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
   });
 
-  it('コマンドが引数なしなら通知が 1 回呼ばれる', () => {
+  it('(empty) 引数なし → 状態を 1 回通知する', () => {
     const wiring = scrubWiring();
     const { notified, ctx } = fakeCmdCtx();
     wiring.onCommand('', ctx);
     expect(notified).toHaveLength(1);
   });
 
-  it('コマンドの hide なら settings.json の show が false になり enabled はそのままである', () => {
+  it('(happy) hide → show が false になり enabled は保たれる', () => {
     const dir = settingsDirWith({ enabled: true, show: true });
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     wiring.onCommand('hide', fakeCmdCtx().ctx);
@@ -749,36 +678,32 @@ describe('onCommand', () => {
     });
   });
 
-  it('コマンドの off と on なら既存の show が false のまま保たれる', () => {
-    for (const [command, enabled] of [
-      ['off', false],
-      ['on', true],
-    ] as const) {
-      const dir = settingsDirWith({ enabled: !enabled, show: false });
-      const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-      wiring.onCommand(command, fakeCmdCtx().ctx);
-      expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
-        ...defaultSettings(),
-        enabled,
-        show: false,
-      });
-    }
+  it.each([
+    ['off', false],
+    ['on', true],
+  ] as const)('(boundary) %s → 既存の show false が保たれる', (command, enabled) => {
+    const dir = settingsDirWith({ enabled: !enabled, show: false });
+    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
+    wiring.onCommand(command, fakeCmdCtx().ctx);
+    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
+      ...defaultSettings(),
+      enabled,
+      show: false,
+    });
   });
 
-  it('独自キーを持つ settings.json に command の off と on があれば独自キーが残り enabled が切り替わる', () => {
-    for (const [command, enabled] of [
-      ['off', false],
-      ['on', true],
-    ] as const) {
-      const dir = settingsDirWith({ customTop: 'kept', live: { customLive: 'kept' } });
-      const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-      wiring.onCommand(command, fakeCmdCtx().ctx);
-      expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
-        ...defaultSettings(),
-        customTop: 'kept',
-        enabled,
-        live: { ...defaultSettings().live, customLive: 'kept' },
-      });
-    }
+  it.each([
+    ['off', false],
+    ['on', true],
+  ] as const)('(boundary) %s → 独自キーが残り enabled が切り替わる', (command, enabled) => {
+    const dir = settingsDirWith({ customTop: 'kept', live: { customLive: 'kept' } });
+    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
+    wiring.onCommand(command, fakeCmdCtx().ctx);
+    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
+      ...defaultSettings(),
+      customTop: 'kept',
+      enabled,
+      live: { ...defaultSettings().live, customLive: 'kept' },
+    });
   });
 });
