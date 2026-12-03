@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSettings, parseSettings } from './schema.ts';
 
-describe('parseSettings', () => {
-  it('3 グループとフラグを持つ JSON なら ok でその値が返る', () => {
+describe('設定の解析', () => {
+  it('(happy) 3 グループとフラグを持つ文書 → その値の設定になる', () => {
     const input = JSON.stringify({
       enabled: false,
       show: false,
@@ -22,41 +22,23 @@ describe('parseSettings', () => {
     });
   });
 
-  it('空の文書なら ok で defaultSettings() が返る', () => {
+  it('(empty) 空の文書 → 既定の設定になる', () => {
     expect(parseSettings('{}')).toEqual({ kind: 'ok', settings: defaultSettings() });
   });
 
-  it('enabled が文字列なら broken になる', () => {
+  it('(error) enabled が文字列 → broken になる', () => {
     expect(parseSettings('{"enabled":"no"}').kind).toBe('broken');
   });
 
-  it('live.minThinking が文字列なら broken になる', () => {
+  it('(error) live.minThinking が文字列 → broken になる', () => {
     expect(parseSettings('{"live":{"minThinking":"no"}}').kind).toBe('broken');
   });
 
-  it('live.scanEvery が 0 なら broken になる', () => {
+  it('(boundary) live.scanEvery が 0 → broken になる', () => {
     expect(parseSettings('{"live":{"scanEvery":0}}').kind).toBe('broken');
   });
 
-  it('live.scanEvery が live.tail より大きければ broken になる', () => {
-    const input = JSON.stringify({ live: { scanEvery: 3000, tail: 2000 } });
-    expect(parseSettings(input).kind).toBe('broken');
-  });
-
-  it('sentence.minCycles が 1 なら broken になる', () => {
-    expect(parseSettings('{"sentence":{"minCycles":1}}').kind).toBe('broken');
-  });
-
-  it('char.minPeriod が 5 で char.maxPeriod が 4 なら broken になる', () => {
-    const input = JSON.stringify({ char: { minPeriod: 5, maxPeriod: 4 } });
-    expect(parseSettings(input).kind).toBe('broken');
-  });
-
-  it('char.minRepeats が 1 なら broken になる', () => {
-    expect(parseSettings('{"char":{"minRepeats":1}}').kind).toBe('broken');
-  });
-
-  it('live.scanEvery が live.tail と等しければ ok になる', () => {
+  it('(boundary) live.scanEvery が tail と等しい → ok になり両方その値になる', () => {
     const input = JSON.stringify({ live: { scanEvery: 2000, tail: 2000 } });
     const read = parseSettings(input);
     expect(read.kind).toBe('ok');
@@ -67,20 +49,8 @@ describe('parseSettings', () => {
     expect(read.settings.live.tail).toBe(2000);
   });
 
-  it('live.scanEvery だけが 3000 なら ok で tail は既定の 20000 になる', () => {
-    const input = JSON.stringify({ live: { scanEvery: 3000 } });
-    const read = parseSettings(input);
-    expect(read.kind).toBe('ok');
-    if (read.kind !== 'ok') {
-      throw new Error('must be ok');
-    }
-    expect(read.settings.live.scanEvery).toBe(3000);
-    expect(read.settings.live.tail).toBe(20000);
-  });
-
-  it('live.scanEvery だけが 30000 なら broken で理由は live.scanEvery と live.tail の関係を示す', () => {
-    const input = JSON.stringify({ live: { scanEvery: 30000 } });
-    const read = parseSettings(input);
+  it('(error) live.scanEvery だけが既定の tail より大きい → broken になり理由に両方が入る', () => {
+    const read = parseSettings(JSON.stringify({ live: { scanEvery: 30000 } }));
     expect(read.kind).toBe('broken');
     if (read.kind !== 'broken') {
       throw new Error('must be broken');
@@ -89,20 +59,38 @@ describe('parseSettings', () => {
     expect(read.reason).toContain('live.tail');
   });
 
-  it('古い sampleChars だけなら ok で sampleChars を持たない', () => {
-    const input = JSON.stringify({ live: { sampleChars: 100 } });
-    const read = parseSettings(input);
+  it('(boundary) sentence.minCycles が 1 → broken になる', () => {
+    expect(parseSettings('{"sentence":{"minCycles":1}}').kind).toBe('broken');
+  });
+
+  it('(error) char.minPeriod が char.maxPeriod より大きい → broken になる', () => {
+    const input = JSON.stringify({ char: { minPeriod: 5, maxPeriod: 4 } });
+    expect(parseSettings(input).kind).toBe('broken');
+  });
+
+  it('(boundary) char.minRepeats が 1 → broken になる', () => {
+    expect(parseSettings('{"char":{"minRepeats":1}}').kind).toBe('broken');
+  });
+
+  it('(happy) live.scanEvery だけを指定 → 他の項目は既定になる', () => {
+    const read = parseSettings(JSON.stringify({ live: { scanEvery: 3000 } }));
     expect(read.kind).toBe('ok');
     if (read.kind !== 'ok') {
       throw new Error('must be ok');
     }
-    expect(read.settings.live).toEqual(defaultSettings().live);
-    expect(read.settings.live).not.toHaveProperty('sampleChars');
+    expect(read.settings.live.scanEvery).toBe(3000);
+    expect(read.settings.live.tail).toBe(defaultSettings().live.tail);
   });
 
-  it('壊れた JSON と配列と null は broken になる', () => {
-    for (const input of ['{"enabled":', 'null', '[]']) {
-      expect(parseSettings(input).kind).toBe('broken');
-    }
+  it('(happy) 未知のキーだけを持つ文書 → 既定の設定になる', () => {
+    const input = JSON.stringify({ live: { sampleChars: 100 } });
+    expect(parseSettings(input)).toEqual({ kind: 'ok', settings: defaultSettings() });
   });
+
+  it.each(['{"enabled":', 'null', '[]'])(
+    '(error) %s は設定の文書として読めない → broken になる',
+    (input) => {
+      expect(parseSettings(input).kind).toBe('broken');
+    },
+  );
 });

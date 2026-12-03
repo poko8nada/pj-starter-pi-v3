@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type {
@@ -680,6 +680,24 @@ describe('integration', () => {
     expect(notified).toHaveLength(1);
     expect(notified.at(0)).toContain(`${SCRUB_REMOVED_MARK} 1`);
     expect(levels.at(0)).toBe('info');
+  });
+});
+
+describe('設定の読み込み', () => {
+  it('(happy) 3 グループを持つ設定ファイル → その設定が読まれる', () => {
+    const settings = defaultSettings();
+    const dir = settingsDirWith(settings);
+    expect(readSettings(dir)).toEqual({ kind: 'ok', settings });
+  });
+
+  it('(empty) 設定ファイルがない → 既定の設定が読まれる', () => {
+    expect(readSettings(tempDir())).toEqual({ kind: 'ok', settings: defaultSettings() });
+  });
+
+  it('(error) 設定ファイルがディレクトリ → broken になる', () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, 'settings.json'));
+    expect(readSettings(dir).kind).toBe('broken');
   });
 });
 
