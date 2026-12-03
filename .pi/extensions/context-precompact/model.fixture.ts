@@ -2,7 +2,7 @@
  * テストが使う Pi のモデルのファクトリ。
  *
  * `ExtensionContext['model']` を、型の欄をすべて埋めたリテラルで作る。
- * context-precompact のテストが読む共有の品。
+ * context-precompact のテストが読む。
  *
  * 実行しても外へ出ない。ファイルだけ読まれても何も走らない。テストの外で読み込んでも hang はしない。
  */

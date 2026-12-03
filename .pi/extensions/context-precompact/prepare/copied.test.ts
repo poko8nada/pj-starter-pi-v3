@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { prepareFromProjection } from './copied.ts';
 import type { CompactionSettings } from './types.ts';
 import { RESERVE_TOKENS } from '../settings/constants.ts';
-import { sessionWithTurns } from '../../../../test/session-entries.fixture.ts';
+import { sessionWithTurns } from '../session-entries.fixture.ts';
 import { projectEntries } from '../prepared.fixture.ts';
 
 const KEEP_RECENT_TOKENS = 1_500;

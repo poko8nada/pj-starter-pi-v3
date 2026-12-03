@@ -7,9 +7,9 @@ import type {
   SessionBeforeCompactEvent,
   SessionEntry,
 } from '@earendil-works/pi-coding-agent';
-import { llmUsage } from '../../../test/llm-usage.fixture.ts';
-import { modelFake } from '../../../test/model.fixture.ts';
-import { sessionWithTurns } from '../../../test/session-entries.fixture.ts';
+import { llmUsage } from './llm-usage.fixture.ts';
+import { modelFake } from './model.fixture.ts';
+import { sessionWithTurns } from './session-entries.fixture.ts';
 import { settingsDirWith } from '../../../test/settings.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.ts';
 import { usageText } from './command/precompact.ts';

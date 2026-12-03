@@ -2,7 +2,7 @@
  * テストが使う Pi の `SessionEntry` のファクトリ。テストの前提データを 1 箇所にまとめる。
  *
  * 1 ターンの user と assistant、ツール呼び出し、compaction の entry を作る。
- * context-precompact のテストが読む共有の品。
+ * context-precompact のテストが読む。
  *
  * 実行しても外へ出ない。ファイルだけ読まれても何も走らない。テストの外で読み込んでも hang はしない。
  */
