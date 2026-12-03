@@ -12,11 +12,14 @@ disable-model-invocation: true
 
 ## End timing
 
-The end timing of yolo is before the `Confirmation with the owner` of the review skill.
+yolo ends at either of two points.
+
+- At a `_w/owner_` Todo in the work stage: stop there and hand that Todo to the owner.
+- Before the `Confirmation with the owner` of the review skill.
 
 Steps:
 
-1. Explicitly end the yolo role here and let the owner know it's time for the conformation step.
+1. Explicitly end the yolo role here and let the owner know which point it reached.
 2. From then on, follow the steps for the skill.
 
 ## Criteria for judgment

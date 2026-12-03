@@ -48,11 +48,24 @@ Steps:
 1. Make one Todo per independent change.
    - Aim at about five files for one Todo. A change that cannot be split stays one Todo.
    - So a Todo leaves every check green on its own: the linter, the formatter, the type checker, the tests, the Japanese check and the suppression check.
-   - When the issue's `## Feature Acceptance` adds or updates a test, put it in the Todo whose implementation moves the test, and name the test in that Todo's title.
-2. Write each title as the concern the Todo carries, in at most three lines.
-   - Todo's title should keep easy to understand what you do in this.
-3. Let the owner correct the list. **The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.**
-4. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+   - When the issue's `## Feature Acceptance` adds or updates a test, **put it in the Todo whose implementation moves the test**, and name the test in that Todo's title or its `description`.
+2. Write the title as the concern the Todo carries, in one line, so the list can be read as a list. Put the explanation in `description`, in at most three lines.
+3. Mark a Todo `_w/owner_` when the owner has to decide it with you; the cases are in the `View` below. Write the badge by replacing `<_w/owner_>` with `_w/owner_`, and delete `<_w/owner_>` when not.
+   - Ask the owner first, with the grounds for each one, and add the badge only when the owner agrees.
+4. Let the owner correct the list. **The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.**
+5. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+
+View:
+
+A `_w/owner_` Todo means you will work with the owner interactively.
+
+| the case                                           | what it covers                                           |
+| -------------------------------------------------- | -------------------------------------------------------- |
+| A shape decided by taste, such as looks, contents  | visual design, tone & manner, copywriting                |
+| A dynamic part that cannot judge without seeing it | animation, the feel of an interaction                    |
+| A still unclear or open spec, a prototype          | an admin page, a new product, screen layout              |
+| An unknown cause or hypotheses and tests repeated  | a bug, a11y, differences between browsers                |
+| Interests or constraints to settle                 | permission design, a data model, SaaS integration, CI/CD |
 
 ### 4. Write the files
 
@@ -99,13 +112,13 @@ Steps:
 
 1. Make the change, following `rules/work.rules.md`.
    - **While implementing, follow the rules strictly.** If you do not comply, this issue will not be closed.
-2. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone.
+   - When the change adds, moves or drops a path, update `## Files` in the same Todo, its paths and its badges alike.
+2. If this Todo has a `_w/owner_` badge, show it and ask while the work moves: take the direction and the correction, and repeat until the owner agrees.
+3. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone.
    - `なし` when there is nothing.
    - If having `OutOfScope`, go to the `Out of scope` step. Otherwise can write `なし`.
 
-Notes:
-
-- A `Findings` line is a fact the issue did not plan. Do not fix it here.
+Notes: A `Findings` line is a fact the issue did not plan. Do not fix it here.
 
 ### 2. Owner's look
 
