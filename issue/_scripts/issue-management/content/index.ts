@@ -304,7 +304,10 @@ function readsDir(lines: readonly string[], at: number): boolean {
  */
 function todoShape(index: number): string {
   return [
-    `${index}. <Todo タイトル> Commit: <short commit hash>`,
+    `${index}. <Todo タイトル> <_w/owner_> Commit: <short commit hash>`,
+    '   - description:',
+    '     - <Todo の説明。3 行まで>',
+    '     - ...',
     '   - Unplanned:',
     '     - <スコープ外の変更だが、実装のために必要だったものorなし>',
     '     - ...',
