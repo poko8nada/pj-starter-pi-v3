@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.ts';
-import { createWorktreeGit, type WorktreeGit } from '../run/worktree.fixture.ts';
+import { createWorktreeGit, type WorktreeGit } from '../worktree.fixture.ts';
 import { aRunRecord, aToolCall, START_TOKEN } from '../consult.fixture.ts';
 import { appendRun, type CheckRecord } from '../run/log.ts';
 import { placeFor } from '../run/place.ts';

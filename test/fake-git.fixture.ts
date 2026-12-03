@@ -7,7 +7,7 @@
  *
  * どう使うか
  * - `fail((args) => …, 128)` で、その命令を失敗させる。`print((args) => …, '出力')` で、その命令の出力を差し替える。
- * - 状態を持つ偽物が要るなら、`handle` に閉包を渡す（consult の `run/worktree.fixture.ts` がそうしている）。
+ * - 状態を持つ偽物が要るなら、`handle` に閉包を渡す（consult の `worktree.fixture.ts` がそうしている）。
  */
 
 /** git 1 回分の出力。git の形で、どの実装のものでもない */

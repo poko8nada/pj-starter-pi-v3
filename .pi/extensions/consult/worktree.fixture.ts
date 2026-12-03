@@ -11,7 +11,7 @@
  * - 状態を変えるのは `makeDirty`・`addOrphan`・`markUnmerged`。振る舞いで前提を述べるためのつまみ。
  */
 import { existsSync, mkdirSync } from 'node:fs';
-import { createFakeGit, type GitResult } from '../../../../test/fake-git.fixture.ts';
+import { createFakeGit, type GitResult } from '../../../test/fake-git.fixture.ts';
 
 /** consult が呼ぶ git の命令。偽物が意味を持つ単位 */
 export type GitCommand =

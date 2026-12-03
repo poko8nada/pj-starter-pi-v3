@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.ts';
-import { createWorktreeGit, type WorktreeGit } from './worktree.fixture.ts';
+import { createWorktreeGit, type WorktreeGit } from '../worktree.fixture.ts';
 import {
   branchFor,
   cleanWorktrees,
