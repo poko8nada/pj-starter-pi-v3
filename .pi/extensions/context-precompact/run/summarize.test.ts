@@ -17,7 +17,7 @@ function resultOf(): CompactionResult {
 }
 
 describe('summarize', () => {
-  it('fake の port が結果を返せば done で結果をそのまま返す', async () => {
+  it('(happy) port が結果を返す → done と結果を返す', async () => {
     const expected = resultOf();
     const ports: SummaryPorts = { compact: async () => expected };
     const outcome = await summarize(
@@ -32,7 +32,7 @@ describe('summarize', () => {
     expect(outcome.result).toEqual(expected);
   });
 
-  it('fake の port が例外を投げれば failed になる', async () => {
+  it('(error) port が例外を投げる → failed と理由を返す', async () => {
     const ports: SummaryPorts = {
       compact: async () => {
         throw new Error(FAILURE);
@@ -47,7 +47,7 @@ describe('summarize', () => {
     expect(outcome).toEqual({ kind: 'failed', reason: FAILURE });
   });
 
-  it('signal が abort 済みなら failed の aborted になる', async () => {
+  it('(error) signal が abort 済み → failed の aborted になり port を呼ばない', async () => {
     let called = false;
     const ports: SummaryPorts = {
       compact: async () => {

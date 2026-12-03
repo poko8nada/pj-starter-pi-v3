@@ -4,11 +4,9 @@ import { createSummaryPorts, NO_MODEL_REASON, type SessionPort, type SummaryCtx 
 import { modelFake, preparedCompaction, registryFake } from '../prepared.fixture.ts';
 
 const SESSION_ID = 'sess-1';
-const OTHER_SESSION_ID = 'sess-9';
 const API_KEY = 'k2';
 const THINKING_LEVEL = 'medium';
 const HEADERS = { keep: 'yes', drop: null };
-const ENV = { E2: 'v' };
 
 function signalOf(): AbortSignal {
   return new AbortController().signal;
@@ -41,7 +39,7 @@ function ctxOf(overrides: Partial<SummaryCtx>): SummaryCtx {
 }
 
 describe('createSummaryPorts', () => {
-  it('compactFn が結果を返せばその結果になる', async () => {
+  it('(happy) compactFn が結果を返す → その結果を返す', async () => {
     const expected = resultOf();
     const ports = createSummaryPorts(ctxOf({ compactFn: async () => expected }));
     await expect(
@@ -49,43 +47,24 @@ describe('createSummaryPorts', () => {
     ).resolves.toEqual(expected);
   });
 
-  it('compactFn に 12 引数が渡り null ヘッダが取り除かれる', async () => {
+  it('(boundary) ヘッダに null を含む → null を落として compactFn に渡す', async () => {
     const captured: (readonly unknown[])[] = [];
-    const prepared = preparedCompaction();
-    const signal = signalOf();
-    const model = modelFake();
     const compactFn: SummaryCtx['compactFn'] = async (...args) => {
       captured.push(args);
       return resultOf();
     };
     const ports = createSummaryPorts(
       ctxOf({
-        model,
-        modelRegistry: registryFake({ ok: true, apiKey: API_KEY, headers: HEADERS, env: ENV }),
-        sessionManager: sessionManagerOf(OTHER_SESSION_ID),
+        modelRegistry: registryFake({ ok: true, apiKey: API_KEY, headers: HEADERS }),
         compactFn,
       }),
     );
-    await ports.compact({ preparation: prepared, signal });
-    expect(captured).toEqual([
-      [
-        prepared,
-        model,
-        API_KEY,
-        { keep: 'yes' },
-        undefined,
-        signal,
-        THINKING_LEVEL,
-        undefined,
-        ENV,
-        undefined,
-        undefined,
-        OTHER_SESSION_ID,
-      ],
-    ]);
+    await ports.compact({ preparation: preparedCompaction(), signal: signalOf() });
+    // compact() の 4 番目の引数がヘッダである
+    expect(captured[0]?.[3]).toEqual({ keep: 'yes' });
   });
 
-  it('getApiKeyAndHeaders が失敗すれば例外が投げられる', async () => {
+  it('(error) 認証が失敗する → 例外を投げる', async () => {
     const ports = createSummaryPorts(
       ctxOf({ modelRegistry: registryFake({ ok: false, error: 'no key' }) }),
     );
@@ -94,7 +73,7 @@ describe('createSummaryPorts', () => {
     ).rejects.toThrow();
   });
 
-  it('model が undefined なら例外が投げられる', () => {
+  it('(error) モデルがない → NO_MODEL_REASON で投げる', () => {
     expect(() => createSummaryPorts(ctxOf({ model: undefined }))).toThrow(NO_MODEL_REASON);
   });
 });

@@ -15,7 +15,7 @@ function settingsOf(keepRecentTokens: number): CompactionSettings {
 }
 
 describe('prepareFromProjection', () => {
-  it('3 ターンと小さい keep なら最後から 2 番目が firstKept で要約対象が空でない', () => {
+  it('(happy) 3 ターンで keep が最後のターンより小さい → firstKept が最後の user になり要約対象が空でない', () => {
     const { branch } = sessionWithTurns(3);
     const prepared = prepareFromProjection({
       projectedEntries: projectEntries(branch),
@@ -27,7 +27,7 @@ describe('prepareFromProjection', () => {
     expect(prepared?.messagesToSummarize.length).toBeGreaterThan(0);
   });
 
-  it('最後が compaction なら undefined になる', () => {
+  it('(empty) 最後の entry が compaction → 準備がない', () => {
     const { session, branch: turns } = sessionWithTurns(3);
     const pathEntries = [...turns, session.compaction('prev')];
     expect(
@@ -40,7 +40,7 @@ describe('prepareFromProjection', () => {
     ).toBeUndefined();
   });
 
-  it('メッセージが 1 件もなければ undefined になる', () => {
+  it('(empty) どこにもメッセージがない → 準備がない', () => {
     const { session } = sessionWithTurns(0);
     const only = session.user('question');
     expect(
@@ -53,7 +53,7 @@ describe('prepareFromProjection', () => {
     ).toBeUndefined();
   });
 
-  it('1 つの user 区間が keep を超えれば split で turnPrefix が空でない', () => {
+  it('(boundary) 1 つの user 区間が keep を超える → split して turnPrefix が空でない', () => {
     const { branch } = sessionWithTurns(1);
     const prepared = prepareFromProjection({
       projectedEntries: projectEntries(branch),
@@ -65,7 +65,7 @@ describe('prepareFromProjection', () => {
     expect(prepared?.turnPrefixMessages.length).toBeGreaterThan(0);
   });
 
-  it('前回の compaction があれば previousSummary がその summary になる', () => {
+  it('(happy) 前回の compaction がある → previousSummary がその要約になる', () => {
     const { session, branch: turns } = sessionWithTurns(3);
     const prev = session.compaction(PREVIOUS_SUMMARY);
     const pathEntries = [prev, ...turns];
@@ -78,15 +78,15 @@ describe('prepareFromProjection', () => {
     expect(prepared?.previousSummary).toBe(PREVIOUS_SUMMARY);
   });
 
-  it('read と edit と write の tool call はそれぞれの集合に path が入る', () => {
-    const { session, branch: turns } = sessionWithTurns(1);
-    const cases = [
-      { name: 'read', path: 'r.ts', set: 'read' },
-      { name: 'edit', path: 'e.ts', set: 'edited' },
-      { name: 'write', path: 'w.ts', set: 'written' },
-    ] as const;
-    for (const item of cases) {
-      const toolEntry = session.toolCall(item.name, item.path);
+  it.each([
+    { name: 'read', path: 'r.ts', set: 'read' },
+    { name: 'edit', path: 'e.ts', set: 'edited' },
+    { name: 'write', path: 'w.ts', set: 'written' },
+  ] as const)(
+    '(happy) $name の tool call がある → fileOps の $set に path が入る',
+    ({ name, path, set }) => {
+      const { session, branch: turns } = sessionWithTurns(1);
+      const toolEntry = session.toolCall(name, path);
       const pathEntries = [toolEntry, ...turns];
       const prepared = prepareFromProjection({
         projectedEntries: projectEntries(pathEntries),
@@ -94,11 +94,11 @@ describe('prepareFromProjection', () => {
         settings: settingsOf(KEEP_RECENT_TOKENS),
         tokensBefore: TOKENS_BEFORE,
       });
-      expect(prepared?.fileOps[item.set].has(item.path), item.name).toBe(true);
-    }
-  });
+      expect(prepared?.fileOps[set].has(path)).toBe(true);
+    },
+  );
 
-  it('前回の Pi 生成 compaction の details.readFiles は fileOps.read に path が入る', () => {
+  it('(happy) 前回の Pi の compaction に details.readFiles がある → fileOps.read に path が入る', () => {
     const { session, branch: turns } = sessionWithTurns(3);
     const prev = session.compaction('prev', {
       details: { readFiles: ['prev.ts'], modifiedFiles: [] },

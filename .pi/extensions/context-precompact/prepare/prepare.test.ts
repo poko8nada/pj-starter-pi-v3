@@ -25,7 +25,7 @@ function makeInput(
 }
 
 describe('prepare', () => {
-  it('fromHook の details があるときだけ read と edited に path が入る', () => {
+  it('(happy) 前回が fromHook で details に path がある → fileOps の read と edited に入る', () => {
     const { session, branch: turns } = sessionWithTurns(3);
     const prev = session.compaction('prev', {
       fromHook: true,
@@ -34,31 +34,31 @@ describe('prepare', () => {
     const prepared = prepare(makeInput({ branch: [prev, ...turns] }));
     expect(prepared?.compaction.fileOps.read.has(READ_PATH)).toBe(true);
     expect(prepared?.compaction.fileOps.edited.has(EDITED_PATH)).toBe(true);
+  });
 
-    const { session: emptySession, branch: emptyTurns } = sessionWithTurns(3);
-    const emptyPrev = emptySession.compaction('prev');
-    const emptyPrepared = prepare(makeInput({ branch: [emptyPrev, ...emptyTurns] }));
-    expect(emptyPrepared).toBeDefined();
-    expect(emptyPrepared?.compaction.fileOps.read.size).toBe(0);
-    expect(emptyPrepared?.compaction.fileOps.written.size).toBe(0);
-    expect(emptyPrepared?.compaction.fileOps.edited.size).toBe(0);
+  it('(empty) 前回に details がない → fileOps が空のまま', () => {
+    const { session, branch: turns } = sessionWithTurns(3);
+    const prev = session.compaction('prev');
+    const prepared = prepare(makeInput({ branch: [prev, ...turns] }));
+    expect(prepared).toBeDefined();
+    expect(prepared?.compaction.fileOps.read.size).toBe(0);
+    expect(prepared?.compaction.fileOps.written.size).toBe(0);
+    expect(prepared?.compaction.fileOps.edited.size).toBe(0);
+  });
 
-    const { session: hookFalseSession, branch: hookFalseTurns } = sessionWithTurns(3);
-    const hookFalseOld = hookFalseSession.compaction('old');
-    const hookFalsePrev = hookFalseSession.compaction('prev', {
+  it('(empty) 前回が fromHook でない → details の path を無視して fileOps が空のまま', () => {
+    const { session, branch: turns } = sessionWithTurns(3);
+    const old = session.compaction('old');
+    const prev = session.compaction('prev', {
       fromHook: false,
       details: { readFiles: [READ_PATH], modifiedFiles: [EDITED_PATH] },
     });
-    const hookFalsePrepared = prepare(
-      makeInput({
-        branch: [hookFalseOld, hookFalsePrev, ...hookFalseTurns],
-      }),
-    );
-    expect(hookFalsePrepared?.compaction.fileOps.read.size).toBe(0);
-    expect(hookFalsePrepared?.compaction.fileOps.edited.size).toBe(0);
+    const prepared = prepare(makeInput({ branch: [old, prev, ...turns] }));
+    expect(prepared?.compaction.fileOps.read.size).toBe(0);
+    expect(prepared?.compaction.fileOps.edited.size).toBe(0);
   });
 
-  it('details が配列でなければ例外を投げずに無視する', () => {
+  it('(error) 前回の details が配列でない → 例外を投げずに無視する', () => {
     const { session, branch: turns } = sessionWithTurns(3);
     const prev = session.compaction('prev', {
       fromHook: true,
@@ -69,16 +69,16 @@ describe('prepare', () => {
     expect(prepare(input)?.compaction.fileOps.read.size).toBe(0);
   });
 
-  it('いずれかが無効なら undefined になる', () => {
+  it.each([
+    {
+      name: '拡張が無効',
+      overrides: {
+        settings: { ...defaultSettings(), keepRecentTokens: KEEP_RECENT_TOKENS, enabled: false },
+      },
+    },
+    { name: 'Pi が無効', overrides: { piEnabled: false } },
+  ])('(error) $name なら → 準備がない', ({ overrides }) => {
     const { branch } = sessionWithTurns(3);
-    const settings = {
-      ...defaultSettings(),
-      keepRecentTokens: KEEP_RECENT_TOKENS,
-      enabled: false,
-    };
-    expect(prepare(makeInput({ branch, settings }))).toBeUndefined();
-
-    const { branch: piBranch } = sessionWithTurns(3);
-    expect(prepare(makeInput({ branch: piBranch, piEnabled: false }))).toBeUndefined();
+    expect(prepare(makeInput({ branch, ...overrides }))).toBeUndefined();
   });
 });

@@ -6,22 +6,31 @@ import {
 } from './constants.ts';
 import { defaultSettings, parseSettings } from './schema.ts';
 
+const KEEP_RECENT_TOKENS = DEFAULT_KEEP_RECENT_TOKENS * 2;
+const THRESHOLD_RATIO = (MIN_THRESHOLD_RATIO + MAX_THRESHOLD_RATIO) / 2;
+
+function documentOf(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { keepRecentTokens: KEEP_RECENT_TOKENS, thresholdRatio: THRESHOLD_RATIO, ...overrides };
+}
+
 describe('parseSettings', () => {
-  it('空の文書なら既定の 3 値になる', () => {
+  it('(empty) 空の文書 → 既定の 3 値になる', () => {
     expect(parseSettings('{}')).toEqual({ kind: 'ok', settings: defaultSettings() });
   });
 
-  it('2 値を書けばその 2 値と既定の enabled になる', () => {
-    const keep = DEFAULT_KEEP_RECENT_TOKENS * 2;
-    const ratio = (MIN_THRESHOLD_RATIO + MAX_THRESHOLD_RATIO) / 2;
-    const read = parseSettings(JSON.stringify({ keepRecentTokens: keep, thresholdRatio: ratio }));
+  it('(happy) keepRecentTokens と thresholdRatio を書く → その 2 値と既定の enabled になる', () => {
+    const read = parseSettings(JSON.stringify(documentOf()));
     expect(read).toEqual({
       kind: 'ok',
-      settings: { enabled: true, keepRecentTokens: keep, thresholdRatio: ratio },
+      settings: {
+        enabled: true,
+        keepRecentTokens: KEEP_RECENT_TOKENS,
+        thresholdRatio: THRESHOLD_RATIO,
+      },
     });
   });
 
-  it('知らないキーなら broken になる', () => {
-    expect(parseSettings('{"unknown":1}').kind).toBe('broken');
+  it('(error) 知らないキーを書く → broken になる', () => {
+    expect(parseSettings(JSON.stringify(documentOf({ unknown: 1 }))).kind).toBe('broken');
   });
 });
