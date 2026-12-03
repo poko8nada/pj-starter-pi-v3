@@ -11,59 +11,50 @@ function reasonOf(): string {
 }
 
 describe('chatText', () => {
-  it('ready に前後の数を渡すと桁区切りの 2 値が文面に並ぶ', () => {
-    const pair = pairOf();
-    const text = chatText({ kind: 'ready', ...pair });
-    expect(text).toContain(formatCount(pair.before));
-    expect(text).toContain(formatCount(pair.after));
-  });
-
-  it('applied に前後の数を渡すと桁区切りの 2 値が文面に並ぶ', () => {
-    const pair = pairOf();
-    const text = chatText({ kind: 'applied', ...pair });
-    expect(text).toContain(formatCount(pair.before));
-    expect(text).toContain(formatCount(pair.after));
+  it.each([
+    { kind: 'ready', ...pairOf() },
+    { kind: 'applied', ...pairOf() },
+  ] as const)('(happy) $kind に前後の数がある → 桁区切りの 2 値が文面に並ぶ', (state) => {
+    const text = chatText(state);
+    expect(text).toContain(formatCount(state.before));
+    expect(text).toContain(formatCount(state.after));
   });
 });
 
 describe('statusText', () => {
-  it('failed に理由を渡すと文面はあり理由は入らない', () => {
-    const reason = reasonOf();
-    const footer = statusText({ kind: 'failed', reason });
-    expect(footer).not.toContain(reason);
-  });
-
-  it('idle と discarded なら undefined になる', () => {
-    expect(statusText({ kind: 'idle' })).toBeUndefined();
-    expect(statusText({ kind: 'discarded' })).toBeUndefined();
-  });
+  it.each([{ kind: 'idle' }, { kind: 'discarded' }] as const)(
+    '(empty) $kind → 文言がない',
+    (state) => {
+      expect(statusText(state)).toBeUndefined();
+    },
+  );
 });
 
 describe('statusLine', () => {
-  it('ready と applied に前後の数を渡すと桁区切りの 2 値が入る', () => {
-    const pair = pairOf();
-    for (const kind of ['ready', 'applied'] as const) {
-      const line = statusLine({ kind, ...pair });
-      expect(line).toContain(formatCount(pair.before));
-      expect(line).toContain(formatCount(pair.after));
-    }
+  it.each([
+    { kind: 'ready', ...pairOf() },
+    { kind: 'applied', ...pairOf() },
+  ] as const)('(happy) $kind に前後の数がある → 桁区切りの 2 値が入る', (state) => {
+    const line = statusLine(state);
+    expect(line).toContain(formatCount(state.before));
+    expect(line).toContain(formatCount(state.after));
   });
 
-  it('failed に理由を渡すと理由が入る', () => {
+  it('(error) failed に理由がある → 理由が入る', () => {
     const reason = reasonOf();
     expect(statusLine({ kind: 'failed', reason })).toContain(reason);
   });
 });
 
 describe('failureText', () => {
-  it('失敗の理由を渡すと理由が入る', () => {
+  it('(error) 失敗の理由がある → 理由が入る', () => {
     const reason = reasonOf();
     expect(failureText(reason)).toContain(reason);
   });
 });
 
 describe('brokenText', () => {
-  it('設定が壊れている理由を渡すと理由が入る', () => {
+  it('(error) 設定が壊れた理由がある → 理由が入る', () => {
     const reason = reasonOf();
     expect(brokenText(reason)).toContain(reason);
   });

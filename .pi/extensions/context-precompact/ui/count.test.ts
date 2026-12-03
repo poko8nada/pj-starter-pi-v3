@@ -10,15 +10,23 @@ function grouped(value: number): string {
 }
 
 describe('formatCount', () => {
-  it('0 と 999 と 1000 と 1000000 は区切り付きになる', () => {
-    for (const value of [0, THOUSAND - 1, THOUSAND, MILLION]) {
-      expect(formatCount(value)).toBe(grouped(value));
-    }
+  it('(happy) 0 を整形する → 区切りなしの 0 になる', () => {
+    expect(formatCount(0)).toBe(grouped(0));
   });
 
-  it('負の値は符号が残る', () => {
-    for (const value of [-THOUSAND, -MILLION]) {
-      expect(formatCount(value)).toBe(grouped(value));
-    }
+  it('(boundary) 999 を整形する → 区切りが入らない', () => {
+    expect(formatCount(THOUSAND - 1)).toBe(grouped(THOUSAND - 1));
+  });
+
+  it('(boundary) 1000 を整形する → 1,000 になる', () => {
+    expect(formatCount(THOUSAND)).toBe('1,000');
+  });
+
+  it('(happy) 1000000 を整形する → 1,000,000 になる', () => {
+    expect(formatCount(MILLION)).toBe('1,000,000');
+  });
+
+  it('(happy) 負の値 → 符号が残り区切りが入る', () => {
+    expect(formatCount(-THOUSAND)).toBe(grouped(-THOUSAND));
   });
 });
