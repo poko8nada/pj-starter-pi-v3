@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cycleText, longUnitSentence, unitSentence } from '../scrub.fixture.ts';
+import { cycleText, unitSentence } from '../scrub.fixture.ts';
 import { defaultSettings } from '../settings/schema.ts';
 import { detectUnitRuns, splitUnits } from './units.ts';
 
@@ -7,6 +7,11 @@ import { detectUnitRuns, splitUnits } from './units.ts';
 
 const tuning = defaultSettings();
 const baseSentence = tuning.sentence;
+
+/** 同じ文を 3 つ並べた長い 1 文である。 */
+function longUnitSentence(index: number): string {
+  return `${unitSentence(index, '')} ${unitSentence(index, '')} ${unitSentence(index, '')}.`;
+}
 
 describe('文の分割', () => {
   it('(happy) 英語の 2 行 → 4 単位に分かれ元の offset を保つ', () => {

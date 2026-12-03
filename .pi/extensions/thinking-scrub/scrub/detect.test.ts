@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  charLoopSentence,
   cycleText,
   DEGENERATE_PREFIX,
   DEGENERATE_REPEATS,
@@ -17,6 +16,11 @@ import { detectRuns, scrubThinking } from './detect.ts';
 // 検出と除去を行う。fixture は scrub.fixture.ts から読む。
 
 const tuning = defaultSettings();
+
+/** 退化した文字の周期を中に含む 1 文である。 */
+function charLoopSentence(index: number): string {
+  return `${DEGENERATE_UNIT} ${index} thinks ${DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS)} end.`;
+}
 
 describe('文字の周期検出', () => {
   it('(happy) 離れた 2 か所に退化した周期 → 2 区間が昇順で返る', () => {

@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { observeIn, plainThinking, thinkingWithRun } from '../scrub.fixture.ts';
-import { defaultSettings } from '../settings/schema.ts';
-import { emptyGuard, observe, resetOnUser, takeFollowUp } from './guard.ts';
+import { fillToLength, plainSentence, thinkingWithRun } from '../scrub.fixture.ts';
+import { defaultSettings, type Tuning } from '../settings/schema.ts';
+import { emptyGuard, observe, resetOnUser, takeFollowUp, type GuardStep } from './guard.ts';
 
 // 長い thinking はファクトリで組み立てる。既定値は defaultSettings から読む。
 
 const tuning = defaultSettings();
+
+/** `plainSentence` を `length` 文字まで並べた thinking である。 */
+function plainThinking(length: number): string {
+  return fillToLength(plainSentence, length);
+}
+
+/** 既定のガードで thinking を 1 回見る。 */
+function observeIn(thinking: string, settings: Tuning = defaultSettings()): GuardStep {
+  return observe(emptyGuard(), thinking, settings, () => true);
+}
 
 describe('生成中の監視', () => {
   it('(happy) 既定の設定と閾値の長さの退化した thinking → stop になり pending が立つ', () => {

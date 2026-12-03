@@ -11,7 +11,6 @@ import {
   assistantThinking,
   degenerate,
   degenerateExpected,
-  piUsage,
 } from '../scrub.fixture.ts';
 import { defaultSettings } from '../settings/schema.ts';
 import { scrubMessage } from './message.ts';
@@ -57,7 +56,7 @@ describe('メッセージの除去', () => {
     const block = thinkingAt(scrubbed.message);
     expect(block.thinking).toBe(degenerateExpected());
     expect(block.thinkingSignature).toBe(thinkingAt(message).thinkingSignature);
-    expect(scrubbed.message.usage).toEqual(piUsage());
+    expect(scrubbed.message.usage).toEqual(message.usage);
     expect(scrubbed.message.stopReason).toBe(message.stopReason);
     expect(scrubbed.message.timestamp).toBe(message.timestamp);
     expect(scrubbed.removed).toBe(1);

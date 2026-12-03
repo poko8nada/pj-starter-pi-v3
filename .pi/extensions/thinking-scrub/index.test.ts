@@ -18,13 +18,11 @@ import {
   assistantThinking,
   degenerate,
   degenerateExpected,
-  removedLine,
-  scrubWiring,
   thinkingWithRun,
 } from './scrub.fixture.ts';
 import { settingsDirWith } from '../../../test/settings.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.ts';
-import { registerScrub, type PiPort, type ScrubWiring } from './index.ts';
+import { createScrubWiring, registerScrub, type PiPort, type ScrubWiring } from './index.ts';
 import { FOLLOWUP_TEXT } from './live/guard.ts';
 import type { ThinkingBlock } from './scrub/message.ts';
 import { readSettings } from './settings/read.ts';
@@ -32,6 +30,28 @@ import { defaultSettings, type SettingsRead } from './settings/schema.ts';
 
 function okSettings(): SettingsRead {
   return { kind: 'ok', settings: defaultSettings() };
+}
+
+/** 配線を作る。既定は空の設定の一時ディレクトリと固定時刻で動く。 */
+function scrubWiring(
+  options: {
+    readonly settingsDir?: string;
+    readonly readSettings?: () => SettingsRead;
+    readonly followUp?: (content: string) => void;
+  } = {},
+): ScrubWiring {
+  const dir = options.settingsDir ?? settingsDirWith({});
+  return createScrubWiring({
+    settingsDir: dir,
+    now: () => 7,
+    followUp: options.followUp ?? (() => undefined),
+    readSettings: options.readSettings ?? (() => readSettings(dir)),
+  });
+}
+
+/** 削除の通知の 1 行を作る。 */
+function removedLine(runs: number, chars: number): string {
+  return `${SCRUB_REMOVED_MARK} ${runs} (${chars} chars)`;
 }
 
 type AgentMessage = MessageEndEvent['message'];
