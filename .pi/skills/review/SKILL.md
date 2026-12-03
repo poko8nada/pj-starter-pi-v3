@@ -82,11 +82,13 @@ Notes:
 This part runs once, after the last round of every type.
 
 1. Explain the digest that this issue changed in chat.
+   - Before going next step, **STOP** and ask the owner if having any questions or unknown.
 2. Perform agent-led verification of ACTUAL feature, and let it see the result to the owner.
    - A "feature" refers not to the outcome of an issue's intent, **but to the WHOLE ACTUAL functionality by the changes introduced.**
    - A passing test is not a substitute for the confirmation of the owner.
-   - **Demonstrating to the owner that a feature is currently working, or that it has worked.**
+   - Demonstrating to the owner that a feature is currently working, or that it has worked.
 3. If in the following cases where the feature cannot be confirmed as is, an alternative confirmation method is proposed.
+   - **Must first explain why it is not possible to verify the actual one, and which alternative approach will be adopted.**
    1. It is not possible to arrange conditions on the spot.
    2. There is an impact on the production environment
    3. The expected monetary or time costs are large.
@@ -98,7 +100,7 @@ This part runs once, after the last round of every type.
      4. Read through the changed part and explain why the change does not prevent the function from functioning.
 4. Verify each function one by one.
    1. explain how you demonstrate the function first.
-   2. Demonstrate the function.
+   2. Demonstrate the function. (Do NOT remove anything before confirming)
    3. Ask the owner if the function is working as expected.
 5. Remove what the check made for itself.
 6. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
