@@ -1,6 +1,6 @@
 /** consult のサブエージェントの一覧と停止。道具の action とスラッシュコマンドが同じ 1 か所を呼ぶ */
 
-import { isRunning, readRuns, type CheckRecord } from '../run/log.ts';
+import { isRunning, readRuns, type CheckRecord, type RunRecord } from '../run/log.ts';
 import type { Place } from '../run/place.ts';
 import { latest } from './subagents.ts';
 
@@ -31,6 +31,85 @@ export function describeSubagent(subagent: RunningSubagent): string {
   const line = subagent.task.split('\n', 1)[0] ?? '';
   const task = line.length > 80 ? `${line.slice(0, 77)}...` : line;
   return `${subagent.id}  ${subagent.type}  ${task}`;
+}
+
+/** 停止の判断。記録と、掴んでいるかどうかだけで決まる */
+export type CancelDecision =
+  | { readonly kind: 'held'; readonly held: RunningSubagent }
+  | { readonly kind: 'stop'; readonly run: RunRecord }
+  | { readonly kind: 'finished'; readonly run: RunRecord }
+  | { readonly kind: 'lost' }
+  | { readonly kind: 'other-session' }
+  | { readonly kind: 'unknown' };
+
+/**
+ * 停止の判断を、読んだ記録から決める。ここでは何も止めず、記録も書かない。
+ *
+ * `own` はこの session の記録、`all` は全ての session の記録。掴んでいるサブエージェントは記録より先に決まる。
+ * 終わりの行があるものは終わっている。走っている（startToken の照合が通る、または pid が生きている）ものだけを止める。
+ */
+export function decideCancel(input: {
+  readonly id: string;
+  readonly held: RunningSubagent | undefined;
+  readonly own: readonly RunRecord[];
+  readonly all: readonly RunRecord[];
+  readonly check?: CheckRecord;
+}): CancelDecision {
+  const { id, held, own, all, check } = input;
+  if (held !== undefined) {
+    return { kind: 'held', held };
+  }
+  const run = latest(own).find((record) => record.subagent === id);
+  if (run === undefined) {
+    const elsewhere = latest(all).find((record) => record.subagent === id);
+    return elsewhere === undefined ? { kind: 'unknown' } : { kind: 'other-session' };
+  }
+  if (run.ended !== undefined) {
+    return { kind: 'finished', run };
+  }
+  if (!isRunning(run, check)) {
+    return { kind: 'lost' };
+  }
+  return { kind: 'stop', run };
+}
+
+/** 停止の判断を、道具とコマンドが返す形にする */
+function cancelOutcome(id: string, decision: CancelDecision): ControlOutcome {
+  switch (decision.kind) {
+    case 'held':
+      decision.held.controller.abort();
+      return {
+        text: `consult_subagents: cancelled ${decision.held.id} (${decision.held.type})`,
+        details: { action: 'cancel', id: decision.held.id, cancelled: true },
+      };
+    case 'stop':
+      return {
+        text: `consult_subagents: cancelled ${decision.run.subagent} (${decision.run.role})`,
+        details: { action: 'cancel', id: decision.run.subagent, cancelled: true },
+      };
+    case 'finished':
+      return {
+        text: `consult_subagents: ${id} already finished (${decision.run.state ?? 'done'})`,
+        details: { action: 'cancel', id, cancelled: false },
+      };
+    case 'lost':
+      return {
+        text: `consult_subagents: ${id} is not running (lost)`,
+        details: { action: 'cancel', id, cancelled: false },
+      };
+    case 'other-session':
+      return {
+        text: `consult_subagents: ${id} belongs to another session (it cannot be stopped here)`,
+        details: { action: 'cancel', id, cancelled: false },
+      };
+    case 'unknown':
+      return {
+        text: `consult_subagents: no such subagent: ${id}`,
+        details: { action: 'cancel', id, cancelled: false },
+      };
+  }
+  const exhaustive: never = decision;
+  return exhaustive;
 }
 
 /**
@@ -78,46 +157,11 @@ export function controlSubagent(input: {
       },
     };
   }
-  const held = subagents.get(action.id);
-  if (held !== undefined) {
-    // 掴んでいるサブエージェントは abort だけ（kill は送らない）
-    held.controller.abort();
-    return {
-      text: `consult_subagents: cancelled ${held.id} (${held.type})`,
-      details: { action: 'cancel', id: held.id, cancelled: true },
-    };
+  const all = readRuns(place, { at: now });
+  const own = all.filter((run) => run.session === session);
+  const decision = decideCancel({ id: action.id, held: subagents.get(action.id), own, all, check });
+  if (decision.kind === 'stop') {
+    kill(decision.run.pid);
   }
-  const sessionRuns = readRuns(place, { session, at: now });
-  const own = latest(sessionRuns).find((run) => run.subagent === action.id);
-  if (own === undefined) {
-    const allRuns = readRuns(place, { at: now });
-    const elsewhere = latest(allRuns).find((run) => run.subagent === action.id);
-    if (elsewhere !== undefined) {
-      return {
-        text: `consult_subagents: ${action.id} belongs to another session (it cannot be stopped here)`,
-        details: { action: 'cancel', id: action.id, cancelled: false },
-      };
-    }
-    return {
-      text: `consult_subagents: no such subagent: ${action.id}`,
-      details: { action: 'cancel', id: action.id, cancelled: false },
-    };
-  }
-  if (own.ended !== undefined) {
-    return {
-      text: `consult_subagents: ${action.id} already finished (${own.state ?? 'done'})`,
-      details: { action: 'cancel', id: action.id, cancelled: false },
-    };
-  }
-  if (!isRunning(own, check)) {
-    return {
-      text: `consult_subagents: ${action.id} is not running (lost)`,
-      details: { action: 'cancel', id: action.id, cancelled: false },
-    };
-  }
-  kill(own.pid);
-  return {
-    text: `consult_subagents: cancelled ${own.subagent} (${own.role})`,
-    details: { action: 'cancel', id: own.subagent, cancelled: true },
-  };
+  return cancelOutcome(action.id, decision);
 }

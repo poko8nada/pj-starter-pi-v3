@@ -12,8 +12,9 @@ import {
   type CheckRecord,
   type RunRecord,
 } from './run/log.ts';
-import { dayFile } from './run/place.ts';
+import { dayFile, type Place } from './run/place.ts';
 import { checkPid, readStartToken, type PsRun } from './run/proc.ts';
+import { controlSubagent } from './tool/control.ts';
 
 // 生死の判定と ps を入口の側で試す。保存場所の追記と読取は記録の入口テストが持つ。
 
@@ -273,4 +274,40 @@ describe('ps から起動時刻を読む', () => {
       expect(called).toBe(0);
     },
   );
+});
+
+/** 記録を読ませて止め、kill に渡った pid を返す */
+function cancelled(place: Place, id: string, now: Date, check?: CheckRecord): number[] {
+  const kills: number[] = [];
+  controlSubagent({
+    action: { action: 'cancel', id },
+    subagents: new Map(),
+    place,
+    session: 'session-a',
+    now,
+    kill: (pid) => {
+      kills.push(pid);
+    },
+    ...(check === undefined ? {} : { check }),
+  });
+  return kills;
+}
+
+describe('走っている記録の停止', () => {
+  it('(happy) 生きている pid の開始行 → その pid を 1 回 kill する', () => {
+    const place = aPlace();
+    const pid = process.pid;
+    appendRun(place, aRunRecord({ session: 'session-a', subagent: 'consult-9', pid }), new Date());
+    expect(cancelled(place, 'consult-9', new Date())).toEqual([pid]);
+  });
+
+  it('(boundary) 3 日前の開始行 → 今日の now では止めず、その日の now では止める', () => {
+    const place = aPlace();
+    const run = aRunRecord({ session: 'session-a', subagent: 'consult-9', pid: 11 });
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+    appendRun(place, run, threeDaysAgo);
+    expect(cancelled(place, run.subagent, new Date())).toEqual([]);
+    expect(cancelled(place, run.subagent, threeDaysAgo, () => 'running')).toEqual([run.pid]);
+  });
 });
