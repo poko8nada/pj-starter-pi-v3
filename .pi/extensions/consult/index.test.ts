@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dirname } from 'node:path';
+import { chmodSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../../test/temp-dir.ts';
-import { aDoneRun, aPiFace, aPlace, aRunRecord, aWidgetUI } from './consult.fixture.ts';
+import {
+  aDoneRun,
+  aPiFace,
+  aPlace,
+  aRunRecord,
+  aTypePolicy,
+  aTypesText,
+  aWidgetUI,
+} from './consult.fixture.ts';
 import { appendRun, deliveredKeys, KEEP_DAYS, readRuns, type RunRecord } from './run/log.ts';
 import { pendingReports } from './run/delivery.ts';
 import { placeFor, type Place } from './run/place.ts';
@@ -17,7 +26,7 @@ import entry, {
   type TickPort,
   type WiringInput,
 } from './index.ts';
-import { loadTypes } from './policy/types.ts';
+import { CONFIG_FILE, loadTypes } from './policy/types.ts';
 import { CONSULT_ROOT, topLevel } from './run/worktree.ts';
 import type { GitOutput } from './run/run.ts';
 import { spawn, spawnSync } from 'node:child_process';
@@ -274,6 +283,38 @@ describe('稼働の表示', () => {
     showRunningOnce({ ui, place: found, sessionId: 'session-a', now: new Date() });
 
     expect(calls.some((call) => call.key === WIDGET_KEY)).toBe(true);
+  });
+});
+
+/** 設定を書いた一時ディレクトリを作る */
+function writeConfig(text: string): string {
+  const dir = tempDir();
+  writeFileSync(join(dir, CONFIG_FILE), text);
+  return dir;
+}
+
+describe('型の読み込み', () => {
+  it('(happy) types.json を置く → その名前の type を読む', () => {
+    const first = aTypePolicy({ name: 'first' });
+    const dir = writeConfig(aTypesText(first));
+    expect(loadTypes(dir).map((type) => type.name)).toEqual([first.name]);
+  });
+
+  it('(error) types.json がない → 復元を促すエラー', () => {
+    const dir = tempDir();
+    const file = join(dir, CONFIG_FILE);
+    const attempt = () => loadTypes(dir);
+    expect(attempt).toThrow(file);
+    expect(attempt).toThrow(/restore it/);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('(error) 権限で読めない → 復元を促さないエラー', () => {
+    const dir = writeConfig(aTypesText(aTypePolicy()));
+    const file = join(dir, CONFIG_FILE);
+    chmodSync(file, 0o000);
+    const attempt = () => loadTypes(dir);
+    expect(attempt).not.toThrow(/committed/);
+    expect(attempt).toThrow(/could not read/);
   });
 });
 
