@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { git } from '../../../lib/git-env.mjs';
 import { tempDir } from '../../../test/temp-dir.ts';
 import { createWorktreeGit, type WorktreeGit } from './worktree.fixture.ts';
+import { aRunRecord, aToolCall } from './consult.fixture.ts';
+import { appendRun, type CheckRecord, type RunRecord } from './run/log.ts';
+import { placeFor } from './run/place.ts';
+import { createWorktreeTool } from './tool/worktree.ts';
 import {
   branchFor,
   cleanWorktrees,
@@ -435,5 +439,73 @@ describe('実 git との契約', () => {
       GIT_INDEX_FILE: tempDir('git-contract-index-'),
     });
     expect(result.status).toBe(0);
+  });
+});
+
+/** consult_worktree を、固定の時刻で呼ぶ。保存場所は cwd から決める */
+function toolCall(params: Record<string, unknown>, cwd: string, check?: CheckRecord) {
+  const place = placeFor(deps.root, topLevel(cwd, deps));
+  return createWorktreeTool({
+    place,
+    deps,
+    now: () => NOW,
+    ...(check === undefined ? {} : { check }),
+  })(...aToolCall(params, { cwd }, 'call-1'));
+}
+
+/** unit の記録を 1 本書く。開始行が要る検査の前提をここに集める */
+function seedUnit(cwd: string, id: string, extra: Partial<RunRecord> = {}): void {
+  appendRun(
+    placeFor(deps.root, topLevel(cwd, deps)),
+    aRunRecord({
+      session: 'session-a',
+      subagent: 'consult-9',
+      role: 'code',
+      pid: process.pid,
+      started: 1,
+      worktree: id,
+      ...extra,
+    }),
+    NOW,
+  );
+}
+
+describe('consult_worktree: 走っている unit', () => {
+  it('(happy) 走っている記録の unit を remove → busy で断り、worktree は残る', async () => {
+    const dir = tempDir();
+    const id = '2-b';
+    await toolCall({ action: 'new', id }, dir);
+    seedUnit(dir, id);
+    const outcome = await toolCall({ action: 'remove', id }, dir);
+    expect(outcome.details['outcome']).toBe('busy');
+    expect(findWorktree(dir, deps, id)).toBeDefined();
+  });
+
+  it('(boundary) 活きていない pid の記録 → remove で消える', async () => {
+    const dir = tempDir();
+    const id = '2-b';
+    await toolCall({ action: 'new', id }, dir);
+    seedUnit(dir, id, { pid: 999_999 });
+    const outcome = await toolCall({ action: 'remove', id }, dir);
+    expect(outcome.details['outcome']).toBe('removed');
+  });
+
+  it('(boundary) 別の session の走っている記録 → busy（session で絞らない）', async () => {
+    const dir = tempDir();
+    const id = '2-b';
+    await toolCall({ action: 'new', id }, dir);
+    seedUnit(dir, id, { session: 'session-elsewhere' });
+    const outcome = await toolCall({ action: 'remove', id }, dir);
+    expect(outcome.details['outcome']).toBe('busy');
+  });
+
+  it('(happy) list → 走っている unit に印を付ける', async () => {
+    const dir = tempDir();
+    const id = '2-b';
+    await toolCall({ action: 'new', id }, dir);
+    seedUnit(dir, id);
+    const outcome = await toolCall({ action: 'list' }, dir);
+    const body = outcome.content.map((part) => (part.type === 'text' ? part.text : '')).join('\n');
+    expect(body).toContain('a subagent is running');
   });
 });

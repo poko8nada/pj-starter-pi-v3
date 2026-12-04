@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.ts';
-import { createWorktreeGit, type WorktreeGit } from '../worktree.fixture.ts';
 import { aRunRecord, aToolCall, START_TOKEN } from '../consult.fixture.ts';
-import { appendRun, type CheckRecord } from '../run/log.ts';
-import { placeFor } from '../run/place.ts';
+import { createWorktreeGit, type WorktreeGit } from '../worktree.fixture.ts';
 import { branchFor, findWorktree, topLevel, type WorktreeDeps } from '../run/worktree.ts';
-import { createWorktreeTool, removeText, runningIn } from './worktree.ts';
+import { placeFor } from '../run/place.ts';
+import type { CheckRecord, RunRecord } from '../run/log.ts';
+import { busyIn, createWorktreeTool, removeText } from './worktree.ts';
+
+// 道具の面（new / list / remove の形）と、記録から busy を決める純粋な判断を試す。
+// 記録を読む busy の I/O は `index.worktree.test.ts` が入口で見る。
 
 function depsFor(fake: WorktreeGit): WorktreeDeps {
   return { git: fake.git, root: tempDir() };
@@ -41,30 +44,16 @@ function text(outcome: { content: readonly { type: string; text?: string }[] }):
   return outcome.content.map((part) => part.text ?? '').join('\n');
 }
 
-/** unit の記録を 1 本書く。開始行が要る検査の重複をここに集める */
-function seedUnit(
-  dir: string,
-  deps: WorktreeDeps,
-  id: string,
-  extra: Record<string, unknown> = {},
-): void {
-  appendRun(
-    placeFor(deps.root, topLevel(dir, deps)),
-    aRunRecord({
-      session: 'session-a',
-      subagent: 'consult-9',
-      role: 'code',
-      pid: process.pid,
-      started: 1,
-      worktree: id,
-      ...extra,
-    }),
-    NOW,
-  );
+const running = (): 'running' => 'running';
+const ended = (): 'ended' => 'ended';
+
+/** busyIn に渡すその unit の開始行 */
+function aStart(overrides: Partial<RunRecord> = {}): RunRecord {
+  return aRunRecord({ worktree: '2-b', pid: process.pid, started: 1, ...overrides });
 }
 
 describe('consult_worktree', () => {
-  it('new → id / branch / path / base を返す', async () => {
+  it('(happy) new → id / branch / path / base を返す', async () => {
     const { dir } = repo();
     const fake = createWorktreeGit();
     const deps = depsFor(fake);
@@ -78,24 +67,29 @@ describe('consult_worktree', () => {
     expect(body).toMatch(/path: .*2-b\/wt/);
   });
 
-  it('new で id がない → エラー', async () => {
+  it('(error) new で id がない → 投げる', async () => {
     const { dir } = repo();
     const fake = createWorktreeGit();
     const deps = depsFor(fake);
     await expect(call({ action: 'new' }, dir, deps)).rejects.toThrow(/needs an id/);
   });
 
-  it('list → 作ったものを出す。1 つもなければそう言う', async () => {
+  it('(empty) list で 1 つもない → そう言う', async () => {
     const { dir } = repo();
     const fake = createWorktreeGit();
     const deps = depsFor(fake);
     expect(text(await call({ action: 'list' }, dir, deps))).toContain('ワークツリーは無い');
+  });
 
+  it('(happy) list → 作ったものを出す', async () => {
+    const { dir } = repo();
+    const fake = createWorktreeGit();
+    const deps = depsFor(fake);
     await aNewWorktree(dir, deps);
     expect(text(await call({}, dir, deps))).toContain(branchFor('2-b'));
   });
 
-  it('変更の残る worktree → list に changed、remove は dirty で断る', async () => {
+  it('(boundary) 変更の残る worktree → list は changed、remove は dirty で断る', async () => {
     const { dir } = repo();
     const fake = createWorktreeGit();
     const deps = depsFor(fake);
@@ -109,7 +103,7 @@ describe('consult_worktree', () => {
     expect(outcome.details['outcome']).toBe('dirty');
   });
 
-  it('worktree remove が失敗 → 投げる', async () => {
+  it('(error) worktree remove が失敗 → 投げる', async () => {
     const { dir } = repo();
     const fake = createWorktreeGit();
     const deps = depsFor(fake);
@@ -120,7 +114,7 @@ describe('consult_worktree', () => {
     );
   });
 
-  it('for-each-ref が失敗 → remove は投げる', async () => {
+  it('(error) for-each-ref が失敗 → remove は投げる', async () => {
     const { dir } = repo();
     const fake = createWorktreeGit();
     const deps = depsFor(fake);
@@ -131,130 +125,7 @@ describe('consult_worktree', () => {
     );
   });
 
-  it('サブエージェントが走っている unit の remove は busy で断る（記録の pid が生きている）', async () => {
-    const { dir } = repo();
-    const fake = createWorktreeGit();
-    const deps = depsFor(fake);
-    const id = '2-b';
-    await aNewWorktree(dir, deps);
-    findWorktree(dir, deps, id);
-    seedUnit(dir, deps, id, { pid: process.pid });
-
-    const outcome = await call({ action: 'remove', id }, dir, deps);
-    expect(text(outcome)).toContain('サブエージェントが走っている');
-    expect(outcome.details['outcome']).toBe('busy');
-    expect(findWorktree(dir, deps, id)).toBeDefined();
-  });
-
-  it('記録の pid が死んでいれば、走っていない扱いで消える', async () => {
-    const { dir } = repo();
-    const fake = createWorktreeGit();
-    const deps = depsFor(fake);
-    const id = '2-b';
-    await aNewWorktree(dir, deps);
-    findWorktree(dir, deps, id);
-    seedUnit(dir, deps, id, { pid: 999_999 });
-
-    const outcome = await call({ action: 'remove', id }, dir, deps);
-    expect(outcome.details['outcome']).toBe('removed');
-  });
-
-  it('別の session の走っているサブエージェントでも busy（ワークツリーを守る側なので session で絞らない）', async () => {
-    const { dir } = repo();
-    const fake = createWorktreeGit();
-    const deps = depsFor(fake);
-    const id = '2-b';
-    await aNewWorktree(dir, deps);
-    seedUnit(dir, deps, id, { pid: process.pid, session: 'session-elsewhere' });
-
-    const outcome = await call({ action: 'remove', id }, dir, deps);
-    expect(outcome.details['outcome']).toBe('busy');
-  });
-
-  it('list が、走っているサブエージェントの居る unit に印を付ける', async () => {
-    const { dir } = repo();
-    const fake = createWorktreeGit();
-    const deps = depsFor(fake);
-    const id = '2-b';
-    await aNewWorktree(dir, deps);
-    findWorktree(dir, deps, id);
-    seedUnit(dir, deps, id, { pid: process.pid });
-
-    expect(text(await call({ action: 'list' }, dir, deps))).toContain('a subagent is running');
-  });
-
-  it('start と end のある unit → busy でない', async () => {
-    const { dir } = repo();
-    const fake = createWorktreeGit();
-    const deps = depsFor(fake);
-    const id = '2-b';
-    const token = 'token-9';
-    await aNewWorktree(dir, deps);
-    findWorktree(dir, deps, id);
-    const place = placeFor(deps.root, topLevel(dir, deps));
-    seedUnit(dir, deps, id, { token });
-    seedUnit(dir, deps, id, { ended: 2, state: 'done' });
-    expect(runningIn(place, id, NOW, () => 'running')).toBe(false);
-    const outcome = await call({ action: 'remove', id }, dir, deps, () => 'running');
-    expect(outcome.details['outcome']).toBe('removed');
-  });
-
-  it('開始行だけ（startToken 付き）+ check が running の worktree → busy', async () => {
-    const { dir } = repo();
-    const fake = createWorktreeGit();
-    const deps = depsFor(fake);
-    const id = '2-b';
-    const startToken = START_TOKEN;
-    await aNewWorktree(dir, deps);
-    findWorktree(dir, deps, id);
-    const place = placeFor(deps.root, topLevel(dir, deps));
-    seedUnit(dir, deps, id, { pid: 11, startToken });
-    expect(runningIn(place, id, NOW, () => 'running')).toBe(true);
-    expect(text(await call({ action: 'remove', id }, dir, deps, () => 'running'))).toContain(
-      'サブエージェントが走っている',
-    );
-  });
-
-  it('開始行だけ（startToken 付き）+ check が ended の worktree → busy でない', async () => {
-    const { dir } = repo();
-    const fake = createWorktreeGit();
-    const deps = depsFor(fake);
-    const id = '2-b';
-    const startToken = START_TOKEN;
-    await aNewWorktree(dir, deps);
-    findWorktree(dir, deps, id);
-    const place = placeFor(deps.root, topLevel(dir, deps));
-    seedUnit(dir, deps, id, { pid: 11, startToken });
-    expect(runningIn(place, id, NOW, () => 'ended')).toBe(false);
-    const outcome = await call({ action: 'remove', id }, dir, deps, () => 'ended');
-    expect(outcome.details['outcome']).toBe('removed');
-  });
-
-  it('now が範囲を決める → 今日の開始行を 3 日前の now では走っていないと見る', async () => {
-    const { dir } = repo();
-    const fake = createWorktreeGit();
-    const deps = depsFor(fake);
-    const id = '2-b';
-    await aNewWorktree(dir, deps);
-    const place = placeFor(deps.root, topLevel(dir, deps));
-    const threeDaysAgo = new Date();
-    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-    appendRun(
-      place,
-      aRunRecord({
-        session: 'session-a',
-        subagent: 'consult-9',
-        pid: 11,
-        started: 1,
-        worktree: id,
-      }),
-      new Date(),
-    );
-    expect(runningIn(place, id, new Date(), () => 'running')).toBe(true);
-    expect(runningIn(place, id, threeDaysAgo, () => 'running')).toBe(false);
-  });
-
-  it('知らない action → エラー', async () => {
+  it('(error) 知らない action → 投げる', async () => {
     const { dir } = repo();
     const fake = createWorktreeGit();
     const deps = depsFor(fake);
@@ -262,53 +133,60 @@ describe('consult_worktree', () => {
   });
 });
 
+describe('busyIn', () => {
+  const quiet = [
+    { given: '終わりのある記録', records: [aStart({ ended: 2, state: 'done' })], check: undefined },
+    { given: 'ended の check', records: [aStart({ startToken: START_TOKEN })], check: ended },
+  ];
+
+  it('(happy) 終わりのない記録と running の check → 走っている', () => {
+    expect(busyIn([aStart({ startToken: START_TOKEN })], running)).toBe(true);
+  });
+
+  it.each(quiet)('(boundary) $given → 走っていない', ({ records, check }) => {
+    expect(busyIn(records, check)).toBe(false);
+  });
+});
+
 describe('removeText', () => {
-  it('消したもの（ブランチ）・掃除した登録を言う', () => {
-    const id = '2-b';
+  const id = '2-b';
+  const branch = branchFor(id);
+
+  /** 未マージのブランチ 1 つだけを持つ掃除の結果 */
+  function keptBy(outcome: 'removed' | 'missing' | 'dirty') {
+    return removeText(id, {
+      outcome,
+      cleanup: { pruned: [], branches: [{ state: 'kept', branch, reason: 'unmerged' }] },
+    });
+  }
+
+  it('(happy) 消した worktree とブランチ → ブランチも消したと言う', () => {
     expect(
       removeText(id, {
         outcome: 'removed',
-        cleanup: { pruned: [], branches: [{ state: 'removed', branch: branchFor(id) }] },
+        cleanup: { pruned: [], branches: [{ state: 'removed', branch }] },
       }),
     ).toContain('ブランチも消した');
   });
 
-  it('残したもの（未マージは残す）を言う', () => {
-    const id = '2-b';
+  it.each([
+    {
+      given: '消した worktree',
+      outcome: 'removed' as const,
+      expected: 'ブランチは未マージなので残した',
+    },
+    {
+      given: '無い worktree',
+      outcome: 'missing' as const,
+      expected: `残したブランチ（未マージ）: ${branch}`,
+    },
+  ])('(boundary) $given と未マージのブランチ → 残したと言う', ({ outcome, expected }) => {
+    expect(keptBy(outcome)).toContain(expected);
+  });
+
+  it('(boundary) 変更が残る断りでも、掃除したものを言う', () => {
     expect(
       removeText(id, {
-        outcome: 'removed',
-        cleanup: {
-          pruned: [],
-          branches: [{ state: 'kept', branch: branchFor(id), reason: 'unmerged' }],
-        },
-      }),
-    ).toContain('ブランチは未マージなので残した');
-  });
-
-  it('ない登録でも掃除したものがあれば言う', () => {
-    expect(
-      removeText('2-b', {
-        outcome: 'missing',
-        cleanup: { pruned: ['/tmp/pi-consult/proj/2-b/wt'], branches: [] },
-      }),
-    ).toContain('登録を掃除した');
-  });
-
-  it('ない登録でも、残したブランチ（未マージ）を言う', () => {
-    const id = '2-b';
-    const branch = branchFor(id);
-    expect(
-      removeText(id, {
-        outcome: 'missing',
-        cleanup: { pruned: [], branches: [{ state: 'kept', branch, reason: 'unmerged' }] },
-      }),
-    ).toContain(`残したブランチ（未マージ）: ${branch}`);
-  });
-
-  it('変更が残る断りでも、掃除したものを言う', () => {
-    expect(
-      removeText('2-b', {
         outcome: 'dirty',
         cleanup: { pruned: [], branches: [{ state: 'removed', branch: 'consult/9-merged' }] },
       }),

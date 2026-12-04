@@ -90,18 +90,14 @@ function parseAction(
 }
 
 /**
- * その unit でサブエージェントが走っているか。
+ * その unit の記録だけで、サブエージェントが走っているかを決める（記録は読まない）。
  *
- * 記録（保存場所の日ごとのファイル）で見る: 同じ subagent に終わりの行があれば除き、なければ
- * `check`（既定は startToken があれば `ps` の `lstart`、なければ `pidAlive`）に渡す。
- * メインエージェントの記憶ではなく記録を見るので、reload をまたいだサブエージェントにも効く。
- *
- * session では絞らない。ワークツリーを守る側なので、他のセッションのサブエージェントが走っているワークツリーも消してはいけない。
+ * 同じ subagent に終わりの行があれば除き、なければ `check`（既定は startToken があれば `ps` の `lstart`、なければ `pidAlive`）に渡す。
+ * 記録の並びには依らない。session では絞らない（呼ぶ側が unit で絞る）。
  */
-export function runningIn(place: Place, id: string, now: Date, check?: CheckRecord): boolean {
+export function busyIn(records: readonly RunRecord[], check?: CheckRecord): boolean {
   const groups = new Map<string, RunRecord[]>();
-  const all = readRuns(place, { at: now }).filter((run) => run.worktree === id);
-  for (const run of all) {
+  for (const run of records) {
     const list = groups.get(run.subagent);
     if (list !== undefined) {
       list.push(run);
@@ -109,16 +105,31 @@ export function runningIn(place: Place, id: string, now: Date, check?: CheckReco
       groups.set(run.subagent, [run]);
     }
   }
-  for (const records of groups.values()) {
-    if (records.some((run) => run.ended !== undefined)) {
+  for (const runs of groups.values()) {
+    if (runs.some((run) => run.ended !== undefined)) {
       continue;
     }
-    const start = records[0];
+    const start = runs[0];
     if (start !== undefined && isRunning(start, check)) {
       return true;
     }
   }
   return false;
+}
+
+/**
+ * その unit でサブエージェントが走っているか。
+ *
+ * 記録（保存場所の日ごとのファイル）を読み、その unit の行だけを `busyIn` に渡す。
+ * メインエージェントの記憶ではなく記録を見るので、reload をまたいだサブエージェントにも効く。
+ *
+ * session では絞らない。ワークツリーを守る側なので、他のセッションのサブエージェントが走っているワークツリーも消してはいけない。
+ */
+export function runningIn(place: Place, id: string, now: Date, check?: CheckRecord): boolean {
+  return busyIn(
+    readRuns(place, { at: now }).filter((run) => run.worktree === id),
+    check,
+  );
 }
 
 function rowLine(row: WorktreeRow, busy: boolean): string {
