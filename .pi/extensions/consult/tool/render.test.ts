@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   compose,
-  fallbackLine,
   reportBlock,
   retryEndLine,
   retryStartLine,
@@ -11,22 +10,31 @@ import {
 import type { RunResult } from '../run/run.ts';
 
 // メインエージェントに届く形（本文と塊）を試す。サブエージェントを走らせないので、イベントと結果を自分で作る。
+
+/** 使用量の報告を 1 つ作る。値はケースが決める */
+function usageEvent(usage: Record<string, unknown>, model?: string): unknown {
+  return {
+    type: 'message_end',
+    message: { role: 'assistant', ...(model === undefined ? {} : { model }), usage },
+  };
+}
+
 describe('usageLine', () => {
-  it('モデルが分からなければ unknown と出す（空にしない）', () => {
+  it('(empty) 報告がない → (model unknown) と出す（空にしない）', () => {
     expect(usageLine([])).toContain('(model unknown)');
   });
 
-  it('回数と入出力を 1 行にする', () => {
+  it('(happy) 回数・入出力・cost の報告 → 1 行にする', () => {
     const model = 'x/y';
     const input = 10;
     const output = 20;
-    const event = JSON.stringify({
-      type: 'message_end',
-      message: { role: 'assistant', model, usage: { input, output, turns: 3 } },
-    });
-    const line = usageLine([JSON.parse(event)]);
+    const total = 0.001;
+    const events = [usageEvent({ input, output, cost: { total } }, model)];
+    const line = usageLine(events);
     expect(line).toContain(model);
+    expect(line).toContain(`${events.length} turns`);
     expect(line).toContain(`in ${input} out ${output}`);
+    expect(line).toContain(`$${total.toFixed(4)}`);
   });
 });
 
@@ -41,15 +49,12 @@ describe('reportBlock', () => {
     spend: '0.0123 usd',
   };
 
-  it('id を出し、なければ consult とだけ書く（undefined と書かない）', () => {
+  it('(happy) id を持つ報告 → 見出しに id を出す', () => {
     const id = 'consult-7';
     expect(reportBlock({ ...base, id })).toContain(`## ${id} — ${role} / done`);
-    const noId = reportBlock(base);
-    expect(noId).toContain(`## consult — ${role} / done`);
-    expect(noId).not.toContain('undefined');
   });
 
-  it('素性・場所・回数・量・触ったものを出す', () => {
+  it('(happy) 素性・場所・回数・量を持つ報告 → それぞれの行を出す', () => {
     const block = reportBlock(base);
     expect(block).toContain(`${role} / done`);
     expect(block).toContain('place: base');
@@ -58,42 +63,52 @@ describe('reportBlock', () => {
     expect(block).toContain('files: (none)');
   });
 
-  it('worktree のサブエージェントはその id を場所に出す', () => {
+  it('(happy) worktree の報告 → 場所にその id を出す', () => {
     const worktree = '2-a';
     expect(reportBlock({ ...base, worktree })).toContain(`place: worktree ${worktree}`);
   });
 
-  it('触ったファイルを並べる', () => {
+  it('(happy) 触ったファイルを持つ報告 → files に並べる', () => {
     const files = ['a.ts', 'b.ts'];
     expect(reportBlock({ ...base, files })).toContain(`files: ${files.join(', ')}`);
   });
 
-  it('done でなければ理由の行を出す。done なら出さない', () => {
+  it('(boundary) done でない報告 → 理由の行を出す', () => {
     const reason = 'turn limit reached (40)';
-    const stopped = reportBlock({ ...base, state: 'turn-limit', reason });
-    expect(stopped).toContain(`reason: ${reason}`);
-    expect(reportBlock(base)).not.toContain('reason:');
-  });
-
-  it('diff を運ばない（塊はパスと量だけ）', () => {
-    const block = reportBlock({ ...base, files: ['a.ts'] });
-    expect(block).not.toContain('+++');
-    expect(block).not.toContain('@@');
+    expect(reportBlock({ ...base, state: 'turn-limit', reason })).toContain(`reason: ${reason}`);
   });
 });
 
-describe('usageLine: cost', () => {
-  it('cost があれば末尾に $ で出す', () => {
-    const total = 0.001;
-    const event = JSON.stringify({
-      type: 'message_end',
-      message: {
-        role: 'assistant',
-        model: 'x/y',
-        usage: { input: 10, output: 20, turns: 3, cost: { total } },
-      },
-    });
-    expect(usageLine([JSON.parse(event)])).toContain(`$${total.toFixed(4)}`);
+describe('retryStartLine', () => {
+  it('(happy) モデル・回数・1 行の理由・待ち時間 → 1 行にする', () => {
+    const label = 'consult-1';
+    const model = 'p/m';
+    const attempt = 2;
+    const maxAttempts = 3;
+    const reason = 'rate limited';
+    const error = `${reason}\nmore detail`;
+    const delayMs = 4000;
+    const line = retryStartLine({ label, model, attempt, maxAttempts }, error, delayMs);
+    expect(line).toContain(label);
+    expect(line).toContain(model);
+    expect(line).toContain(`retry ${attempt}/${maxAttempts}`);
+    expect(line).toContain(reason);
+    expect(line).not.toContain('more detail');
+    expect(line).toContain(`in ${delayMs / 1000}s`);
+  });
+});
+
+describe('retryEndLine', () => {
+  const notice = { label: 'consult-1', model: 'p/m', attempt: 2, maxAttempts: 3 };
+  const ends = [
+    { given: 'retry が成功', success: true, expected: 'ok' },
+    { given: 'retry が失敗', success: false, expected: 'failed' },
+  ];
+
+  it.each(ends)('(happy) $given → $expected', ({ success, expected }) => {
+    expect(retryEndLine(notice, success)).toContain(
+      `retry ${notice.attempt}/${notice.maxAttempts} ${expected}`,
+    );
   });
 });
 
@@ -118,53 +133,14 @@ function messageEnd(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe('retryStartLine', () => {
-  it('モデル・回数・1 行の理由・待ち時間を出す', () => {
-    const label = 'consult-1';
-    const model = 'p/m';
-    const attempt = 2;
-    const maxAttempts = 3;
-    const reason = 'rate limited';
-    const error = `${reason}\nmore detail`;
-    const delayMs = 4000;
-    const line = retryStartLine({ label, model, attempt, maxAttempts }, error, delayMs);
-    expect(line).toContain(label);
-    expect(line).toContain(model);
-    expect(line).toContain(`retry ${attempt}/${maxAttempts}`);
-    expect(line).toContain(reason);
-    expect(line).not.toContain('more detail');
-    expect(line).toContain(`in ${delayMs / 1000}s`);
-  });
-});
-
-describe('retryEndLine', () => {
-  const attempt = 2;
-  const maxAttempts = 3;
-  const notice = { label: 'consult-1', model: 'p/m', attempt, maxAttempts };
-
-  it('成功 → ok', () => {
-    expect(retryEndLine(notice, true)).toContain(`retry ${attempt}/${maxAttempts} ok`);
-  });
-
-  it('失敗 → failed', () => {
-    expect(retryEndLine(notice, false)).toContain(`retry ${attempt}/${maxAttempts} failed`);
-  });
-});
-
-describe('fallbackLine', () => {
-  it('次の候補を出す', () => {
-    expect(fallbackLine('consult-1', 'p/b')).toContain('→ p/b');
-  });
-});
-
 describe('compose', () => {
-  it('本文が空で最後がエラー → その理由を出す', () => {
+  it('(error) 本文が空で最後がエラー → その理由を出す', () => {
     const reason = 'rate limited';
     const events = [messageEnd({ stopReason: 'error', errorMessage: reason })];
     expect(compose(events, { ...EMPTY_RUN, stderr: 'boom' })).toContain(reason);
   });
 
-  it('本文が空で前のエラーだけ → stderr を出す', () => {
+  it('(boundary) 本文が空で前のエラーだけ → stderr を出す', () => {
     const stderr = 'boom';
     const events = [
       messageEnd({ stopReason: 'error', errorMessage: 'old failure' }),

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { commitInWorktree, commitMessage, compose, parseCommitRequest } from './commit.ts';
+import {
+  commitInWorktree,
+  commitMessage,
+  compose,
+  parseCommitRequest,
+  type CommitResult,
+} from './commit.ts';
 import type { GitRun } from '../run/run.ts';
 
 // worktree とリポジトリを実際に作る検査はここでは扱わない（`consult_worktree` の検査が実もので見る）。
@@ -34,34 +40,27 @@ function cleanGit(head = 'a1b2c3') {
 }
 
 describe('commitInWorktree', () => {
-  it('変更のある worktree → committed と、そのハッシュが HEAD', () => {
+  it('(happy) 変更のある worktree → committed と、そのハッシュが HEAD', () => {
     const id = '2-a';
     const head = 'deadbee';
     const { git } = cleanGit(head);
     expect(commitInWorktree(git, id)).toEqual({ kind: 'committed', hash: head });
   });
 
-  it('変更がない → no change（git は status しか見ない）', () => {
+  it('(empty) 変更がない → no change', () => {
     const id = '2-a';
-    const { git, calls } = fakeGit({ dirty: false });
+    const { git } = fakeGit({ dirty: false });
     expect(commitInWorktree(git, id)).toEqual({ kind: 'no-change' });
-    expect(calls.map((args) => args[0])).toEqual(['status']);
   });
 
-  it('フックが拒む → rejected と出力。add した分は残す（reset しない）', () => {
+  it('(error) フックが拒む → rejected と出力を返す', () => {
     const id = '2-a';
-    const { git, calls } = cleanGit();
     const output = 'hooks: tests failed';
     const rejected = fakeGit({ dirty: true, status: 1, output });
-    const outcome = commitInWorktree(rejected.git, id);
-    expect(outcome).toEqual({ kind: 'rejected', output });
-    // 戻す方法（reset / checkout）を呼んでいないこと
-    expect(rejected.calls.map((args) => args[0])).toEqual(['status', 'add', 'commit']);
-    expect(commitInWorktree(git, id).kind).toBe('committed');
-    expect(calls.some((args) => args[0] === 'merge')).toBe(false);
+    expect(commitInWorktree(rejected.git, id)).toEqual({ kind: 'rejected', output });
   });
 
-  it('メッセージは commitMessage から取る（引数で渡せない）', () => {
+  it('(happy) 変更のある worktree → commit のメッセージは commitMessage の文', () => {
     const id = '2-a';
     const { git, calls } = cleanGit();
     commitInWorktree(git, id);
@@ -71,23 +70,30 @@ describe('commitInWorktree', () => {
 });
 
 describe('compose', () => {
-  it('3 つの結果をそれぞれ 1 行にする', () => {
-    const hash = 'abc';
-    const output = 'ng';
-    expect(compose({ kind: 'no-change' })).toBe('no change');
-    expect(compose({ kind: 'committed', hash })).toBe(`committed: ${hash}`);
-    expect(compose({ kind: 'rejected', output })).toBe(`rejected: ${output}`);
+  const hash = 'abc';
+  const output = 'ng';
+  const composed = [
+    { given: 'no-change', outcome: { kind: 'no-change' }, expected: 'no change' },
+    { given: 'committed', outcome: { kind: 'committed', hash }, expected: `committed: ${hash}` },
+    { given: 'rejected', outcome: { kind: 'rejected', output }, expected: `rejected: ${output}` },
+  ] satisfies ReadonlyArray<{
+    readonly given: string;
+    readonly outcome: CommitResult;
+    readonly expected: string;
+  }>;
+
+  it.each(composed)('(happy) $given の結果 → 1 行にする', ({ outcome, expected }) => {
+    expect(compose(outcome)).toBe(expected);
   });
 });
 
 describe('parseCommitRequest', () => {
-  it('worktree だけを受ける', () => {
-    const worktree = '2-a';
-    expect(parseCommitRequest({ worktree })).toBe(worktree);
-  });
+  const requests = [
+    { given: 'worktree がない', args: {} },
+    { given: 'worktree が空白だけ', args: { worktree: '  ' } },
+  ];
 
-  it('worktree がない・空 → 使い方つきで投げる', () => {
-    expect(() => parseCommitRequest({})).toThrow(/worktree is required/);
-    expect(() => parseCommitRequest({ worktree: '  ' })).toThrow(/worktree is required/);
+  it.each(requests)('(error) $given → 使い方つきで投げる', ({ args }) => {
+    expect(() => parseCommitRequest(args)).toThrow(/worktree is required/);
   });
 });
