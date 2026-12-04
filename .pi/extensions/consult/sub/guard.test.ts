@@ -55,7 +55,11 @@ describe('秘密のパス', () => {
     expect(judgeToolCall('read', { path: join(dir, path) }, dir)).toEqual({});
   });
 
-  it('(happy) bash の command 名（cat） → 止めない', () => {
+  it('(happy) README.md を読む → 通す', () => {
+    expect(judgeToolCall('read', { path: join(dir, 'README.md') }, dir)).toEqual({});
+  });
+
+  it('(happy) bash の command 名（ls） → 止めない', () => {
     expect(judgeToolCall('bash', { command: 'ls -la' }, dir)).toEqual({});
   });
 
@@ -89,19 +93,17 @@ describe('bash の展開', () => {
     expect(judgeToolCall('bash', { command: 'echo $PATH' }, dir)).toEqual({});
   });
 
-  it('(happy) README.md を読む → 通す', () => {
-    expect(judgeToolCall('read', { path: join(dir, 'README.md') }, dir)).toEqual({});
-  });
-
-  it('(happy) パスを取らない道具 → 通す', () => {
-    expect(judgeToolCall('web_search', { query: 'hello' }, dir)).toEqual({});
-  });
-
   it.each([
     { label: '空のパス', input: { path: '' } },
     { label: '引数が空', input: {} },
   ])('(empty) $label → 通す', ({ input }) => {
     expect(judgeToolCall('read', input, dir)).toEqual({});
+  });
+});
+
+describe('パスを取らない道具', () => {
+  it('(happy) web_search → 通す', () => {
+    expect(judgeToolCall('web_search', { query: 'hello' }, dir)).toEqual({});
   });
 });
 

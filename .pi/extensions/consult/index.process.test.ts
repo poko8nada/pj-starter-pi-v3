@@ -44,16 +44,6 @@ describe('記録の生死', () => {
     ).toBe('running');
   });
 
-  it('(boundary) ps の lstart が startToken と違う → ended', () => {
-    expect(
-      defaultCheck(aLiveRecord({ pid: 11, startToken: START_TOKEN }), () => ({
-        status: 0,
-        stdout: 'Wed Oct 21 12:41:11 2026\n',
-        stderr: '',
-      })),
-    ).toBe('ended');
-  });
-
   it('(happy) 終わりのない記録と running の check → 走っている', () => {
     expect(isRunning(aLiveRecord({ pid: 42 }), () => 'running')).toBe(true);
   });

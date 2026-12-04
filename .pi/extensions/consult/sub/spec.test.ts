@@ -107,7 +107,7 @@ describe('subagent-guard の引数', () => {
 describe('イベントの解析', () => {
   it('(happy) 各行 → イベントにする', () => {
     const events = parseEvents('{"type":"a"}\n{"type":"b"}\n');
-    expect(events).toHaveLength(2);
+    expect(events).toEqual([{ type: 'a' }, { type: 'b' }]);
   });
 
   it('(error) JSON でない行が混ざる → 捨てる', () => {

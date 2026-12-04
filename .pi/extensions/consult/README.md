@@ -192,7 +192,7 @@ A subagent that wrote its report but does not exit is stopped after 30 seconds o
 
 ## Sound
 
-Every 5 seconds the session's tick re-reads the record and hands the rows without a mark over one by one, adding one mark row for each handover. When a subagent of this session is still running (no end row and the `startToken` still matches, or an unreadable pid) or a finished report is still waiting for handover, consult plays `Tink` once — one timer and at most one sound per tick, however many subagents are running or waiting. The timer starts at `session_start` and runs until `session_shutdown` (`stopTick`); it does not stop itself when running subagents disappear. The timer keeps running while the sound is off (it just makes no sound). It is a signal for the person at the keyboard, and it plays in this process, so the subagent cannot see or control it.
+Every 5 seconds the session's tick re-reads the record and hands the rows without a mark over one by one, adding one mark row for each handover. When a subagent of this session is still running (no end row and the `startToken` still matches, or an unreadable pid), a report was handed over on this tick, or a finished report is still waiting for handover, consult plays `Tink` once — one timer and at most one sound per tick, however many subagents are running or waiting. The timer starts at `session_start` and runs until `session_shutdown` (`stopTick`); it does not stop itself when running subagents disappear. The timer keeps running while the sound is off (it just makes no sound). It is a signal for the person at the keyboard, and it plays in this process, so the subagent cannot see or control it.
 
 The sound is **on by default, and the setting lasts for this session only** (it is not written to `types.json`). `/consult-sound on` and `/consult-sound off` turn it on and off, and `/consult-sound` with no argument reports the current state. Nothing fails if `afplay` is missing.
 
@@ -235,6 +235,7 @@ pnpm test:run .pi/extensions/consult
 | `index.execution.test.ts` | the start and the fallback: the spawn, the install, the switch, one subagent end to end                                     |
 | `index.worktree.test.ts`  | the worktree operations and the real git contract: make, list, remove, clean                                                |
 | `tool/commit.test.ts`     | the commit face with a replaced git: its three answers                                                                      |
+| `tool/control.test.ts`    | the cancel and the list: by signal or pid, the startToken check                                                             |
 | `tool/subagents.test.ts`  | the list and the cancel: rows (`elapsed`, `lost`), the session filter, the read window                                      |
 | `tool/consult.test.ts`    | the background face with a fake API: the id, the completion row (no `sendMessage`), `modelNotifier`'s retry/switch warnings |
 | `tool/sound.test.ts`      | the sound: `playSound`, the player swap, nothing while off (the timer lives in `index.ts`)                                  |
@@ -242,6 +243,7 @@ pnpm test:run .pi/extensions/consult
 | `tool/run.test.ts`        | only the params check (`parseRunRequest`)                                                                                   |
 | `tool/worktree.test.ts`   | the worktree face: make, list, remove, a running subagent refused                                                           |
 | `view/notice.test.ts`     | the message view: the collapsed line and the expanded details                                                               |
+| `view/widget.test.ts`     | the widget: the role counts, the running line, the display                                                                  |
 
 Spawning a real `pi` is not covered; the demonstrations do that.
 

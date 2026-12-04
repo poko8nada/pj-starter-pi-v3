@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { aRunRecord } from '../consult.fixture.ts';
 import { deliveredKeys, isWaiting, parseRun, runKey, type RunRecord } from './log.ts';
 
-// 行の解析と、走行を指すキーの判定だけを試す。保存場所を読む I/O は入口（index.test.ts）が持つ。
+// 行の解析と、走行を指すキーの判定だけを試す。保存場所を読む I/O は入口（index.record.test.ts）が持つ。
 
 describe('行を記録にする', () => {
   it('(happy) 本体の欄を持つ行 → その欄がそのまま返る', () => {

@@ -427,7 +427,7 @@ describe('runOneSubagent', () => {
     expect(args).not.toContain(optionsToken);
   });
 
-  it('(happy) モデルの報告がない → 要求した候補で onModelEvent を埋める', async () => {
+  it('(happy) 再試行の行にモデルがない → 要求した候補で埋める', async () => {
     const { launch, children } = launchWithCapture();
     const candidate = 'p/candidate';
     const received: ModelEvent[] = [];

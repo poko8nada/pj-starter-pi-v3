@@ -140,7 +140,8 @@ export function showRunningOnce(input: {
 
 /**
  * 5 秒ごとに、まだ渡していない完了を 1 件ずつ渡す。
- * 走っているサブエージェントか、まだ渡していない完了があれば音を鳴らす。すでに動いていれば何もしない。
+ * 走っているサブエージェント、今回渡した完了、まだ渡していない完了のどれかがあれば音を鳴らす。
+ * すでに動いていれば何もしない。
  *
  * `flushPending` の失敗は捕まえ、次の tick に任せる。音の判定に失敗しても tick は止めない。
  */
@@ -309,7 +310,7 @@ export interface Wiring {
   readonly place: Place;
 }
 
-/** 配線を組み立てる入力。`env` は起動時の写しを渡す */
+/** 配線を組み立てる入力。`env` には起動時の環境を渡す */
 export interface WiringInput {
   readonly env: Readonly<NodeJS.ProcessEnv>;
   readonly cwd: string;
@@ -326,7 +327,7 @@ export interface WiringInput {
 /**
  * 起動時の env と cwd から、deps・launch・place を 1 回だけ組み立てる。
  *
- * env はここで写し取る。起動後に process.env が変わっても、launch.env には伝わらない。
+ * launch.env には起動時の env の写しが入る。起動後に process.env が変わっても伝わらない。
  */
 export function buildWiring(input: WiringInput): Wiring {
   const { env, cwd, git, spawn, spawnSync, now } = input;
@@ -334,7 +335,7 @@ export function buildWiring(input: WiringInput): Wiring {
   return { deps, launch: buildLaunch(env, spawn, spawnSync, now), place: placeOf(cwd, deps) };
 }
 
-/** session が始まったときの入口の仕事。前の実行を閉じ、知らせ、表示し、掃除して tick を始める */
+/** session が始まったときの入口の仕事。前の実行を閉じ、知らせ、表示し、渡し、掃除して tick を始める */
 function onSessionStart(
   pi: ExtensionAPI,
   ctx: ExtensionContext,

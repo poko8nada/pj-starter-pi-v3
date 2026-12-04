@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.ts';
 import { dayFile, dayName, placeFor, projectKey } from './place.ts';
 
-// 保存場所のパス計算だけを試す。ファイルを読む窓と掃除は入口（index.test.ts）が持つ。
+// 保存場所のパス計算だけを試す。ファイルを読む窓と掃除は入口（index.record.test.ts）が持つ。
 
 describe('保存場所の名前', () => {
   it('(happy) 同じ名前でパスが違う repo → 違う名前になる', () => {

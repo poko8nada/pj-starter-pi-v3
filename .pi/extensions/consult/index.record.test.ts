@@ -203,11 +203,13 @@ describe('まだ渡していない完了', () => {
     ]);
   });
 
-  it('(empty) 開始行と notice のない行 → どちらも返さない', () => {
+  it.each([
+    { label: '終わりのない開始行', run: aDoneRun({ subagent: 'consult-start', ended: undefined }) },
+    { label: 'notice のない終わりの行', run: aDoneRun({ subagent: 'consult-plain', ended: 1500 }) },
+  ])('(empty) $label → 返さない', ({ run }) => {
     const found = aPlace();
     const at = aAt();
-    appendRun(found, aDoneRun({ subagent: 'consult-start', ended: undefined }), at);
-    appendRun(found, aDoneRun({ subagent: 'consult-plain', ended: 1500 }), at);
+    appendRun(found, run, at);
     expect(pendingReports(found, { at, session: 'session-a' })).toEqual([]);
   });
 });

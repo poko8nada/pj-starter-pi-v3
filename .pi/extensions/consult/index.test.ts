@@ -373,6 +373,7 @@ describe('入口の配線', () => {
   it('(happy) 入口を呼ぶ → consult のレンダラーが 1 件登録される', () => {
     const { received } = fakeEntry();
     expect(received).toHaveLength(1);
+    expect(received[0]?.[0]).toBe('consult');
   });
 
   it('(happy) consult-status → 説明文を持つ', () => {
