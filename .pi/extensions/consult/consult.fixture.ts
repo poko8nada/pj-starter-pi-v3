@@ -141,5 +141,16 @@ export function aToolCall<T, C>(
   return [id, params, undefined, undefined, ctx];
 }
 
+/** サブエージェントが返す `message_end` を 1 つ作る。message の中身は上書きできる */
+export function messageEnd(overrides: Record<string, unknown> = {}): {
+  readonly type: 'message_end';
+  readonly message: Record<string, unknown>;
+} {
+  return {
+    type: 'message_end',
+    message: { role: 'assistant', content: [], usage: { input: 1, output: 1 }, ...overrides },
+  };
+}
+
 /** ps の開始時刻の固定値 */
 export const START_TOKEN = 'Wed Oct 21 12:41:12 2026';
