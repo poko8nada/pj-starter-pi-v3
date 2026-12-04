@@ -43,6 +43,7 @@ A Path in Affected that is still a placeholder is an error, since Files would ca
 One block per type, and two rounds in each.
 The types come from the badges in Files: A always, and B, C or D when a changed path is code, a test or a doc.
 A block's first viewpoint carries two lines, so that a viewpoint can hold more than one finding.
+The Review ends with the Confirmation: the verification and the findings.
 
 A part that is already there is not added again, and a move never removes one.
 `;

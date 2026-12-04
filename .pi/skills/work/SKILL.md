@@ -115,7 +115,9 @@ Steps:
 1. Make the change, following `rules/work.rules.md`.
    - **While implementing, follow the rules strictly.** If you do not comply, this issue will not be closed.
    - When the change adds, moves or drops a path, update `## Files` in the same Todo, its paths and its badges alike.
-2. If this Todo has a `_w/owner_` badge, show it and ask while the work moves: take the direction and the correction, and repeat until the owner agrees.
+2. If this Todo has a `_w/owner_` badge:
+   - **show it and ask while the work is moving step by step.**
+   - take the direction and the correction, and repeat until the owner agrees.
 3. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone.
    - `なし` when there is nothing.
    - If having `OutOfScope`, go to the `Out of scope` step. Otherwise can write `なし`.

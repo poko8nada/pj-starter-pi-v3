@@ -323,14 +323,31 @@ function todoShape(index: number): string {
 /**
  * レビューの塊を作る。
  * @param body issue の本文
- * @returns `## Review` から始まる塊。タイプは `## Files` のバッジで決まる
+ * @returns `## Review` から始まる塊。タイプは `## Files` のバッジで決まる。末尾に確認の塊を足す
  */
 function reviewBlock(body: string): string {
   const wanted = reviewTypes(body);
   const blocks = REVIEW_TYPES.filter((type) => wanted.includes(type.key)).map((type) =>
     typeBlock(type),
   );
-  return ['## Review', '', blocks.join('\n\n')].join('\n');
+  return ['## Review', '', blocks.join('\n\n'), '', confirmationBlock()].join('\n');
+}
+
+/**
+ * 確認の塊を作る。確認した方法と、見つかった不具合を分けて書く。
+ * @returns `### Confirmation` から始まる塊
+ */
+function confirmationBlock(): string {
+  return [
+    '### Confirmation',
+    '',
+    '1. Verification:',
+    '   - <確認した機能>: <どう見せたか、何が見えたか>',
+    '   - <確認した機能>: <どう見せたか、何が見えたか>',
+    '2. Findings:',
+    '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
+    '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
+  ].join('\n');
 }
 
 /**

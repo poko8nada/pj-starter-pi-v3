@@ -61,21 +61,11 @@ Steps:
 2. Report every one to the owner, and take their answer.
 3. Write the answer after the finding, where the shape leaves `: <Fixed|Rejected>`.
 4. Fix every finding that is `Fixed`.
-5. When the rounds fixed something, commit it:
-
-```bash
-git commit -F- <<'EOF'
-YYMMDD_NN review and fixed: <one liner description in English>
-<Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
-<Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
-...
-EOF
-```
 
 Notes:
 
 - A finding is fixed before the next round starts, so that the next round can check it.
-- Do not commit in a round. The commit comes once, after the last round of every type.
+- Do not commit in a round. The commit comes once, after the Confirmation.
 
 ## Confirmation with the owner
 
@@ -83,7 +73,8 @@ This part runs once, after the last round of every type.
 
 1. Explain the digest that this issue changed in chat.
    - Before going next step, **STOP** and ask the owner if having any questions or unknown.
-2. Perform agent-led verification of ACTUAL feature, and let it see the result to the owner.
+2. Perform agent-led verification of ACTUAL feature. Explain every verification BEFORE agent do it.
+   - **The agent performs the verification, while the owner determines correctness.**
    - A "feature" refers not to the outcome of an issue's intent, **but to the WHOLE ACTUAL functionality by the changes introduced.**
    - A passing test is not a substitute for the confirmation of the owner.
    - Demonstrating to the owner that a feature is currently working, or that it has worked.
@@ -98,12 +89,24 @@ This part runs once, after the last round of every type.
      2. Prepare mocks and data that simulate the real thing, run it in a simulated manner, and check the results.
      3. Create a one-time script and check the results.
      4. Read through the changed part and explain why the change does not prevent the function from functioning.
-4. Verify each function one by one.
+4. **Verify each function one by one**.
    1. explain how you demonstrate the function first.
    2. Demonstrate the function. (Do NOT remove anything before confirming)
    3. Ask the owner if the function is working as expected.
-5. Remove what the check made for itself.
-6. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
+5. Write the confirmation into `### Confirmation`
+   - Decide and fix every finding as the Round Loop's Verdict does.
+   - When this review fixed something, commit it once:
+   ```bash
+   git commit -F- <<'EOF'
+   YYMMDD_NN review and fixed: <one liner description in English>
+   <Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
+   <Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
+   ...
+   Confirmation: <what the confirmation found and fixed, in Japanese>
+   EOF
+   ```
+6. Remove what the check made for itself.
+7. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
 
 ```bash
 git commit -F- <<'EOF'
@@ -112,3 +115,26 @@ EOF
 ```
 
 Notes: An issue with a finding still open does not become `done`.
+
+## Related issues
+
+This part runs once, after the issue is done.
+
+Steps:
+
+1. List the issues in `01not_yet`, and take the ones whose `## Scope` or `## Affected` this issue's change reaches.
+2. Read each in full, and compare it with the code this issue left: the numbers, the paths, the file layout, and the facts the change made stale.
+3. Update the parts that are stale, in the shape the issue already holds.
+   - It does not change the issue's purpose, its scope, or its split.
+4. Let the owner read the updates. Ask "anything else ?" until the owner says nothing such as "ok, go next".
+5. Commit them:
+
+```bash
+git commit -F- <<'EOF'
+issue updated: <one liner description in English>
+<YYMMDD_NN> <日本語タイトル>
+...
+EOF
+```
+
+Notes: An issue the change does not reach stays as it is, and nothing is committed for it.

@@ -145,12 +145,29 @@ describe('reviewTypes', () => {
 });
 
 describe('addReview', () => {
-  it('(happy) A だけ → Structure の 2 ラウンド', () => {
+  it('(happy) A だけ → Structure の 2 ラウンドと確認の塊', () => {
     const lines = addReview(withFiles(['src/a.ts'])).split('\n');
-    expect(lines.filter((line) => line.startsWith('### '))).toEqual(['### A. Structure']);
+    expect(lines.filter((line) => line.startsWith('### '))).toEqual([
+      '### A. Structure',
+      '### Confirmation',
+    ]);
     expect(lines.filter((line) => line.startsWith('#### Round '))).toEqual([
       '#### Round 1',
       '#### Round 2',
+    ]);
+  });
+
+  it('(happy) 確認の塊 → 確認した方法と、見つかった不具合の 2 観点', () => {
+    const lines = addReview(withFiles(['src/a.ts'])).split('\n');
+    const start = lines.indexOf('### Confirmation');
+    expect(lines.slice(start + 1, start + 8)).toEqual([
+      '',
+      '1. Verification:',
+      '   - <確認した機能>: <どう見せたか、何が見えたか>',
+      '   - <確認した機能>: <どう見せたか、何が見えたか>',
+      '2. Findings:',
+      '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
+      '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
     ]);
   });
 
