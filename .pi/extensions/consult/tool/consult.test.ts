@@ -230,7 +230,7 @@ describe('run', () => {
     expect(textOf(result)).toContain('started: consult-1');
   });
 
-  it('記録の窓は now で決まる → 今日の consult-3 を 3 日前の now では数えない', async () => {
+  it('記録の範囲は now で決まる → 今日の consult-3 を 3 日前の now では数えない', async () => {
     const { pi } = fakePi();
     const { run: runner } = deferredRunner();
     const threeDaysAgo = new Date();

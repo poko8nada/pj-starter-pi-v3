@@ -276,7 +276,7 @@ describe('createSubagentsTool', () => {
     expect(text).not.toContain(second);
   });
 
-  it('list は host.now() の窓を読む → 今日の記録を 3 日前の時計では出さない', async () => {
+  it('list は host.now() の範囲を読む → 今日の記録を 3 日前の時計では出さない', async () => {
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
     const found = withLog(
@@ -295,7 +295,7 @@ describe('createSubagentsTool', () => {
     const subagent = 'consult-old';
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-    // 2 日より長く走るサブエージェントは窓の外に出る（受け入れる限界）
+    // 2 日より長く走るサブエージェントは範囲の外に出る（受け入れる限界）
     const found = withLog([record({ subagent, pid: process.pid })], threeDaysAgo);
     const { host } = fakeHost(found);
     const args: SubagentsArgs = aToolCall({ action: 'list' }, { cwd: tempDir() });

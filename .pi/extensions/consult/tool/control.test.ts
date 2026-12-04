@@ -155,7 +155,7 @@ describe('controlSubagent: cancel', () => {
     expect(outcome.text).toContain('another session');
   });
 
-  it('now が窓を決める → 3 日前の記録は今日の now では見えない', () => {
+  it('now が範囲を決める → 3 日前の記録は今日の now では見えない', () => {
     const found = placeFor(tempDir(), tempDir());
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);

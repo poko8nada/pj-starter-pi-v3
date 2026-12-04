@@ -46,7 +46,7 @@ export function dayFile(place: Place, at: Date): string {
 const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/;
 
 /**
- * 読む窓の中にあるファイルだけを、新しい順に返す。
+ * 読む範囲の中にあるファイルだけを、新しい順に返す。
  *
  * `days: 2` なら今日と昨日の 2 件。保存場所がなければ `[]`。
  */

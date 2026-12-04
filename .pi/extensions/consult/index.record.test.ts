@@ -214,7 +214,7 @@ describe('まだ渡していない完了', () => {
   });
 });
 
-describe('保存場所の窓と古いファイル', () => {
+describe('読む範囲と古いファイル', () => {
   it('(happy) 今日と昨日のファイル → 新しい順に返す', () => {
     const place = placeFor(tempDir(), tempDir());
     mkdirSync(place.dir, { recursive: true });
@@ -237,7 +237,7 @@ describe('保存場所の窓と古いファイル', () => {
     ]);
   });
 
-  it('(empty) 保存場所がない → 窓も古いファイルも空', () => {
+  it('(empty) 保存場所がない → 読む範囲のファイルも古いファイルも空', () => {
     const place = placeFor(tempDir(), tempDir());
     const at = new Date(2026, 9, 10);
     expect(windowFiles(place, at, 2)).toEqual([]);

@@ -230,7 +230,7 @@ describe('consult_worktree', () => {
     expect(outcome.details['outcome']).toBe('removed');
   });
 
-  it('now が窓を決める → 今日の開始行を 3 日前の now では走っていないと見る', async () => {
+  it('now が範囲を決める → 今日の開始行を 3 日前の now では走っていないと見る', async () => {
     const { dir } = repo();
     const fake = createWorktreeGit();
     const deps = depsFor(fake);

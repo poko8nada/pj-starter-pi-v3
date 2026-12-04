@@ -81,7 +81,7 @@ export function readCursor(place: Place, session: string): Cursor | undefined {
 /**
  * 古い欄を消す。`ended` が `at` から `keepDays` 日より前の session の欄を落とす。
  *
- * 残す側（ちょうど `keepDays` 日前）は消さない。一覧に欄が残っていても、記録が窓の外に行けば
+ * 残す側（ちょうど `keepDays` 日前）は消さない。一覧に欄が残っていても、記録が範囲の外に行けば
  * 未読にはならないので、これは保存場所を小さく保つ掃除でしかない。
  */
 export function pruneCursors(place: Place, at: Date, keepDays: number): void {

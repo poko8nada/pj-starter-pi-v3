@@ -6,7 +6,7 @@
  * 前のサブエージェントを思い出せる。保存場所はリポジトリから決まる固定の場所なので、記憶を持たない。
  *
  * 追記は 1 行単位。途中で落ちても、その前の行は残る。読む側は壊れた行を飛ばす。
- * 読む幅は今日と昨日の 2 ファイル（`RECORD_DAYS`）。掃除は 30 日より古いものを消す。
+ * 読む範囲は今日と昨日の 2 ファイル（`RECORD_DAYS`）。掃除は 30 日より古いものを消す。
  */
 
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ import type { SubagentState } from './run.ts';
 import { dayFile, windowFiles, type Place } from './place.ts';
 import { checkPid, type Liveness, type PsRun } from './proc.ts';
 
-/** 読む窓の日数（今日と昨日） */
+/** 読む範囲の日数（今日と昨日） */
 export const RECORD_DAYS = 2;
 
 /** 残す日数。起動の掃除がこれより古いファイルを消す */
@@ -49,7 +49,7 @@ export interface RunRecord {
   readonly delivered?: number;
 }
 
-/** 読む幅。`days` を省けば `RECORD_DAYS` */
+/** 読む範囲。`days` を省けば `RECORD_DAYS` */
 export interface ReadScope {
   readonly session?: string;
   readonly days?: number;
@@ -163,7 +163,7 @@ function isPaths(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((path) => typeof path === 'string');
 }
 
-/** 保存場所の窓の中の記録を、始まった順に返す */
+/** 保存場所の記録から、scope の範囲にあるものを始まった順に返す */
 export function readRuns(place: Place, scope: ReadScope): RunRecord[] {
   const files = windowFiles(place, scope.at, scope.days ?? RECORD_DAYS);
   const records: RunRecord[] = [];
@@ -191,7 +191,7 @@ export function readRuns(place: Place, scope: ReadScope): RunRecord[] {
 /**
  * その session の、走っているサブエージェントの行だけを返す。
  *
- * `readRuns` の窓を `scope` で切り、subagent ごとにまとめる。同じ subagent に `ended` の行が
+ * `readRuns` の範囲を `scope` で切り、subagent ごとにまとめる。同じ subagent に `ended` の行が
  * 1 つでもあれば終わり（事故の形でも走っていない）。なければ開始行を `check` に渡し、
  * `ended` 以外を返す。音の述語と、前のセッションのサブエージェントの告知が読む。
  */
