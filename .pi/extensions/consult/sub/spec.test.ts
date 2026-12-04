@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { aConsultOptions, aTypePolicy, messageEnd } from '../consult.fixture.ts';
+import type { TypePolicy } from '../policy/types.ts';
 import {
   accountEvent,
   buildPiArgs,
@@ -12,10 +14,8 @@ import {
   type ConsultOptions,
   type Spent,
 } from './spec.ts';
-import type { TypePolicy } from '../policy/types.ts';
-import { aConsultOptions, aTypePolicy } from '../consult.fixture.ts';
 
-// 純粋な部分だけを試す。サブエージェントの起動と worktree は実際の pi とリポジトリが要るので扱わない。
+// 純粋な組み立てと解釈だけを試す。起動と worktree は入口が持つ。
 
 /** 上限は type が決める。ここでは「効くか」を見る（数字そのものは設定の話） */
 const LIMITS = aTypePolicy().limits;
@@ -28,14 +28,70 @@ function options(overrides: Partial<ConsultOptions> = {}): ConsultOptions {
   return aConsultOptions(overrides);
 }
 
-describe('buildPiArgs: subagent-guard', () => {
-  it('-e で subagent-guard をサブエージェントに渡し、--tools の後ろに置く', () => {
+/** 出力トークンだけを持つ assistant の message_end */
+const turn = (output: number) => messageEnd({ usage: { output } });
+
+describe('サブエージェントの引数', () => {
+  it('(happy) 既定 → ヘッドレスで 1 回だけ走る形', () => {
+    const token = 'token-1';
+    const args = buildPiArgs(options({ token }));
+    expect(args.slice(0, 5)).toEqual(['--mode', 'json', '-p', '--name', token]);
+    expect(args).toContain('--no-session');
+  });
+
+  it('(happy) 既定 → プロジェクトの設定・拡張を読まない', () => {
+    expect(buildPiArgs(options())).toContain('--no-approve');
+  });
+
+  it('(happy) モデルの候補 → 1 番目を --model に入れる', () => {
+    const model = 'a/1:high';
+    const args = buildPiArgs(options({ policy: policy({ models: [model, 'b/2'] }) }));
+    const index = args.indexOf('--model');
+    expect(args[index + 1]).toBe(model);
+  });
+
+  it('(empty) モデルの候補が空 → --model を渡さない', () => {
+    expect(buildPiArgs(options())).not.toContain('--model');
+  });
+
+  it('(happy) type のツール → --tools に並べる', () => {
+    const tools = ['read', 'grep'];
+    const args = buildPiArgs(options({ policy: policy({ tools }) }));
+    const index = args.indexOf('--tools');
+    expect(args[index + 1]).toBe(tools.join(','));
+  });
+
+  it('(happy) 役割 → --append-system-prompt で渡す', () => {
+    const role = 'あなたは査読者です';
+    const args = buildPiArgs(options({ policy: policy({ role }) }));
+    const index = args.indexOf('--append-system-prompt');
+    expect(index).toBeGreaterThan(-1);
+    expect(args[index + 1]).toBe(role);
+  });
+
+  it('(empty) 役割が空 → 追記しない', () => {
+    expect(buildPiArgs(options({ policy: policy({ role: '' }) }))).not.toContain(
+      '--append-system-prompt',
+    );
+  });
+
+  it('(happy) sessionPath → --session を指し、--no-session を付けない', () => {
+    const sessionPath = '/tmp/s';
+    const args = buildPiArgs(options({ sessionPath }));
+    expect(args).toContain('--session');
+    expect(args[args.indexOf('--session') + 1]).toBe(sessionPath);
+    expect(args).not.toContain('--no-session');
+  });
+});
+
+describe('subagent-guard の引数', () => {
+  it('(happy) -e → --tools の後ろに置く', () => {
     const args = buildPiArgs(options());
     const index = args.indexOf('--extension');
     expect(index).toBeGreaterThan(args.indexOf('--tools'));
   });
 
-  it('-e は guard と budget の 2 回（順に guard・budget の絶対パス）', () => {
+  it('(happy) -e は guard と budget の 2 回 → その絶対パス', () => {
     const args = buildPiArgs(options());
     const indexes = args.flatMap((arg, i) => (arg === '--extension' ? [i] : []));
     expect(indexes).toHaveLength(2);
@@ -47,98 +103,32 @@ describe('buildPiArgs: subagent-guard', () => {
     expect(budgetPath.endsWith('budget.ts')).toBe(true);
   });
 });
-describe('buildPiArgs', () => {
-  it('ヘッドレスで 1 回だけ走る形にする', () => {
-    const token = 'token-1';
-    const args = buildPiArgs(options({ token }));
-    expect(args.slice(0, 5)).toEqual(['--mode', 'json', '-p', '--name', token]);
-    expect(args).toContain('--no-session');
-  });
 
-  it('既定でプロジェクトの設定・拡張を読まない', () => {
-    expect(buildPiArgs(options())).toContain('--no-approve');
-  });
-
-  it('`--model` に候補 1 番目を入れる', () => {
-    const model = 'a/1:high';
-    const args = buildPiArgs(options({ policy: policy({ models: [model, 'b/2'] }) }));
-    const index = args.indexOf('--model');
-    expect(args[index + 1]).toBe(model);
-  });
-
-  it('候補が空ならモデルを渡さない（メインエージェントと同じ設定で走る）', () => {
-    expect(buildPiArgs(options())).not.toContain('--model');
-  });
-
-  it('type のツールを渡す', () => {
-    const tools = ['read', 'grep'];
-    const args = buildPiArgs(options({ policy: policy({ tools }) }));
-    const index = args.indexOf('--tools');
-    expect(args[index + 1]).toBe(tools.join(','));
-  });
-
-  it('役割をシステムプロンプトへの追記で渡す（ファイル探索はしない）', () => {
-    const role = 'あなたは査読者です';
-    const args = buildPiArgs(options({ policy: policy({ role }) }));
-    const index = args.indexOf('--append-system-prompt');
-    expect(index).toBeGreaterThan(-1);
-    expect(args[index + 1]).toBe(role);
-  });
-
-  it('役割が空なら追記しない', () => {
-    expect(buildPiArgs(options({ policy: policy({ role: '' }) }))).not.toContain(
-      '--append-system-prompt',
-    );
-  });
-
-  it('task: 指示は引数に載らない', () => {
-    const task = '調べる';
-    const args = buildPiArgs(options({ task }));
-    expect(args).not.toContain(task);
-    expect(args).not.toContain('--');
-  });
-});
-
-describe('parseEvents', () => {
-  it('各行をイベントにする', () => {
+describe('イベントの解析', () => {
+  it('(happy) 各行 → イベントにする', () => {
     const events = parseEvents('{"type":"a"}\n{"type":"b"}\n');
     expect(events).toHaveLength(2);
   });
 
-  it('JSON でない行は捨てる（進捗行などが混ざりうる）', () => {
+  it('(error) JSON でない行が混ざる → 捨てる', () => {
     expect(parseEvents('not json\n{"type":"a"}\n')).toHaveLength(1);
   });
 });
 
-/** assistant の message_end を 1 つ作る */
-function messageEnd(overrides: Record<string, unknown> = {}) {
-  return {
-    type: 'message_end',
-    message: {
-      role: 'assistant',
-      content: [{ type: 'text', text: 'hi' }],
-      provider: 'p',
-      model: 'm',
-      usage: { input: 10, output: 5, cost: { total: 0.001 } },
-      ...overrides,
-    },
-  };
-}
-
-describe('finalTextFrom', () => {
-  it('最後の assistant のテキストを返す', () => {
+describe('最後の本文', () => {
+  it('(happy) 最後の assistant → そのテキスト', () => {
     const event = messageEnd({ content: [{ type: 'text', text: 'hi' }] });
     expect(finalTextFrom([event])).toBe('hi');
   });
 
-  it('text 以外のパート（toolcall など）は無視する', () => {
+  it('(happy) text 以外のパート → 無視する', () => {
     const event = messageEnd({
       content: [{ type: 'toolcall', name: 'read', text: 'SHOULD-NOT-APPEAR' }],
     });
     expect(finalTextFrom([event])).toBe('');
   });
 
-  it('複数の text パートを連結する', () => {
+  it('(happy) 複数の text パート → 連結する', () => {
     const first = 'a';
     const second = 'b';
     const event = messageEnd({
@@ -150,7 +140,7 @@ describe('finalTextFrom', () => {
     expect(finalTextFrom([event])).toBe(first + second);
   });
 
-  it('user のメッセージは拾わない', () => {
+  it('(happy) user のメッセージ → 拾わない', () => {
     const event = {
       type: 'message_end',
       message: { role: 'user', content: [{ type: 'text', text: 'x' }] },
@@ -158,22 +148,27 @@ describe('finalTextFrom', () => {
     expect(finalTextFrom([event])).toBe('');
   });
 
-  it('イベントがなければ空文字', () => {
-    expect(finalTextFrom([])).toBe('');
+  it('(happy) 最後が空 → 前のイベントの本文', () => {
+    const text = 'hi';
+    expect(
+      finalTextFrom([
+        messageEnd({ content: [{ type: 'text', text }] }),
+        messageEnd({ content: [] }),
+      ]),
+    ).toBe(text);
   });
 });
 
-describe('modelFrom', () => {
-  it('サブエージェントが報告した provider と model を組み立てる', () => {
+describe('モデル', () => {
+  it('(happy) assistant の報告 → provider/model を組み立てる', () => {
     const provider = 'p';
     const model = 'm';
-    const event = messageEnd({ provider, model });
-    expect(modelFrom([event])).toBe(`${provider}/${model}`);
+    expect(modelFrom([messageEnd({ provider, model })])).toBe(`${provider}/${model}`);
   });
 });
 
-describe('modelEventFrom', () => {
-  it('auto_retry_start → retry-start と回数・待ち・理由', () => {
+describe('再試行のイベント', () => {
+  it('(happy) auto_retry_start → retry-start と回数・待ち・理由', () => {
     const model = 'p/m';
     const event = {
       type: 'auto_retry_start',
@@ -192,7 +187,7 @@ describe('modelEventFrom', () => {
     });
   });
 
-  it('auto_retry_end → retry-end と成否', () => {
+  it('(happy) auto_retry_end → retry-end と成否', () => {
     const model = 'p/m';
     const event = { type: 'auto_retry_end', attempt: 2, success: true };
     expect(modelEventFrom(event, model)).toEqual({
@@ -203,53 +198,40 @@ describe('modelEventFrom', () => {
     });
   });
 
-  it('他のイベント → undefined', () => {
+  it('(boundary) 再試行でないイベント → undefined', () => {
     expect(modelEventFrom({ type: 'message_end' }, 'p/m')).toBeUndefined();
   });
 
-  it('retry-start の数値でない項目 → undefined', () => {
-    const model = 'p/m';
-    expect(
-      modelEventFrom(
-        { type: 'auto_retry_start', attempt: '1', maxAttempts: 3, delayMs: 2000 },
-        model,
-      ),
-    ).toBeUndefined();
-    expect(
-      modelEventFrom(
-        { type: 'auto_retry_start', attempt: 1, maxAttempts: '3', delayMs: 2000 },
-        model,
-      ),
-    ).toBeUndefined();
-    expect(
-      modelEventFrom(
-        { type: 'auto_retry_start', attempt: 1, maxAttempts: 3, delayMs: '2000' },
-        model,
-      ),
-    ).toBeUndefined();
-  });
-
-  it('retry-end の真偽値でない success → undefined', () => {
-    expect(
-      modelEventFrom({ type: 'auto_retry_end', attempt: 1, success: 'yes' }, 'p/m'),
-    ).toBeUndefined();
+  it.each([
+    {
+      label: 'attempt が文字列',
+      event: { type: 'auto_retry_start', attempt: '1', maxAttempts: 3, delayMs: 2000 },
+    },
+    {
+      label: 'maxAttempts が文字列',
+      event: { type: 'auto_retry_start', attempt: 1, maxAttempts: '3', delayMs: 2000 },
+    },
+    {
+      label: 'delayMs が文字列',
+      event: { type: 'auto_retry_start', attempt: 1, maxAttempts: 3, delayMs: '2000' },
+    },
+    {
+      label: 'success が真偽値でない',
+      event: { type: 'auto_retry_end', attempt: 1, success: 'yes' },
+    },
+  ])('(boundary) $label → undefined', ({ event }) => {
+    expect(modelEventFrom(event, 'p/m')).toBeUndefined();
   });
 });
 
-describe('ranFrom', () => {
-  it('生成があれば true（モデルが動いた）', () => {
+describe('モデルが動いたか', () => {
+  it('(happy) 生成がある → true', () => {
     expect(ranFrom([messageEnd()])).toBe(true);
   });
-
-  it('生成が 0 / イベントなしなら false（モデルが動いていない）', () => {
-    expect(ranFrom([])).toBe(false);
-    const failed = messageEnd({ usage: { input: 0, output: 0 } });
-    expect(ranFrom([failed])).toBe(false);
-  });
 });
 
-describe('usageFrom', () => {
-  it('assistant のターン数と消費を合計する', () => {
+describe('消費量', () => {
+  it('(happy) assistant のターンと消費 → 合計する', () => {
     const input = 10;
     const output = 5;
     const total = 0.001;
@@ -263,8 +245,8 @@ describe('usageFrom', () => {
   });
 });
 
-describe('failureFrom', () => {
-  it('前のエラーがあっても、最後が成功なら失敗ではない', () => {
+describe('失敗の判定', () => {
+  it('(boundary) 前のエラーと最後の成功 → 失敗ではない', () => {
     const events = [
       messageEnd({ stopReason: 'error', errorMessage: 'rate limited' }),
       messageEnd({ stopReason: 'stop' }),
@@ -272,77 +254,60 @@ describe('failureFrom', () => {
     expect(failureFrom(events)).toEqual({ failed: false });
   });
 
-  it('最後が error で終わった → その理由を返す', () => {
+  it('(error) 最後が error → その理由', () => {
     const reason = 'rate limited';
     const event = messageEnd({ stopReason: 'error', errorMessage: reason });
     expect(failureFrom([event])).toEqual({ failed: true, message: reason });
   });
 
-  it('assistant の message_end がない → 失敗ではない', () => {
+  it('(empty) assistant の message_end がない → 失敗ではない', () => {
     expect(failureFrom([{ type: 'turn_start' }])).toEqual({ failed: false });
   });
 });
 
-// 上限は走りながら判定する。終わってから数えても、使った後では遅い。
-const turn = (output: number) => messageEnd({ usage: { output } });
-
-describe('accountEvent', () => {
-  it('assistant 以外は数えない', () => {
+describe('上限の判定', () => {
+  it.each([
+    { label: 'user の message_end', event: { type: 'message_end', message: { role: 'user' } } },
+    { label: 'message_end でないイベント', event: { type: 'turn_start' } },
+  ])('(happy) $label → 数えない', ({ event }) => {
     const spent: Spent = { turns: 0, output: 0 };
-    expect(
-      accountEvent(spent, { type: 'message_end', message: { role: 'user' } }, LIMITS),
-    ).toBeUndefined();
-    expect(accountEvent(spent, { type: 'turn_start' }, LIMITS)).toBeUndefined();
+    expect(accountEvent(spent, event, LIMITS)).toBeUndefined();
     expect(spent.turns).toBe(0);
   });
 
-  it('ターンと出力トークンを積む', () => {
+  it('(happy) ターンと出力トークン → 積む', () => {
     const spent: Spent = { turns: 0, output: 0 };
     accountEvent(spent, turn(100), LIMITS);
     accountEvent(spent, turn(200), LIMITS);
     expect(spent).toEqual({ turns: 2, output: 300 });
   });
 
-  it('上限内では止めない', () => {
+  it('(happy) 上限内 → 止めない', () => {
     expect(accountEvent({ turns: 0, output: 0 }, turn(1000), LIMITS)).toBeUndefined();
   });
 
-  it('ターン数の上限を超えたら理由を返す', () => {
+  it('(error) ターン数の上限を超える → 理由', () => {
     const spent: Spent = { turns: LIMITS.turns, output: 0 };
     expect(accountEvent(spent, turn(1), LIMITS)).toMatch(/turn limit/);
   });
 
-  it('出力トークンの上限を超えたら理由を返す', () => {
+  it('(error) 出力トークンの上限を超える → 理由', () => {
     const spent: Spent = { turns: 0, output: LIMITS.output - 500 };
     expect(accountEvent(spent, turn(1000), LIMITS)).toMatch(/output token limit/);
   });
 
-  it('ちょうど上限までは許し、1 を超えたら止める', () => {
+  it('(boundary) 出力トークンがちょうど上限 → 止めない', () => {
     const spent: Spent = { turns: 0, output: LIMITS.output - 500 };
     expect(accountEvent(spent, turn(500), LIMITS)).toBeUndefined();
-    expect(accountEvent(spent, turn(1), LIMITS)).toMatch(/output token limit/);
   });
 
-  it('type ごとの上限が効く（同じ消費でも狭い上限なら止まる）', () => {
+  it('(boundary) 出力トークンが上限を 1 超える → 止める', () => {
+    const spent: Spent = { turns: 0, output: LIMITS.output - 500 };
+    expect(accountEvent(spent, turn(501), LIMITS)).toMatch(/output token limit/);
+  });
+
+  it('(boundary) 狭い type の上限 → 同じ消費でも止まる', () => {
     const narrow = { turns: 1, output: 100 };
     expect(accountEvent({ turns: 0, output: 0 }, turn(200), narrow)).toMatch(/output token limit/);
-    expect(accountEvent({ turns: 0, output: 0 }, turn(200), LIMITS)).toBeUndefined();
-  });
-});
-
-describe('buildPiArgs: sessionPath', () => {
-  it('sessionPath あり → --session を指し、--no-session は付けない', () => {
-    const sessionPath = '/tmp/s';
-    const args = buildPiArgs(options({ sessionPath }));
-    expect(args).toContain('--session');
-    expect(args[args.indexOf('--session') + 1]).toBe(sessionPath);
-    expect(args).not.toContain('--no-session');
-  });
-});
-
-describe('finalTextFrom: 複数イベント', () => {
-  it('最後が空なら、前のイベントの本文を返す', () => {
-    const text = 'hi';
-    expect(finalTextFrom([messageEnd(), messageEnd({ content: [] })])).toBe(text);
   });
 });

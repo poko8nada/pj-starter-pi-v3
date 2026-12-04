@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TurnEndEventResult } from '@earendil-works/pi-coding-agent';
 import budgetDefault, {
   LAST_TURN_MESSAGE,
@@ -9,7 +9,7 @@ import budgetDefault, {
   type BudgetPiPort,
 } from './budget.ts';
 
-// ここは「いつ促すか」だけを試す。サブエージェントを実際に走らせるのはメインエージェントの役目（consult の道具の検査が扱う）。
+// いつ促すかだけを試す。サブエージェントを実際に走らせるのはメインエージェントの役目。
 
 function aBudgetPi(
   register: (pi: BudgetPiPort) => void,
@@ -24,28 +24,37 @@ function aBudgetPi(
   return () => handler;
 }
 
-describe('lastTurn', () => {
-  it('有効な上限 → 上限-2 番', () => {
+describe('促すターンを決める', () => {
+  it('(happy) 上限 40 → 38 番', () => {
     expect(lastTurn(40)).toBe(38);
   });
 
-  it('lastTurn: (boundary) 上限なし・1 → 何もしない', () => {
-    expect(lastTurn(undefined)).toBeUndefined();
-    expect(lastTurn(1)).toBeUndefined();
+  it.each([
+    { label: '上限なし', turns: undefined },
+    { label: '上限 1', turns: 1 },
+  ])('(boundary) $label → 何もしない', ({ turns }) => {
+    expect(lastTurn(turns)).toBeUndefined();
   });
 });
 
-describe('turnsFrom', () => {
-  it('turnsFrom: (empty) 空・数でない・0 以下 → undefined', () => {
-    expect(turnsFrom(undefined)).toBeUndefined();
-    expect(turnsFrom('')).toBeUndefined();
-    expect(turnsFrom('たくさん')).toBeUndefined();
-    expect(turnsFrom('0')).toBeUndefined();
+describe('env の上限を読む', () => {
+  it.each([
+    { label: 'undefined', value: undefined },
+    { label: '空文字', value: '' },
+  ])('(empty) 上限が $label → undefined', ({ value }) => {
+    expect(turnsFrom(value)).toBeUndefined();
   });
+
+  it.each([{ value: 'たくさん' }, { value: '0' }, { value: '-1' }])(
+    '(error) 上限 $value が正の整数でない → undefined',
+    ({ value }) => {
+      expect(turnsFrom(value)).toBeUndefined();
+    },
+  );
 });
 
-describe('nudge', () => {
-  it('促しの番号 → custom_message を 1 つ提案し、1 ターン続ける', () => {
+describe('促しの文', () => {
+  it('(happy) 促しの番号 → custom_message を 1 つ提案し、1 ターン続ける', () => {
     const limit = 38;
     const result = nudge(limit, false, limit);
     expect(result?.continue).toBe(true);
@@ -58,14 +67,14 @@ describe('nudge', () => {
     });
   });
 
-  it('一度出したら出さない（無条件の続行はループになる）', () => {
+  it('(boundary) 一度出した後 → 出さない', () => {
     const limit = 38;
     expect(nudge(limit, true, limit)).toBeUndefined();
   });
 });
 
-describe('registerBudget', () => {
-  it('registerBudget: (happy) 促しの番号 → 1 度だけ促す', () => {
+describe('促しを登録する', () => {
+  it('(happy) 促しの番号 → 1 度だけ促す', () => {
     const turns = 40;
     const limit = turns - 2;
     const getHandler = aBudgetPi((pi) => {
@@ -77,7 +86,7 @@ describe('registerBudget', () => {
     expect(second).toEqual({});
   });
 
-  it('37 の後に 38 が来ても促す（37 は sent を消費しない）', () => {
+  it('(boundary) 37 の後に 38 → 促す（37 は sent を消費しない）', () => {
     const turns = 40;
     const limit = turns - 2;
     const getHandler = aBudgetPi((pi) => {
@@ -89,24 +98,15 @@ describe('registerBudget', () => {
   });
 });
 
-describe('budget: env から促しまで', () => {
-  it('登録した命令は env を読む', () => {
+describe('env から促しまで', () => {
+  it('(happy) 登録した命令 → env の上限を読む', () => {
     const turns = 40;
     const limit = turns - 2;
-    const before = process.env.CONSULT_TURNS;
-    process.env.CONSULT_TURNS = String(turns);
-    try {
-      const getHandler = aBudgetPi((pi) => {
-        budgetDefault(pi);
-      });
-      const result = getHandler()?.({ turnIndex: limit });
-      expect(result).toEqual(nudge(limit, false, limit));
-    } finally {
-      if (before === undefined) {
-        delete process.env.CONSULT_TURNS;
-      } else {
-        process.env.CONSULT_TURNS = before;
-      }
-    }
+    vi.stubEnv('CONSULT_TURNS', String(turns));
+    const getHandler = aBudgetPi((pi) => {
+      budgetDefault(pi);
+    });
+    const result = getHandler()?.({ turnIndex: limit });
+    expect(result).toEqual(nudge(limit, false, limit));
   });
 });
