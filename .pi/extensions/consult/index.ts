@@ -80,6 +80,16 @@ export interface TickPort {
   readonly ui: WidgetUI;
 }
 
+/** tick に渡す窓口を組み立てる。時計は呼ぶたびに読み直す */
+export function tickPortFor(
+  pi: PiFace,
+  place: Place,
+  sessionNow: () => string,
+  ui: WidgetUI,
+): TickPort {
+  return { pi, place, sessionNow, now: () => new Date(), ui };
+}
+
 /**
  * まだ渡していない完了を 1 件ずつ渡す。渡した数を返す。
  *
@@ -344,7 +354,7 @@ function onSessionStart(
 ): void {
   session = readSession(ctx);
   const now = new Date();
-  const port = { pi, place, sessionNow: () => session, ui: ctx.ui, now: () => now };
+  const port = tickPortFor(pi, place, () => session, ctx.ui);
   closeQuietly(place, session, now);
   announceRunningSubagents({ place, announced: session, ctx, now });
   showRunningOnce({ ui: ctx.ui, place, sessionId: session, now });

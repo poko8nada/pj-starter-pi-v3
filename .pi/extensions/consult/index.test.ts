@@ -13,6 +13,7 @@ import entry, {
   showRunningOnce,
   startTick,
   stopTick,
+  tickPortFor,
   type TickPort,
   type WiringInput,
 } from './index.ts';
@@ -338,6 +339,17 @@ describe('起動の材料', () => {
   it('(happy) cwd → place が placeFor(root, topLevel(cwd)) と一致する', () => {
     const { deps, place } = aWiring();
     expect(place).toEqual(placeFor(CONSULT_ROOT, topLevel('/repo', deps)));
+  });
+});
+
+describe('tick の窓口', () => {
+  it('(happy) 時計 → 呼ぶたびに読み直す', () => {
+    vi.setSystemTime(new Date('2026-12-04T00:00:00Z'));
+    const port = tickPortFor(fakePi().pi, aPlace(), () => 'session-a', quietUI());
+
+    vi.setSystemTime(new Date('2026-12-04T00:00:05Z'));
+
+    expect(port.now().toISOString()).toBe('2026-12-04T00:00:05.000Z');
   });
 });
 
