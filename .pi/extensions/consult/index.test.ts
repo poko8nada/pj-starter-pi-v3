@@ -26,7 +26,8 @@ import {
   type RunRecord,
 } from './run/log.ts';
 import { appendDelivered, CURSOR_FILE, pendingReports, readCursor } from './run/delivery.ts';
-import { dayFile, placeFor, type Place } from './run/place.ts';
+import { dayFile, oldFiles, placeFor, windowFiles, type Place } from './run/place.ts';
+import { checkPid, readStartToken, type PsRun } from './run/proc.ts';
 import entry, {
   buildDeps,
   buildLaunch,
@@ -882,4 +883,112 @@ describe('未配達の完了', () => {
     appendRun(found, aDoneRun({ subagent: 'consult-plain', ended: 1500 }), at);
     expect(pendingReports(found, { at, session: 'session-a' })).toEqual([]);
   });
+});
+
+describe('保存場所の窓と古いファイル', () => {
+  it('(happy) 今日と昨日のファイル → 新しい順に返す', () => {
+    const place = placeFor(tempDir(), tempDir());
+    mkdirSync(place.dir, { recursive: true });
+    for (const name of ['2026-10-10.jsonl', '2026-10-09.jsonl', '2026-10-07.jsonl']) {
+      writeFileSync(join(place.dir, name), '{}\n');
+    }
+    expect(windowFiles(place, new Date(2026, 9, 10), 2)).toEqual([
+      join(place.dir, '2026-10-10.jsonl'),
+      join(place.dir, '2026-10-09.jsonl'),
+    ]);
+  });
+
+  it('(happy) delivered.json を置く → 拾わない', () => {
+    const place = placeFor(tempDir(), tempDir());
+    mkdirSync(place.dir, { recursive: true });
+    writeFileSync(join(place.dir, 'delivered.json'), '{}\n');
+    writeFileSync(join(place.dir, '2026-10-10.jsonl'), '{}\n');
+    expect(windowFiles(place, new Date(2026, 9, 10), 2)).toEqual([
+      join(place.dir, '2026-10-10.jsonl'),
+    ]);
+  });
+
+  it('(empty) 保存場所がない → 窓も古いファイルも空', () => {
+    const place = placeFor(tempDir(), tempDir());
+    const at = new Date(2026, 9, 10);
+    expect(windowFiles(place, at, 2)).toEqual([]);
+    expect(oldFiles(place, at, 30)).toEqual([]);
+  });
+});
+
+/** `ps` 1 回分の出力を作る */
+function aPsRun(result: {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}): PsRun {
+  return () => result;
+}
+
+describe('ps による生死の判定', () => {
+  it('(happy) lstart が startToken と一致 → running', () => {
+    const run = aPsRun({ status: 0, stdout: `${START_TOKEN}\n`, stderr: '' });
+    expect(checkPid(123, START_TOKEN, run)).toBe('running');
+  });
+
+  it('(boundary) lstart が startToken と違う → ended（pid の再利用）', () => {
+    const run = aPsRun({ status: 0, stdout: 'Wed Oct 21 12:41:13 2026\n', stderr: '' });
+    expect(checkPid(123, START_TOKEN, run)).toBe('ended');
+  });
+
+  it('(empty) pid がなく出力も stderr もない → ended', () => {
+    const run = aPsRun({ status: 1, stdout: '', stderr: '' });
+    expect(checkPid(999999, START_TOKEN, run)).toBe('ended');
+  });
+
+  it('(error) stderr がある → unknown', () => {
+    const run = aPsRun({ status: 0, stdout: `${START_TOKEN}\n`, stderr: 'ps: error' });
+    expect(checkPid(123, START_TOKEN, run)).toBe('unknown');
+  });
+
+  it('(boundary) startToken が空 → ps を叩かず unknown', () => {
+    let called = 0;
+    const run: PsRun = () => {
+      called += 1;
+      return { status: 0, stdout: '', stderr: '' };
+    };
+    expect(checkPid(123, '', run)).toBe('unknown');
+    expect(called).toBe(0);
+  });
+});
+
+describe('ps から起動時刻を読む', () => {
+  it('(happy) ps が lstart を返す → 前後の空白を落とす', () => {
+    const run = aPsRun({ status: 0, stdout: `  ${START_TOKEN}\n`, stderr: '' });
+    expect(readStartToken(123, run)).toBe(START_TOKEN);
+  });
+
+  it('(empty) ps が exit 1 で出力なし → undefined', () => {
+    const run = aPsRun({ status: 1, stdout: '', stderr: '' });
+    expect(readStartToken(999999, run)).toBeUndefined();
+  });
+
+  it('(error) ps が stderr を返す → undefined', () => {
+    const run = aPsRun({ status: 0, stdout: `${START_TOKEN}\n`, stderr: 'ps: error' });
+    expect(readStartToken(123, run)).toBeUndefined();
+  });
+
+  it('(empty) 出力が空 → undefined', () => {
+    const run = aPsRun({ status: 0, stdout: '', stderr: '' });
+    expect(readStartToken(123, run)).toBeUndefined();
+  });
+
+  it.each([{ pid: -5 }, { pid: 3.5 }])(
+    '(boundary) pid $pid → ps を叩かず、checkPid は ended、readStartToken は undefined',
+    ({ pid }) => {
+      let called = 0;
+      const run: PsRun = () => {
+        called += 1;
+        return { status: 0, stdout: `${START_TOKEN}\n`, stderr: '' };
+      };
+      expect(checkPid(pid, START_TOKEN, run)).toBe('ended');
+      expect(readStartToken(pid, run)).toBeUndefined();
+      expect(called).toBe(0);
+    },
+  );
 });

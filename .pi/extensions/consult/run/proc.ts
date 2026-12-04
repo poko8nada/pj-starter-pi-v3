@@ -18,7 +18,7 @@ export type PsRun = (args: readonly string[]) => {
   readonly stderr: string;
 };
 
-/** 本番の `ps`。`lstart` は 28 桁に詰められ、幅で切れないので `-ww` は付けない */
+/** 本番の `ps` */
 function defaultRun(args: readonly string[]): {
   readonly status: number | null;
   readonly stdout: string;
@@ -32,6 +32,11 @@ function defaultRun(args: readonly string[]): {
   };
 }
 
+/** `ps` に渡す引数。`lstart` は 28 桁に詰められ、幅で切れないので `-ww` は付けない */
+export function psArgs(pid: number): readonly string[] {
+  return ['-p', String(pid), '-o', 'lstart='];
+}
+
 /**
  * 子の起動時刻の文字列を読む。
  *
@@ -41,7 +46,7 @@ export function readStartToken(pid: number, run: PsRun = defaultRun): string | u
   if (!Number.isInteger(pid) || pid <= 0) {
     return undefined;
   }
-  const result = run(['-p', String(pid), '-o', 'lstart=']);
+  const result = run(psArgs(pid));
   if (result.stderr !== '') {
     return undefined;
   }
@@ -66,7 +71,7 @@ export function checkPid(pid: number, startToken: string, run: PsRun = defaultRu
   if (startToken === '') {
     return 'unknown';
   }
-  const result = run(['-p', String(pid), '-o', 'lstart=']);
+  const result = run(psArgs(pid));
   if (result.stderr !== '') {
     return 'unknown';
   }
