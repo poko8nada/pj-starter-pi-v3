@@ -49,7 +49,7 @@ export interface RunOptions {
   readonly limits: Limits;
   /** サブエージェントのプロセスが起きた直後に呼ぶ関数。記録を先に書きたい呼び出し側が使う */
   readonly onStarted?: (pid: number) => void;
-  /** `agent_end` の後の猶予。静かならサブエージェントを止める（既定 30 秒） */
+  /** `agent_end` の後の猶予。この間、出力がなければサブエージェントを止める（既定 30 秒） */
   readonly watchdogMs?: number;
   /** 進行の通知。サブエージェントの出力が届くたびに呼ぶ */
   readonly onProgress?: (chunk: {
@@ -321,9 +321,9 @@ export function applyEvent(state: RunState, event: unknown, now: number): ModelE
 }
 
 /**
- * 静かになったサブエージェントを止めてよいか。`agent_end` があり、`lastOutputAt` から `quietMs` 静かなら true。
+ * サブエージェントを止めてよいか。`agent_end` があり、最後の出力から `quietMs` 以上たっていれば true。
  *
- * 猶予ちょうど（`now - lastOutputAt === quietMs`）は true。
+ * 猶予ちょうど（`now - lastOutputAt === quietMs`）も true。
  */
 export function watchdogDue(
   endedAt: number | undefined,
