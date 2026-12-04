@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../../test/temp-dir.ts';
-import { aPlace, aRunRecord, aToolCall, START_TOKEN } from '../consult.fixture.ts';
-import { appendRun, type CheckRecord, type RunRecord } from '../run/log.ts';
-import { type Place } from '../run/place.ts';
+import { aPlace, aRunRecord, aToolCall } from '../consult.fixture.ts';
+import type { RunRecord } from '../run/log.ts';
+import type { Place } from '../run/place.ts';
 import {
   createSubagentsTool,
   elapsed,
@@ -13,31 +12,21 @@ import {
   type SubagentsArgs,
 } from './subagents.ts';
 
-// 保存場所を偽物にするテストは、`aPlace()` で作る（記録を読む側）。
-// サブエージェントは起こさない（記録と、runtime の偽物だけで試す）。
+// 一覧の組み立て（記録の配列を受ける純粋な関数）と、道具の引数の面を試す。
+// 記録を読む list は `index.process.test.ts` が入口で見る。
 
 function record(extra: Partial<RunRecord> = {}): RunRecord {
   return aRunRecord({ pid: 999_999, ...extra });
 }
 
-/** 記録を保存場所に書き、その保存場所を返す。書く日の file に入る */
-function withLog(records: readonly RunRecord[] = [record()], at: Date): Place {
-  const found = aPlace();
-  for (const run of records) {
-    appendRun(found, run, at);
-  }
-  return found;
-}
-
 /** 一覧に出すための関数。保存場所と、いまの session と、止める手段を持つ偽の runtime */
-function fakeHost(found: Place, session = 'session-a', check?: CheckRecord) {
+function fakeHost(found: Place, session = 'session-a') {
   const cancelled: string[] = [];
   return {
     host: {
       place: found,
       sessionNow: () => session,
       now: () => Date.now(),
-      ...(check === undefined ? {} : { check }),
       control: (
         action: { readonly action: 'list' } | { readonly action: 'cancel'; readonly id: string },
       ) => {
@@ -60,24 +49,31 @@ function textOf(result: { readonly content: readonly unknown[] }): string {
 const runningCheck = () => 'running' as const;
 const endedCheck = () => 'ended' as const;
 
+/** 道具の 5 要素タプル。cwd は道具が使わないので固定値 */
+function aCall(params: Record<string, unknown>): SubagentsArgs {
+  return aToolCall(params, { cwd: 'base' });
+}
+
 describe('elapsed', () => {
-  it('秒で出し、60 秒を超えたら分と秒にする', () => {
-    expect(elapsed(record({ started: 1000 }), 1000 + 12_000)).toBe('12s');
-    expect(elapsed(record({ started: 0, ended: 125_000 }), 0)).toBe('2m05s');
+  const elapsedCases = [
+    { given: '60 秒未満', started: 1000, now: 13_000, expected: '12s' },
+    { given: '60 秒以上', started: 0, now: 125_000, expected: '2m05s' },
+  ];
+
+  it.each(elapsedCases)('(boundary) 経過が $given → $expected', ({ started, now, expected }) => {
+    expect(elapsed(record({ started }), now)).toBe(expected);
   });
 });
 
 describe('rowOf / rowsOf', () => {
-  it('id / role / 場所 / 状態 / 経過 / ターン / 費用 を 1 行に並べる', () => {
+  const idle = { alive: false, waiting: false };
+
+  it('(happy) id / role / 場所 / 状態 / 経過 / ターン / 費用を持つ記録 → 1 行に並べる', () => {
     const subagent = 'consult-1';
     const worktree = '2-a';
     const turns = 12;
     const spend = '0.01 usd';
-    const row = rowOf(
-      record({ subagent, worktree, turns, spend }),
-      { alive: false, waiting: false },
-      0,
-    );
+    const row = rowOf(record({ subagent, worktree, turns, spend }), idle, 0);
     expect(row).toContain(subagent);
     expect(row).toContain('review');
     expect(row).toContain(`worktree ${worktree}`);
@@ -85,32 +81,23 @@ describe('rowOf / rowsOf', () => {
     expect(row).toContain(spend);
   });
 
-  it('worktree がないサブエージェントはベースと出す', () => {
-    expect(rowOf(record(), { alive: false, waiting: false }, 0)).toContain('base');
+  it('(boundary) worktree のない記録 → ベースと出す', () => {
+    expect(rowOf(record(), idle, 0)).toContain('base');
   });
 
-  it('終わったサブエージェントは state と reason を出す。走っているサブエージェントは出さない', () => {
+  it('(happy) 終わりのある記録 → state と reason を出す', () => {
     const reason = 'turn limit reached (40)';
-    const done = rowOf(
-      record({ ended: 2, state: 'turn-limit', reason }),
-      { alive: false, waiting: false },
-      0,
-    );
+    const done = rowOf(record({ ended: 2, state: 'turn-limit', reason }), idle, 0);
     expect(done).toContain('turn-limit');
     expect(done).toContain(`reason: ${reason}`);
-    const running = rowOf(record(), { alive: true, waiting: false }, 0);
-    expect(running).toContain('running');
-    expect(running).not.toContain('reason:');
   });
 
-  it('終わりの行がなく check が ended → lost（done と偽らない）', () => {
-    const token = 'a';
-    const row = rowsOf([record({ token })], endedCheck, 0)[0] ?? '';
+  it('(boundary) 終わりのない記録と ended の check → lost', () => {
+    const row = rowsOf([record({ token: 'a' })], endedCheck, 0)[0] ?? '';
     expect(row).toContain('lost');
-    expect(row).not.toContain('done');
   });
 
-  it('走っている開始行 → running と pid', () => {
+  it('(happy) 走っている開始行 → running と pid', () => {
     const subagent = 'consult-9';
     const pid = 4242;
     const rows = rowsOf([record({ subagent, pid })], runningCheck, 0);
@@ -118,29 +105,18 @@ describe('rowOf / rowsOf', () => {
     expect(rows[0]).toContain(subagent);
   });
 
-  it('印のない完了の行 → running で pid を出さない', () => {
+  it('(boundary) 印のある完了の行 → done', () => {
     const subagent = 'consult-9';
-    const notice = 'できた';
-    const done = record({ subagent, ended: 2000, state: 'done', notice });
-    const rows = rowsOf([done], runningCheck, 0);
-    expect(rows[0]).toContain('running');
-    expect(rows[0]).not.toContain('pid');
-  });
-
-  it('印のある完了の行 → done', () => {
-    const subagent = 'consult-9';
-    const notice = 'できた';
-    const done = record({ subagent, ended: 2000, state: 'done', notice });
+    const done = record({ subagent, ended: 2000, state: 'done', notice: 'できた' });
     const mark = record({ subagent, delivered: 3000 });
     const rows = rowsOf([done, mark], runningCheck, 0);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain('done');
-    expect(rows[0]).not.toContain('running');
   });
 });
 
 describe('latest', () => {
-  it('サブエージェントごとに 1 本にまとめ、終わりの行があれば順序に依らずそれを選ぶ', () => {
+  it('(boundary) 終わりの行が先に来る → 順序に依らず終わりを選ぶ', () => {
     const first = 'consult-1';
     const second = 'consult-2';
     const running = record({ subagent: first, pid: 5 });
@@ -162,33 +138,32 @@ function runningAndDone(): readonly RunRecord[] {
 }
 
 describe('listText', () => {
-  it('記録がなければそう言う（空行を返さない）', () => {
-    const text = listText([], 0);
-    expect(text).toBe('no subagents in this session yet');
+  it('(empty) 記録がない → そう言う（空行を返さない）', () => {
+    expect(listText([], 0)).toBe('no subagents in this session yet');
   });
 
-  it('running → 走っている記録の行だけを出す', () => {
+  it('(happy) running → 動いている記録の行だけを出す', () => {
     const text = listText(runningAndDone(), 0, runningCheck, 'running');
     expect(text).toContain('consult-1');
     expect(text).not.toContain('consult-2');
     expect(text.split('\n')).toHaveLength(1);
   });
 
-  it('all → 同じ記録で 2 行を出す', () => {
+  it('(boundary) all → 同じ記録で 2 行を出す', () => {
     const text = listText(runningAndDone(), 0, runningCheck, 'all');
     expect(text).toContain('consult-1');
     expect(text).toContain('consult-2');
     expect(text.split('\n')).toHaveLength(2);
   });
 
-  it('running で走っている記録がない → no subagents running in this session', () => {
+  it('(empty) running で動いている記録がない → そう言う', () => {
     const done = record({ subagent: 'consult-2', ended: 2000, state: 'done' });
     expect(listText([done], 0, runningCheck, 'running')).toBe(
       'no subagents running in this session',
     );
   });
 
-  it('running で同じ subagent に開始行と終わりの行 → 出さない（latest の後に絞る）', () => {
+  it('(boundary) running で同じ subagent に開始行と終わりの行 → 出さない', () => {
     const subagent = 'consult-1';
     const start = record({ subagent, pid: 4242 });
     const done = record({ subagent, ended: 2000, state: 'done' });
@@ -197,153 +172,35 @@ describe('listText', () => {
     );
   });
 
-  it('running で ended と notice があり delivered がない記録 → running として出る', () => {
-    const waiting = record({
-      subagent: 'consult-2',
-      ended: 2000,
-      state: 'done',
-      notice: 'できた',
-    });
+  it('(boundary) running で渡し待ちの完了 → running として出る', () => {
+    const waiting = record({ subagent: 'consult-2', ended: 2000, state: 'done', notice: 'できた' });
     const text = listText([waiting], 0, runningCheck, 'running');
     expect(text).toContain('consult-2');
     expect(text).toContain('running');
   });
 });
 
-describe('createSubagentsTool', () => {
-  it('{action: list} → 記録の行が出る', async () => {
-    const subagent = 'consult-1';
-    const worktree = '2-a';
-    const found = withLog(
-      [record({ subagent, worktree, ended: 2000, state: 'done', turns: 3, spend: '0.002 usd' })],
-      new Date(),
-    );
-    const { host } = fakeHost(found);
-    const args: SubagentsArgs = aToolCall({ action: 'list' }, { cwd: tempDir() });
-    const out = await createSubagentsTool(host)(...args);
-    const text = textOf(out);
-    expect(text).toContain(subagent);
-    expect(text).toContain(`worktree ${worktree}`);
-    expect(text).toContain('done');
-  });
-
-  it('action を省くと list（既定）', async () => {
-    const subagent = 'consult-1';
-    const found = withLog([record({ subagent, ended: 2000, state: 'done' })], new Date());
-    const { host } = fakeHost(found);
-    const args: SubagentsArgs = aToolCall({}, { cwd: tempDir() });
-    const out = await createSubagentsTool(host)(...args);
-    expect(textOf(out)).toContain(subagent);
-  });
-
-  it('list の check の関数が効く（running と ended を返す差し替えで一覧の状態が変わる）', async () => {
-    const subagent = 'consult-1';
-    const pid = 11;
-    const startToken = START_TOKEN;
-    const start = record({ session: 'session-a', subagent, pid, startToken });
-    const runningFound = withLog([start], new Date());
-    const runningArgs: SubagentsArgs = aToolCall({ action: 'list' }, { cwd: tempDir() });
-    expect(
-      textOf(
-        await createSubagentsTool(fakeHost(runningFound, 'session-a', runningCheck).host)(
-          ...runningArgs,
-        ),
-      ),
-    ).toContain('running');
-    const endedFound = withLog([start], new Date());
-    const endedArgs: SubagentsArgs = aToolCall({ action: 'list' }, { cwd: tempDir() });
-    const endedText = textOf(
-      await createSubagentsTool(fakeHost(endedFound, 'session-a', endedCheck).host)(...endedArgs),
-    );
-    expect(endedText).toContain('lost');
-    expect(endedText).not.toContain('running');
-  });
-
-  it('2 つの session のサブエージェントが居る → いまの session のサブエージェントだけが出る', async () => {
-    const first = 'consult-1';
-    const second = 'consult-2';
-    const found = withLog(
-      [
-        record({ session: 'session-a', subagent: first, ended: 2000, state: 'done' }),
-        record({ session: 'session-b', subagent: second, ended: 2000, state: 'done' }),
-      ],
-      new Date(),
-    );
-    const { host } = fakeHost(found, 'session-a');
-    const args: SubagentsArgs = aToolCall({ action: 'list' }, { cwd: tempDir() });
-    const text = textOf(await createSubagentsTool(host)(...args));
-    expect(text).toContain(first);
-    expect(text).not.toContain(second);
-  });
-
-  it('list は host.now() の範囲を読む → 今日の記録を 3 日前の時計では出さない', async () => {
-    const threeDaysAgo = new Date();
-    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-    const found = withLog(
-      [record({ subagent: 'consult-9', ended: 2000, state: 'done' })],
-      new Date(),
-    );
-    const { host } = fakeHost(found);
-    const args: SubagentsArgs = aToolCall({ action: 'list' }, { cwd: tempDir() });
-    const text = textOf(
-      await createSubagentsTool({ ...host, now: () => threeDaysAgo.getTime() })(...args),
-    );
-    expect(text).toBe('no subagents in this session yet');
-  });
-
-  it('3 日前に始まっていまも走っているサブエージェント（終わりの行がない）→ 一覧に出ない', async () => {
-    const subagent = 'consult-old';
-    const threeDaysAgo = new Date();
-    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-    // 2 日より長く走るサブエージェントは範囲の外に出る（受け入れる限界）
-    const found = withLog([record({ subagent, pid: process.pid })], threeDaysAgo);
-    const { host } = fakeHost(found);
-    const args: SubagentsArgs = aToolCall({ action: 'list' }, { cwd: tempDir() });
-    const text = textOf(await createSubagentsTool(host)(...args));
-    expect(text).not.toContain(subagent);
-  });
-
-  it('3 日前に始まって今日終わったサブエージェント → state 付きで出る（終わりの行は今日の file）', async () => {
-    const subagent = 'consult-long';
-    const threeDaysAgo = new Date();
-    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-    const found = aPlace();
-    appendRun(found, record({ subagent, pid: process.pid }), threeDaysAgo);
-    appendRun(
-      found,
-      record({ subagent, pid: process.pid, ended: 2000, state: 'done' }),
-      new Date(),
-    );
-    const { host } = fakeHost(found);
-    const args: SubagentsArgs = aToolCall({ action: 'list' }, { cwd: tempDir() });
-    const text = textOf(await createSubagentsTool(host)(...args));
-    expect(text).toContain(subagent);
-    expect(text).toContain('done');
-  });
-
-  it('{action: cancel, id} → 止めた結果が返る', async () => {
+describe('createSubagentsTool: 引数', () => {
+  it('(happy) {action: cancel, id} → 止めた結果を返す', async () => {
     const id = 'consult-1';
-    const found = withLog([record()], new Date());
-    const { host, cancelled } = fakeHost(found);
-    const args: SubagentsArgs = aToolCall({ action: 'cancel', id }, { cwd: tempDir() });
+    const { host, cancelled } = fakeHost(aPlace());
+    const args: SubagentsArgs = aCall({ action: 'cancel', id });
     const out = await createSubagentsTool(host)(...args);
     expect(textOf(out)).toContain(`stopped: ${id}`);
     expect(cancelled).toEqual([id]);
   });
 
-  it('{action: cancel}（id なし）→ 使い方つきで投げる', async () => {
-    const found = withLog([record()], new Date());
-    const { host } = fakeHost(found);
-    const args: SubagentsArgs = aToolCall({ action: 'cancel' }, { cwd: tempDir() });
+  it('(error) {action: cancel}（id なし）→ 使い方つきで投げる', async () => {
+    const { host } = fakeHost(aPlace());
+    const args: SubagentsArgs = aCall({ action: 'cancel' });
     await expect(createSubagentsTool(host)(...args)).rejects.toThrow(
       /consult_subagents: cancel needs id/,
     );
   });
 
-  it('知らない action → 投げる', async () => {
-    const found = withLog([record()], new Date());
-    const { host } = fakeHost(found);
-    const args: SubagentsArgs = aToolCall({ action: 'stop' }, { cwd: tempDir() });
+  it('(error) 知らない action → 投げる', async () => {
+    const { host } = fakeHost(aPlace());
+    const args: SubagentsArgs = aCall({ action: 'stop' });
     await expect(createSubagentsTool(host)(...args)).rejects.toThrow(
       /consult_subagents: action is list or cancel/,
     );

@@ -1,6 +1,6 @@
 import { chmodSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { aAt, aLiveRecord, aPlace, aRunRecord, START_TOKEN } from './consult.fixture.ts';
+import { aAt, aLiveRecord, aPlace, aRunRecord, aToolCall, START_TOKEN } from './consult.fixture.ts';
 import {
   appendRun,
   closeOrphans,
@@ -15,6 +15,7 @@ import {
 import { dayFile, type Place } from './run/place.ts';
 import { checkPid, readStartToken, type PsRun } from './run/proc.ts';
 import { controlSubagent } from './tool/control.ts';
+import { createSubagentsTool, type SubagentsArgs } from './tool/subagents.ts';
 
 // 生死の判定と ps を入口の側で試す。保存場所の追記と読取は記録の入口テストが持つ。
 
@@ -309,5 +310,55 @@ describe('走っている記録の停止', () => {
     appendRun(place, run, threeDaysAgo);
     expect(cancelled(place, run.subagent, new Date())).toEqual([]);
     expect(cancelled(place, run.subagent, threeDaysAgo, () => 'running')).toEqual([run.pid]);
+  });
+});
+
+/** 一覧の道具を、保存場所と session を固定した偽 runtime で呼び、本文を返す */
+async function listIn(
+  place: Place,
+  session: string,
+  params: Record<string, unknown>,
+): Promise<string> {
+  const tool = createSubagentsTool({
+    place,
+    sessionNow: () => session,
+    now: () => Date.now(),
+    control: () => ({ text: '', details: {} }),
+  });
+  const args: SubagentsArgs = aToolCall(params, { cwd: 'base' });
+  const out = await tool(...args);
+  const first = out.content[0];
+  return first !== undefined && first.type === 'text' ? first.text : '';
+}
+
+describe('consult_subagents の一覧', () => {
+  it('(happy) action を省いた list → session の記録の行を出す', async () => {
+    const place = aPlace();
+    const subagent = 'consult-1';
+    appendRun(
+      place,
+      aRunRecord({ session: 'session-a', subagent, ended: 2000, state: 'done' }),
+      new Date(),
+    );
+    expect(await listIn(place, 'session-a', {})).toContain(subagent);
+  });
+
+  it('(happy) 2 つの session の記録 → いまの session の行だけを出す', async () => {
+    const place = aPlace();
+    const first = 'consult-1';
+    const second = 'consult-2';
+    appendRun(
+      place,
+      aRunRecord({ session: 'session-a', subagent: first, ended: 2000, state: 'done' }),
+      new Date(),
+    );
+    appendRun(
+      place,
+      aRunRecord({ session: 'session-b', subagent: second, ended: 2000, state: 'done' }),
+      new Date(),
+    );
+    const text = await listIn(place, 'session-a', { action: 'list' });
+    expect(text).toContain(first);
+    expect(text).not.toContain(second);
   });
 });
