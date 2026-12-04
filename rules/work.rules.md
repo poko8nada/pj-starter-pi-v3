@@ -101,6 +101,7 @@ Notes:
 
 1. Test case
    - Only data transfer and sequencing (including I/O).
+     - **I/O testing for a single unit is performed in root of feature (index.test.ts, etc.)**
      - Entails multiple completely different features or upstream/downstream components.
      - Data type mismatches, discrepancies in field names, and issues with invocation order or integration.
      - When a function with an I/O, it should be tested via an entry-point test file.
@@ -108,8 +109,6 @@ Notes:
 2. Not to test
    - Items already verified by existing tests (and thus redundant)
    - Senarios that is unlikely to happen, and whose breakage nobody would notice
-
-Notes: **I/O testing for a single unit is performed in root of feature (index.test.ts)**
 
 ### Mock and dummy data
 

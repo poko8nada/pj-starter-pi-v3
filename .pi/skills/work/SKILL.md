@@ -45,15 +45,17 @@ Notes:
 
 Steps:
 
-1. Make one Todo per independent change.
+1. Read the `rules/work.rules.md`. Must follow them to make the Todos.
+2. Make one Todo per independent change.
    - Aim at about five files for one Todo. A change that cannot be split stays one Todo.
    - So a Todo leaves every check green on its own: the linter, the formatter, the type checker, the tests, the Japanese check and the suppression check.
    - When the issue's `## Feature Acceptance` adds or updates a test, **put it in the Todo whose implementation moves the test**, and name the test in that Todo's title or its `description`.
-2. Write the title as the concern the Todo carries, in one line, so the list can be read as a list. Put the explanation in `description`, in at most three lines.
-3. Mark a Todo `_w/owner_` when the owner has to decide it with you; the cases are in the `View` below. Write the badge by replacing `<_w/owner_>` with `_w/owner_`, and delete `<_w/owner_>` when not.
+3. Write the title as the concern the Todo carries, in one line, so the list can be read as a list. Put the explanation in `description`, in at most three lines.
+4. Mark a Todo `_w/owner_` when the owner has to decide it with you; the cases are in the `View` below. Write the badge by replacing `<_w/owner_>` with `_w/owner_`, and delete `<_w/owner_>` when not.
    - Ask the owner first, with the grounds for each one, and add the badge only when the owner agrees.
-4. Let the owner correct the list. **The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.**
-5. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+5. Write them on that section of issue.
+   - **The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.**
+6. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
@@ -71,7 +73,7 @@ A `_w/owner_` Todo means you will work with the owner interactively.
 
 Steps:
 
-1. Read the `## Structure` section of `rules/work.rules.md`.
+1. Read the `## Structure` section of `rules/work.rules.md` again.
 2. Decide whether the paths merge, split or move, and rewrite `## Files` with the result.
    - **Make a judgment based on the structure of the results according to the Todo you created.**
 3. Put `add`, `update` or `drop` on the paths the work changes.
