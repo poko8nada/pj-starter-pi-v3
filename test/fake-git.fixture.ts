@@ -57,3 +57,11 @@ export function createFakeGit(handle: GitHandle): FakeGit {
     },
   };
 }
+
+/**
+ * 引数だけを受ける git の関数にする。cwd を使わない unit（`GitRun`）に渡す。
+ * テストの外から呼んでも git を起こさず、その場で結果を返す。
+ */
+export function asArgRunner(fake: FakeGit): (args: readonly string[]) => GitResult {
+  return (args) => fake.git('', args);
+}

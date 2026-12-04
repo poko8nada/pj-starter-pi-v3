@@ -1,3 +1,4 @@
+import { asArgRunner, createFakeGit } from '../../../../test/fake-git.fixture.ts';
 import { describe, expect, it } from 'vitest';
 import {
   commitInWorktree,
@@ -6,7 +7,6 @@ import {
   parseCommitRequest,
   type CommitResult,
 } from './commit.ts';
-import type { GitRun } from '../run/run.ts';
 
 // worktree とリポジトリを実際に作る検査はここでは扱わない（`consult_worktree` の検査が実もので見る）。
 // ここは「3 つの結果」と「メッセージの型」と「引数の面」を、差し替えた git で試す。
@@ -14,7 +14,7 @@ import type { GitRun } from '../run/run.ts';
 /** 状態を持つ偽 git。呼ばれた引数を覚えて、決めた出力を返す */
 function fakeGit(options: { status?: number; output?: string; head?: string; dirty?: boolean }) {
   const calls: string[][] = [];
-  const git: GitRun = (args) => {
+  const fake = createFakeGit((_cwd, args) => {
     calls.push([...args]);
     if (args[0] === 'status') {
       return { status: 0, stdout: options.dirty === true ? ' M a.ts\n' : '', stderr: '' };
@@ -30,8 +30,8 @@ function fakeGit(options: { status?: number; output?: string; head?: string; dir
       return { status: 0, stdout: `${options.head ?? 'abc123'}\n`, stderr: '' };
     }
     return { status: 0, stdout: '', stderr: '' };
-  };
-  return { git, calls };
+  });
+  return { git: asArgRunner(fake), calls };
 }
 
 /** 変更のある worktree で、コミットが通る git */

@@ -217,33 +217,33 @@ view/      the finished message: the collapsed line, the expanded details, and t
 pnpm test:run .pi/extensions/consult
 ```
 
-| Test                      | Covers                                                                                                                      |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `sub/spec.test.ts`        | pi argument assembly, JSONL parsing, spend accounting                                                                       |
-| `sub/budget.test.ts`      | when the subagent is nudged to report                                                                                       |
-| `sub/guard.test.ts`       | the secret guard: resolved paths, refused calls, the role's permissions                                                     |
-| `policy/types.test.ts`    | the role policy                                                                                                             |
-| `run/subagent.test.ts`    | the place and the env: `prepare`, `subagentEnv`, the session file                                                           |
-| `run/run.test.ts`         | the model event on the run state: the last model, the retry event                                                           |
-| `run/worktree.test.ts`    | the run root and the unit path: where a worktree goes                                                                       |
-| `run/log.test.ts`         | the record line: parsing and the run key                                                                                    |
-| `run/place.test.ts`       | the record place: the project key, the day name, the day file                                                               |
-| `run/proc.test.ts`        | the ps argument assembly                                                                                                    |
-| `index.test.ts`           | the entry wiring: tick, flush, the widget, deps and the command registration                                                |
-| `index.record.test.ts`    | the record store and delivery: append and read, the cursor, pending rows, the 2-day window and 30 days                      |
-| `index.process.test.ts`   | liveness and ps: the start token, orphan closing, the running list                                                          |
-| `index.execution.test.ts` | the start and the fallback: the spawn, the install, the switch, one subagent end to end                                     |
-| `index.worktree.test.ts`  | the worktree operations and the real git contract: make, list, remove, clean                                                |
-| `tool/commit.test.ts`     | the commit face with a replaced git: its three answers                                                                      |
-| `tool/control.test.ts`    | the cancel and the list: by signal or pid, the startToken check                                                             |
-| `tool/subagents.test.ts`  | the list and the cancel: rows (`elapsed`, `lost`), the session filter, the read window                                      |
-| `tool/consult.test.ts`    | the background face with a fake API: the id, the completion row (no `sendMessage`), `modelNotifier`'s retry/switch warnings |
-| `tool/sound.test.ts`      | the sound: `playSound`, the player swap, nothing while off (the timer lives in `index.ts`)                                  |
-| `tool/render.test.ts`     | the shape handed to the agent: the result, the usage line, the report block, `compose`'s reason, the retry/switch lines     |
-| `tool/run.test.ts`        | only the params check (`parseRunRequest`)                                                                                   |
-| `tool/worktree.test.ts`   | the worktree face: make, list, remove, a running subagent refused                                                           |
-| `view/notice.test.ts`     | the message view: the collapsed line and the expanded details                                                               |
-| `view/widget.test.ts`     | the widget: the role counts, the running line, the display                                                                  |
+| Test                      | Covers                                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `sub/spec.test.ts`        | pi argument assembly, JSONL parsing, spend accounting                                                                   |
+| `sub/budget.test.ts`      | when the subagent is nudged to report                                                                                   |
+| `sub/guard.test.ts`       | the secret guard: resolved paths, refused calls, the role's permissions                                                 |
+| `policy/types.test.ts`    | the role policy                                                                                                         |
+| `run/subagent.test.ts`    | the place and the env: `prepare`, `subagentEnv`, the session file                                                       |
+| `run/run.test.ts`         | the model event on the run state: the last model, the retry event                                                       |
+| `run/worktree.test.ts`    | the run root and the unit path: where a worktree goes                                                                   |
+| `run/log.test.ts`         | the record line: parsing and the run key                                                                                |
+| `run/place.test.ts`       | the record place: the project key, the day name, the day file                                                           |
+| `run/proc.test.ts`        | the ps argument assembly                                                                                                |
+| `index.test.ts`           | the entry wiring: tick, flush, the widget, deps, the command registration, and the runtime commands                     |
+| `index.record.test.ts`    | the record store and delivery: append and read, the cursor, pending rows, the 2-day window and 30 days                  |
+| `index.process.test.ts`   | liveness and ps: the start token, orphan closing, the running list, the cancel and the subagent list                    |
+| `index.execution.test.ts` | the start and the fallback: the spawn, the install, the switch, the runtime (ids, completion rows, the start token)     |
+| `index.worktree.test.ts`  | the worktree operations and the real git contract: make, list, remove, clean, a busy unit                               |
+| `tool/commit.test.ts`     | the commit face with a replaced git: its three answers                                                                  |
+| `tool/control.test.ts`    | the cancel decision: held, finished, lost, another session, unknown                                                     |
+| `tool/subagents.test.ts`  | the list rows and the tool arguments: `elapsed`, `latest`, the session filter                                           |
+| `tool/consult.test.ts`    | the notifier: the retry and the switch warnings                                                                         |
+| `tool/sound.test.ts`      | the sound: `playSound`, the player swap, nothing while off (the timer lives in `index.ts`)                              |
+| `tool/render.test.ts`     | the shape handed to the agent: the result, the usage line, the report block, `compose`'s reason, the retry/switch lines |
+| `tool/run.test.ts`        | only the params check (`parseRunRequest`)                                                                               |
+| `tool/worktree.test.ts`   | the worktree face: make, list, remove, the remove text, the busy rule                                                   |
+| `view/notice.test.ts`     | the message view: the collapsed line, the expanded details, the open state per renderer                                 |
+| `view/widget.test.ts`     | the widget: the role counts, the running line, the display                                                              |
 
 Spawning a real `pi` is not covered; the demonstrations do that.
 

@@ -8,6 +8,7 @@ import {
   type SubagentReport,
 } from './render.ts';
 import type { RunResult } from '../run/run.ts';
+import { messageEnd } from '../consult.fixture.ts';
 
 // メインエージェントに届く形（本文と塊）を試す。サブエージェントを走らせないので、イベントと結果を自分で作る。
 
@@ -120,18 +121,6 @@ const EMPTY_RUN: RunResult = {
   aborted: false,
   ended: true,
 };
-
-function messageEnd(overrides: Record<string, unknown> = {}) {
-  return {
-    type: 'message_end',
-    message: {
-      role: 'assistant',
-      content: [],
-      usage: { input: 1, output: 1 },
-      ...overrides,
-    },
-  };
-}
 
 describe('compose', () => {
   it('(error) 本文が空で最後がエラー → その理由を出す', () => {
