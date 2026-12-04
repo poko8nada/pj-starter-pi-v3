@@ -31,8 +31,28 @@ export type NoticePaint = Pick<Theme, 'fg' | 'bg'>;
 /** 1行に並べる部分（`consult-1`、`code`、`done`）。details から読み取れた部分だけを順に保持し、空の場合は `[consult]` だけになる */
 export type NoticeParts = readonly string[];
 
-/** クリックで開いた報告の時刻（ms）。コンポーネントの再作成をまたいで保持し、プロセス内でのみ持つ */
-const opened = new Set<number>();
+/** クリックで開いた報告の時刻（ms）。レンダラー 1 つ（登録 1 回）ごとに持ち、プロセス内でのみ保つ */
+export interface NoticeOpenState {
+  /** その時刻の報告が開いているか。見つからない場合は折りたたみとして扱う */
+  isOpened(timestamp: number): boolean;
+  /** 開閉を反転し、反転後の状態を返す。見つからない時刻は折りたたみ状態から始める */
+  toggle(timestamp: number): boolean;
+}
+
+/** 開閉の状態を 1 つ作る。テストはレンダラーごとに新しく作れる */
+export function createOpenState(): NoticeOpenState {
+  const opened = new Set<number>();
+  return {
+    isOpened: (timestamp) => opened.has(timestamp),
+    toggle: (timestamp) => {
+      if (opened.delete(timestamp)) {
+        return false;
+      }
+      opened.add(timestamp);
+      return true;
+    },
+  };
+}
 
 /** 素の object を、欄だけを持つ枠として見る（`run/log.ts` の `asFields` と同じ形） */
 function asFields(raw: unknown): Record<string, unknown> {
@@ -42,20 +62,6 @@ function asFields(raw: unknown): Record<string, unknown> {
 /** 空でない文字列だけを値として読む */
 function asText(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
-}
-
-/** 報告の時刻が、クリックで開いた状態か。見つからない場合は折りたたみとして扱う */
-export function isOpened(timestamp: number): boolean {
-  return opened.has(timestamp);
-}
-
-/** クリックで開閉状態を反転し、反転後の状態を返す。見つからない時刻は折りたたみ状態から始める */
-export function toggleOpened(timestamp: number): boolean {
-  if (opened.delete(timestamp)) {
-    return false;
-  }
-  opened.add(timestamp);
-  return true;
 }
 
 /** マウスイベントが左クリックかどうかを判定する。左クリック以外は false */
@@ -124,17 +130,18 @@ function bodyOf(message: NoticeMessage): string {
     .join('\n');
 }
 
-/** consult のメッセージを描画する。常にコンポーネントを返す */
+/** consult のメッセージを描画する。開閉の状態は呼び出し側（レンダラー 1 つ）が持ち、常にコンポーネントを返す */
 export function renderNotice(
   message: NoticeMessage,
   options: MessageRenderOptions,
   paint: NoticePaint,
+  opened: NoticeOpenState,
 ): MouseRegion {
-  return new MouseRegion(noticeView(message, options, paint), (event) => {
+  return new MouseRegion(noticeView(message, options, paint, opened), (event) => {
     if (!isLeftClick(event)) {
       return undefined;
     }
-    toggleOpened(message.timestamp);
+    opened.toggle(message.timestamp);
     return { handled: true };
   });
 }
@@ -144,10 +151,11 @@ function noticeView(
   message: NoticeMessage,
   options: MessageRenderOptions,
   paint: NoticePaint,
+  opened: NoticeOpenState,
 ): Component {
   return {
     render(width: number): string[] {
-      const expanded = options.expanded || isOpened(message.timestamp);
+      const expanded = options.expanded || opened.isOpened(message.timestamp);
       const line = noticeLine(noticeParts(message.details), keyText('app.tools.expand'));
       const box = new Box(options.outputPad, 1, (text) => paint.bg('customMessageBg', text));
       box.addChild(new Text(paint.fg('customMessageText', line), 0, 0));
@@ -175,7 +183,10 @@ export interface NoticeRegistry {
   registerMessageRenderer(customType: string, renderer: MessageRenderer): void;
 }
 
-/** `consult` のメッセージのレンダラーを登録する */
+/** `consult` のメッセージのレンダラーを登録する。開閉の状態は登録したレンダラーが 1 つだけ持つ */
 export function registerNotice(pi: NoticeRegistry): void {
-  pi.registerMessageRenderer('consult', renderNotice);
+  const opened = createOpenState();
+  pi.registerMessageRenderer('consult', (message, options, theme) =>
+    renderNotice(message, options, theme, opened),
+  );
 }

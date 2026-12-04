@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isSoundEnabled, playSound, setPlayer, setSoundEnabled } from './sound.ts';
+import { playSound, setPlayer, setSoundEnabled } from './sound.ts';
 
 describe('sound', () => {
   const played: string[] = [];
@@ -23,16 +23,13 @@ describe('sound', () => {
     setSoundEnabled(true);
   });
 
-  it('enabled が off → 鳴らさない', () => {
+  it('(happy) enabled が off → player を呼ばない', () => {
     setSoundEnabled(false);
-    expect(isSoundEnabled()).toBe(false);
-
     playSound();
-
     expect(played).toHaveLength(0);
   });
 
-  it('鳴らす所を差し替えると、渡したものだけが呼ばれる', () => {
+  it('(happy) player を差し替えて戻す → 差し替え先だけが呼ばれ、戻すと元に戻る', () => {
     const restore = setPlayer(() => {
       played.push('swapped');
     });
