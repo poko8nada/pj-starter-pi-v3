@@ -135,7 +135,9 @@ describe('renderNotice', () => {
       plainTheme,
       aState(),
     );
-    expect(drawn(view)).toContain('[consult] consult-1 — code / done (ctrl+o かクリックで展開)');
+    const lines = view.render(78).filter((line) => line.trim() !== '');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('[consult] consult-1 — code / done (ctrl+o かクリックで展開)');
   });
 
   it('(happy) 本文が文字の塊の配列 → 本文を描画する', () => {

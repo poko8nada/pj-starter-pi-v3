@@ -235,8 +235,8 @@ pnpm test:run .pi/extensions/consult
 | `index.execution.test.ts` | the start and the fallback: the spawn, the install, the switch, the runtime (ids, completion rows, the start token)     |
 | `index.worktree.test.ts`  | the worktree operations and the real git contract: make, list, remove, clean, a busy unit                               |
 | `tool/commit.test.ts`     | the commit face with a replaced git: its three answers                                                                  |
-| `tool/control.test.ts`    | the cancel decision: held, finished, lost, another session, unknown                                                     |
-| `tool/subagents.test.ts`  | the list rows and the tool arguments: `elapsed`, `latest`, the session filter                                           |
+| `tool/control.test.ts`    | the cancel decision: held, stop, finished, lost, another session, unknown                                               |
+| `tool/subagents.test.ts`  | the list rows and the tool arguments: `elapsed`, `latest`, the row states                                               |
 | `tool/consult.test.ts`    | the notifier: the retry and the switch warnings                                                                         |
 | `tool/sound.test.ts`      | the sound: `playSound`, the player swap, nothing while off (the timer lives in `index.ts`)                              |
 | `tool/render.test.ts`     | the shape handed to the agent: the result, the usage line, the report block, `compose`'s reason, the retry/switch lines |

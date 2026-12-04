@@ -21,7 +21,7 @@ const running = (): 'running' => 'running';
 const ended = (): 'ended' => 'ended';
 
 describe('decideCancel', () => {
-  it('(happy) 掴んでいるサブエージェント → 記録を見ずに止める', () => {
+  it('(happy) 掴んでいるサブエージェント → 記録を見ずに held と決める', () => {
     const held = aHeld();
     const decision = decideCancel({ id: held.id, held, own: [], all: [] });
     expect(decision).toEqual({ kind: 'held', held });
@@ -39,7 +39,7 @@ describe('decideCancel', () => {
     expect(decision).toEqual({ kind: 'stop', run });
   });
 
-  it('(empty) 終わりのある記録 → 止めない（終わっている）', () => {
+  it('(boundary) 終わりのある記録 → 止めない（終わっている）', () => {
     const run = aRun({ ended: 2, state: 'done' });
     const decision = decideCancel({ id: run.subagent, held: undefined, own: [run], all: [run] });
     expect(decision).toEqual({ kind: 'finished', run });

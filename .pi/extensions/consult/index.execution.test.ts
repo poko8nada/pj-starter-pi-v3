@@ -668,7 +668,7 @@ describe('consult の起動', () => {
     expect(resolvers).toHaveLength(1);
   });
 
-  it('(boundary) 記録に consult-3 がある → 次の番号は consult-4（reload で戻らない）', async () => {
+  it('(boundary) 記録に consult-3 がある → 次の番号は consult-4', async () => {
     const { pi } = aPiFace();
     const { run: runner } = deferredRunner();
     const { runtime, place } = setupRuntime({ pi, run: runner });

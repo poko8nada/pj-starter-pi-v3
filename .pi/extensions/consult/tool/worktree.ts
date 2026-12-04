@@ -10,6 +10,7 @@ import { Type } from 'typebox';
 import type { Static } from 'typebox';
 import { isRunning, readRuns, type CheckRecord, type RunRecord } from '../run/log.ts';
 import type { Place } from '../run/place.ts';
+import { latest } from './subagents.ts';
 import {
   createWorktree,
   listWorktrees,
@@ -92,29 +93,12 @@ function parseAction(
 /**
  * その unit の記録だけで、サブエージェントが走っているかを決める（記録は読まない）。
  *
- * 同じ subagent に終わりの行があれば除き、なければ `check`（既定は startToken があれば `ps` の `lstart`、なければ `pidAlive`）に渡す。
- * 記録の並びには依らない。session では絞らない（呼ぶ側が unit で絞る）。
+ * 同じ subagent の記録は `latest` で 1 行にまとめ、終わりの行がなければ残る 1 行を `check`
+ *（既定は startToken があれば `ps` の `lstart`、なければ `pidAlive`）に渡す。`readRuns` は始まった順に
+ * 返すため、開始行が複数あれば最後の 1 行で決まる。session では絞らない（呼ぶ側が unit で絞る）。
  */
 export function busyIn(records: readonly RunRecord[], check?: CheckRecord): boolean {
-  const groups = new Map<string, RunRecord[]>();
-  for (const run of records) {
-    const list = groups.get(run.subagent);
-    if (list !== undefined) {
-      list.push(run);
-    } else {
-      groups.set(run.subagent, [run]);
-    }
-  }
-  for (const runs of groups.values()) {
-    if (runs.some((run) => run.ended !== undefined)) {
-      continue;
-    }
-    const start = runs[0];
-    if (start !== undefined && isRunning(start, check)) {
-      return true;
-    }
-  }
-  return false;
+  return latest(records).some((run) => run.ended === undefined && isRunning(run, check));
 }
 
 /**

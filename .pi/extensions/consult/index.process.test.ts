@@ -302,13 +302,21 @@ describe('走っている記録の停止', () => {
     expect(cancelled(place, 'consult-9', new Date())).toEqual([pid]);
   });
 
-  it('(boundary) 3 日前の開始行 → 今日の now では止めず、その日の now では止める', () => {
+  it('(boundary) 3 日前の開始行 → 今日の now では止めない', () => {
     const place = aPlace();
     const run = aRunRecord({ session: 'session-a', subagent: 'consult-9', pid: 11 });
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
     appendRun(place, run, threeDaysAgo);
     expect(cancelled(place, run.subagent, new Date())).toEqual([]);
+  });
+
+  it('(happy) 3 日前の開始行とその日の now → 止める', () => {
+    const place = aPlace();
+    const run = aRunRecord({ session: 'session-a', subagent: 'consult-9', pid: 11 });
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+    appendRun(place, run, threeDaysAgo);
     expect(cancelled(place, run.subagent, threeDaysAgo, () => 'running')).toEqual([run.pid]);
   });
 });

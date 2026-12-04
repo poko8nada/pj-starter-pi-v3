@@ -46,7 +46,7 @@ export type CancelDecision =
  * 停止の判断を、読んだ記録から決める。ここでは何も止めず、記録も書かない。
  *
  * `own` はこの session の記録、`all` は全ての session の記録。掴んでいるサブエージェントは記録より先に決まる。
- * 終わりの行があるものは終わっている。走っている（startToken の照合が通る、または pid が生きている）ものだけを止める。
+ * 終わりの行があるものは終わっている。走っている（startToken の照合が通る、または pid が生きている）ものだけを `stop` とする。
  */
 export function decideCancel(input: {
   readonly id: string;
@@ -73,11 +73,10 @@ export function decideCancel(input: {
   return { kind: 'stop', run };
 }
 
-/** 停止の判断を、道具とコマンドが返す形にする */
+/** 停止の判断を、道具とコマンドが返す形にする。ここでは何も止めない */
 function cancelOutcome(id: string, decision: CancelDecision): ControlOutcome {
   switch (decision.kind) {
     case 'held':
-      decision.held.controller.abort();
       return {
         text: `consult_subagents: cancelled ${decision.held.id} (${decision.held.type})`,
         details: { action: 'cancel', id: decision.held.id, cancelled: true },
@@ -160,7 +159,9 @@ export function controlSubagent(input: {
   const all = readRuns(place, { at: now });
   const own = all.filter((run) => run.session === session);
   const decision = decideCancel({ id: action.id, held: subagents.get(action.id), own, all, check });
-  if (decision.kind === 'stop') {
+  if (decision.kind === 'held') {
+    decision.held.controller.abort();
+  } else if (decision.kind === 'stop') {
     kill(decision.run.pid);
   }
   return cancelOutcome(action.id, decision);

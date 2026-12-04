@@ -41,7 +41,7 @@ import {
   type ConsultRuntime,
   type PiFace,
 } from './tool/consult.ts';
-import { SOUND_INTERVAL_MS, isSoundEnabled, setPlayer, setSoundEnabled } from './tool/sound.ts';
+import { SOUND_INTERVAL_MS, playSound, setPlayer, setSoundEnabled } from './tool/sound.ts';
 
 function record(extra: Partial<RunRecord> = {}): RunRecord {
   return aDoneRun({ notice: 'できた', ...extra });
@@ -499,7 +499,7 @@ function aCommandRuntime(run: ConsultRunner = unusedRunner): {
   };
 }
 
-/** 完了をテストが決めるサブエージェント。signal を記録する */
+/** 止めるまで終わらないサブエージェント。signal を記録する */
 function deferredRunner(): {
   readonly run: ConsultRunner;
   readonly signals: (AbortSignal | undefined)[];
@@ -593,21 +593,21 @@ describe('runtime のコマンド: sound', () => {
     const { ctx, notices } = aCommandContext();
     await runtime.commands.sound('', ctx);
     expect(notices.at(-1)?.message).toContain('is on');
-    expect(isSoundEnabled()).toBe(true);
   });
 
   const toggles = [
-    { given: 'off', enabled: false },
-    { given: 'on', enabled: true },
+    { given: 'off', sounds: 0 },
+    { given: 'on', sounds: 1 },
   ];
 
   it.each(toggles)(
-    '(happy) /consult-sound $given → 音の設定が変わる',
-    async ({ given, enabled }) => {
+    '(happy) /consult-sound $given → 鳴らしたときの音が $sounds 回になる',
+    async ({ given, sounds }) => {
       const { runtime } = aCommandRuntime();
       const { ctx } = aCommandContext();
       await runtime.commands.sound(given, ctx);
-      expect(isSoundEnabled()).toBe(enabled);
+      playSound();
+      expect(played).toHaveLength(sounds);
     },
   );
 

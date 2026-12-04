@@ -56,8 +56,8 @@ function aCall(params: Record<string, unknown>): SubagentsArgs {
 
 describe('elapsed', () => {
   const elapsedCases = [
-    { given: '60 秒未満', started: 1000, now: 13_000, expected: '12s' },
-    { given: '60 秒以上', started: 0, now: 125_000, expected: '2m05s' },
+    { given: '59 秒', started: 1000, now: 60_000, expected: '59s' },
+    { given: '61 秒', started: 0, now: 61_000, expected: '1m01s' },
   ];
 
   it.each(elapsedCases)('(boundary) 経過が $given → $expected', ({ started, now, expected }) => {
@@ -122,7 +122,7 @@ describe('latest', () => {
     const running = record({ subagent: first, pid: 5 });
     const done = record({ subagent: first, pid: 5, ended: 2000, state: 'done' });
     const other = record({ subagent: second, started: 3000 });
-    expect(latest([running, other, done]).map((row) => [row.subagent, row.state])).toEqual([
+    expect(latest([done, other, running]).map((row) => [row.subagent, row.state])).toEqual([
       [first, 'done'],
       [second, undefined],
     ]);

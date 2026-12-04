@@ -5,7 +5,7 @@ import { aTypePolicy } from '../consult.fixture.ts';
 // 面（引数の検証）だけを試す。サブエージェントの起動と worktree は consult.test.ts が runtime ごと見る。
 
 describe('parseRunRequest', () => {
-  it('(boundary) worktree と continue: false → false を落とさず、未指定と区別して残る', () => {
+  it('(boundary) worktree と continue: false → false を落とさない', () => {
     const role = aTypePolicy({ name: 'code' }).name;
     const task = '直す';
     const worktree = '2-a';
