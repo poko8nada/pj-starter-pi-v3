@@ -226,9 +226,12 @@ pnpm test:run .pi/extensions/consult
 | `run/subagent.test.ts`   | one subagent's wiring without starting it: `prepare`, `subagentEnv`, the session file, `onModelEvent`                       |
 | `run/run.test.ts`        | the fallback: the condition, the attempt record, the switch                                                                 |
 | `run/worktree.test.ts`   | the place, the branch and the removal                                                                                       |
-| `run/log.test.ts`        | the record: appending, reading it back, a broken line, liveness                                                             |
-| `run/place.test.ts`      | the record place: the project key, the day, the 2-day window, 30 days                                                       |
-| `run/delivery.test.ts`   | delivery: `pendingReports` and `appendDelivered` (pending rows, the mark row, the old cursor as water level)                |
+| `run/log.test.ts`        | the record line: parsing and the run key                                                                                    |
+| `run/place.test.ts`      | the record place: the project key, the day name, the day file                                                               |
+| `run/proc.test.ts`       | the ps argument assembly                                                                                                    |
+| `index.test.ts`          | the entry wiring: tick, flush, the widget, deps and the command registration                                                |
+| `index.record.test.ts`   | the record store and delivery: append and read, the cursor, pending rows, the 2-day window and 30 days                      |
+| `index.process.test.ts`  | liveness and ps: the start token, orphan closing, the running list                                                          |
 | `tool/commit.test.ts`    | the commit face with a replaced git: its three answers                                                                      |
 | `tool/subagents.test.ts` | the list and the cancel: rows (`elapsed`, `lost`), the session filter, the read window                                      |
 | `tool/consult.test.ts`   | the background face with a fake API: the id, the completion row (no `sendMessage`), `modelNotifier`'s retry/switch warnings |

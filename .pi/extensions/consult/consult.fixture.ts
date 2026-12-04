@@ -75,6 +75,11 @@ export function aDoneRun(overrides: Partial<RunRecord> = {}): RunRecord {
   return aRunRecord({ ended: 2000, state: 'done', ...overrides });
 }
 
+/** このプロセスの pid を持つ記録。既定の生存確認を通す。 */
+export function aLiveRecord(extra: Partial<RunRecord> = {}): RunRecord {
+  return aRunRecord({ pid: process.pid, ...extra });
+}
+
 /** 固定日時を毎回新しい Date で返す */
 export function aAt(): Date {
   return new Date(2026, 9, 10, 12, 0);
