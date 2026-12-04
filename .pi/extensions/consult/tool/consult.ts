@@ -292,8 +292,8 @@ function completionRecord(
 
 /** サブエージェントを起こし、完了を記録の 1 行にする。渡すのは tick の仕事。呼び出し側は待たない */
 function runInBackground(state: RuntimeState, job: BackgroundJob): void {
-  const now = new Date(state.now());
   const appendOutcome = (report: SubagentReport | undefined, notice: string): void => {
+    const now = new Date(state.now());
     appendRun(state.place, { ...completionRecord(job, report, now), notice }, now);
   };
   state

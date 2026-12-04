@@ -665,3 +665,22 @@ describe('beginRun: token', () => {
     expect(end?.token).toBe(start?.token);
   });
 });
+
+describe('完了の行', () => {
+  it('(happy) 走行中に時計が進む → 完了行の ended は完了時刻', async () => {
+    const { pi } = fakePi();
+    const started = Date.parse('2026-12-04T00:00:00Z');
+    const finished = Date.parse('2026-12-04T00:00:10Z');
+    let now = started;
+    const run: ConsultRunner = async (_ctx, _options, job) => {
+      job.onStarted?.(process.pid);
+      now = finished;
+      return { text: 'done', details: {}, report: undefined };
+    };
+    const { runtime, place } = setup({ pi, run, now: () => now });
+    await startSubagent(runtime, { role: 'review', task: '調べる' });
+    await flush();
+    const records = readRuns(place, { session: SESSION, at: new Date(finished) });
+    expect(records[1]?.ended).toBe(finished);
+  });
+});
