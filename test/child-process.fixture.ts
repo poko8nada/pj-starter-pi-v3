@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events';
 
-/** 偽の子プロセス。ストリームと終了の合図だけを持つ */
+/**
+ * 偽の子プロセス。ストリームと終了の合図だけを持つ。
+ *
+ * テストの外から呼んでもプロセスは起こさず、その場で子を返す。
+ * 子は自分から終わらないので、終わりはテストが `close` で伝える。
+ */
 export class FakeChild extends EventEmitter {
   readonly stdout = new EventEmitter();
   readonly stderr = new EventEmitter();

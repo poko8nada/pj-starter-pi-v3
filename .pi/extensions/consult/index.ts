@@ -69,7 +69,7 @@ function noticeDetails(record: RunRecord): Record<string, unknown> {
   };
 }
 
-/** tick に渡す窓口である。保存場所と、いまのセッションと、送る pi と、表示の窓口を持つ */
+/** tick に渡す窓口。保存場所、いまのセッション、完了を渡す pi、表示の窓口を持つ */
 export interface TickPort {
   readonly pi: PiFace;
   readonly place: Place;
@@ -81,9 +81,10 @@ export interface TickPort {
 }
 
 /**
- * 印のない完了を渡す。渡した数を返す。
+ * まだ渡していない完了を 1 件ずつ渡す。渡した数を返す。
  *
- * 渡すたびに印の行を足す。送る途中で例外を投げたら、その行から印は進めない（次の tick が送り直す）。
+ * 記録には、渡した完了ごとに「渡し済み」の行を 1 行足す。
+ * 例外が出たら、その完了の行は足さない。次の tick が送り直す。
  */
 export function flushPending(port: TickPort, now: Date): number {
   const current = port.sessionNow();
@@ -138,9 +139,10 @@ export function showRunningOnce(input: {
 }
 
 /**
- * 5 秒ごとに、印のない完了を渡し、まだあれば音を鳴らす。すでに動いていれば何もしない。
+ * 5 秒ごとに、まだ渡していない完了を 1 件ずつ渡す。
+ * 走っているサブエージェントか、まだ渡していない完了があれば音を鳴らす。すでに動いていれば何もしない。
  *
- * `flushPending` の失敗は捕まえ、次の tick に任せる。音の判定の失敗も tick を止めない。
+ * `flushPending` の失敗は捕まえ、次の tick に任せる。音の判定に失敗しても tick は止めない。
  */
 export function startTick(port: TickPort): void {
   if (tickTimer !== undefined) {
@@ -152,7 +154,7 @@ export function startTick(port: TickPort): void {
     try {
       delivered = flushPending(port, now);
     } catch {
-      // 次の tick に任せる。印は進めていないので、同じものを送り直す
+      // 次の tick に任せる。記録を足していないので、同じ完了をもう一度渡す
     }
     try {
       const current = port.sessionNow();
@@ -280,7 +282,7 @@ function registerRunTool(pi: ExtensionAPI, consult: ConsultRuntime, place: Place
 }
 
 /** 入口で読んだ環境から、保存場所の解決に使う材料を組み立てる */
-export function buildDeps(
+function buildDeps(
   env: Readonly<NodeJS.ProcessEnv>,
   git: (cwd: string, args: readonly string[], env: Readonly<NodeJS.ProcessEnv>) => GitOutput,
 ): WorktreeDeps {
@@ -291,7 +293,7 @@ export function buildDeps(
 }
 
 /** 入口で読んだ材料から、起動経路が外から受け取るものを組み立てる */
-export function buildLaunch(
+function buildLaunch(
   env: Readonly<NodeJS.ProcessEnv>,
   spawn: Spawn,
   spawnSync: SpawnSync,
@@ -300,11 +302,66 @@ export function buildLaunch(
   return { spawn, spawnSync, env: gitEnv(env), now };
 }
 
+/** 入口が起動時に読む材料 */
+export interface Wiring {
+  readonly deps: WorktreeDeps;
+  readonly launch: LaunchPorts;
+  readonly place: Place;
+}
+
+/** 配線を組み立てる入力。`env` は起動時の写しを渡す */
+export interface WiringInput {
+  readonly env: Readonly<NodeJS.ProcessEnv>;
+  readonly cwd: string;
+  readonly git: (
+    cwd: string,
+    args: readonly string[],
+    env: Readonly<NodeJS.ProcessEnv>,
+  ) => GitOutput;
+  readonly spawn: Spawn;
+  readonly spawnSync: SpawnSync;
+  readonly now: () => number;
+}
+
+/**
+ * 起動時の env と cwd から、deps・launch・place を 1 回だけ組み立てる。
+ *
+ * env はここで写し取る。起動後に process.env が変わっても、launch.env には伝わらない。
+ */
+export function buildWiring(input: WiringInput): Wiring {
+  const { env, cwd, git, spawn, spawnSync, now } = input;
+  const deps = buildDeps(env, git);
+  return { deps, launch: buildLaunch(env, spawn, spawnSync, now), place: placeOf(cwd, deps) };
+}
+
+/** session が始まったときの入口の仕事。前の実行を閉じ、知らせ、表示し、掃除して tick を始める */
+function onSessionStart(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  place: Place,
+  deps: WorktreeDeps,
+): void {
+  session = readSession(ctx);
+  const now = new Date();
+  const port = { pi, place, sessionNow: () => session, ui: ctx.ui, now: () => now };
+  closeQuietly(place, session, now);
+  announceRunningSubagents({ place, announced: session, ctx, now });
+  showRunningOnce({ ui: ctx.ui, place, sessionId: session, now });
+  sweep(place, ctx.cwd, deps, now);
+  flushPending(port, now);
+  pruneCursors(place, now, KEEP_DAYS);
+  startTick(port);
+}
+
 export default function (pi: ExtensionAPI) {
-  const env = process.env;
-  const deps = buildDeps(env, runGit);
-  const launch = buildLaunch(env, runSpawn, runSpawnSync, Date.now);
-  const place = placeOf(process.cwd(), deps);
+  const { deps, launch, place } = buildWiring({
+    env: process.env,
+    cwd: process.cwd(),
+    git: runGit,
+    spawn: runSpawn,
+    spawnSync: runSpawnSync,
+    now: Date.now,
+  });
   const run = createConsult(deps, launch);
   const consult = createRuntime({
     pi,
@@ -321,16 +378,7 @@ export default function (pi: ExtensionAPI) {
 
   // reload をまたいだサブエージェントがまだ走っていれば知らせ、tick で記録を読み直す
   pi.on('session_start', (_event, ctx) => {
-    session = readSession(ctx);
-    const now = new Date();
-    const port = { pi, place, sessionNow: () => session, ui: ctx.ui, now: () => now };
-    closeQuietly(place, session, now);
-    announceRunningSubagents({ place, announced: session, ctx, now });
-    showRunningOnce({ ui: ctx.ui, place, sessionId: session, now });
-    sweep(place, ctx.cwd, deps, now);
-    flushPending(port, now);
-    pruneCursors(place, now, KEEP_DAYS);
-    startTick(port);
+    onSessionStart(pi, ctx, place, deps);
   });
 
   registerRunTool(pi, consult, place);

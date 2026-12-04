@@ -141,8 +141,8 @@ describe('記録の追記と読取', () => {
   });
 });
 
-describe('配信の印', () => {
-  it('(empty) 印の欄がない → undefined', () => {
+describe('渡した記録', () => {
+  it('(empty) 一覧に欄がない → undefined', () => {
     expect(readCursor(aPlace(), 'session-a')).toBeUndefined();
   });
 
@@ -154,8 +154,8 @@ describe('配信の印', () => {
   });
 });
 
-describe('未配達の完了', () => {
-  it('(happy) 印のない完了の行 → その行を返す', () => {
+describe('まだ渡していない完了', () => {
+  it('(happy) まだ渡していない完了がある → その行を返す', () => {
     const found = aPlace();
     const at = aAt();
     const subagent = 'consult-1';
@@ -165,7 +165,7 @@ describe('未配達の完了', () => {
     ]);
   });
 
-  it('(happy) 渡した後 → 返さない', () => {
+  it('(happy) 渡した完了 → 返さない', () => {
     const found = aPlace();
     const at = aAt();
     const done = notice(found, at, { ended: 2000, subagent: 'consult-1' });

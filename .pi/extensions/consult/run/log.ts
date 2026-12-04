@@ -43,9 +43,9 @@ export interface RunRecord {
   readonly files?: readonly string[];
   readonly turns?: number;
   readonly spend?: string;
-  /** 完了の知らせ（本文）。完了は必ずこの 1 行になり、tick が 5 秒ごとに読んで渡し、渡すたびに印の行を足す */
+  /** 完了の知らせ（本文）。tick が 5 秒ごとに読んで渡し、渡した完了は記録に 1 行足す */
   readonly notice?: string;
-  /** 報告を渡した時刻。印の行にだけ入る */
+  /** 報告を渡した時刻。渡した完了の記録にだけ入る */
   readonly delivered?: number;
 }
 
@@ -274,7 +274,7 @@ export function runKey(record: RunRecord): string {
   return JSON.stringify([record.session, record.subagent, record.started]);
 }
 
-/** 印を持つ行から、渡し済みの走行の集合を作る */
+/** 渡した完了の行から、渡し済みの走行を集める */
 export function deliveredKeys(records: readonly RunRecord[]): ReadonlySet<string> {
   const keys = new Set<string>();
   for (const record of records) {

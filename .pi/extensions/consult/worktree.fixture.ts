@@ -9,6 +9,8 @@
  * どう使うか
  * - テストは `fake.fail('worktree add')` や `fake.print('worktree list', …)` のように、consult の命令名で前提を述べる。
  * - 状態を変えるのは `makeDirty`・`addOrphan`・`markUnmerged`。振る舞いで前提を述べるためのつまみ。
+ *
+ * テストの外から呼んでも git を起こさず、その場で結果を返す。知らない命令は投げる。
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { createFakeGit, type GitResult } from '../../../test/fake-git.fixture.ts';

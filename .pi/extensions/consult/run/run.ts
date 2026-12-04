@@ -538,7 +538,7 @@ export type SubagentState = 'done' | 'turn-limit' | 'error' | 'aborted';
  * 走り終えたサブエージェントがどう終わったか。
  *
  * `aborted`（メインエージェントが止めた）を先に見る。止めたときに上限の印も立っていることがあり、それは理由にならない。
- * `ended`（`agent_end` を見た）は `done` にする。報告の後にサブエージェントが終わらなくても、本文は配達できる。
+ * `ended`（`agent_end` を見た）は `done` にする。報告の後にサブエージェントが終わらなくても、本文は渡せる。
  */
 export function stateOf(run: RunResult): SubagentState {
   if (run.aborted) {

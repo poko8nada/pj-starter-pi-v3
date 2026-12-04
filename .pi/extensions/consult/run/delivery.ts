@@ -1,13 +1,14 @@
 /**
- * consult の delivery — 完了の報告を記録から読み、渡したら印を書く。
+ * consult の delivery — 完了の報告を記録から読み、渡した完了は記録に残す。
  *
  * 完了は必ず記録の 1 行（`notice` に本文）になる。セッションは記録を読み直し、
- * 印のない完了を `pi.sendMessage` で渡して、その走行に印の行を足す。
- * 一覧（`delivered.json`）は、直す前に書かれた `notice` 行のための基準位置としてだけ読む。
- * 新しい印は記録の行にする。
+ * まだ渡していない完了を `pi.sendMessage` で渡す。渡した完了は、記録に 1 行足す。
+ * 一覧（`delivered.json`）は、直す前に書かれた `notice` 行のためだけに読む。
+ * 新しく渡した完了は、`delivered` の行として記録する。
  *
- * 一覧の形は `{ <session>: { ended: <配達済みの終わりの時刻（ms）> } }`。ない・壊れている
- * ときは空として扱い、未読を全部返す側に倒れる（失うより 2 回渡す方を選ぶ）。
+ * 一覧の形は `{ <session>: { ended: <最後に渡した通知の終わりの時刻（ms）> } }`。
+ * ない・壊れているときは空として扱う。その場合、まだ渡していない完了がすべて対象になる
+ * （失うより、2 回渡す方を選ぶ）。
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ import {
 } from './log.ts';
 import type { Place } from './place.ts';
 
-/** 配達済みの印である。session ごとに、最後に渡した通知の終わりの時刻を持つ（古い行のため） */
+/** session ごとに、最後に渡した通知の終わりの時刻を持つ。直す前に書かれた行のためだけに使う */
 export interface Cursor {
   readonly ended: number;
 }
@@ -41,7 +42,7 @@ function asFields(raw: unknown): Record<string, unknown> {
 /**
  * 一覧を読む。ない・壊れている（JSON でない・形が違う）ときは空にする。
  *
- * 空を返すと「未読が全部ある」側に倒れる（配達は失うより 2 回渡す方を選ぶ）。
+ * 空にすると、まだ渡していない完了がすべて対象になる（失うより、2 回渡す方を選ぶ）。
  */
 function readIndex(place: Place): CursorIndex {
   let text: string;
@@ -99,10 +100,11 @@ export function pruneCursors(place: Place, at: Date, keepDays: number): void {
 }
 
 /**
- * まだ渡していない完了の行を、古い順に返す。
+ * まだ渡していない完了を、古い順に返す。
  *
- * 印のない `notice` 付きの終わりの行だけを返す。古い一覧の `ended` 以下は渡し済みとみなす
- * （直す前に書かれた `notice` 行のため）。新しい印は記録の行（`delivered`）で見る。
+ * 対象は、`notice` を持つ終わりの行のうち、まだ渡していないものだけ。
+ * 古い一覧の `ended` 以下は、渡したものとして扱う（直す前に書かれた `notice` 行のため）。
+ * 新しく渡した完了は、`delivered` の行で見る。
  */
 export function pendingReports(
   place: Place,
@@ -123,10 +125,10 @@ export function pendingReports(
 }
 
 /**
- * 渡した印を、記録に 1 行足す。
+ * 渡した完了を、記録に 1 行足す。
  *
- * 同じ走行（`session` と `subagent` と `started`）の印として読めるよう、走行を指す 3 つを
- * 写し、`delivered` に時刻を入れる。その日の file に書き、その時刻を印にする。
+ * 同じ走行（`session` と `subagent` と `started`）の行として読めるよう、走行を指す 3 つを写し、
+ * `delivered` に時刻を入れる。その日の file に書く。
  */
 export function appendDelivered(place: Place, record: RunRecord, at: Date): void {
   appendRun(

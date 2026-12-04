@@ -7,47 +7,23 @@ import { appendRun, deliveredKeys, KEEP_DAYS, readRuns, type RunRecord } from '.
 import { pendingReports } from './run/delivery.ts';
 import { placeFor, type Place } from './run/place.ts';
 import entry, {
-  buildDeps,
-  buildLaunch,
+  buildWiring,
   flushPending,
   roleOrder,
   showRunningOnce,
   startTick,
   stopTick,
   type TickPort,
+  type WiringInput,
 } from './index.ts';
 import { loadTypes } from './policy/types.ts';
 import { CONSULT_ROOT, topLevel } from './run/worktree.ts';
-import { git as realGit } from '../../../lib/git-env.mjs';
 import type { GitOutput } from './run/run.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { WIDGET_KEY, type WidgetUI } from './view/widget.ts';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import type {
-  ConsultMessage,
-  CommandContext,
-  ConsultRuntime,
-  PiFace,
-  RuntimeInput,
-} from './tool/consult.ts';
+import type { CommandContext, ConsultMessage, PiFace } from './tool/consult.ts';
 import { SOUND_INTERVAL_MS, setPlayer, setSoundEnabled } from './tool/sound.ts';
-
-const seenLaunches = vi.hoisted(() => [] as Array<RuntimeInput['launch']>);
-const seenPlaces = vi.hoisted(() => [] as Array<RuntimeInput['place']>);
-
-vi.mock('./tool/consult.ts', async (importOriginal) => {
-  const actual = await importOriginal<{
-    createRuntime: (input: RuntimeInput) => ConsultRuntime;
-  }>();
-  return {
-    ...actual,
-    createRuntime: (input: RuntimeInput) => {
-      seenLaunches.push(input.launch);
-      seenPlaces.push(input.place);
-      return actual.createRuntime(input);
-    },
-  };
-});
 
 function record(extra: Partial<RunRecord> = {}): RunRecord {
   return aDoneRun({ notice: 'できた', ...extra });
@@ -79,7 +55,7 @@ function quietUI(): WidgetUI {
   return { setWidget: () => {} };
 }
 
-/** 時刻の固定値。時計を渡す検査で、同じ関数であることを確かめるために使う */
+/** 時刻の固定値。渡した時計がそのまま載るかを見るために使う */
 const fixedNow = (): number => 0;
 
 function portFor(
@@ -118,8 +94,26 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('flushPending', () => {
-  it('0 件 → 0 を返す。送らない', () => {
+/** `rev-parse` に cwd を返す偽の git。配線の組み立てだけを見るケースで使う */
+function aGit(cwd: string): GitOutput {
+  return { status: 0, stdout: `${cwd}\n`, stderr: '' };
+}
+
+/** buildWiring の入力。git と env だけをケースで変える */
+function aWiring(overrides: Partial<WiringInput> = {}) {
+  return buildWiring({
+    env: {},
+    cwd: '/repo',
+    git: aGit,
+    spawn,
+    spawnSync,
+    now: Date.now,
+    ...overrides,
+  });
+}
+
+describe('まだ渡していない完了を渡す', () => {
+  it('(empty) まだ渡していない完了がない → 渡さず 0 を返す', () => {
     const found = aPlace();
     const { pi, sent } = fakePi();
 
@@ -128,8 +122,8 @@ describe('flushPending', () => {
   });
 });
 
-describe('startTick / stopTick', () => {
-  it('印のない完了の行、startTick、5 秒進める → 送り 1 回、印 1 本、音 1 回', () => {
+describe('tick', () => {
+  it('(happy) まだ渡していない完了 → 5 秒で 1 回渡し、記録に 1 行残して音が 1 回鳴り、次の 5 秒では渡さない', () => {
     const found = aPlace();
     pending(found);
     const { pi, sent } = fakePi();
@@ -145,9 +139,12 @@ describe('startTick / stopTick', () => {
     expect(
       pendingReports(found, { session: 'session-a', days: KEEP_DAYS, at: new Date() }),
     ).toEqual([]);
+
+    vi.advanceTimersByTime(SOUND_INTERVAL_MS);
+    expect(sent).toHaveLength(1);
   });
 
-  it('走っている開始行 → 5 秒進める → 音が 1 回。送らない', () => {
+  it('(happy) 走っている開始行 → 5 秒で音が 1 回鳴り、渡さない', () => {
     const found = aPlace();
     running(found);
     const { pi, sent } = fakePi();
@@ -159,7 +156,7 @@ describe('startTick / stopTick', () => {
     expect(played).toHaveLength(1);
   });
 
-  it('何もない → 5 秒進めても、送らず鳴らさない', () => {
+  it('(empty) 何もない → 5 秒進めても渡さず鳴らさない', () => {
     const found = aPlace();
     const { pi, sent } = fakePi();
     startTick(portFor(found, pi, 'session-a'));
@@ -170,7 +167,7 @@ describe('startTick / stopTick', () => {
     expect(played).toHaveLength(0);
   });
 
-  it('音が off、印のない完了 → 鳴らさず、送る', () => {
+  it('(boundary) 音が off、まだ渡していない完了 → 鳴らさず、渡す', () => {
     const found = aPlace();
     pending(found);
     setSoundEnabled(false);
@@ -183,7 +180,7 @@ describe('startTick / stopTick', () => {
     expect(played).toHaveLength(0);
   });
 
-  it('sendMessage が投げる → 印を書かない。次の tick で送り直す', () => {
+  it('(error) sendMessage が投げる → 記録を足さず、次の tick で渡し直す', () => {
     const found = aPlace();
     pending(found);
     const fail = { next: true };
@@ -197,7 +194,7 @@ describe('startTick / stopTick', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('startTick を 2 回呼ぶ → タイマーは 1 本。5 秒で送信 1 回、音 1 回', () => {
+  it('(happy) startTick を 2 回呼ぶ → タイマーは 1 本', () => {
     const found = aPlace();
     pending(found);
     const { pi, sent } = fakePi();
@@ -211,7 +208,7 @@ describe('startTick / stopTick', () => {
     expect(played).toHaveLength(1);
   });
 
-  it('stopTick の後、10 秒進める → 送らず鳴らさない', () => {
+  it('(empty) stopTick の後 → 10 秒進めても渡さず鳴らさない', () => {
     const found = aPlace();
     pending(found);
     const { pi, sent } = fakePi();
@@ -224,7 +221,7 @@ describe('startTick / stopTick', () => {
     expect(played).toHaveLength(0);
   });
 
-  it('tick は port.now() の窓を読む → 3 日前を指す時計では今日の完了を送らない', () => {
+  it('(boundary) 3 日前を指す時計 → 今日の完了を渡さない', () => {
     const found = aPlace();
     pending(found);
     const { pi, sent } = fakePi();
@@ -239,8 +236,8 @@ describe('startTick / stopTick', () => {
   });
 });
 
-describe('widget', () => {
-  it('startTick: (happy) 走っている review が 1 体 → consult-running を更新する', () => {
+describe('稼働の表示', () => {
+  it('(happy) 走っている review 1 体 → consult-running を更新する', () => {
     const found = aPlace();
     running(found);
     const { pi } = fakePi();
@@ -252,7 +249,7 @@ describe('widget', () => {
     expect(calls.some((call) => call.key === WIDGET_KEY)).toBe(true);
   });
 
-  it('setWidget が投げる → 音は鳴り、完了報告の送信は続く', () => {
+  it('(error) setWidget が投げる → 音は鳴り、送信は続く', () => {
     const found = aPlace();
     pending(found);
     const { pi, sent } = fakePi();
@@ -268,10 +265,8 @@ describe('widget', () => {
     expect(sent).toHaveLength(1);
     expect(played).toHaveLength(1);
   });
-});
 
-describe('showRunningOnce', () => {
-  it('showRunningOnce: (happy) 走っている記録 → consult-running を更新する', () => {
+  it('(happy) showRunningOnce 走っている記録 → consult-running を更新する', () => {
     const found = aPlace();
     running(found);
     const { ui, calls } = aWidgetUI();
@@ -281,51 +276,29 @@ describe('showRunningOnce', () => {
   });
 });
 
-describe('roleOrder', () => {
-  it('roleOrder: (happy) 既定のルートで呼ぶ → types.json の並びを返す', () => {
+describe('役割の並び', () => {
+  it('(happy) 既定のルート → types.json の並び', () => {
     const root = dirname(fileURLToPath(import.meta.url));
     expect(roleOrder()).toEqual(loadTypes(root).map((type) => type.name));
   });
 
-  it('roleOrder: (empty) types.json のない一時ディレクトリで呼ぶ → [] を返す', () => {
+  it('(empty) types.json のない一時ディレクトリ → []', () => {
     expect(roleOrder(tempDir())).toEqual([]);
   });
 });
 
-describe('reload', () => {
-  it('同じ印で tick を進める → 送り 1 回、音 1 回、2 回目は送らない', () => {
-    const found = aPlace();
-    const subagent = 'consult-9';
-    appendRun(found, record({ subagent }), new Date());
-
-    const { pi, sent } = fakePi();
-    startTick(portFor(found, pi, 'session-a'));
-
-    vi.advanceTimersByTime(SOUND_INTERVAL_MS);
-    expect(sent).toHaveLength(1);
-    expect(played).toHaveLength(1);
-
-    vi.advanceTimersByTime(SOUND_INTERVAL_MS);
-    expect(sent).toHaveLength(1);
-  });
-});
-
-describe('buildDeps', () => {
-  it('buildDeps: (happy) env に CONSULT_ROOT がある → root にその値が入る', () => {
-    const deps = buildDeps({ CONSULT_ROOT: '/tmp/consult-test' }, () => ({
-      status: 0,
-      stdout: '',
-      stderr: '',
-    }));
+describe('起動の材料', () => {
+  it('(happy) env に CONSULT_ROOT → deps.root にその値', () => {
+    const { deps } = aWiring({ env: { CONSULT_ROOT: '/tmp/consult-test' } });
     expect(deps.root).toBe('/tmp/consult-test');
   });
 
-  it('buildDeps: (empty) env に CONSULT_ROOT がない → root に既定値が入る', () => {
-    const deps = buildDeps({}, () => ({ status: 0, stdout: '', stderr: '' }));
+  it('(empty) env に CONSULT_ROOT がない → deps.root は既定値', () => {
+    const { deps } = aWiring();
     expect(deps.root).toBe(CONSULT_ROOT);
   });
 
-  it('buildDeps: (happy) ラッパーに cwd と args を渡す → 元の git に env とともに渡る', () => {
+  it('(happy) git のラッパー → cwd と args を元の git に env とともに渡す', () => {
     const seen: Array<{
       cwd: string;
       args: readonly string[];
@@ -338,43 +311,37 @@ describe('buildDeps', () => {
       received: Readonly<NodeJS.ProcessEnv>,
     ): GitOutput => {
       seen.push({ cwd, args, env: received });
-      return { status: 0, stdout: '', stderr: '' };
+      return { status: 0, stdout: `${cwd}\n`, stderr: '' };
     };
-    const deps = buildDeps(env, git);
+    const { deps } = aWiring({ env, git });
     deps.git('/tmp/repo', ['status', '--porcelain']);
-    expect(seen).toEqual([{ cwd: '/tmp/repo', args: ['status', '--porcelain'], env }]);
+    expect(seen).toContainEqual({ cwd: '/tmp/repo', args: ['status', '--porcelain'], env });
   });
-});
 
-describe('buildLaunch', () => {
-  it('buildLaunch: (happy) env に GIT_INDEX_FILE がある → launch.env から落ちる', () => {
-    const launch = buildLaunch(
-      { KEEP: 'y', GIT_INDEX_FILE: '/tmp/index' },
-      spawn,
-      spawnSync,
-      Date.now,
-    );
+  it('(happy) 起動時の env → launch.env に写り、後の変更は伝わらない', () => {
+    const env: NodeJS.ProcessEnv = { KEEP: 'y', GIT_INDEX_FILE: '/tmp/index' };
+    const { launch } = aWiring({ env });
+
+    env.KEEP = 'changed';
+
     expect(launch.env.KEEP).toBe('y');
     expect('GIT_INDEX_FILE' in launch.env).toBe(false);
   });
 
-  it('buildLaunch: (happy) spawn を渡す → launch.spawn が同じ', () => {
-    const launch = buildLaunch({}, spawn, spawnSync, Date.now);
+  it('(happy) spawn・spawnSync・now → launch にそのまま載る', () => {
+    const { launch } = aWiring({ now: fixedNow });
     expect(launch.spawn).toBe(spawn);
-  });
-
-  it('buildLaunch: (happy) spawnSync を渡す → launch.spawnSync が同じ', () => {
-    const launch = buildLaunch({}, spawn, spawnSync, Date.now);
     expect(launch.spawnSync).toBe(spawnSync);
+    expect(launch.now).toBe(fixedNow);
   });
 
-  it('buildLaunch: (happy) now を渡す → launch.now が同じ', () => {
-    const launch = buildLaunch({}, spawn, spawnSync, fixedNow);
-    expect(launch.now).toBe(fixedNow);
+  it('(happy) cwd → place が placeFor(root, topLevel(cwd)) と一致する', () => {
+    const { deps, place } = aWiring();
+    expect(place).toEqual(placeFor(CONSULT_ROOT, topLevel('/repo', deps)));
   });
 });
 
-describe('entry wiring', () => {
+describe('入口の配線', () => {
   type FakeCommand = {
     readonly description: string;
     readonly handler: (args: string, ctx: CommandContext) => unknown;
@@ -384,16 +351,11 @@ describe('entry wiring', () => {
   function fakeEntry(): {
     commands: Map<string, FakeCommand>;
     received: Array<[string, unknown]>;
-    handlers: Map<string, (event: unknown, ctx: unknown) => unknown>;
   } {
     const commands = new Map<string, FakeCommand>();
     const received: Array<[string, unknown]> = [];
-    const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
     const fake = {
-      on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) => {
-        handlers.set(name, handler);
-        return () => {};
-      },
+      on: () => () => {},
       registerTool: () => {},
       registerCommand: (name: string, options: FakeCommand) => {
         commands.set(name, options);
@@ -402,62 +364,20 @@ describe('entry wiring', () => {
         received.push([customType, renderer]);
       },
     };
-    // Reason: 入口全体を呼ぶ 5 つの検証のために ExtensionAPI が必要で、30 以上のメンバーを偽物で用意しない
+    // Reason: 入口全体を呼ぶ検証のために ExtensionAPI が必要で、30 以上のメンバーを偽物で用意しない
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     entry(fake as unknown as ExtensionAPI);
-    return { commands, received, handlers };
+    return { commands, received };
   }
 
-  it('入口を呼ぶ → consult のレンダラーが 1 件登録される', () => {
+  it('(happy) 入口を呼ぶ → consult のレンダラーが 1 件登録される', () => {
     const { received } = fakeEntry();
     expect(received).toHaveLength(1);
   });
 
-  it('consult-status を登録する → 説明文を持つ', () => {
+  it('(happy) consult-status → 説明文を持つ', () => {
     const { commands } = fakeEntry();
     const command = commands.get('consult-status');
     expect(command?.description).toBe('List the running consult subagents of this session');
-  });
-
-  it('entry wiring: (happy) 起動時の env が launch.env に写る → 後の変更は伝わらず GIT_* が落ちる', () => {
-    seenLaunches.length = 0;
-    process.env.PI_WIRING_PROBE = 'before';
-    process.env.GIT_WIRING_PROBE = 'drop-me';
-    try {
-      fakeEntry();
-      process.env.PI_WIRING_PROBE = 'after';
-      const launch = seenLaunches.at(-1);
-      if (launch === undefined) {
-        throw new Error('createRuntime was not called');
-      }
-      expect(launch.env.PI_WIRING_PROBE).toBe('before');
-      expect('GIT_WIRING_PROBE' in launch.env).toBe(false);
-    } finally {
-      delete process.env.PI_WIRING_PROBE;
-      delete process.env.GIT_WIRING_PROBE;
-    }
-  });
-
-  it('entry wiring: (happy) 本物の spawn と spawnSync がそのまま launch に載る', () => {
-    seenLaunches.length = 0;
-    fakeEntry();
-    const launch = seenLaunches.at(-1);
-    if (launch === undefined) {
-      throw new Error('createRuntime was not called');
-    }
-    expect(launch.spawn).toBe(spawn);
-    expect(launch.spawnSync).toBe(spawnSync);
-  });
-
-  it('entry wiring: (happy) process.cwd() が place に写る → placeFor(root, topLevel(cwd)) と一致する', () => {
-    seenPlaces.length = 0;
-    fakeEntry();
-    const place = seenPlaces.at(-1);
-    if (place === undefined) {
-      throw new Error('createRuntime was not called');
-    }
-    const root = process.env.CONSULT_ROOT ?? '';
-    const expected = placeFor(root, topLevel(process.cwd(), buildDeps(process.env, realGit)));
-    expect(place).toEqual(expected);
   });
 });

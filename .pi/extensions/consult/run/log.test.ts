@@ -58,8 +58,8 @@ function aDone(extra: Partial<RunRecord> = {}): RunRecord {
   });
 }
 
-describe('走行のキーと配信の印', () => {
-  it('(happy) 完了の行と同じ走行の delivered 行 → キーが一致し、待たない', () => {
+describe('走行のキーと渡し済み', () => {
+  it('(happy) 完了の行と同じ走行の delivered 行 → キーが一致し、渡し済みになる', () => {
     const completed = aDone();
     const marked = aRunRecord({
       session: 'A',
@@ -83,7 +83,7 @@ describe('走行のキーと配信の印', () => {
     expect(runKey(other)).not.toBe(runKey(base));
   });
 
-  it('(happy) started の違う 2 走行 → 印は片方にだけ効く', () => {
+  it('(happy) started の違う 2 走行 → 片方だけが渡し済みになる', () => {
     const first = aDone({ started: 1000, ended: 1100 });
     const second = aDone({ started: 2000, ended: 2100 });
     const delivered = deliveredKeys([
