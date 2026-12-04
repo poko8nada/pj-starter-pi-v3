@@ -2,7 +2,15 @@ import { EventEmitter } from 'node:events';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { aConsultOptions, aTypePolicy, messageEnd } from './consult.fixture.ts';
+import {
+  aConsultOptions,
+  aPiFace,
+  aPlace,
+  aRunRecord,
+  aTypePolicy,
+  messageEnd,
+  START_TOKEN,
+} from './consult.fixture.ts';
 import {
   installDependencies,
   runPi,
@@ -18,6 +26,16 @@ import { runOneSubagent } from './run/subagent.ts';
 import type { ModelEvent } from './sub/spec.ts';
 import { createFakeSpawn, type FakeChild } from '../../../test/child-process.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.ts';
+import { appendRun, readRuns, type CheckRecord, type RunRecord } from './run/log.ts';
+import type { Place } from './run/place.ts';
+import type { PsRun } from './run/proc.ts';
+import {
+  createRuntime,
+  type ConsultOutcome,
+  type ConsultRunner,
+  type ConsultRuntime,
+  type PiFace,
+} from './tool/consult.ts';
 
 // サブエージェントの起動・乗り換え・依存の導入を入口の側で試す。実際の pi は起こさない。
 
@@ -523,5 +541,323 @@ describe('runOneSubagent', () => {
     expect(env.KEEP).toBe('y');
     expect(env.CONSULT_TURNS).toBe(String(base.limits.turns));
     expect('PI_TEST_ONLY' in env).toBe(false);
+  });
+});
+
+// ---- consult の runtime（起動・完了・記録） ----
+
+/** テストの session。記録に書く側と、runtime に渡す側で同じものを使う */
+const SESSION = 'test-session';
+
+/** 起動を使わない runtime の `launch`。触れたら投げる（黙って本物を走らせない） */
+function fakeLaunch(): LaunchPorts {
+  return {
+    spawn: () => {
+      throw new Error('spawn is not used');
+    },
+    spawnSync: () => {
+      throw new Error('spawnSync is not used');
+    },
+    env: {},
+    now: () => 0,
+  };
+}
+
+/** runtime と保存場所を組む。session は `SESSION`。`check` と `psRun` と `now` を差し替えられる */
+function setupRuntime(input: {
+  readonly pi: PiFace;
+  readonly run: ConsultRunner;
+  readonly check?: CheckRecord;
+  readonly psRun?: PsRun;
+  readonly now?: () => number;
+}): { readonly runtime: ConsultRuntime; readonly place: Place } {
+  const { pi, run, check, psRun, now = Date.now } = input;
+  const place = aPlace();
+  const deps = { git: () => ({ status: 0, stdout: '', stderr: '' }), root: tempDir() };
+  return {
+    runtime: createRuntime({
+      pi,
+      place,
+      deps,
+      launch: fakeLaunch(),
+      run,
+      sessionNow: () => SESSION,
+      now,
+      check,
+      psRun,
+    }),
+    place,
+  };
+}
+
+type RunParams = Parameters<ConsultRuntime['run']>[1];
+
+/** consult_run を 1 回呼ぶ。文脈は cwd と通知の窓口だけ */
+function startSubagent(runtime: ConsultRuntime, params: RunParams) {
+  return runtime.run('call', params, undefined, undefined, {
+    cwd: tempDir(),
+    ui: { notify: () => {} },
+  });
+}
+
+/** 道具の戻り値の本文を取る */
+function textOf(result: { readonly content: readonly { type: string; text?: string }[] }): string {
+  const first = result.content[0];
+  return first !== undefined && first.type === 'text' ? (first.text ?? '') : '';
+}
+
+/** ps が何も返さない偽の実行。startToken を読まない前提で使う */
+const anEmptyPsRun: PsRun = () => ({ status: 1, stdout: '', stderr: '' });
+
+/** 記録を書くだけのサブエージェント。開始行にこのプロセスの pid を書く */
+const aPlainRunner: ConsultRunner = async (_ctx, _options, job) => {
+  job.onStarted?.(process.pid);
+  return { text: 'done', details: {}, report: undefined };
+};
+
+/** 完了をテストが決めるサブエージェント。signal と resolve を記録する */
+function deferredRunner(): {
+  readonly run: ConsultRunner;
+  readonly signals: (AbortSignal | undefined)[];
+  readonly resolvers: ((outcome: ConsultOutcome) => void)[];
+} {
+  const signals: (AbortSignal | undefined)[] = [];
+  const resolvers: ((outcome: ConsultOutcome) => void)[] = [];
+  const run: ConsultRunner = (_ctx, _options, job) => {
+    signals.push(job.signal);
+    return new Promise<ConsultOutcome>((resolve) => {
+      resolvers.push(resolve);
+    });
+  };
+  return { run, signals, resolvers };
+}
+
+/** 背景の then / catch / finally を流す */
+function flush(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+/** 走っている行を 1 本書く。pid が生きている間だけ述語は true */
+function seedRunning(place: Place, extra: Partial<RunRecord> = {}): void {
+  appendRun(
+    place,
+    aRunRecord({
+      session: extra.session ?? SESSION,
+      subagent: extra.subagent ?? 'consult-9',
+      pid: extra.pid ?? process.pid,
+      started: extra.started ?? Date.now(),
+      ...extra,
+    }),
+    new Date(),
+  );
+}
+
+describe('consult の起動', () => {
+  it('(happy) review を 1 体起こす → id を返し、その時点では終わっていない', async () => {
+    const { pi } = aPiFace();
+    const { run: runner, signals, resolvers } = deferredRunner();
+    const { runtime } = setupRuntime({ pi, run: runner });
+
+    const result = await startSubagent(runtime, { role: 'review', task: '判定する' });
+
+    expect(textOf(result)).toContain('started: consult-1');
+    expect(runtime.subagents.size).toBe(1);
+    expect(signals).toHaveLength(1);
+    expect(resolvers).toHaveLength(1);
+  });
+
+  it('(boundary) 記録に consult-3 がある → 次の番号は consult-4（reload で戻らない）', async () => {
+    const { pi } = aPiFace();
+    const { run: runner } = deferredRunner();
+    const { runtime, place } = setupRuntime({ pi, run: runner });
+    const seedNum = 3;
+    const expectedNum = seedNum + 1;
+    seedRunning(place, { subagent: `consult-${seedNum}` });
+
+    const result = await startSubagent(runtime, { role: 'review', task: '判定する' });
+
+    expect(textOf(result)).toContain(`started: consult-${expectedNum}`);
+  });
+
+  it('(boundary) 別の session の consult-9 は数えない → この session の次は consult-1', async () => {
+    const { pi } = aPiFace();
+    const { run: runner } = deferredRunner();
+    const { runtime, place } = setupRuntime({ pi, run: runner });
+    seedRunning(place, { subagent: 'consult-9', session: 'other-session' });
+
+    const result = await startSubagent(runtime, { role: 'review', task: '判定する' });
+
+    expect(textOf(result)).toContain('started: consult-1');
+  });
+
+  it('(boundary) 記録の範囲は now で決まる → 3 日前の now では今日の consult-3 を数えない', async () => {
+    const { pi } = aPiFace();
+    const { run: runner } = deferredRunner();
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+    const { runtime, place } = setupRuntime({
+      pi,
+      run: runner,
+      now: () => threeDaysAgo.getTime(),
+    });
+    seedRunning(place, { subagent: 'consult-3' });
+
+    const result = await startSubagent(runtime, { role: 'review', task: '判定する' });
+
+    expect(textOf(result)).toContain('started: consult-1');
+  });
+
+  it('(happy) 同じ runtime で続けて 2 体 → consult-1、consult-2', async () => {
+    const { pi } = aPiFace();
+    const { run: runner } = deferredRunner();
+    const { runtime } = setupRuntime({ pi, run: runner });
+
+    const first = await startSubagent(runtime, { role: 'review', task: '1 体目' });
+    const second = await startSubagent(runtime, { role: 'review', task: '2 体目' });
+
+    expect(textOf(first)).toContain('started: consult-1');
+    expect(textOf(second)).toContain('started: consult-2');
+  });
+
+  it('(error) 書き込むロールで worktree を省く → 起こさずに拒む', async () => {
+    const { pi } = aPiFace();
+    const { run: runner, signals } = deferredRunner();
+    const { runtime } = setupRuntime({ pi, run: runner });
+
+    await expect(startSubagent(runtime, { role: 'code', task: 'x' })).rejects.toThrow(
+      /needs a worktree/,
+    );
+    expect(signals).toHaveLength(0);
+    expect(runtime.subagents.size).toBe(0);
+  });
+
+  it('(error) 知らない worktree の id → 起こさずに拒む', async () => {
+    const { pi } = aPiFace();
+    const { run: runner, signals } = deferredRunner();
+    const { runtime } = setupRuntime({ pi, run: runner });
+
+    await expect(
+      startSubagent(runtime, { role: 'code', task: 'x', worktree: 'no-such-unit' }),
+    ).rejects.toThrow(/no such worktree/);
+    expect(signals).toHaveLength(0);
+    expect(runtime.subagents.size).toBe(0);
+  });
+});
+
+describe('consult の完了の記録', () => {
+  it('(happy) サブエージェントの完了 → 記録に本文と token の 1 行が増える', async () => {
+    const { pi, calls } = aPiFace();
+    let resolveOutcome!: (outcome: ConsultOutcome) => void;
+    const run: ConsultRunner = (_ctx, _options, job) => {
+      job.onStarted?.(process.pid);
+      return new Promise<ConsultOutcome>((resolve) => {
+        resolveOutcome = resolve;
+      });
+    };
+    const { runtime, place } = setupRuntime({ pi, run });
+    await startSubagent(runtime, { role: 'review', task: '直す' });
+
+    const body = 'the subagent text';
+    const ref = 'ref: consult/code-1';
+    resolveOutcome({
+      text: `${body}\n\n${ref}\n\n[consult] model-x / 3 turns / in 10 out 20`,
+      details: { type: 'review' },
+    });
+    await flush();
+
+    expect(calls).toHaveLength(0);
+    expect(runtime.subagents.size).toBe(0);
+    const records = readRuns(place, { session: SESSION, at: new Date() });
+    expect(records).toHaveLength(2);
+    const done = records[1];
+    expect(done?.notice).toContain(body);
+    expect(done?.notice).toContain(ref);
+    expect(done?.token).toBe(records[0]?.token);
+  });
+
+  it('(error) runner が投げる → 記録に 1 行、notice に失敗の本文', async () => {
+    const { pi, calls } = aPiFace();
+    const reason = new Error('boom');
+    const run: ConsultRunner = (_ctx, _options, job) => {
+      job.onStarted?.(process.pid);
+      return Promise.reject(reason);
+    };
+    const { runtime, place } = setupRuntime({ pi, run });
+    await startSubagent(runtime, { role: 'review', task: '直す' });
+    await flush();
+
+    expect(calls).toHaveLength(0);
+    const records = readRuns(place, { session: SESSION, at: new Date() });
+    expect(records).toHaveLength(2);
+    expect(records[1]?.notice).toContain(reason.message);
+  });
+});
+
+describe('consult の開始行の印', () => {
+  it('(happy) onStarted の pid → startToken が ps の lstart と一致する', async () => {
+    const { pi } = aPiFace();
+    const pid = 4242;
+    const fixed = START_TOKEN;
+    let called = 0;
+    const psRun: PsRun = (args) => {
+      called += 1;
+      expect(args).toContain('-p');
+      expect(args).toContain(String(pid));
+      return { status: 0, stdout: `${fixed}\n`, stderr: '' };
+    };
+    const run: ConsultRunner = async (_ctx, _options, job) => {
+      job.onStarted?.(pid);
+      return { text: 'done', details: {}, report: undefined };
+    };
+    const { runtime, place } = setupRuntime({ pi, run, psRun });
+    await startSubagent(runtime, { role: 'review', task: '調べる' });
+    await flush();
+    expect(called).toBe(1);
+    const records = readRuns(place, { session: SESSION, at: new Date() });
+    expect(records[0]?.startToken).toBe(fixed);
+  });
+
+  it('(empty) onStarted で ps が読めない → startToken なしの開始行', async () => {
+    const { pi } = aPiFace();
+    const pid = 4242;
+    const run: ConsultRunner = async (_ctx, _options, job) => {
+      job.onStarted?.(pid);
+      return { text: 'done', details: {}, report: undefined };
+    };
+    const { runtime, place } = setupRuntime({ pi, run, psRun: anEmptyPsRun });
+    await startSubagent(runtime, { role: 'review', task: '調べる' });
+    await flush();
+    const records = readRuns(place, { session: SESSION, at: new Date() });
+    expect(records[0]?.startToken).toBeUndefined();
+  });
+
+  it('(happy) 完了の行 → 開始行と同じ token を持つ', async () => {
+    const { pi } = aPiFace();
+    const { runtime, place } = setupRuntime({ pi, run: aPlainRunner });
+    await startSubagent(runtime, { role: 'review', task: '調べる' });
+    await flush();
+    const records = readRuns(place, { session: SESSION, at: new Date() });
+    expect(records).toHaveLength(2);
+    expect(records[1]?.ended).toBeDefined();
+    expect(records[1]?.token).toBe(records[0]?.token);
+  });
+
+  it('(boundary) 走行中に時計が進む → 完了行の ended は完了時刻', async () => {
+    const { pi } = aPiFace();
+    const started = Date.parse('2026-12-04T00:00:00Z');
+    const finished = Date.parse('2026-12-04T00:00:10Z');
+    let now = started;
+    const run: ConsultRunner = async (_ctx, _options, job) => {
+      job.onStarted?.(process.pid);
+      now = finished;
+      return { text: 'done', details: {}, report: undefined };
+    };
+    const { runtime, place } = setupRuntime({ pi, run, now: () => now });
+    await startSubagent(runtime, { role: 'review', task: '調べる' });
+    await flush();
+    const records = readRuns(place, { session: SESSION, at: new Date(finished) });
+    expect(records[1]?.ended).toBe(finished);
   });
 });

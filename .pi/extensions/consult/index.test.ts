@@ -32,8 +32,16 @@ import type { GitOutput } from './run/run.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { WIDGET_KEY, type WidgetUI } from './view/widget.ts';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import type { CommandContext, ConsultMessage, PiFace } from './tool/consult.ts';
-import { SOUND_INTERVAL_MS, setPlayer, setSoundEnabled } from './tool/sound.ts';
+import {
+  createRuntime,
+  type CommandContext,
+  type ConsultMessage,
+  type ConsultOutcome,
+  type ConsultRunner,
+  type ConsultRuntime,
+  type PiFace,
+} from './tool/consult.ts';
+import { SOUND_INTERVAL_MS, isSoundEnabled, setPlayer, setSoundEnabled } from './tool/sound.ts';
 
 function record(extra: Partial<RunRecord> = {}): RunRecord {
   return aDoneRun({ notice: 'できた', ...extra });
@@ -45,8 +53,8 @@ function pending(found: Place): void {
 }
 
 /** 走っている記録を 1 行足す。pid はこのテストのプロセスなので、既定の check で走っていると見える */
-function running(found: Place, role = 'review'): void {
-  appendRun(found, aRunRecord({ role, pid: process.pid }), new Date());
+function running(found: Place, subagent = 'consult-1', session = 'session-a'): void {
+  appendRun(found, aRunRecord({ session, subagent, pid: process.pid }), new Date());
 }
 
 function fakePi(fail: { next: boolean } = { next: false }): {
@@ -433,5 +441,181 @@ describe('入口の配線', () => {
     const { commands } = fakeEntry();
     const command = commands.get('consult-status');
     expect(command?.description).toBe('List the running consult subagents of this session');
+  });
+});
+
+// ---- runtime のコマンド（cancel / status / sound） ----
+
+/** 起動を使わない runtime の `run`。触れたら投げる */
+const unusedRunner: ConsultRunner = () => {
+  throw new Error('run is not used');
+};
+
+/** 通知を記録する偽のコマンド文脈 */
+function aCommandContext(): {
+  readonly ctx: CommandContext;
+  readonly notices: { readonly message: string; readonly type?: 'info' | 'warning' | 'error' }[];
+} {
+  const notices: { message: string; type?: 'info' | 'warning' | 'error' }[] = [];
+  return {
+    ctx: {
+      ui: {
+        notify: (message: string, type?: 'info' | 'warning' | 'error') => {
+          notices.push({ message, type });
+        },
+      },
+    },
+    notices,
+  };
+}
+
+/** コマンドを呼ぶための runtime。起動は使わない。`run` を差し替えられる */
+function aCommandRuntime(run: ConsultRunner = unusedRunner): {
+  readonly runtime: ConsultRuntime;
+  readonly place: Place;
+} {
+  const place = aPlace();
+  const deps = { git: () => ({ status: 0, stdout: '', stderr: '' }), root: tempDir() };
+  return {
+    runtime: createRuntime({
+      pi: fakePi().pi,
+      place,
+      deps,
+      launch: {
+        spawn: () => {
+          throw new Error('spawn is not used');
+        },
+        spawnSync: () => {
+          throw new Error('spawnSync is not used');
+        },
+        env: {},
+        now: () => 0,
+      },
+      run,
+      sessionNow: () => 'session-a',
+      now: Date.now,
+    }),
+    place,
+  };
+}
+
+/** 完了をテストが決めるサブエージェント。signal を記録する */
+function deferredRunner(): {
+  readonly run: ConsultRunner;
+  readonly signals: (AbortSignal | undefined)[];
+} {
+  const signals: (AbortSignal | undefined)[] = [];
+  const run: ConsultRunner = (_ctx, _options, job) => {
+    signals.push(job.signal);
+    return new Promise<ConsultOutcome>(() => {});
+  };
+  return { run, signals };
+}
+
+describe('runtime のコマンド: cancel', () => {
+  it('(happy) /consult-cancel <id> → その id が止まる', async () => {
+    const { run, signals } = deferredRunner();
+    const { runtime } = aCommandRuntime(run);
+    const started = { ui: { notify: () => {} } };
+    await runtime.run('call', { role: 'review', task: 'a' }, undefined, undefined, {
+      cwd: tempDir(),
+      ...started,
+    });
+
+    const { ctx, notices } = aCommandContext();
+    await runtime.commands.cancel('consult-1', ctx);
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(notices[0]?.message).toContain('cancelled consult-1');
+  });
+
+  it('(error) /consult-cancel に知らない id → 理由を出して止めない', async () => {
+    const { run, signals } = deferredRunner();
+    const { runtime } = aCommandRuntime(run);
+    await runtime.run('call', { role: 'review', task: 'a' }, undefined, undefined, {
+      cwd: tempDir(),
+      ui: { notify: () => {} },
+    });
+
+    const { ctx, notices } = aCommandContext();
+    await runtime.commands.cancel('consult-999', ctx);
+
+    expect(notices[0]?.message).toContain('no such subagent: consult-999');
+    expect(notices[0]?.type).toBe('error');
+    expect(signals[0]?.aborted).toBe(false);
+  });
+
+  it('(error) /consult-cancel に id なし → 使い方を出す', async () => {
+    const { runtime } = aCommandRuntime();
+    const { ctx, notices } = aCommandContext();
+    await runtime.commands.cancel('', ctx);
+    expect(notices[0]?.message).toContain('needs an id');
+    expect(notices[0]?.type).toBe('error');
+  });
+});
+
+describe('runtime のコマンド: status', () => {
+  it('(happy) 走っている記録が 2 件 → 1 回の通知に 2 行を info で出す', async () => {
+    const { runtime, place } = aCommandRuntime();
+    running(place, 'consult-1');
+    running(place, 'consult-2');
+    const { ctx, notices } = aCommandContext();
+
+    await runtime.commands.status('', ctx);
+
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.type).toBe('info');
+    expect(notices[0]?.message.split('\n')).toHaveLength(2);
+  });
+
+  it('(empty) 走っている記録がない → info で通知する', async () => {
+    const { runtime } = aCommandRuntime();
+    const { ctx, notices } = aCommandContext();
+    await runtime.commands.status('', ctx);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.type).toBe('info');
+  });
+
+  it('(boundary) 別セッションの走っている記録 → 出さない', async () => {
+    const { runtime, place } = aCommandRuntime();
+    running(place, 'consult-9', 'other-session');
+    const { ctx, notices } = aCommandContext();
+
+    await runtime.commands.status('', ctx);
+
+    expect(notices[0]?.message).toBe('no subagents running in this session');
+  });
+});
+
+describe('runtime のコマンド: sound', () => {
+  it('(happy) /consult-sound 引数なし → いまの状態を出す', async () => {
+    const { runtime } = aCommandRuntime();
+    const { ctx, notices } = aCommandContext();
+    await runtime.commands.sound('', ctx);
+    expect(notices.at(-1)?.message).toContain('is on');
+    expect(isSoundEnabled()).toBe(true);
+  });
+
+  const toggles = [
+    { given: 'off', enabled: false },
+    { given: 'on', enabled: true },
+  ];
+
+  it.each(toggles)(
+    '(happy) /consult-sound $given → 音の設定が変わる',
+    async ({ given, enabled }) => {
+      const { runtime } = aCommandRuntime();
+      const { ctx } = aCommandContext();
+      await runtime.commands.sound(given, ctx);
+      expect(isSoundEnabled()).toBe(enabled);
+    },
+  );
+
+  it('(error) /consult-sound に不正な引数 → 使い方を出す', async () => {
+    const { runtime } = aCommandRuntime();
+    const { ctx, notices } = aCommandContext();
+    await runtime.commands.sound('nope', ctx);
+    expect(notices[0]?.message).toContain('usage');
+    expect(notices[0]?.type).toBe('error');
   });
 });
