@@ -190,7 +190,7 @@ describe('createSubagentsTool: 引数', () => {
     expect(cancelled).toEqual([id]);
   });
 
-  it('(error) {action: cancel}（id なし）→ 使い方つきで投げる', async () => {
+  it('(error) {action: cancel}（id なし） → 使い方つきで投げる', async () => {
     const { host } = fakeHost(aPlace());
     const args: SubagentsArgs = aCall({ action: 'cancel' });
     await expect(createSubagentsTool(host)(...args)).rejects.toThrow(

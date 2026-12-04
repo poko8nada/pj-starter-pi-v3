@@ -184,7 +184,7 @@ describe('removeText', () => {
     expect(keptBy(outcome)).toContain(expected);
   });
 
-  it('(boundary) 変更が残る断りでも、掃除したものを言う', () => {
+  it('(boundary) 変更が残る断りと掃除したブランチ → 消したブランチを言う', () => {
     expect(
       removeText(id, {
         outcome: 'dirty',

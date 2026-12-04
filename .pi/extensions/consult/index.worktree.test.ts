@@ -176,7 +176,7 @@ describe('worktree を消す', () => {
     expect(listWorktrees(dir, deps)).toHaveLength(1);
   });
 
-  it('(happy) 変更が残っていても、孤児のブランチは掃除する', () => {
+  it('(happy) 変更が残っていても → 孤児のブランチは掃除する', () => {
     const dir = tempDir();
     const made = createWorktree({ cwd: dir, deps, id: '1-a', now: NOW });
     writeFileSync(join(made.path, 'note.md'), 'the subagent wrote this\n');
@@ -191,7 +191,7 @@ describe('worktree を消す', () => {
     expect(findWorktree(dir, deps, '1-a')).toBeDefined();
   });
 
-  it('(happy) 変更が残っていても force なら消える', () => {
+  it('(happy) 変更が残っていて force → 消える', () => {
     const dir = tempDir();
     const made = createWorktree({ cwd: dir, deps, id: '1-a', now: NOW });
     writeFileSync(join(made.path, 'note.md'), 'the subagent wrote this\n');
@@ -246,7 +246,7 @@ describe('worktree を消す', () => {
     ]);
   });
 
-  it('(happy) 実体がなくても force なら未マージのブランチを捨てる', () => {
+  it('(happy) 実体がなくて force → 未マージのブランチも捨てる', () => {
     const dir = tempDir();
     const made = createWorktree({ cwd: dir, deps, id: '1-a', now: NOW });
     writeFileSync(join(made.path, 'note.md'), 'the subagent wrote this\n');
@@ -259,7 +259,7 @@ describe('worktree を消す', () => {
     expect(discarded.cleanup.branches).toEqual([{ state: 'removed', branch: branchFor('1-a') }]);
   });
 
-  it('(happy) unit のディレクトリだけ消し、同じ実行の別 unit は残す', () => {
+  it('(happy) 同じ実行に別 unit がある → unit のディレクトリだけ消す', () => {
     const dir = tempDir();
     const first = createWorktree({ cwd: dir, deps, id: '1-a', now: NOW });
     const second = createWorktree({ cwd: dir, deps, id: '1-b', now: NOW });
@@ -275,7 +275,7 @@ describe('worktree を消す', () => {
     expect(findWorktree(dir, deps, '1-b')).toBeDefined();
   });
 
-  it('(happy) 未マージでも force ならブランチも消える', () => {
+  it('(happy) 未マージのブランチと force → ブランチも消す', () => {
     const dir = tempDir();
     const made = createWorktree({ cwd: dir, deps, id: '1-a', now: NOW });
     writeFileSync(join(made.path, 'note.md'), 'the subagent wrote this\n');

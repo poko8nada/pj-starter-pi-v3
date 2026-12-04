@@ -504,7 +504,7 @@ describe('runOneSubagent', () => {
     expect(fallbacks).toEqual([{ requested: next }, { requested: undefined }]);
   });
 
-  it('(happy) pi を cwd・pipe の stdio で起こし、本文は stdin に流す', async () => {
+  it('(happy) pi を起こす → cwd・pipe の stdio で起動し、本文を stdin に流す', async () => {
     const { launch, calls, stdinTexts, children } = launchWithCapture();
     const promise = runOneSubagent({
       ctx: CONTEXT,

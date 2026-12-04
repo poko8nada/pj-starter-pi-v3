@@ -26,7 +26,7 @@ describe('countRoles / runningLine', () => {
     expect(runningLine(countRoles(runs, ORDER))).toBe('[zet:1 alp:1]');
   });
 
-  it('(boundary) 先頭 3 文字が同じ役割は、同じ短い名前で 2 つ出る', () => {
+  it('(boundary) 先頭 3 文字が同じ役割 → 同じ短い名前で 2 つ出る', () => {
     const runs = [aRunRecord({ role: 'research' }), aRunRecord({ role: 'researcher' })];
 
     expect(runningLine(countRoles(runs, ORDER))).toBe('[res:1 res:1]');
