@@ -38,16 +38,6 @@ export function parseArgs(argv) {
 }
 
 /**
- * 切り替えの 2 行（副作用なし）。
- *
- * @param {{ readonly exclude: string, readonly config: string }} plan 残る物
- * @returns {readonly string[]} 表示の行
- */
-export function switchLines(plan) {
-  return [`test-exclude: ${plan.exclude}`, `config: ${plan.config}`];
-}
-
-/**
  * 表示の行を作る（副作用なし）。label ごとに、無ければ `no <label> to <verb>`、あれば見出しと中身を出す。見出しがあれば末尾に足す。
  *
  * @param {readonly Label[]} labels 出す label（一覧の順）

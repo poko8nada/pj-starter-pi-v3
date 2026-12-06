@@ -60,11 +60,6 @@ export function configLine(path: string): string {
   return `config: ${path}`;
 }
 
-/** `test-exclude: <path>` の形を作る */
-export function testExcludeLine(path: string): string {
-  return `test-exclude: ${path}`;
-}
-
 /** `--only=<value>` の形を作る */
 export function onlyEquals(value: string): string {
   return `${ONLY_FLAG}=${value}`;

@@ -1,29 +1,17 @@
 /**
- * `scripts/product-ready/cli.mjs` の `switchLines`、`planLines`、`parseArgs` の振る舞いを試す。
+ * `scripts/product-ready/cli.mjs` の `planLines` と `parseArgs` の振る舞いを試す。
  *
- * 子プロセスは開かない。表示の行は `test/scripts.fixture.ts` の `countLine`、`indented`、`configLine`、`testExcludeLine` から組み立てる。
+ * 子プロセスは開かない。表示の行は `test/scripts.fixture.ts` の `countLine` と `indented` から組み立てる。
  */
 import { describe, expect, it } from 'vitest';
 import {
   ONLY_FLAG,
   RUN_FLAG,
-  configLine,
   countLine,
   indented,
   onlyEquals,
-  testExcludeLine,
 } from '../../test/scripts.fixture.ts';
-import { parseArgs, planLines, switchLines } from './cli.mjs';
-
-describe('switchLines', () => {
-  it('(happy) JSONのパス → test-excludeとconfigの2行', () => {
-    const value = {
-      exclude: 'scripts/product-ready/test-exclude.json',
-      config: 'vitest.config.ts',
-    };
-    expect(switchLines(value)).toEqual([testExcludeLine(value.exclude), configLine(value.config)]);
-  });
-});
+import { parseArgs, planLines } from './cli.mjs';
 
 describe('planLines', () => {
   it('(empty) 空 → 消える物が無い旨の1行', () => {

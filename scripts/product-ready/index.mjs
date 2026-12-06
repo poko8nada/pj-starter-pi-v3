@@ -1,11 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { labels, plan, remove, skeletonFor } from './targets.mjs';
-import { parseArgs, planLines, switchLines } from './cli.mjs';
+import { parseArgs, planLines } from './cli.mjs';
 import { blockUnder, sectionOf } from './blocks.mjs';
 
-const TEST_EXCLUDE_START = '// product-ready: test-exclude start';
-const TEST_EXCLUDE_END = '// product-ready: test-exclude end';
+/** 製品期に落とす project の名前 */
+const HARNESS_PROJECTS = ['harness', 'pi'];
 
 /**
  * 見出しごとに、本文だけをテンプレートの本文で置き換える（副作用なし）。見出しが無ければ投げる。
@@ -255,53 +255,37 @@ export function applyJobs(jobs) {
 }
 
 /**
- * テストの除外の一覧を読む（副作用なし）。無い / JSON でない / 配列でない / 要素が文字列でない → パスを入れた 1 つのエラーで投げる。
+ * `vitest.config.ts` の `projects` からハーネスの project の行を消す（副作用）。2行とも無ければ投げる。
  *
  * @param {string} root リポジトリのルート
- * @returns {readonly string[]} 除外の並び
+ * @returns {readonly string[]} 消した project の名前
  */
-export function readTestExclude(root) {
-  const file = path.join(root, 'scripts', 'product-ready', 'test-exclude.json');
-  let text;
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch (error) {
-    throw new Error(`the test exclude is not valid: ${file}`, { cause: error });
-  }
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch (error) {
-    throw new Error(`the test exclude is not valid: ${file}`, { cause: error });
-  }
-  if (!Array.isArray(data) || !data.every((entry) => typeof entry === 'string')) {
-    throw new Error(`the test exclude is not valid: ${file}`);
-  }
-  return data;
-}
-
-/**
- * `vitest.config.ts` の目印の間を書き換える（副作用）。空なら間を空にする。
- *
- * @param {string} root リポジトリのルート
- * @param {readonly string[]} paths 除外の並び
- */
-export function writeTestExclude(root, paths) {
+export function removeProjects(root) {
   const file = path.join(root, 'vitest.config.ts');
-  const text = fs.readFileSync(file, 'utf8');
-  const lines = text.split('\n');
-  const start = lines.findIndex((line) => line.includes(TEST_EXCLUDE_START));
-  const end = lines.findIndex((line) => line.includes(TEST_EXCLUDE_END));
-  if (start === -1 || end === -1 || start >= end) {
-    throw new Error(`no test exclude markers: ${file}`);
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  /** @type {string[]} */
+  const removed = [];
+  /** @type {string[]} */
+  const kept = [];
+  for (const line of lines) {
+    const name = HARNESS_PROJECTS.find((project) =>
+      line.trim().startsWith(`{ test: { name: '${project}'`),
+    );
+    if (name === undefined) {
+      kept.push(line);
+    } else {
+      removed.push(name);
+    }
   }
-  const indent = lines[start].slice(0, lines[start].indexOf('//'));
-  const body = paths.map((entry) => `${indent}'${entry}',`);
-  fs.writeFileSync(file, [...lines.slice(0, start + 1), ...body, ...lines.slice(end)].join('\n'));
+  if (removed.length !== HARNESS_PROJECTS.length) {
+    throw new Error(`no harness project: ${file}`);
+  }
+  fs.writeFileSync(file, kept.join('\n'));
+  return removed;
 }
 
 /**
- * スターターだけの物を消し、テンプレートに差し替え、テストの除外を `vitest.config.ts` に書く入口。引数なしは表示だけ、`--run` で実行する。
+ * スターターだけの物を消し、テンプレートに差し替え、ハーネスの project を `vitest.config.ts` から外す入口。引数なしは表示だけ、`--run` で実行する。
  *
  * @param {readonly string[]} argv `process.argv.slice(2)` の形
  * @returns {number} 終了コード（0 か 1）
@@ -322,13 +306,6 @@ export function main(argv) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
-  let exclude;
-  try {
-    exclude = readTestExclude(root);
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
   let jobs;
   try {
     jobs = jobsFor(root, entries);
@@ -336,21 +313,18 @@ export function main(argv) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
-  const excludeFile = path.join(root, 'scripts', 'product-ready', 'test-exclude.json');
   const configFile = path.join(root, 'vitest.config.ts');
   const headings = headingsOf(jobs);
-  for (const line of [
-    ...switchLines({ exclude: excludeFile, config: configFile }),
-    ...planLines(labels(args.only), entries, headings),
-  ]) {
+  console.log(`config: ${configFile}`);
+  for (const line of planLines(labels(args.only), entries, headings)) {
     console.log(line);
   }
   if (!args.run) {
     return 0;
   }
   try {
-    // 先に書く。目印欠落で投げてもツリーは変わらない。
-    writeTestExclude(root, exclude);
+    // 先に外す。project の行が無ければ何も変えずに投げる。
+    removeProjects(root);
     remove(entries.filter((entry) => entry.action === 'remove'));
     applyJobs(jobs);
   } catch (error) {

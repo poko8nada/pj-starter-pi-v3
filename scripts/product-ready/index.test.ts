@@ -1,5 +1,5 @@
 /**
- * `scripts/product-ready/` の入口 `index.mjs` を子プロセスで呼び、差し替えと除外の書き込みを通しで試す。
+ * `scripts/product-ready/` の入口 `index.mjs` を子プロセスで呼び、差し替えと project の削除を通しで試す。
  *
  * ツリーは `fakeRoot()` で作る。`index.mjs` は import すると底の 1 行がそのまま走るので、ここでは読まない。
  * `plan`、`skeletonFor`、`remove` の単体は `targets.test.ts` で試す。
@@ -14,7 +14,6 @@ import {
   configLine,
   countLine,
   fakeRoot,
-  testExcludeLine,
   writeFile,
   writeJson,
 } from '../../test/scripts.fixture.ts';
@@ -26,29 +25,10 @@ import { makeIssueDirs } from './product-ready.fixture.ts';
 const INDEX = join(process.cwd(), 'scripts', 'product-ready', 'index.mjs');
 const RULES = join(process.cwd(), 'rules');
 const VITEST_CONFIG_AT = 'vitest.config.ts';
-const TEST_EXCLUDE_AT = join('scripts', 'product-ready', 'test-exclude.json');
 const ISSUE_DIR = 'issue';
 const ISSUES_LABEL = 'issues';
 const REPLACE_LABEL = 'replace';
 const RULE_FILES = ['roadmap.md', 'definition.format.md', 'readme.format.md'];
-/** 実ファイルの除外一覧を読む（配列と各要素の文字列を確かめ、違えば投げる） */
-function readRealTestExclude(): readonly string[] {
-  const file = join(process.cwd(), TEST_EXCLUDE_AT);
-  const data: unknown = JSON.parse(readFileSync(file, 'utf8'));
-  if (!Array.isArray(data)) {
-    throw new Error(`the test exclude is not an array: ${file}`);
-  }
-  const entries: string[] = [];
-  for (const entry of data) {
-    if (typeof entry !== 'string') {
-      throw new Error(`the test exclude has a non-string entry: ${file}`);
-    }
-    entries.push(entry);
-  }
-  return entries;
-}
-
-const TEST_EXCLUDE_ENTRIES: readonly string[] = readRealTestExclude();
 
 // テンプレートは実物の `rules/` から写す。形が変わったらこのテストが落ちる。
 const SKELETON_WITHOUT_PRODUCT = [
@@ -71,7 +51,6 @@ type RunOut = { readonly status: number; readonly output: string; readonly error
 type Before = {
   readonly pkg: string;
   readonly config: string;
-  readonly exclude: string | null;
   readonly targets: readonly string[];
 };
 
@@ -94,28 +73,27 @@ function writeVitestConfig(root: string): void {
     [
       "import { configDefaults, defineConfig } from 'vitest/config';",
       '',
-      "const verbose = process.env.TEST_VERBOSE === '1';",
-      '',
-      "type Reporters = ['verbose'] | [['default', { summary: boolean }]];",
+      "const PI = '.pi';",
+      "const HARNESS_TESTS = ['scripts/**/*.test.ts', 'issue/_scripts/**/*.test.ts'];",
       '',
       'export default defineConfig({',
       '  test: {',
-      '    exclude: [',
-      '      ...configDefaults.exclude,',
-      '      // product-ready: test-exclude start',
-      '      // product-ready: test-exclude end',
+      '    projects: [',
+      '      {',
+      '        extends: true,',
+      '        test: {',
+      "          name: 'root',",
+      '          exclude: [...configDefaults.exclude, `${PI}/**`, ...HARNESS_TESTS],',
+      '        },',
+      '      },',
+      "      { test: { name: 'harness', include: HARNESS_TESTS } },",
+      "      { test: { name: 'pi', root: PI } },",
       '    ],',
-      "    reporters: (verbose ? ['verbose'] : [['default', { summary: false }]]) as Reporters,",
-      '    passWithNoTests: true,',
       '  },',
       '});',
       '',
     ].join('\n'),
   );
-}
-
-function writeTestExclude(root: string, entries: readonly string[] = TEST_EXCLUDE_ENTRIES): void {
-  writeJson(root, TEST_EXCLUDE_AT, entries);
 }
 
 function writeRules(root: string): void {
@@ -196,7 +174,6 @@ function makeTree(): Tree {
   writeFile(root, join(ISSUE_DIR, '_scripts', 'issue-management', 'index.ts'));
   writePackageJson(root, baseScripts());
   writeVitestConfig(root);
-  writeTestExclude(root);
   writeReplaceTargets(root);
   return { root, issueDir: join(root, ISSUE_DIR, names[0]) };
 }
@@ -217,16 +194,10 @@ function runOnTree(
   return { tree, before, result };
 }
 
-function readExclude(tree: Tree): string | null {
-  const at = join(tree.root, TEST_EXCLUDE_AT);
-  return existsSync(at) ? readFileSync(at, 'utf8') : null;
-}
-
 function snapshot(tree: Tree): Before {
   return {
     pkg: readFileSync(join(tree.root, 'package.json'), 'utf8'),
     config: readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8'),
-    exclude: readExclude(tree),
     targets: readTargets(tree.root),
   };
 }
@@ -236,12 +207,11 @@ function expectUnchanged(tree: Tree, before: Before): void {
   expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
   expect(readFileSync(join(tree.root, 'package.json'), 'utf8')).toBe(before.pkg);
   expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.config);
-  expect(readExclude(tree)).toBe(before.exclude);
   expect(readTargets(tree.root)).toEqual(before.targets);
 }
 
 describe('product-ready index', () => {
-  it('(happy) --run → 目印の間に実ファイルと同じ件数が入りJSONが残る', () => {
+  it('(happy) --run → projects から harness と pi が消え、他の行は変わらない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG]);
     const names = makeIssueDirs();
     expect(result.status).toBe(0);
@@ -249,39 +219,10 @@ describe('product-ready index', () => {
       expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
     }
     expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
-    const beforeLines = before.config.split('\n');
-    const start = beforeLines.findIndex((line) =>
-      line.includes('product-ready: test-exclude start'),
-    );
-    const end = beforeLines.findIndex((line) => line.includes('product-ready: test-exclude end'));
-    const expected = [
-      ...beforeLines.slice(0, start + 1),
-      ...TEST_EXCLUDE_ENTRIES.map((entry) => `      '${entry}',`),
-      ...beforeLines.slice(end),
-    ].join('\n');
-    expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(expected);
-    const kept = JSON.parse(readFileSync(join(tree.root, TEST_EXCLUDE_AT), 'utf8'));
-    expect(kept).toEqual([...TEST_EXCLUDE_ENTRIES]);
-  });
-
-  it('(empty) 空配列の JSON で --run → 目印の間が空のまま終わる', () => {
-    const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      writeTestExclude(t.root, []);
-    });
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.config);
-    expect(JSON.parse(readFileSync(join(tree.root, TEST_EXCLUDE_AT), 'utf8'))).toEqual([]);
-  });
-
-  it('(error) JSONが壊れている → 1行でexit 1、ツリーは変わらない', () => {
-    const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      writeFile(t.root, TEST_EXCLUDE_AT, '{not json');
-    });
-    expect(result.status).toBe(1);
-    expect(result.output).toBe('');
-    expect(result.errors.trim().split('\n')).toHaveLength(1);
-    expect(result.errors).toContain('the test exclude is not valid:');
-    expectUnchanged(tree, before);
+    const expected = before.config
+      .split('\n')
+      .filter((line) => !line.includes("name: 'harness'") && !line.includes("name: 'pi'"));
+    expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(expected.join('\n'));
   });
 
   it('(happy) --run → ROADMAP.mdがrules/roadmap.mdのテンプレートに置き換わる', () => {
@@ -337,7 +278,6 @@ describe('product-ready index', () => {
     const { tree, before, result } = runOnTree([]);
     const names = makeIssueDirs();
     expect(result.status).toBe(0);
-    expect(result.output).toContain(testExcludeLine(join(tree.root, TEST_EXCLUDE_AT)));
     expect(result.output).toContain(configLine(join(tree.root, VITEST_CONFIG_AT)));
     expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
     expect(result.output).toContain(countLine(REPLACE_LABEL, 4));
@@ -391,7 +331,6 @@ describe('product-ready index', () => {
     const root = fakeRoot();
     writePackageJson(root, baseScripts());
     writeVitestConfig(root);
-    writeTestExclude(root);
     const result = run(INDEX, [RUN_FLAG], root);
     expect(result.status).toBe(0);
     expect(result.output).toContain('no replace to replace');
@@ -416,51 +355,18 @@ describe('product-ready index', () => {
   });
 });
 
-describe('product-ready index exclude errors', () => {
-  it('(error) 目印が無い config で --run → エラー1行で exit 1、issue は残る', () => {
+describe('product-ready index project errors', () => {
+  it('(error) harness と pi の project が無い config で --run → エラー1行で exit 1、issue は残る', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       writeFile(
         t.root,
         VITEST_CONFIG_AT,
-        "import { configDefaults, defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { exclude: [...configDefaults.exclude] } });\n",
+        "import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { projects: [] } });\n",
       );
     });
     expect(result.status).toBe(1);
     expect(result.errors.trim().split('\n')).toHaveLength(1);
-    expect(result.errors).toContain('no test exclude markers:');
-    expectUnchanged(tree, before);
-  });
-
-  it('(error) JSON が無い → 1行で exit 1、ツリーは変わらない', () => {
-    const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      rmSync(join(t.root, TEST_EXCLUDE_AT));
-    });
-    expect(result.status).toBe(1);
-    expect(result.output).toBe('');
-    expect(result.errors.trim().split('\n')).toHaveLength(1);
-    expect(result.errors).toContain('the test exclude is not valid:');
-    expectUnchanged(tree, before);
-  });
-
-  it('(error) JSONが配列でない → 1行でexit 1', () => {
-    const { tree, before, result } = runOnTree([RUN_FLAG], (t) =>
-      writeFile(t.root, TEST_EXCLUDE_AT, '{"exclude": []}\n'),
-    );
-    expect(result.status).toBe(1);
-    expect(result.output).toBe('');
-    expect(result.errors.trim().split('\n')).toHaveLength(1);
-    expect(result.errors).toContain('the test exclude is not valid:');
-    expectUnchanged(tree, before);
-  });
-
-  it('(error) JSONの要素が文字列でない → 1行でexit 1', () => {
-    const { tree, before, result } = runOnTree([RUN_FLAG], (t) =>
-      writeFile(t.root, TEST_EXCLUDE_AT, '[".pi", 1]\n'),
-    );
-    expect(result.status).toBe(1);
-    expect(result.output).toBe('');
-    expect(result.errors.trim().split('\n')).toHaveLength(1);
-    expect(result.errors).toContain('the test exclude is not valid:');
+    expect(result.errors).toContain('no harness project:');
     expectUnchanged(tree, before);
   });
 });
