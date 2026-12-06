@@ -3,6 +3,7 @@
   ".pi",
   "issue/_scripts",
   "scripts/checks",
+  "scripts/checks.integration.test.ts",
   "scripts/product-ready",
   "test/temp-dir.ts",
   "test/settings.fixture.ts",
