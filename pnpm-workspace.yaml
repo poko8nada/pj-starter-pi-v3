@@ -1,3 +1,6 @@
+packages:
+  - '.pi'
+
 allowBuilds:
   '@google/genai': false
   lefthook: true
