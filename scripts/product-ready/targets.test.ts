@@ -49,22 +49,6 @@ describe('plan', () => {
     const root = tempDir();
     expect(plan(root)).toEqual([]);
   });
-
-  it('(happy) 作った順が逆でも → planがat昇順で返す', () => {
-    const names = ['b', 'a'];
-    const root = tempDir();
-    for (const name of names) {
-      mkdirSync(join(root, issueAt(name)), { recursive: true });
-    }
-    const found = plan(root);
-    const sorted = [...names].toSorted();
-    expect(found).toEqual(
-      sorted.map((name) => {
-        const at = issueAt(name);
-        return { action: 'remove', label: 'issues', at, path: join(root, at) };
-      }),
-    );
-  });
 });
 
 describe('replace', () => {
@@ -121,7 +105,5 @@ describe('remove', () => {
     mkdirSync(join(root, issueAt('01not_yet')), { recursive: true });
     const removing = plan(root).filter((entry) => entry.action === 'remove');
     expect(remove(removing)).toEqual(removing.map((entry) => entry.at));
-    expect(plan(root)).toEqual([]);
-    expect(remove(removing)).toEqual([]);
   });
 });

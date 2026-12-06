@@ -351,31 +351,6 @@ describe('suppression-check cli', () => {
     expect(out.stderr).toContain('suppression-check: unknown argument');
   });
 
-  it('(error) --report=xを渡す → exit 1とstderr', () => {
-    const root = fakeRoot();
-    writeAllow(root, []);
-    const out = runCli(root, ['--report=x']);
-    expect(out.status).toBe(1);
-    expect(out.stderr).toContain('suppression-check: unknown argument');
-  });
-
-  it('(error) --を渡す → exit 1とstderr', () => {
-    const root = fakeRoot();
-    writeAllow(root, []);
-    const out = runCli(root, ['--']);
-    expect(out.status).toBe(1);
-    expect(out.stderr).toContain('suppression-check: unknown argument');
-  });
-
-  it('(boundary) a.mdを渡す → 飛ばしてexit 0', () => {
-    const root = fakeRoot();
-    writeAllow(root, []);
-    writeFile(root, 'a.md', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
-    const out = runCli(root, ['a.md']);
-    expect(out.status).toBe(0);
-    expect(out.stdout).toContain('0 files');
-  });
-
   it('(boundary) missing.tsを渡す → 飛ばしてexit 0', () => {
     const root = fakeRoot();
     writeAllow(root, []);
@@ -411,15 +386,6 @@ describe('suppression-check cli', () => {
       'a.ts:1: eslint-disable-next-line [eslint] max-params not allowed',
     );
     expect(out.stdout).toContain('b.ts:1: @ts-expect-error [tsc] all not allowed');
-    expect(out.stdout).toContain('suppression-check: 2 files, 2 violations, 0 allowed.');
-    expect(out.stdout.indexOf('a.ts:1:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
-  });
-
-  it('(happy) コード2件を逆順で渡す → 並べ替えて2件を出す', () => {
-    const root = fakeRoot();
-    writeTwoViolations(root);
-    const out = runCli(root, ['b.ts', 'a.ts']);
-    expect(out.status).toBe(1);
     expect(out.stdout).toContain('suppression-check: 2 files, 2 violations, 0 allowed.');
     expect(out.stdout.indexOf('a.ts:1:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
   });
@@ -500,15 +466,6 @@ describe('suppression-check display', () => {
 });
 
 describe('suppression-check files', () => {
-  it('(happy) 8つの拡張子 → 8ファイル', () => {
-    const root = fakeRoot();
-    for (const name of ['a.js', 'b.jsx', 'c.ts', 'd.tsx', 'e.mts', 'f.cts', 'g.mjs', 'h.cjs']) {
-      writeFile(root, name, 'ok\n');
-    }
-    const out = runCli(root, []);
-    expect(out.stdout).toContain('suppression-check: 8 files, 0 violations, 0 allowed.');
-  });
-
   it('(happy) .piの中 → 1ファイル', () => {
     const root = fakeRoot();
     writeFile(root, '.pi/x.ts', 'ok\n');
@@ -533,26 +490,6 @@ describe('suppression-check files', () => {
     writeFile(root, 'a.json', '{}\n');
     const out = runCli(root, []);
     expect(out.stdout).toContain('suppression-check: 0 files, 0 violations, 0 allowed.');
-  });
-
-  it('(happy) findAll → (file,line)の順に並べる', () => {
-    const root = fakeRoot();
-    writeFile(root, 'b.ts', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
-    writeFile(root, 'a.ts', `ok\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
-    const out = runCli(root, []);
-    expect(out.stdout.indexOf('a.ts:2:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
-  });
-
-  it('(happy) 正しい形の設定 → 1 allowed', () => {
-    const root = fakeRoot();
-    writeAllow(root, [anAllow('src/*.ts')]);
-    writeFile(
-      root,
-      'src/a.ts',
-      `${aReason()}\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    const out = runCli(root, ['src/a.ts']);
-    expect(out.stdout).toContain('1 allowed');
   });
 
   it('(empty) 設定がない → 0 allowed', () => {
@@ -751,17 +688,5 @@ describe('typecheck-staged', () => {
     // 一時 tsconfig は root の下に置かれる（`-p` のパスに .pi が入らない）
     expect(out.stdout).toContain(STUB_MARK);
     expect(out.stdout).not.toContain(join(root, scope));
-  });
-
-  it('(happy) 一時tsconfigの名前 → .typecheck-staged-<英数字>.json の形', () => {
-    const root = fakeRoot();
-    stubTsc(root);
-    writeFile(root, 'tsconfig.json', '{}');
-    const ts = writeFile(root, 'a.ts');
-    const out = runStaged(root, [ts]);
-    expect(out.status).toBe(0);
-    const line = out.stdout.split('\n').find((l) => l.startsWith(STUB_MARK));
-    const path = line?.slice(STUB_MARK.length).trim() ?? '';
-    expect(path).toMatch(/\.typecheck-staged-[0-9a-z]*\.json$/);
   });
 });

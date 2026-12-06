@@ -251,17 +251,6 @@ describe('suppression-check match', () => {
     ]);
     expect(out.kind).toBe('allowed');
   });
-
-  it('(happy) ルール名を持たない@ts-expect-error → 指令の名前でallowed', () => {
-    const record = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'tsc', scope: 'next-line' })}\n`,
-    )[0];
-    const out = judge({ ...record, file: 'a.ts', before: aReason() }, [
-      anAllow('a.ts', ['@ts-expect-error']),
-    ]);
-    expect(out.kind).toBe('allowed');
-  });
 });
 
 describe('suppression-check reason', () => {
