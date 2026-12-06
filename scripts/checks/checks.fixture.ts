@@ -77,7 +77,8 @@ export function aDirective(parts: SuppressionParts): string {
       return `${parts.tool}-disable${OX_ESLINT_SUFFIX[parts.tool][parts.scope]}${list} -- ${reason}`;
     }
   }
-  throw new Error('unknown suppression tool');
+  const exhaustive: never = parts.tool;
+  return exhaustive;
 }
 
 /** `Reason:` の行を作る */

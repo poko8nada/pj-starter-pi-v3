@@ -505,7 +505,7 @@ describe('suppression-check files', () => {
     writeFile(root, 'a.ts', 'ok\n');
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
-    expect(out.stderr).toContain('suppression-check:');
+    expect(out.stderr).toContain('must have only allow');
   });
 
   it('(error) rulesが空 → 理由を出してexit 1', () => {
@@ -515,7 +515,7 @@ describe('suppression-check files', () => {
     });
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
-    expect(out.stderr).toContain('suppression-check:');
+    expect(out.stderr).toContain('rules must be a non-empty array of strings');
   });
 
   it('(error) JSONでない → 理由を出してexit 1', () => {
@@ -523,7 +523,7 @@ describe('suppression-check files', () => {
     writeFile(root, join('scripts', 'checks', 'suppression-check.json'), '{not json');
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
-    expect(out.stderr).toContain('suppression-check:');
+    expect(out.stderr).toContain('is not valid JSON');
   });
 });
 

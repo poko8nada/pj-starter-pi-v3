@@ -9,6 +9,16 @@ import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeJson } from '../../../test/scripts.fixture.ts';
 import { readList } from './index.mjs';
 
+/** 投げたエラーの文を返す（投げなければ空） */
+function errorMessage(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return '';
+}
+
 describe('readList', () => {
   it('(empty) copy と push を書かない → 空として返す', () => {
     const starter = '~/Desktop/main/_pj-starter-pi-v3';
@@ -27,7 +37,9 @@ describe('readList', () => {
     const root = fakeRoot();
     const file = join(root, 'scripts', 'harness-sync', 'setting.json');
     writeJson(root, 'scripts/harness-sync/setting.json', { copy: [] });
-    expect(() => readList(root)).toThrow(file);
+    const message = errorMessage(() => readList(root));
+    expect(message).toContain(file);
+    expect(message.trim().split('\n')).toHaveLength(1);
   });
 
   it('(error) 一覧の copy が配列でない → ファイルパス入りの1行エラーで投げる', () => {
@@ -37,6 +49,8 @@ describe('readList', () => {
       starter: '~/x',
       copy: 'x',
     });
-    expect(() => readList(root)).toThrow(file);
+    const message = errorMessage(() => readList(root));
+    expect(message).toContain(file);
+    expect(message.trim().split('\n')).toHaveLength(1);
   });
 });

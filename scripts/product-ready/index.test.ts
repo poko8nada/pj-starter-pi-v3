@@ -31,9 +31,24 @@ const ISSUE_DIR = 'issue';
 const ISSUES_LABEL = 'issues';
 const REPLACE_LABEL = 'replace';
 const RULE_FILES = ['roadmap.md', 'definition.format.md', 'readme.format.md'];
-const TEST_EXCLUDE_ENTRIES: readonly string[] = JSON.parse(
-  readFileSync(join(process.cwd(), TEST_EXCLUDE_AT), 'utf8'),
-);
+/** 実ファイルの除外一覧を読む（配列と各要素の文字列を確かめ、違えば投げる） */
+function readRealTestExclude(): readonly string[] {
+  const file = join(process.cwd(), TEST_EXCLUDE_AT);
+  const data: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  if (!Array.isArray(data)) {
+    throw new Error(`the test exclude is not an array: ${file}`);
+  }
+  const entries: string[] = [];
+  for (const entry of data) {
+    if (typeof entry !== 'string') {
+      throw new Error(`the test exclude has a non-string entry: ${file}`);
+    }
+    entries.push(entry);
+  }
+  return entries;
+}
+
+const TEST_EXCLUDE_ENTRIES: readonly string[] = readRealTestExclude();
 
 // テンプレートは実物の `rules/` から写す。形が変わったらこのテストが落ちる。
 const SKELETON_WITHOUT_PRODUCT = [
