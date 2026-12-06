@@ -111,7 +111,8 @@ export function main(argv, home) {
   const toSide = collect(toRoot, patterns);
   const copy = diffPaths(fromSide.paths, toSide.paths, (rel) => sameFile(fromRoot, toRoot, rel));
   const diff = { copy, missing: fromSide.missing };
-  const install = fs.existsSync(path.join(fromRoot, '.pi', 'package.json'));
+  const harness = '.pi';
+  const install = fs.existsSync(path.join(fromRoot, harness, 'package.json')) ? harness : null;
   for (const line of formatLines(args.direction, {
     starter: starter.path,
     root,

@@ -1,5 +1,5 @@
 /**
- * `harness-sync` の入口 `index.mjs` を子プロセスとして実行し、通し（copy、missing、終了コード、3 種のエラー、same、`--run`）を試す。
+ * `harness-sync` の入口 `index.mjs` を子プロセスとして実行し、通し（copy、missing、終了コード、3 種のエラー、same、install、`--run`）を試す。
  *
  * 細かい分岐は `collect`、`list`、`path`、`diff`、`display` の単体で見る。
  */
@@ -15,13 +15,13 @@ import {
   countLine,
   fakeRoot,
   indented,
-  installLine,
   pullLine,
   pushLine,
   sameLine,
   writeFile,
   writeJson,
 } from '../../test/scripts.fixture.ts';
+import { installLine } from './harness-sync.fixture.ts';
 
 const SCRIPT = join(process.cwd(), 'scripts', 'harness-sync', 'index.mjs');
 
@@ -221,22 +221,25 @@ describe('harness apply (--run)', () => {
   });
 });
 
+/** install の確認に使う、`.pi/package.json` を持つ元と、中身の違う `.pi/a.ts` を持つ先 */
+function piTree(): { readonly origin: string; readonly local: string } {
+  const { origin, local } = pair();
+  writeFile(origin, '.pi/a.ts', 'B\n');
+  writeFile(local, '.pi/a.ts', 'A\n');
+  writeFile(origin, '.pi/package.json', '{}');
+  return { origin, local };
+}
+
 describe('harness install', () => {
   it('(happy) 元に .pi/package.json がある pull → install: .pi の行が出る', () => {
-    const { origin, local } = pair();
-    writeFile(origin, '.pi/a.ts', 'B\n');
-    writeFile(local, '.pi/a.ts', 'A\n');
-    writeFile(origin, '.pi/package.json', '{}');
+    const { local } = piTree();
     const out = run(['pull'], local);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(installLine('.pi'));
   });
 
   it('(happy) 元に .pi/package.json がある pull --run → install: .pi の行が出る', () => {
-    const { origin, local } = pair();
-    writeFile(origin, '.pi/a.ts', 'B\n');
-    writeFile(local, '.pi/a.ts', 'A\n');
-    writeFile(origin, '.pi/package.json', '{}');
+    const { local } = piTree();
     const out = run(['pull', RUN_FLAG], local);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(installLine('.pi'));

@@ -1,19 +1,19 @@
 /**
  * `scripts/harness-sync/display/index.mjs` の振る舞いを試す。
  *
- * `formatLines` は純粋に表示の行を作る。期待はテストが渡した値から組み立てる。
+ * `formatLines` は純粋に表示の行を作る。行の形は fixture から組み立て、見出しに付く説明の文はそのまま expected に書く。
  */
 
 import { describe, expect, it } from 'vitest';
 import {
   countLine,
   indented,
-  installLine,
   MISSING,
   COPY,
   pullLine,
   pushLine,
 } from '../../../test/scripts.fixture.ts';
+import { installLine } from '../harness-sync.fixture.ts';
 import { formatLines } from './index.mjs';
 
 describe('formatLines', () => {
@@ -26,7 +26,7 @@ describe('formatLines', () => {
       starter,
       root,
       diff: { copy: [rel], missing: [missing] },
-      install: false,
+      install: null,
       run: false,
     });
     expect(lines[0]).toBe(pullLine(starter, root));
@@ -46,7 +46,7 @@ describe('formatLines', () => {
       starter: '/tmp/origin',
       root: '/tmp/local',
       diff: { copy: [], missing: [] },
-      install: false,
+      install: null,
       run: false,
     });
     expect(lines).toContain('missing: none');
@@ -61,7 +61,7 @@ describe('formatLines', () => {
       starter,
       root,
       diff: { copy: [], missing: [] },
-      install: false,
+      install: null,
       run: false,
     });
     expect(lines[0]).toBe(pushLine(root, starter));
@@ -72,7 +72,7 @@ describe('formatLines', () => {
       starter: '/tmp/origin',
       root: '/tmp/local',
       diff: { copy: [], missing: [] },
-      install: true,
+      install: '.pi',
       run: false,
     });
     expect(lines[0]).toBe(pullLine('/tmp/origin', '/tmp/local'));
@@ -84,7 +84,7 @@ describe('formatLines', () => {
       starter: '/tmp/origin',
       root: '/tmp/local',
       diff: { copy: [], missing: [] },
-      install: false,
+      install: null,
       run: true,
     });
     expect(lines).not.toContain('dry run. Add --run to copy.');

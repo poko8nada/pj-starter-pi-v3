@@ -49,7 +49,7 @@ Notes: It writes the range in the target's `package.json` and moves `pnpm-lock.y
 
 Steps:
 
-1. Run `pnpm outdated` with the target chosen in step 2, and add `--json`.
+1. Run `pnpm outdated` with the target chosen in step 1 of `### 2`, and add `--json`.
 2. Read the number from `pnpm-workspace.yaml`.
 
 View:
@@ -115,7 +115,7 @@ Steps:
 
 Steps:
 
-1. Run `pnpm update --latest <package>` with the target chosen in step 2 (`-w`, `-r -F ./.pi`, or `-r`), one package at a time, in the owner's order, never with an explicit version.
+1. Run `pnpm update --latest <package>` with the target chosen in step 1 of `### 2` (`-w`, `-r -F ./.pi`, or `-r`), one package at a time, in the owner's order, never with an explicit version.
 2. Stop when it is not the target. Report first in that case.
 3. Take the breaking change the report named for that package, and change what the package forces.
 4. Run the checks:

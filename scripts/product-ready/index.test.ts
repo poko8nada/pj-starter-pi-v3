@@ -11,14 +11,13 @@ import { describe, expect, it } from 'vitest';
 import {
   ONLY_FLAG,
   RUN_FLAG,
-  configLine,
   countLine,
   fakeRoot,
   writeFile,
   writeJson,
 } from '../../test/scripts.fixture.ts';
 import { blockUnder } from './blocks.mjs';
-import { makeIssueDirs } from './product-ready.fixture.ts';
+import { configLine, makeIssueDirs } from './product-ready.fixture.ts';
 
 // 入口は子プロセスで直に呼ぶ。`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない。
 
@@ -370,6 +369,18 @@ describe('product-ready index project errors', () => {
     expect(result.errors).toContain('no harness project:');
     expectUnchanged(tree, before);
   });
+
+  it('(error) pi の project だけが無い config で --run → エラー1行で exit 1', () => {
+    const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
+      const config = readFileSync(join(t.root, VITEST_CONFIG_AT), 'utf8');
+      const kept = config.split('\n').filter((line) => !line.includes("name: 'pi'"));
+      writeFile(t.root, VITEST_CONFIG_AT, kept.join('\n'));
+    });
+    expect(result.status).toBe(1);
+    expect(result.errors.trim().split('\n')).toHaveLength(1);
+    expect(result.errors).toContain('no harness project: pi:');
+    expectUnchanged(tree, before);
+  });
 });
 describe('product-ready defaults', () => {
   it('(happy) --run → README.mdの### Defaultの下に- <見出し名>: <説明>の5行が並ぶ', () => {
@@ -429,7 +440,7 @@ describe('product-ready defaults', () => {
     expectUnchanged(tree, before);
   });
 
-  it('(happy) --runなしの表示 → headings:<見出しの並び>の行が出る', () => {
+  it('(happy) --runなしの表示 → `headings: README headings to fill:` の行が出る', () => {
     const { result } = runOnTree([]);
     expect(result.status).toBe(0);
     expect(result.output).toContain(

@@ -1,6 +1,6 @@
 /**
  * @typedef {{ readonly run: boolean, readonly only: string | undefined }} Args
- * @typedef {{ readonly label: string, readonly verb: 'remove' | 'replace', readonly detail?: string }} Label
+ * @typedef {import('./targets.mjs').Label} Label
  */
 
 /**

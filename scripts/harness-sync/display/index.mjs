@@ -7,7 +7,7 @@
 /**
  * 表示の行を作る（副作用なし）。
  * @param {Direction} direction 向き
- * @param {{ readonly starter: string, readonly root: string, readonly diff: import('../diff/index.mjs').Diff, readonly install: boolean, readonly run: boolean }} plan 表示の材料
+ * @param {{ readonly starter: string, readonly root: string, readonly diff: import('../diff/index.mjs').Diff, readonly install: string | null, readonly run: boolean }} plan 表示の材料
  * @returns {readonly string[]}
  */
 export function formatLines(direction, plan) {
@@ -18,8 +18,8 @@ export function formatLines(direction, plan) {
       ? `pull: ${plan.starter} → ${plan.root}`
       : `push: ${plan.root} → ${plan.starter}`,
   );
-  if (plan.install) {
-    lines.push('install: .pi — run `pnpm install` at the root after copying.');
+  if (plan.install !== null) {
+    lines.push(`install: ${plan.install} — run \`pnpm install\` at the root after copying.`);
   }
   if (plan.diff.missing.length === 0) {
     lines.push('missing: none');

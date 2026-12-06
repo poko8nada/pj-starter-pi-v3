@@ -255,32 +255,52 @@ export function applyJobs(jobs) {
 }
 
 /**
- * `vitest.config.ts` の `projects` からハーネスの project の行を消す（副作用）。2行とも無ければ投げる。
+ * `vitest.config.ts` の `projects` から、ハーネスの project の entry を消す（副作用）。
+ * entry は名前の行から対応する `}` までとし、1行でも複数行でも消す。
+ * `harness` と `pi` の両方が見つからなければ投げる。
  *
  * @param {string} root リポジトリのルート
  * @returns {readonly string[]} 消した project の名前
  */
 export function removeProjects(root) {
   const file = path.join(root, 'vitest.config.ts');
-  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  let lines = fs.readFileSync(file, 'utf8').split('\n');
   /** @type {string[]} */
   const removed = [];
-  /** @type {string[]} */
-  const kept = [];
-  for (const line of lines) {
-    const name = HARNESS_PROJECTS.find((project) =>
-      line.trim().startsWith(`{ test: { name: '${project}'`),
-    );
-    if (name === undefined) {
-      kept.push(line);
-    } else {
-      removed.push(name);
+  for (const name of HARNESS_PROJECTS) {
+    const at = lines.findIndex((line) => line.includes(`name: '${name}'`));
+    if (at === -1) {
+      throw new Error(`no harness project: ${name}: ${file}`);
     }
+    let start = at;
+    while (start > 0 && !lines[start].trim().startsWith('{')) {
+      start -= 1;
+    }
+    if (!lines[start].trim().startsWith('{')) {
+      throw new Error(`no harness project entry: ${name}: ${file}`);
+    }
+    let depth = 0;
+    let end = -1;
+    for (let i = start; i < lines.length; i += 1) {
+      for (const ch of lines[i]) {
+        if (ch === '{') {
+          depth += 1;
+        } else if (ch === '}') {
+          depth -= 1;
+        }
+      }
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    if (end === -1) {
+      throw new Error(`no harness project entry: ${name}: ${file}`);
+    }
+    lines = [...lines.slice(0, start), ...lines.slice(end + 1)];
+    removed.push(name);
   }
-  if (removed.length !== HARNESS_PROJECTS.length) {
-    throw new Error(`no harness project: ${file}`);
-  }
-  fs.writeFileSync(file, kept.join('\n'));
+  fs.writeFileSync(file, lines.join('\n'));
   return removed;
 }
 

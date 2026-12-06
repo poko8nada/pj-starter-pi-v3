@@ -578,6 +578,15 @@ describe('typecheck', () => {
     expect(out.stdout).toContain(statusLine(scope, OK));
     expect(out.stdout).not.toContain(missing);
   });
+
+  it('(empty) tsconfig.jsonが1つも無い → 1行のエラーでexit 1', () => {
+    const root = fakeRoot();
+    stubTsc(root);
+    const out = runTypecheck(root);
+    expect(out.status).toBe(1);
+    expect(out.stderr.trim().split('\n')).toHaveLength(1);
+    expect(out.stderr).toContain('no tsconfig.json');
+  });
 });
 
 const STAGED_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'typecheck-staged.mjs');

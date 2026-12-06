@@ -33,6 +33,11 @@ function findConfigDirs(dir, rel) {
 
 const places = findConfigDirs(root, '').toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
+if (places.length === 0) {
+  console.error('no tsconfig.json found');
+  process.exit(1);
+}
+
 let failed = false;
 for (const place of places) {
   const tsconfig = path.join(root, place, 'tsconfig.json');

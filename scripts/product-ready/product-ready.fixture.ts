@@ -3,6 +3,7 @@
  *
  * - `makeIssueDirs` は issue の下に置くディレクトリ名を返す。
  * - `issueAt` はルートからの相対パスを作る。
+ * - `configLine` は `config: <path>` の形を作る。
  *
  * 何をしないか
  * - ファイルもディレクトリも作らない。プロセスもソケットも開かない。
@@ -16,4 +17,9 @@ export function makeIssueDirs(): readonly string[] {
 
 export function issueAt(name: string): string {
   return join('issue', name);
+}
+
+/** `config: <path>` の形を作る */
+export function configLine(path: string): string {
+  return `config: ${path}`;
 }
