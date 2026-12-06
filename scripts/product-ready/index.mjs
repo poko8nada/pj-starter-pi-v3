@@ -315,6 +315,9 @@ export function main(argv) {
   }
   const configFile = path.join(root, 'vitest.config.ts');
   const headings = headingsOf(jobs);
+  console.log(
+    args.run ? 'product:ready — applying.' : 'product:ready — dry run. Add --run to apply.',
+  );
   console.log(`config: ${configFile}`);
   for (const line of planLines(labels(args.only), entries, headings)) {
     console.log(line);

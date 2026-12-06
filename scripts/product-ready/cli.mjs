@@ -1,6 +1,6 @@
 /**
  * @typedef {{ readonly run: boolean, readonly only: string | undefined }} Args
- * @typedef {{ readonly label: string, readonly verb: 'remove' | 'replace' }} Label
+ * @typedef {{ readonly label: string, readonly verb: 'remove' | 'replace', readonly detail?: string }} Label
  */
 
 /**
@@ -52,14 +52,15 @@ export function planLines(labels, plan, headings = []) {
     if (targets.length === 0) {
       lines.push(`no ${item.label} to ${item.verb}`);
     } else {
-      lines.push(`${item.label} (${targets.length}):`);
+      const detail = item.detail === undefined ? '' : ` ${item.detail}`;
+      lines.push(`${item.label} (${targets.length}):${detail}`);
       for (const target of targets) {
         lines.push(`  ${target.at}`);
       }
     }
   }
   if (headings.length > 0) {
-    lines.push(`headings: ${headings.join(', ')}`);
+    lines.push(`headings: README headings to fill: ${headings.join(', ')}`);
   }
   return lines;
 }

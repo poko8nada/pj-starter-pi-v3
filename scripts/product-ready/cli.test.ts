@@ -53,7 +53,20 @@ describe('planLines', () => {
     const headings = ['Roadmap & Issue', 'Agent'];
     expect(
       planLines([{ label, verb: 'remove' }], [{ label, at, path: `/${at}` }], headings),
-    ).toEqual([countLine(label, 1), indented(at), `headings: ${headings.join(', ')}`]);
+    ).toEqual([
+      countLine(label, 1),
+      indented(at),
+      `headings: README headings to fill: ${headings.join(', ')}`,
+    ]);
+  });
+
+  it('(happy) detail付きの1件 → 見出しの後に説明が付く', () => {
+    const label = 'issues';
+    const at = 'a';
+    const detail = 'these directories will be removed.';
+    expect(planLines([{ label, verb: 'remove', detail }], [{ label, at, path: `/${at}` }])).toEqual(
+      [`${countLine(label, 1)} ${detail}`, indented(at)],
+    );
   });
 });
 

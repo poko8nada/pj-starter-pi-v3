@@ -278,6 +278,7 @@ describe('product-ready index', () => {
     const { tree, before, result } = runOnTree([]);
     const names = makeIssueDirs();
     expect(result.status).toBe(0);
+    expect(result.output).toContain('product:ready — dry run. Add --run to apply.');
     expect(result.output).toContain(configLine(join(tree.root, VITEST_CONFIG_AT)));
     expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
     expect(result.output).toContain(countLine(REPLACE_LABEL, 4));
@@ -431,6 +432,8 @@ describe('product-ready defaults', () => {
   it('(happy) --runなしの表示 → headings:<見出しの並び>の行が出る', () => {
     const { result } = runOnTree([]);
     expect(result.status).toBe(0);
-    expect(result.output).toContain(`headings: ${SOURCE_HEADINGS.join(', ')}`);
+    expect(result.output).toContain(
+      `headings: README headings to fill: ${SOURCE_HEADINGS.join(', ')}`,
+    );
   });
 });

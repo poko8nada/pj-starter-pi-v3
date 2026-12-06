@@ -19,7 +19,7 @@ import { join } from 'node:path';
 /** @typedef {(RemoveTarget | ReplaceTarget) & { readonly path: string }} FoundEntry */
 
 /** 表示する 1 行 */
-/** @typedef {{ readonly label: string, readonly verb: 'remove' | 'replace' }} Label */
+/** @typedef {{ readonly label: string, readonly verb: 'remove' | 'replace', readonly detail?: string }} Label */
 
 /** スターターだけの物のうち、消す物 */
 export const REMOVE_TARGETS = [
@@ -36,8 +36,16 @@ export const REPLACE_TARGETS = [
 
 /** 表示する並び */
 export const LABELS = [
-  { label: 'issues', verb: 'remove' },
-  { label: 'replace', verb: 'replace' },
+  {
+    label: 'issues',
+    verb: 'remove',
+    detail: 'these directories will be removed (issue/_scripts stays).',
+  },
+  {
+    label: 'replace',
+    verb: 'replace',
+    detail: 'these files will be replaced from rules/ templates.',
+  },
 ];
 
 /** 何もしない label に付ける動詞 */
