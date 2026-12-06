@@ -1,14 +1,12 @@
 /**
- * `harness-sync` の振る舞いを通しで試す。
+ * `harness-sync` の入口 `index.mjs` を子プロセスとして実行し、通し（copy、missing、終了コード、3 種のエラー、same、`--run`）を試す。
  *
- * `index` は子プロセスとして実行して通し（copy、missing、終了コード、3 種のエラー、same、`--run`）だけを見る。
- * `collect` は fake root で集め、`list` は fake root で一覧を読み、`resolveStarter` は存在を確認して `self` か `other` を返す。
- * 細かい分岐は `path`、`diff`、`display` の単体で見る。
+ * 細かい分岐は `collect`、`list`、`path`、`diff`、`display` の単体で見る。
  */
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   COPY,
@@ -23,10 +21,6 @@ import {
   writeFile,
   writeJson,
 } from '../../test/scripts.fixture.ts';
-import { tempDir } from '../../test/temp-dir.ts';
-import { collect } from './collect/index.mjs';
-import { readList } from './list/index.mjs';
-import { resolveStarter, toHome } from './path/index.mjs';
 
 const SCRIPT = join(process.cwd(), 'scripts', 'harness-sync', 'index.mjs');
 
@@ -223,126 +217,5 @@ describe('harness apply (--run)', () => {
     expect(readFileSync(join(origin, '.pi', 'a.ts'), 'utf8')).toBe('A\n');
     expect(readFileSync(join(origin, '.pi', 'extra.ts'), 'utf8')).toBe('extra\n');
     expect(readFileSync(join(local, '.pi', 'a.ts'), 'utf8')).toBe('A\n');
-  });
-});
-
-describe('collect', () => {
-  it('(happy) 一覧の項目がコピー元にだけある → paths にそのパスが入る', () => {
-    const root = fakeRoot();
-    const rel = '.pi/a.ts';
-    writeFile(root, rel);
-    const got = collect(root, [rel]);
-    expect(got.paths).toEqual([rel]);
-    expect(got.missing).toEqual([]);
-  });
-
-  it('(empty) 一致 0 件の glob → missing にその項目が入る', () => {
-    const root = fakeRoot();
-    mkdirSync(join(root, '.pi'), { recursive: true });
-    const pattern = '.pi/*.nomatch';
-    const got = collect(root, [pattern]);
-    expect(got.paths).toEqual([]);
-    expect(got.missing).toEqual([pattern]);
-  });
-
-  it('(happy) node_modules と .git の中のファイル → paths に入らない', () => {
-    const root = fakeRoot();
-    writeFile(root, '.pi/a.ts', 'x\n');
-    writeFile(root, '.pi/node_modules/b.js', 'x\n');
-    writeFile(root, '.pi/.git/c.js', 'x\n');
-    const got = collect(root, ['.pi']);
-    expect(got.paths).toEqual(['.pi/a.ts']);
-    expect(got.missing).toEqual([]);
-  });
-
-  it('(happy) ディレクトリの項目 → その下のファイルが paths に入る', () => {
-    const root = fakeRoot();
-    writeFile(root, '.pi/a.ts', 'a\n');
-    writeFile(root, '.pi/sub/b.ts', 'b\n');
-    const got = collect(root, ['.pi']);
-    expect(got.paths).toEqual(['.pi/a.ts', '.pi/sub/b.ts']);
-    expect(got.missing).toEqual([]);
-  });
-
-  it('(happy) 同じパスが 2 つの項目から出る → paths で 1 つになる', () => {
-    const root = fakeRoot();
-    const rel = '.pi/a.ts';
-    writeFile(root, rel);
-    const got = collect(root, [rel, '.pi/*.ts']);
-    expect(got.paths).toEqual([rel]);
-    expect(got.missing).toEqual([]);
-  });
-});
-
-describe('readList', () => {
-  it('(empty) copy と push を書かない → 空として返す', () => {
-    const starter = '~/Desktop/main/_pj-starter-pi-v3';
-    const root = fakeRoot();
-    writeJson(root, 'scripts/harness-sync/setting.json', { starter });
-    expect(readList(root)).toEqual({ starter, copy: [], push: [] });
-  });
-
-  it('(error) 一覧のパスが無い → パスを入れた誤りで投げる', () => {
-    const root = fakeRoot();
-    const missing = join(root, 'scripts', 'harness-sync', 'setting.json');
-    expect(() => readList(root)).toThrow(missing);
-  });
-
-  it('(error) 一覧の starter が無い → ファイルパス入りの1行エラーで投げる', () => {
-    const root = fakeRoot();
-    const file = join(root, 'scripts', 'harness-sync', 'setting.json');
-    writeJson(root, 'scripts/harness-sync/setting.json', { copy: [] });
-    expect(() => readList(root)).toThrow(file);
-  });
-
-  it('(error) 一覧の copy が配列でない → ファイルパス入りの1行エラーで投げる', () => {
-    const root = fakeRoot();
-    const file = join(root, 'scripts', 'harness-sync', 'setting.json');
-    writeJson(root, 'scripts/harness-sync/setting.json', {
-      starter: '~/x',
-      copy: 'x',
-    });
-    expect(() => readList(root)).toThrow(file);
-  });
-});
-
-describe('resolveStarter', () => {
-  it('(happy) ルートと同じ starter → self', () => {
-    const root = tempDir();
-    expect(resolveStarter(root, root, toHome(tempDir()))).toEqual({
-      kind: 'self',
-      path: resolve(root),
-    });
-  });
-
-  it('(happy) ルートと違う starter → other', () => {
-    const origin = tempDir();
-    const local = tempDir();
-    expect(resolveStarter(local, origin, toHome(tempDir()))).toEqual({
-      kind: 'other',
-      path: resolve(origin),
-    });
-  });
-
-  it('(error) 存在しない starter → 1 行のエラー', () => {
-    const local = tempDir();
-    const missing = join(local, 'no-such-starter');
-    let message = '';
-    try {
-      resolveStarter(local, missing, toHome(tempDir()));
-    } catch (error) {
-      message = error instanceof Error ? error.message : String(error);
-    }
-    expect(message).toContain(missing);
-    expect(message.trim().split('\n')).toHaveLength(1);
-  });
-
-  it('(happy) ~で home を指す starter → other', () => {
-    const home = toHome(tempDir());
-    const root = tempDir();
-    expect(resolveStarter(root, '~', home)).toEqual({
-      kind: 'other',
-      path: resolve(home),
-    });
   });
 });
