@@ -49,7 +49,7 @@ Target: `<name>`. Installed <A> → target <B>.
 
 Try the update in this worktree, and report what it changes.
 
-1. Apply the packages: `pnpm update --latest <package>` for each.
+1. Apply the packages with the target the owner chose: `pnpm update --latest <package>` with `-w`, `-r -F ./.pi`, or `-r`.
 2. Run the checks: `pnpm test:run`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`.
 3. Report the resolved versions, the failed check and its output, and the smallest change that makes it pass.
 4. Leave the worktree as it is. Do not commit.

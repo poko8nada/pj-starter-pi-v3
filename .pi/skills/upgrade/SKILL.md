@@ -25,27 +25,31 @@ When an update forces a decision the product owns — a behavior, a line of `DEF
 
 Steps:
 
-1. Run `git status --porcelain` and check that it is empty. When it is not empty, stop.
-2. Run `pnpm update` every time, whether or not anything is out of date.
-3. Run the checks:
+1. Ask the owner which target to update:
+   - product: `pnpm update -w`
+   - harness: `pnpm update -r -F ./.pi`
+   - both: `pnpm update -r`
+2. Run `git status --porcelain` and check that it is empty. When it is not empty, stop.
+3. Run the chosen command every time, whether or not anything is out of date.
+4. Run the checks:
    1. `pnpm test:run` exits 0.
    2. `pnpm typecheck` exits 0.
    3. `pnpm lint` exits 0.
    4. `pnpm format:check` exits 0.
    5. The read-through finds no mismatch in a number, a path, a name or a shape.
-4. When a check fails:
-   1. Restore the files the update touched to HEAD (git restore --source=HEAD -- package.json pnpm-lock.yaml).
+5. When a check fails:
+   1. Restore the files the update touched to HEAD (git restore --source=HEAD -- package.json .pi/package.json pnpm-lock.yaml).
    2. Run pnpm install to restore node_modules.
    3. Report the failed check's output and the restored files to the owner, and stop.
-5. When the checks pass, commit it.
+6. When the checks pass, commit it.
 
-Notes: It writes the range in `package.json` and moves `pnpm-lock.yaml`.
+Notes: It writes the range in the target's `package.json` and moves `pnpm-lock.yaml`.
 
 ### 3. Find what is out of range
 
 Steps:
 
-1. Run `pnpm outdated --json`.
+1. Run `pnpm outdated` with the target chosen in step 2, and add `--json`.
 2. Read the number from `pnpm-workspace.yaml`.
 
 View:
@@ -71,9 +75,10 @@ Steps:
 1. Start one `research` subagent per package, all together.
 2. Hand it the files:
    1. `package.json`.
-   2. `pnpm-workspace.yaml`.
-   3. The package's entry in `pnpm-lock.yaml`.
-   4. Every tracked file `git grep -l '<the package>'` returns, except `issue/`.
+   2. `.pi/package.json`.
+   3. `pnpm-workspace.yaml`.
+   4. The package's entry in `pnpm-lock.yaml`.
+   5. Every tracked file `git grep -l '<the package>'` returns, except `issue/`.
 3. Wait for all of them.
 
 Notes:
@@ -110,7 +115,7 @@ Steps:
 
 Steps:
 
-1. Run `pnpm update --latest <package>`, one package at a time, in the owner's order, never with an explicit version.
+1. Run `pnpm update --latest <package>` with the target chosen in step 2 (`-w`, `-r -F ./.pi`, or `-r`), one package at a time, in the owner's order, never with an explicit version.
 2. Stop when it is not the target. Report first in that case.
 3. Take the breaking change the report named for that package, and change what the package forces.
 4. Run the checks:
@@ -120,7 +125,7 @@ Steps:
    4. `pnpm format:check` exits 0.
    5. The read-through finds no mismatch in a number, a path, a name or a shape.
 5. When a check fails:
-   1. Restore the files the package's update touched to HEAD (git restore --source=HEAD -- package.json pnpm-lock.yaml <the source it changed>).
+   1. Restore the files the package's update touched to HEAD (git restore --source=HEAD -- package.json .pi/package.json pnpm-lock.yaml <the source it changed>).
    2. Run pnpm install to restore node_modules.
    3. Report the failed check's output and the restored files to the owner, and decide whether to go on to the next package or stop.
 6. After the fix from the read-through:

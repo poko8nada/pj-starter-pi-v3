@@ -9,6 +9,7 @@ What `upgrade` puts in front of the owner once the ground and the out-of-range p
 
 ## Ground
 
+- target: <product | harness | both> (`pnpm update -w` / `pnpm update -r -F ./.pi` / `pnpm update -r`).
 - pnpm <version>: the newest patch in <minor> is <version or none>. <deprecated / not deprecated>. <source URL>
 - Node <version>: the newest patch in <major> is <version or none>. <EOL date / not EOL>. <source URL>
 - `pnpm update`: <what moved, or that nothing moved>
