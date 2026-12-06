@@ -60,6 +60,11 @@ export function configLine(path: string): string {
   return `config: ${path}`;
 }
 
+/** `install: <target> — run ...` の形を作る */
+export function installLine(target: string): string {
+  return `install: ${target} — run \`pnpm install\` at the root after copying.`;
+}
+
 /** `--only=<value>` の形を作る */
 export function onlyEquals(value: string): string {
   return `${ONLY_FLAG}=${value}`;

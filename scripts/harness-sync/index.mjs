@@ -111,7 +111,14 @@ export function main(argv, home) {
   const toSide = collect(toRoot, patterns);
   const copy = diffPaths(fromSide.paths, toSide.paths, (rel) => sameFile(fromRoot, toRoot, rel));
   const diff = { copy, missing: fromSide.missing };
-  for (const line of formatLines(args.direction, starter.path, root, diff)) {
+  const install = fs.existsSync(path.join(fromRoot, '.pi', 'package.json'));
+  for (const line of formatLines(args.direction, {
+    starter: starter.path,
+    root,
+    diff,
+    install,
+    run: args.run,
+  })) {
     console.log(line);
   }
   if (!args.run) {

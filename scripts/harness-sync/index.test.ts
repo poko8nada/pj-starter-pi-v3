@@ -15,6 +15,7 @@ import {
   countLine,
   fakeRoot,
   indented,
+  installLine,
   pullLine,
   pushLine,
   sameLine,
@@ -96,7 +97,7 @@ describe('harness main', () => {
     expect(out.stdout).toContain(pullLine(origin, local));
     expect(out.stdout).toContain(countLine(COPY, [rel].length));
     expect(out.stdout).toContain(indented(rel));
-    expect(out.stdout).toContain('no files missing');
+    expect(out.stdout).toContain('missing: none');
   });
 
   it('(happy) 元に無いパス → missing に出て exit 1', () => {
@@ -106,7 +107,7 @@ describe('harness main', () => {
     expect(out.status).toBe(1);
     expect(out.stdout).toContain(countLine(MISSING, [rel].length));
     expect(out.stdout).toContain(indented(rel));
-    expect(out.stdout).toContain('no files to copy');
+    expect(out.stdout).toContain('copy: none');
   });
 
   it('(empty) 両側のパスが空 → 0 行で exit 0', () => {
@@ -115,7 +116,7 @@ describe('harness main', () => {
     mkdirSync(join(local, '.pi'), { recursive: true });
     const out = run(['pull'], local);
     expect(out.status).toBe(0);
-    expect(out.stdout).toContain('no files to copy');
+    expect(out.stdout).toContain('copy: none');
   });
 
   it('(happy) pull の一覧 → 向きの一覧だけを読む', () => {
@@ -217,5 +218,27 @@ describe('harness apply (--run)', () => {
     expect(readFileSync(join(origin, '.pi', 'a.ts'), 'utf8')).toBe('A\n');
     expect(readFileSync(join(origin, '.pi', 'extra.ts'), 'utf8')).toBe('extra\n');
     expect(readFileSync(join(local, '.pi', 'a.ts'), 'utf8')).toBe('A\n');
+  });
+});
+
+describe('harness install', () => {
+  it('(happy) 元に .pi/package.json がある pull → install: .pi の行が出る', () => {
+    const { origin, local } = pair();
+    writeFile(origin, '.pi/a.ts', 'B\n');
+    writeFile(local, '.pi/a.ts', 'A\n');
+    writeFile(origin, '.pi/package.json', '{}');
+    const out = run(['pull'], local);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain(installLine('.pi'));
+  });
+
+  it('(happy) 元に .pi/package.json がある pull --run → install: .pi の行が出る', () => {
+    const { origin, local } = pair();
+    writeFile(origin, '.pi/a.ts', 'B\n');
+    writeFile(local, '.pi/a.ts', 'A\n');
+    writeFile(origin, '.pi/package.json', '{}');
+    const out = run(['pull', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain(installLine('.pi'));
   });
 });

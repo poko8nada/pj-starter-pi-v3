@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   countLine,
   indented,
+  installLine,
   MISSING,
   COPY,
   pullLine,
@@ -21,24 +22,71 @@ describe('formatLines', () => {
     const root = '/tmp/local';
     const missing = '.pi/b.ts';
     const rel = '.pi/a.ts';
-    const lines = formatLines('pull', starter, root, { copy: [rel], missing: [missing] });
+    const lines = formatLines('pull', {
+      starter,
+      root,
+      diff: { copy: [rel], missing: [missing] },
+      install: false,
+      run: false,
+    });
     expect(lines[0]).toBe(pullLine(starter, root));
-    expect(lines[1]).toBe(countLine(MISSING, [missing].length));
+    expect(lines[1]).toBe(
+      `${countLine(MISSING, [missing].length)} these patterns matched nothing in the source.`,
+    );
     expect(lines[2]).toBe(indented(missing));
-    expect(lines[3]).toBe(countLine(COPY, [rel].length));
+    expect(lines[3]).toBe(
+      `${countLine(COPY, [rel].length)} these files are new or different and will be copied.`,
+    );
     expect(lines[4]).toBe(indented(rel));
+    expect(lines[5]).toBe('dry run. Add --run to copy.');
   });
 
-  it('(empty) missing も copy も空 → no files missing と no files to copy が出る', () => {
-    const lines = formatLines('pull', '/tmp/origin', '/tmp/local', { copy: [], missing: [] });
-    expect(lines).toContain('no files missing');
-    expect(lines).toContain('no files to copy');
+  it('(empty) missing も copy も空 → missing: none と copy: none が出る', () => {
+    const lines = formatLines('pull', {
+      starter: '/tmp/origin',
+      root: '/tmp/local',
+      diff: { copy: [], missing: [] },
+      install: false,
+      run: false,
+    });
+    expect(lines).toContain('missing: none');
+    expect(lines).toContain('copy: none');
+    expect(lines).toContain('dry run. Add --run to copy.');
   });
 
   it('(happy) push → push: の見出しになる', () => {
     const starter = '/tmp/origin';
     const root = '/tmp/local';
-    const lines = formatLines('push', starter, root, { copy: [], missing: [] });
+    const lines = formatLines('push', {
+      starter,
+      root,
+      diff: { copy: [], missing: [] },
+      install: false,
+      run: false,
+    });
     expect(lines[0]).toBe(pushLine(root, starter));
+  });
+
+  it('(happy) install が true → 向きの行の次に install: .pi が出る', () => {
+    const lines = formatLines('pull', {
+      starter: '/tmp/origin',
+      root: '/tmp/local',
+      diff: { copy: [], missing: [] },
+      install: true,
+      run: false,
+    });
+    expect(lines[0]).toBe(pullLine('/tmp/origin', '/tmp/local'));
+    expect(lines[1]).toBe(installLine('.pi'));
+  });
+
+  it('(happy) run が true → dry run の案内を出さない', () => {
+    const lines = formatLines('pull', {
+      starter: '/tmp/origin',
+      root: '/tmp/local',
+      diff: { copy: [], missing: [] },
+      install: false,
+      run: true,
+    });
+    expect(lines).not.toContain('dry run. Add --run to copy.');
   });
 });
