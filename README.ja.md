@@ -1,6 +1,6 @@
 # Harness-included starter（ハーネス付きスターター）
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-7.0.2-3178C6)](https://www.typescriptlang.org/) [![Node](https://img.shields.io/badge/Node-24-339933)](https://nodejs.org/) [![pnpm](https://img.shields.io/badge/pnpm-12.15.0-F69220)](https://pnpm.io/) [![pi](https://img.shields.io/badge/pi-1.4.0-7C3AED)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0.2-3178C6)](https://www.typescriptlang.org/) [![Node](https://img.shields.io/badge/Node-24-339933)](https://nodejs.org/) [![pnpm](https://img.shields.io/badge/pnpm-12.21.0-F69220)](https://pnpm.io/) [![pi](https://img.shields.io/badge/pi-1.4.0-7C3AED)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
 プロジェクトと、その**エージェント用ハーネス**が最初から揃っているスターターである。このスターターには、cloneした時点で、検査・commitゲート・エージェントの規則・サイクルの仕組みが入っている。
 
@@ -41,11 +41,11 @@ English: [README.md](README.md)
 - lint: `oxlint` - 変更した JavaScript と TypeScript に対し、警告があれば失敗とする。
 - format: `oxfmt` - JavaScript、TypeScript、Markdown、JSON の書式をそろえる。
 - typecheck:
-  - `scripts/checks/typecheck.mjs` - push 時にルートと harness の型を確認する。
-  - `scripts/checks/typecheck-staged.mjs` - commit 時に変更分だけの型を確認する。
+  - `scripts/checks/typecheck.mjs` - push 時に、`tsconfig.json` を持つ各パッケージの型を確認する。
+  - `scripts/checks/typecheck-staged.mjs` - commit 時に、変更分を最寄りの `tsconfig.json` で確認する。
 - suppression-check: `scripts/checks/suppression-check.mjs` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
 - test:
-  - `vitest.config.ts` - テストの設定で、product:ready が test-exclude.json の一覧を除外に書く。
+  - `vitest.config.ts` - テストの設定で、製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回す。`--project` で1つを選べる。
 - japanese-check: `scripts/checks/ja-check.mjs` - 禁止語の出現を数え、error と warn で報告し、`scripts/checks/ja-check.json` の `exclude` に書いたパスは検査しない。
 - localhook: `lefthook`
   - pre-commit: 変更分に書式と lint と型と抑制検査と関連テストと日本語検査を実行する。
@@ -55,8 +55,8 @@ English: [README.md](README.md)
 
 スターターとプロダクトの間の移動は、明示的で再現可能な形で行う。
 
-- harness-sync: `scripts/harness-sync/*` - スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。
-- product-ready: `scripts/product-ready/*` - roadmap と定義と readme をテンプレートに置き換え、test-exclude.json の一覧をテストの除外に書く。
+- harness-sync: `scripts/harness-sync/*` - スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`.pi` の install が要るときはその手順を出す。
+- product-ready: `scripts/product-ready/*` - roadmap と定義と readme をテンプレートに置き換え、issue を消し、`harness` と `pi` のテスト project を外す。
 
 ### CI
 
@@ -64,9 +64,9 @@ _Under construction_
 
 ## Getting started
 
-Node 24 以上と pnpm が必要である。
+Node 24 以上と pnpm が必要で、ルートが製品、`.pi` がハーネスのパッケージである pnpm ワークスペースになっている。
 
-1. `pnpm install` で依存を取得する。
+1. `pnpm install` で両方のパッケージの依存を取得する。
 2. `pnpm product:ready` を一度だけ実行し、クローンを自分のものにする。
 3. リポジトリの直下で `pi` を起動する。
 

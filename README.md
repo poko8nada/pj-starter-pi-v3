@@ -1,6 +1,6 @@
 # Harness-included starter
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-7.0.2-3178C6)](https://www.typescriptlang.org/) [![Node](https://img.shields.io/badge/Node-24-339933)](https://nodejs.org/) [![pnpm](https://img.shields.io/badge/pnpm-12.15.0-F69220)](https://pnpm.io/) [![pi](https://img.shields.io/badge/pi-1.4.0-7C3AED)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0.2-3178C6)](https://www.typescriptlang.org/) [![Node](https://img.shields.io/badge/Node-24-339933)](https://nodejs.org/) [![pnpm](https://img.shields.io/badge/pnpm-12.21.0-F69220)](https://pnpm.io/) [![pi](https://img.shields.io/badge/pi-1.4.0-7C3AED)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
 A starter where a project and its **agent harness** are in place from the start. This starter already has the checks, the commit gates, the agent rules and the issue mechanism at the moment you clone it.
 
@@ -41,11 +41,11 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 - lint: `oxlint` - Fails on warnings for changed JavaScript and TypeScript.
 - format: `oxfmt` - Formats and verifies JavaScript, TypeScript, Markdown, and JSON.
 - typecheck:
-  - `scripts/checks/typecheck.mjs` - Checks root and harness types on push.
-  - `scripts/checks/typecheck-staged.mjs` - Checks only staged files on commit.
+  - `scripts/checks/typecheck.mjs` - Checks every package with a `tsconfig.json` on push.
+  - `scripts/checks/typecheck-staged.mjs` - Checks only staged files with the nearest `tsconfig.json` on commit.
 - suppression-check: `scripts/checks/suppression-check.mjs` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
 - test:
-  - `vitest.config.ts` - Test config; product:ready writes the harness paths into its exclude list from test-exclude.json.
+  - `vitest.config.ts` - Test config with three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one.
 - japanese-check: `scripts/checks/ja-check.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check.json`.
 - localhook: `lefthook`
   - pre-commit: Runs format, lint, staged typecheck, suppression-check, related tests, and japanese-check on changed parts.
@@ -55,8 +55,8 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 
 Moving work between starter and product stays explicit and repeatable.
 
-- harness-sync: `scripts/harness-sync/*` - Brings starter parts in and returns project parts back without deleting files.
-- product-ready: `scripts/product-ready/*` - Replaces roadmap, definition, and readmes with templates, and writes the test exclude list from test-exclude.json on first run.
+- harness-sync: `scripts/harness-sync/*` - Brings starter parts in and returns project parts back without deleting files, and prints the `pnpm install` step when `.pi` needs it.
+- product-ready: `scripts/product-ready/*` - Replaces roadmap, definition, and readmes with templates, removes the starter's issues, and removes the `harness` and `pi` test projects.
 
 ### CI
 
@@ -64,9 +64,9 @@ _Under construction_
 
 ## Getting started
 
-Requires Node 24 or later and pnpm.
+Requires Node 24 or later and pnpm; the repository is a pnpm workspace where the root is the product and `.pi` is the harness package.
 
-1. Run `pnpm install` to fetch dependencies.
+1. Run `pnpm install` to fetch the dependencies of both packages.
 2. Run `pnpm product:ready` once to make the clone yours.
 3. Start `pi` from the repository root.
 
