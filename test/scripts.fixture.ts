@@ -8,7 +8,7 @@
  *
  * どう使うか
  * - `statusLine(name, OK)` で `root: ok` の形、`countLine(COPY, n)` で `copy (n):` の形、`indented(rel)` で `  <rel>` の形を作る。
- * - `RUN_FLAG` と `ONLY_FLAG`（と `onlyEquals`）で引数を組み立てる。`INVALID_LIST_LINE` で一覧の壊れの理由を見る。
+ * - `RUN_FLAG` と `ONLY_FLAG`（と `onlyEquals`）で引数を組み立てる。
  * - `fakeRoot()` で一時ディレクトリの実体をルートにし、`writeFile(root, rel, content)` と `writeJson(root, rel, data)` でその下に書く。
  *
  * 何をしないか
@@ -39,9 +39,6 @@ export const RUN_FLAG = '--run';
 
 /** 旗: 絞る */
 export const ONLY_FLAG = '--only';
-
-/** 一覧が壊れたときの理由の行 */
-export const INVALID_LIST_LINE = 'the list is not valid JSON';
 
 /** `root: ok` の形を作る */
 export function statusLine(name: string, status: string): string {

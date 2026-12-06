@@ -1,32 +1,13 @@
 // 触ったファイルのみを型チェックするスクリプト（tsc-files の pnpm 非互換を解消する代替）
 // 使い方: node scripts/checks/typecheck-staged.mjs <file1> <file2> ...
-// 仕組み: extends を使う一時 tsconfig を生成し、対象ファイルだけを tsc -p で検査する
+// 仕組み: staged のパスから上へ辿って最寄りの tsconfig.json を決め、それを extends する
+// 一時 tsconfig を隣に作り、対象ファイルだけを tsc -p で検査する
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-// ---- 設定 ----
 // 型チェックの対象拡張子（.js 系は allowJs で構文まで検査する）
 const CODE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
-// 専用 tsconfig を持つハーネスディレクトリ（root の scripts/checks/scopes.json を読む）
-let HARNESS_DIRS;
-try {
-  HARNESS_DIRS = JSON.parse(
-    fs.readFileSync(path.join(process.cwd(), 'scripts', 'checks', 'scopes.json'), 'utf8'),
-  );
-} catch (error) {
-  if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-    HARNESS_DIRS = [];
-  } else {
-    console.error('the list is not valid JSON');
-    process.exit(1);
-  }
-}
-if (!Array.isArray(HARNESS_DIRS)) {
-  console.error('the list is not valid JSON');
-  process.exit(1);
-}
-
 const checkableExt = new Set(CODE_EXTENSIONS);
 
 const root = process.cwd();
@@ -40,19 +21,35 @@ const files = process.argv.slice(2).filter((f) => {
 
 if (files.length === 0) process.exit(0);
 
+/**
+ * ファイルの最寄りの tsconfig.json を返す（副作用なし）。ルートより上は見ない。無ければ null。
+ * @param {string} abs ファイルの絶対パス
+ * @returns {string | null}
+ */
+function nearestConfig(abs) {
+  let dir = path.dirname(abs);
+  for (;;) {
+    const candidate = path.join(dir, 'tsconfig.json');
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+    if (dir === root) {
+      return null;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      return null;
+    }
+    dir = parent;
+  }
+}
+
 // tsconfig ごとにファイルをグループ化する
 const groups = new Map();
 for (const f of files) {
   const abs = path.isAbsolute(f) ? f : path.join(root, f);
-  const rel = path.relative(root, abs);
-  // 専用 tsconfig を持つハーネスディレクトリはその tsconfig を使う
-  const harnessDir = HARNESS_DIRS.find(
-    (d) => typeof d === 'string' && rel.startsWith(`${d}${path.sep}`),
-  );
-  const tsconfig = harnessDir
-    ? path.join(root, harnessDir, 'tsconfig.json')
-    : path.join(root, 'tsconfig.json');
-  if (!fs.existsSync(tsconfig)) continue;
+  const tsconfig = nearestConfig(abs);
+  if (tsconfig === null) continue;
 
   groups.set(tsconfig, [...(groups.get(tsconfig) ?? []), abs]);
 }

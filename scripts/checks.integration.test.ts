@@ -8,17 +8,9 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  FAILED,
-  INVALID_LIST_LINE,
-  OK,
-  fakeRoot,
-  statusLine,
-  writeFile,
-  writeJson,
-} from '../test/scripts.fixture.ts';
+import { FAILED, OK, fakeRoot, statusLine, writeFile, writeJson } from '../test/scripts.fixture.ts';
 import { stubTsc } from '../test/tsc.fixture.ts';
-import { aDirective, aReason, anAllow, writeScopes } from './checks/checks.fixture.ts';
+import { aDirective, aReason, anAllow } from './checks/checks.fixture.ts';
 
 const JA_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'ja-check.mjs');
 
@@ -545,14 +537,13 @@ function runTypecheck(root: string, env: Record<string, string> = {}): Typecheck
 }
 
 describe('typecheck', () => {
-  it('(happy) 一覧の全部にtsconfigがある → どの範囲もokの行を出してexit 0', () => {
+  it('(happy) rootと.piにtsconfigがある → 2つの範囲をokで出してexit 0', () => {
     const scope = '.pi';
     const rootName = 'root';
     const root = fakeRoot();
     stubTsc(root);
     writeFile(root, 'tsconfig.json', '{}');
     writeFile(root, join(scope, 'tsconfig.json'), '{}');
-    writeScopes(root, [scope]);
     const out = runTypecheck(root);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(statusLine(rootName, OK));
@@ -568,49 +559,24 @@ describe('typecheck', () => {
     stubTsc(root);
     writeFile(root, 'tsconfig.json', '{}');
     writeFile(root, join(scope, 'tsconfig.json'), '{}');
-    writeScopes(root, [scope]);
     const out = runTypecheck(root, { STUB_FAIL: scope });
     expect(out.status).toBe(1);
     expect(out.stdout).toContain(statusLine(rootName, OK));
     expect(out.stdout).toContain(statusLine(scope, FAILED));
   });
 
-  it('(boundary) 一覧の範囲にtsconfigがない → その行を出さずにexit 0', () => {
+  it('(boundary) tsconfigを持たない.opencodeがある → その行を出さずにexit 0', () => {
     const scope = '.pi';
     const missing = '.opencode';
     const root = fakeRoot();
     stubTsc(root);
     writeFile(root, 'tsconfig.json', '{}');
     writeFile(root, join(scope, 'tsconfig.json'), '{}');
-    writeScopes(root, [scope, missing]);
+    writeFile(root, join(missing, 'a.ts'), 'ok\n');
     const out = runTypecheck(root);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(statusLine(scope, OK));
     expect(out.stdout).not.toContain(missing);
-  });
-
-  it('(empty) 一覧が空 → rootの行だけを出してexit 0', () => {
-    const scope = '.pi';
-    const rootName = 'root';
-    const root = fakeRoot();
-    stubTsc(root);
-    writeFile(root, 'tsconfig.json', '{}');
-    writeFile(root, join(scope, 'tsconfig.json'), '{}');
-    writeScopes(root, []);
-    const out = runTypecheck(root);
-    expect(out.status).toBe(0);
-    expect(out.stdout).toContain(statusLine(rootName, OK));
-    expect(out.stdout).not.toContain(scope);
-  });
-
-  it('(error) scopes.jsonがJSONでない → exit 1と理由の行', () => {
-    const root = fakeRoot();
-    stubTsc(root);
-    writeFile(root, 'tsconfig.json', '{}');
-    writeFile(root, join('scripts', 'checks', 'scopes.json'), '{not json');
-    const out = runTypecheck(root);
-    expect(out.status).toBe(1);
-    expect(`${out.stdout}\n${out.stderr}`).toContain(INVALID_LIST_LINE);
   });
 });
 
@@ -660,29 +626,25 @@ describe('typecheck-staged', () => {
     expect(out.stdout).not.toContain(STUB_MARK);
   });
 
-  it('(happy) 一覧に.piがあるツリー → .pi下の対象を.piの範囲で回してexit 0', () => {
+  it('(happy) .piにtsconfigがある → 最寄りの.piの範囲で回してexit 0', () => {
     const scope = '.pi';
     const root = fakeRoot();
     stubTsc(root);
     // ルートの tsconfig は置かない。.pi の tsconfig だけがある
     writeFile(root, join(scope, 'tsconfig.json'), '{}');
     const target = writeFile(root, join(scope, 'extensions', 'a.ts'));
-    writeScopes(root, [scope]);
     const out = runStaged(root, [target]);
     expect(out.status).toBe(0);
     // 一時 tsconfig は .pi の下に置かれる（`-p` のパスに .pi が入る）
     expect(out.stdout).toContain(join(root, scope));
   });
 
-  it('(happy) 一覧に.piがないツリー → .pi下の対象をrootの範囲で回してexit 0', () => {
+  it('(boundary) .piにtsconfigがない → 最寄りのrootの範囲で回してexit 0', () => {
     const scope = '.pi';
-    const other = '.opencode';
     const root = fakeRoot();
     stubTsc(root);
     writeFile(root, 'tsconfig.json', '{}');
-    writeFile(root, join(scope, 'tsconfig.json'), '{}');
-    const target = writeFile(root, join(scope, 'a.ts'));
-    writeScopes(root, [other]);
+    const target = writeFile(root, join(scope, 'extensions', 'a.ts'));
     const out = runStaged(root, [target]);
     expect(out.status).toBe(0);
     // 一時 tsconfig は root の下に置かれる（`-p` のパスに .pi が入らない）

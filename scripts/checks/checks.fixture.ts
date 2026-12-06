@@ -1,15 +1,12 @@
 /**
  * `scripts/checks/` のテストと `scripts/checks.integration.test.ts` が使うテストデータ。
  *
- * - `writeScopes(root, scopes)` は `scripts/checks/scopes.json` を書く。
  * - `aDirective` は抑制ディレクティブの中身、`aReason` は `Reason:` の行、`anAllow` は allow の 1 項目を作る。
  *
  * 何をしないか
- * - 書き込むのは、与えられた root の下だけ。プロセスもソケットも開かない。
+ * - ファイルを書かない。プロセスもソケットも開かない。
  * - テストの外から呼ばれても、拒否せず、待ち続けずに返る。
  */
-import { join } from 'node:path';
-import { writeJson } from '../../test/scripts.fixture.ts';
 
 /** 抑制ディレクティブを出すツール */
 export type SuppressionTool = 'eslint' | 'oxlint' | 'biome' | 'tsc';
@@ -42,10 +39,6 @@ const BIOME_NAME = {
   block: 'biome-ignore-start',
   'next-line': 'biome-ignore',
 } as const;
-
-export function writeScopes(root: string, scopes: readonly string[]): void {
-  writeJson(root, join('scripts', 'checks', 'scopes.json'), scopes);
-}
 
 /** 抑制ディレクティブの中身を作る（コメント記号は付けない） */
 export function aDirective(parts: SuppressionParts): string {

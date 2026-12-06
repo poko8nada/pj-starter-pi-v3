@@ -1,11 +1,7 @@
 {
-  // 拡張はルート tsconfig.json の exclude 対象なので、専用 tsconfig を持つ。
-  // scripts/checks/scopes.json がこのファイルを参照する
-  // （無いと .pi 配下は型チェックを無言でスキップしてしまう）。
+  // `.pi` は自前の package。共有の既定値はルート tsconfig.json が持つ。
+  // `include` と `exclude` はルートの値を上書きするため、このパッケージの範囲をここで定める。
   "extends": "../tsconfig.json",
-  "compilerOptions": {
-    "noEmit": true
-  },
   "include": ["**/*.ts", "**/*.mts", "**/*.cts"],
-  "exclude": []
+  "exclude": ["node_modules", "dist"]
 }

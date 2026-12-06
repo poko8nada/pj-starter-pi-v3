@@ -1,61 +1,55 @@
-// すべての型チェックを回す（root とハーネス）。
+// すべての型チェックを回す。
 // 使い方: node scripts/checks/typecheck.mjs
-// 仕組み: scripts/checks/scopes.json の各所のうち tsconfig.json がある物を、
-// root の tsconfig.json と合わせて tsc -p で回す
+// 仕組み: ルートの下で tsconfig.json を持つディレクトリを探し（node_modules と .git を除く）、
+// それぞれに tsc -p --noEmit を回す。ルートは最初に回す
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+/** 探索しないディレクトリの名 */
+const SKIP = new Set(['node_modules', '.git']);
+
 const root = process.cwd();
-const scopesFile = path.join(root, 'scripts', 'checks', 'scopes.json');
-
-// 一覧を読む。無い / 空配列なら root だけ。JSON として読めなければ exit 1
-let scopes;
-try {
-  scopes = JSON.parse(fs.readFileSync(scopesFile, 'utf8'));
-} catch (error) {
-  if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-    scopes = [];
-  } else {
-    console.error('the list is not valid JSON');
-    process.exit(1);
-  }
-}
-if (!Array.isArray(scopes)) {
-  console.error('the list is not valid JSON');
-  process.exit(1);
-}
-
 const bin = path.join(root, 'node_modules', '.bin', 'tsc');
 
-// root は必ず回す。一覧にあっても tsconfig.json が無ければ黙って飛ばす
-const places = [{ name: 'root', tsconfig: path.join(root, 'tsconfig.json') }];
-for (const dir of scopes) {
-  if (typeof dir !== 'string') {
-    continue;
+/**
+ * tsconfig.json を持つディレクトリを、ルートからの相対パスで返す（副作用なし）。ルートは '' で表す。
+ * @param {string} dir 探索する絶対パス
+ * @param {string} rel ルートからの相対パス
+ * @returns {readonly string[]}
+ */
+function findConfigDirs(dir, rel) {
+  /** @type {string[]} */
+  const found = fs.existsSync(path.join(dir, 'tsconfig.json')) ? [rel] : [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || SKIP.has(entry.name)) {
+      continue;
+    }
+    const name = rel === '' ? entry.name : path.join(rel, entry.name);
+    found.push(...findConfigDirs(path.join(dir, entry.name), name));
   }
-  const tsconfig = path.join(root, dir, 'tsconfig.json');
-  if (!fs.existsSync(tsconfig)) {
-    continue;
-  }
-  places.push({ name: dir, tsconfig });
+  return found;
 }
+
+const places = findConfigDirs(root, '').toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
 let failed = false;
 for (const place of places) {
-  const result = spawnSync(bin, ['-p', place.tsconfig, '--noEmit'], { stdio: 'inherit' });
+  const tsconfig = path.join(root, place, 'tsconfig.json');
+  const name = place === '' ? 'root' : place;
+  const result = spawnSync(bin, ['-p', tsconfig, '--noEmit'], { stdio: 'inherit' });
   if (result.error) {
     console.error(`[typecheck] Failed to run tsc: ${result.error.message}`);
-    console.log(`${place.name}: failed`);
+    console.log(`${name}: failed`);
     failed = true;
     continue;
   }
   if (result.status !== 0) {
-    console.log(`${place.name}: failed`);
+    console.log(`${name}: failed`);
     failed = true;
     continue;
   }
-  console.log(`${place.name}: ok`);
+  console.log(`${name}: ok`);
 }
 
 process.exit(failed ? 1 : 0);

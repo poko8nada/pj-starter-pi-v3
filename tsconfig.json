@@ -14,5 +14,5 @@
     "types": ["node"]
   },
   "include": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs"],
-  "exclude": ["node_modules", "dist", ".pi", ".opencode"]
+  "exclude": ["**/node_modules", "**/dist", ".pi"]
 }
