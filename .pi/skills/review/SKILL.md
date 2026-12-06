@@ -126,7 +126,7 @@ Steps:
 2. Read each in full, and compare it with the code this issue left: the numbers, the paths, the file layout, and the facts the change made stale.
 3. Update the parts that are stale, in the shape the issue already holds.
    - It does not change the issue's purpose, its scope, or its split.
-4. Let the owner read the updates. Ask "anything else ?" until the owner says nothing such as "ok, go next".
+4. Stop, and the owner will read the updates. Ask "anything else ?" until the owner says nothing such as "ok, go next".
 5. Commit them:
 
 ```bash

@@ -26,7 +26,7 @@ Steps:
    - what it achieves — the issue's purpose
    - the changes it may make or not — its `scope in & out`, written in the issue's description as scope in & out
 3. Let the owner correct it.
-4. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+4. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 Notes: Do not write the issue yet. The split comes next.
 
@@ -42,7 +42,7 @@ Steps:
 3. Give each issue a title, a priority, a purpose, and its relation to the intent.
    - A ROADMAP item's priority follows `ROADMAP.md`. If not, you propose it.
 4. Let the owner correct the split.
-5. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+5. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 Notes: A priority is one of `high`, `mid`, `low`. It is written by scripts in the title line.
 
@@ -85,7 +85,7 @@ Steps:
    - **"Approach" is the overall approach, not the specific code.**
 3. Discuss with the owner, kind by kind. (Write first, then discuss.)
 4. Let the owner correct the list.
-5. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+5. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
@@ -119,7 +119,7 @@ Steps:
 3. Write each line in the shape the template gives.
    - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
 4. Let the owner correct the list.
-5. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+5. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
@@ -138,7 +138,7 @@ Steps:
 1. Name the parts of `DEFINITION.md` this issue relates to, and write each with one operation.
    - A part is named, not summarised. A part left unnamed is a part the issue did not weigh.
 2. Let the owner correct the list.
-3. Agent keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+3. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
@@ -174,7 +174,7 @@ Steps:
    - the affected holds a keyword or a line it should not
    - the proofread changed what the issue says
 2. Fix what you find. This does not wait for the owner.
-3. Let the owner read every issue.
+3. Stop. Agent explain first, and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 4. Commit them together:
 
 ```bash
