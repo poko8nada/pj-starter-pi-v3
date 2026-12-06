@@ -1,5 +1,5 @@
 /**
- * `scripts/checks/` の Integration テストを、子プロセスとして実行して試す。
+ * `scripts/checks/` の統合テストを、子プロセスとして実行して試す。
  *
  * fake root は共有の `fakeRoot()`、ファイルと設定は共有の `writeFile` と `writeJson` で作る。
  * Unit のケースは実装の隣（`scripts/checks/suppression-check.test.ts`）に置く。
@@ -16,9 +16,9 @@ import {
   statusLine,
   writeFile,
   writeJson,
-} from '../../test/scripts.fixture.ts';
-import { stubTsc } from '../../test/tsc.fixture.ts';
-import { writeScopes } from './checks.fixture.ts';
+} from '../test/scripts.fixture.ts';
+import { stubTsc } from '../test/tsc.fixture.ts';
+import { writeScopes } from './checks/checks.fixture.ts';
 
 const JA_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'ja-check.mjs');
 
@@ -176,6 +176,61 @@ describe('ja-check', () => {
     expect(out.stdout).not.toContain(suffix);
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
   });
+
+  it('(empty) 該当なしのmd → No findings行を出してexit 0', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, validJaConfig());
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
+    expect(out.stdout).not.toContain('[warn]');
+    expect(out.stdout).not.toContain('[error]');
+    expect(out.stdout).not.toContain('ja-check: No config.');
+  });
+
+  it('(empty) 設定なし → No config行をサマリーより前に出してexit 0', () => {
+    const root = fakeRoot();
+    const file = writeFile(root, 'a.md', `${ERROR_WORD}\n`);
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+    expect(out.stdout).toContain('ja-check: No config.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
+    expect(out.stdout).not.toContain('ja-check: No findings.');
+    expect(out.stdout).not.toContain('設定なし');
+    const noConfigAt = out.stdout.indexOf('ja-check: No config.');
+    const summaryAt = out.stdout.indexOf('ja-check: 1 files, error 0, warn 0.');
+    expect(noConfigAt).toBeGreaterThanOrEqual(0);
+    expect(summaryAt).toBeGreaterThan(noConfigAt);
+  });
+
+  it('(error) 壊れた設定 → exit 1', () => {
+    const root = fakeRoot();
+    writeFile(root, join('scripts', 'checks', 'ja-check.json'), '{not json');
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+    expect(out.stderr).toContain('is not valid JSON');
+    expect(out.stdout).not.toContain('files, error');
+    expect(out.stdout).not.toContain('ja-check: No findings.');
+  });
+
+  it('(error) 頂点がnullの設定 → 冒頭2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify(null));
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+  });
 });
 
 describe('ja-check exclude', () => {
@@ -242,63 +297,6 @@ describe('ja-check exclude', () => {
   it('(error) excludeの要素が文字列でない設定 → headerの2行を出してexit 1', () => {
     const root = fakeRoot();
     writeJaConfig(root, { ...validJaConfig(), exclude: [1] });
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-  });
-});
-
-describe('ja-check', () => {
-  it('(empty) 該当なしのmd → No findings行を出してexit 0', () => {
-    const root = fakeRoot();
-    writeJaConfig(root, validJaConfig());
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(0);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-    expect(out.stdout).toContain('ja-check: No findings.');
-    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
-    expect(out.stdout).not.toContain('[warn]');
-    expect(out.stdout).not.toContain('[error]');
-    expect(out.stdout).not.toContain('ja-check: No config.');
-  });
-
-  it('(empty) 設定なし → No config行をサマリーより前に出してexit 0', () => {
-    const root = fakeRoot();
-    const file = writeFile(root, 'a.md', `${ERROR_WORD}\n`);
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(0);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-    expect(out.stdout).toContain('ja-check: No config.');
-    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
-    expect(out.stdout).not.toContain('ja-check: No findings.');
-    expect(out.stdout).not.toContain('設定なし');
-    const noConfigAt = out.stdout.indexOf('ja-check: No config.');
-    const summaryAt = out.stdout.indexOf('ja-check: 1 files, error 0, warn 0.');
-    expect(noConfigAt).toBeGreaterThanOrEqual(0);
-    expect(summaryAt).toBeGreaterThan(noConfigAt);
-  });
-
-  it('(error) 壊れた設定 → exit 1', () => {
-    const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'ja-check.json'), '{not json');
-    const file = writeFile(root, 'a.md', 'ok\n');
-    const out = runJa(root, [file]);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(JA_HEADER_1);
-    expect(out.stdout).toContain(JA_HEADER_2);
-    expect(out.stderr).toContain('is not valid JSON');
-    expect(out.stdout).not.toContain('files, error');
-    expect(out.stdout).not.toContain('ja-check: No findings.');
-  });
-
-  it('(error) 頂点がnullの設定 → 冒頭2行を出してexit 1', () => {
-    const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify(null));
     const file = writeFile(root, 'a.md', 'ok\n');
     const out = runJa(root, [file]);
     expect(out.status).toBe(1);

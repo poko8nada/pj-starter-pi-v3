@@ -1,5 +1,5 @@
 /**
- * `scripts/checks/` のテストが使う scopes.json の書き込み。
+ * `scripts/checks/` のテストと `scripts/checks.integration.test.ts` が使う scopes.json の書き込み。
  *
  * - `writeScopes(root, scopes)` は `scripts/checks/scopes.json` を書く。
  *
