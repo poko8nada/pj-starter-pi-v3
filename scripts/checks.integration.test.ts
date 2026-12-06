@@ -18,7 +18,7 @@ import {
   writeJson,
 } from '../test/scripts.fixture.ts';
 import { stubTsc } from '../test/tsc.fixture.ts';
-import { writeScopes } from './checks/checks.fixture.ts';
+import { aDirective, aReason, anAllow, writeScopes } from './checks/checks.fixture.ts';
 
 const JA_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'ja-check.mjs');
 
@@ -320,22 +320,22 @@ function writeAllow(root: string, entries: unknown): void {
 }
 
 function writeAllowedTree(root: string): void {
-  writeAllow(root, [{ path: 'a.ts', rules: ['max-params'] }]);
+  writeAllow(root, [anAllow('a.ts')]);
   writeFile(
     root,
     'a.ts',
-    '// Reason: owner approved\n// eslint-disable-next-line max-params -- x\n',
+    `${aReason()}\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
   );
 }
 
 function writeViolationTree(root: string): void {
   writeAllow(root, []);
-  writeFile(root, 'a.ts', '// eslint-disable-next-line max-params -- x\n');
+  writeFile(root, 'a.ts', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
 }
 
 function writeTwoViolations(root: string): void {
   writeViolationTree(root);
-  writeFile(root, 'b.ts', '// @ts-expect-error\n');
+  writeFile(root, 'b.ts', `// ${aDirective({ tool: 'tsc', scope: 'next-line' })}\n`);
 }
 
 const SUPPRESSION_HEADER_1 =
@@ -370,7 +370,7 @@ describe('suppression-check cli', () => {
   it('(boundary) a.mdを渡す → 飛ばしてexit 0', () => {
     const root = fakeRoot();
     writeAllow(root, []);
-    writeFile(root, 'a.md', '// eslint-disable-next-line max-params -- x\n');
+    writeFile(root, 'a.md', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
     const out = runCli(root, ['a.md']);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain('0 files');
@@ -404,7 +404,7 @@ describe('suppression-check cli', () => {
   it('(happy) コード2件と対象外と存在しないパスの4件 → 2件だけを並べて出す', () => {
     const root = fakeRoot();
     writeTwoViolations(root);
-    writeFile(root, 'c.md', '// eslint-disable-next-line max-params -- x\n');
+    writeFile(root, 'c.md', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
     const out = runCli(root, ['a.ts', 'b.ts', 'c.md', 'missing.ts']);
     expect(out.status).toBe(1);
     expect(out.stdout).toContain(
@@ -441,8 +441,12 @@ describe('suppression-check display', () => {
 
   it('(happy) 項目は当たるがReasonがない抑制 → no Reason lineの行と件数を出してexit 1', () => {
     const root = fakeRoot();
-    writeAllow(root, [{ path: 'a.ts', rules: ['max-params'] }]);
-    writeFile(root, 'a.ts', 'const x = 1;\n// eslint-disable-next-line max-params -- x\n');
+    writeAllow(root, [anAllow('a.ts')]);
+    writeFile(
+      root,
+      'a.ts',
+      `const x = 1;\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
+    );
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
     expect(out.stdout).toContain('no Reason line: add // Reason: above');
@@ -471,7 +475,7 @@ describe('suppression-check display', () => {
   it('(happy) ルールなしの抑制 → allと書いてexit 1', () => {
     const root = fakeRoot();
     writeAllow(root, []);
-    writeFile(root, 'a.ts', '// @ts-expect-error\n');
+    writeFile(root, 'a.ts', `// ${aDirective({ tool: 'tsc', scope: 'next-line' })}\n`);
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
     expect(out.stdout).toContain('a.ts:1: @ts-expect-error [tsc] all not allowed');
@@ -533,19 +537,19 @@ describe('suppression-check files', () => {
 
   it('(happy) findAll → (file,line)の順に並べる', () => {
     const root = fakeRoot();
-    writeFile(root, 'b.ts', '// eslint-disable-next-line max-params -- x\n');
-    writeFile(root, 'a.ts', 'ok\n// eslint-disable-next-line max-params -- x\n');
+    writeFile(root, 'b.ts', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
+    writeFile(root, 'a.ts', `ok\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
     const out = runCli(root, []);
     expect(out.stdout.indexOf('a.ts:2:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
   });
 
   it('(happy) 正しい形の設定 → 1 allowed', () => {
     const root = fakeRoot();
-    writeAllow(root, [{ path: 'src/*.ts', rules: ['max-params'] }]);
+    writeAllow(root, [anAllow('src/*.ts')]);
     writeFile(
       root,
       'src/a.ts',
-      '// Reason: owner approved\n// eslint-disable-next-line max-params -- x\n',
+      `${aReason()}\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
     );
     const out = runCli(root, ['src/a.ts']);
     expect(out.stdout).toContain('1 allowed');
@@ -570,7 +574,7 @@ describe('suppression-check files', () => {
   it('(error) rulesが空 → 理由を出してexit 1', () => {
     const root = fakeRoot();
     writeJson(root, join('scripts', 'checks', 'suppression-check.json'), {
-      allow: [{ path: 'src/*.ts', rules: [] }],
+      allow: [anAllow('src/*.ts', [])],
     });
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
