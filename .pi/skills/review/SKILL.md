@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use when the owner asks for a review of a normal issue in in_review. It runs the review types the issue carries, two rounds each, reports each finding to the owner, fixes what is accepted, and closes the issue as done.
+description: Use when the owner asks for a review of a normal issue in in_review. It runs applicable review types in parallel, up to two rounds each, reports each finding to the owner, fixes what is accepted, and closes the issue as done.
 ---
 
 # review
@@ -12,7 +12,7 @@ _The goal of this skill is to receive the verdict, fix what is accepted, and clo
 - The script is `issue/_scripts/issue-management/index.ts`.
 - Run it with `--help` for the states and the `## Review` block.
 
-The review changes the code a finding points at. It leaves `## Files` and `## Todos` as the work wrote them.
+The parent agent records the findings and applies accepted fixes. It keeps `## Files` current and leaves `## Todos` as work wrote it.
 
 ## Issue
 
@@ -28,7 +28,9 @@ Notes: The diff is what the review looks at, not the chat.
 
 ## Round Loop
 
-This part runs twice for each type the issue carries. The types come from the badges in `## Files`: A always, and B, C or D when a changed path is code, a test or a doc.
+Run one round at a time. Within a round, run the applicable review types in parallel.
+
+The types come from `## Files`: A always, and B, C or D when a badged path is code, a test or a doc.
 
 View:
 
@@ -43,15 +45,16 @@ View:
 
 Steps:
 
-1. Run one `review` subagent on the type and the round, with the commit the diff starts from.
-2. Read what it wrote under that type's round.
+1. Run one `review` subagent per type in parallel. Give them the same diff base and working tree.
+2. Wait for every report. Do not change the issue or implementation while the reviewers run.
+3. Copy each report into its type and round in `## Review`. Do not reword the findings.
 
 Notes:
 
-- The task is in the `Review one round` section of `references/tasks.md`.
-- The reviewer writes into the issue. Do not reword its findings.
-- In the second round, the reviewer looks only at what the first round marked `Fixed`.
-- **If no pointing out that reviewer had, skip round 2 as `なし`.**
+- Use the `Review one round` task in `references/tasks.md`.
+- Name any untracked issue paths to include and any unrelated changes to exclude.
+- Reviewers report only. **Only the parent agent writes into the issue.**
+- In round 2, send only findings marked `Fixed` in round 1. Write `なし` for round 2 if a type has no fixes to check.
 
 ### 2. Verdict
 
@@ -59,12 +62,14 @@ Steps:
 
 1. Take each finding, and decide `Fixed` or `Rejected` with the reason.
 2. Report every one to the owner, and take their answer.
-3. Write the answer after the finding, where the shape leaves `: <Fixed|Rejected>`.
-4. Fix every finding that is `Fixed`.
+3. Write the verdict after each finding.
+4. Apply all accepted fixes before starting the next round.
+5. Update `## Files` from the resulting issue diff. Align the `add`, `update` and `drop` badges in one column.
 
 Notes:
 
-- A finding is fixed before the next round starts, so that the next round can check it.
+- Include new issue paths that are still untracked. Keep unchanged reference paths unbadged, and exclude unrelated changes and demo files.
+- If a fix introduces a new review type, add its standard block. Run its first round before its second.
 - Do not commit in a round. The commit comes once, after the Confirmation.
 
 ## Confirmation with the owner
@@ -91,10 +96,11 @@ This part runs once, after the last round of every type.
      4. Read through the changed part and explain why the change does not prevent the function from functioning.
 4. **Verify each function one by one**.
    1. explain how you demonstrate the function first.
-   2. Demonstrate the function. (Do NOT remove anything before confirming)
-   3. Ask the owner if the function is working as expected.
-5. Write the confirmation into `### Confirmation`
-   - Decide and fix every finding as the Round Loop's Verdict does.
+   2. Demonstrate the function. If it needs a temporary directory, create it inside the repository.
+   3. Show the owner the repository-relative paths to any demo files. Keep the files until the owner confirms the result.
+   4. Ask the owner if the function is working as expected.
+5. Write the confirmation into `### Confirmation`.
+   - Decide and fix each finding. Update `## Files` for any further changes.
    - When this review fixed something, commit it once:
    ```bash
    git commit -F- <<'EOF'
@@ -105,7 +111,7 @@ This part runs once, after the last round of every type.
    Confirmation: <what the confirmation found and fixed, in Japanese>
    EOF
    ```
-6. Remove what the check made for itself.
+6. Remove the demo files after confirmation. Do not stage or commit them.
 7. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
 
 ```bash

@@ -9,7 +9,7 @@ When a round of one review type starts.
 ```text
 Answer one type for one round, and nothing else. Does this change hold?
 
-The change is `git diff <the commit the diff starts from>..HEAD`.
+Read `git diff <the commit the diff starts from>` against the shared working tree. Include the named untracked issue paths and exclude the named unrelated changes.
 
 1. Read the issue in full: `Purpose & Description`, `Scope`, `Feature Acceptance`, `Definition`, `Affected`, `Files` and `Todos`.
 2. Read `rules/work.rules.md`.
@@ -18,15 +18,15 @@ The change is `git diff <the commit the diff starts from>..HEAD`.
    - `B. Coding and code comments` — the rules under `## Coding`, and what the code comments say against the code they sit beside.
    - `C. Test and test comments` — the rules under `## Test`, and what the test descriptions say against the tests they name.
    - `D. Docs` — the rules under `## Docs`, and what the documents say against the implementation.
-4. Write one finding per line under this type's round, in place of the `<...>`, leaving the `: <Fixed|Rejected>` as it is. Several findings under one viewpoint are fine, one line each; the two lines at the first viewpoint are a sample, not a count. A viewpoint with nothing keeps `なし`.
-5. Do not write `Fixed` or `Rejected`. That is the owner's call, and the agent writes it.
-6. Do not change the code. Write only `## Review`.
+4. Return the type, round, and findings in your reply. Use one line per finding, with its viewpoint, path, line, and reason. Report `なし` for a viewpoint with no findings.
+5. Do not assign a verdict. The parent agent records the findings and the owner's decisions.
+6. Do not edit any file, including the issue.
 
 In the second round:
-- Read the first round first, and look only at what it marked `Fixed`.
-- Say whether each of them is right now. Do not raise what the first round already raised.
+- Read the first round and check only the findings marked `Fixed`.
+- Report any remaining problem with those fixes. Do not open new topics.
 ```
 
-- The agent puts the issue's path, the type, the round and the starting commit in the task.
-- The reviewer writes into the issue, under the type's round.
-- One round is one conversation. A later round reads the issue, not the earlier conversation.
+- The parent agent supplies the issue path, type, round, diff base, and any paths to include or exclude.
+- Only the parent agent writes the report into the matching review block.
+- Each type and round uses its own conversation. A later round reads the issue, not the earlier conversation.

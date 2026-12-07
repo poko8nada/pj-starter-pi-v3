@@ -77,6 +77,7 @@ Steps:
 2. Decide whether the paths merge, split or move, and rewrite `## Files` with the result.
    - **Make a judgment based on the structure of the results according to the Todo you created.**
 3. Put `add`, `update` or `drop` on the paths the work changes.
+   - Align the start of every badge in one column across the tree.
    - A path it does not change carries no badge.
 4. Stop. Agent explain first, and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
@@ -114,7 +115,7 @@ Steps:
 
 1. Make the change, following `rules/work.rules.md`.
    - **While implementing, follow the rules strictly.** If you do not comply, this issue will not be closed.
-   - When the change adds, moves or drops a path, update `## Files` in the same Todo, its paths and its badges alike.
+   - When the change adds, moves or drops a path, update `## Files` in the same Todo. Keep the badges aligned.
 2. If this Todo has a `_w/owner_` badge:
    - **show it and ask while the work is moving step by step.**
    - take the direction and the correction, and repeat until the owner agrees.

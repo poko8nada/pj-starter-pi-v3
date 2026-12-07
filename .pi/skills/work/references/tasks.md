@@ -15,6 +15,7 @@ Answer one question over one issue, and nothing else: does this plan carry every
    - the scope, the other way — does a Todo build something the scope puts in `Out`? That is a finding.
    - the files — does every path a Todo touches sit in `## Files` with a badge? A path without a badge is a finding.
    - the files, the other way — does every badged path sit in a Todo? A badge no Todo uses is a finding.
+   - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?
    - the acceptance — does every `Add` and `Update` line name the Todo whose implementation moves the test, and does that Todo's title or description name the test? A line with no timing is a finding.
 3. Report the findings only. `なし` when a viewpoint finds nothing.
 4. Do not change the issue. Do not write code.
