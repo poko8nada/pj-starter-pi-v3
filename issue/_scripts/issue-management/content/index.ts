@@ -5,12 +5,11 @@
  * upgrade 専用 issue ではレビューと監査の見出しを末尾に追加する。いずれも既存の見出しは消さず、重複して追加しない。
  */
 
-import { scaffoldUpgrade, UPGRADE_REVIEW, type IssueKind } from './upgrade.ts';
+import type { IssueKind, Priority } from '../types.ts';
+import { hasHeading } from './heading.ts';
+import { scaffoldUpgrade } from './upgrade.ts';
 
-export { isUpgradeIssue, type IssueKind } from './upgrade.ts';
-
-/** タイトルの後ろに付く優先度 */
-export type Priority = 'high' | 'mid' | 'low';
+export { addUpgradeReview, isUpgradeIssue } from './upgrade.ts';
 
 /** Affected の Code が持つ 1 件 */
 export type AffectedPath = {
@@ -66,7 +65,7 @@ const TODOS = [1, 2] as const;
  * @param kind issue の種別
  * @returns issue の本文
  */
-export function scaffold(title: string, priority: Priority, kind: IssueKind = 'standard'): string {
+export function scaffold(title: string, priority: Priority, kind: IssueKind = 'normal'): string {
   if (kind === 'upgrade') {
     return scaffoldUpgrade(title, priority);
   }
@@ -258,18 +257,6 @@ export function addReview(body: string): string {
     return body;
   }
   return afterTitle(body, reviewBlock(body));
-}
-
-/**
- * upgrade 専用 issue のレビューと監査の記録欄を末尾に追加する。
- * @param body issue の本文
- * @returns 記録欄を追加した本文。すでにあれば変更しない
- */
-export function addUpgradeReview(body: string): string {
-  if (hasHeading(body, UPGRADE_REVIEW)) {
-    return body;
-  }
-  return `${body.trimEnd()}\n\n${UPGRADE_REVIEW}\n`;
 }
 
 /**
@@ -473,14 +460,4 @@ function afterTitle(body: string, block: string): string {
     .join('\n')
     .replace(/^\n+/, '');
   return rest === '' ? `${head}\n\n${block}\n` : `${head}\n\n${block}\n\n${rest}`;
-}
-
-/**
- * 見出しがもうあるか返す。
- * @param body issue の本文
- * @param heading 探す見出し
- * @returns あれば true
- */
-function hasHeading(body: string, heading: string): boolean {
-  return body.split('\n').some((line) => line.trimEnd() === heading);
 }

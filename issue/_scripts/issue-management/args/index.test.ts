@@ -21,7 +21,7 @@ describe('parse', () => {
       kind: 'add',
       title: '題名',
       priority: 'mid',
-      issueKind: 'standard',
+      issueKind: 'normal',
     });
   });
 
@@ -31,7 +31,7 @@ describe('parse', () => {
       kind: 'add',
       title: 'issue の 分割',
       priority: 'low',
-      issueKind: 'standard',
+      issueKind: 'normal',
     });
   });
 

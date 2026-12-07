@@ -3,7 +3,7 @@
  *
  * `run` は I/O を持つので、feature の入口の試験としてここに置く。
  * store の I/O（list・locate・create・read・write・remove）も、単体の I/O 試験としてここに集める。
- * 単位ごとの細かい規則は、各 dir のテストが持つ。
+ * 通常 issue と upgrade 専用 issue の作成・状態移動を通して、本文と保存場所の組み合わせを確認する。
  */
 
 import { join } from 'node:path';
@@ -147,13 +147,21 @@ describe('入口', () => {
   });
 });
 
-describe('upgrade 専用 issue', () => {
-  /** 作成時刻を固定した最初の issue の名 */
-  const name = `${TODAY}_01`;
+/**
+ * upgrade 専用 issue を作成し、保存先から名を返す。
+ * @param root issue の保存場所
+ * @returns 作成した issue の名
+ */
+function seededUpgrade(root: string): string {
+  call(root, ['--add', '依存更新', 'mid', '--upgrade']);
+  const [file] = list(root);
+  return file.slice(0, -'.md'.length);
+}
 
+describe('upgrade 専用 issue', () => {
   it('(happy) 専用 issue を作成して完了 → 専用形式を保って移動する', () => {
     const root = tempDir('issue-');
-    call(root, ['--add', '依存更新', 'mid', '--upgrade']);
+    const name = seededUpgrade(root);
     const initial = read(root, name);
     expect(locate(root, name)).toBe(join(root, '01not_yet', `${name}.md`));
     expect(initial.trimEnd()).toBe(
@@ -186,7 +194,7 @@ describe('upgrade 専用 issue', () => {
 
   it('(error) 隣でない先へ移す → レビュー欄を追加せず、元の場所に残す', () => {
     const root = tempDir('issue-');
-    call(root, ['--add', '依存更新', 'mid', '--upgrade']);
+    const name = seededUpgrade(root);
     const before = read(root, name);
 
     expect(() => call(root, ['--set', 'in_review', name])).toThrow(/cannot move/);
@@ -197,7 +205,7 @@ describe('upgrade 専用 issue', () => {
 
   it('(happy) 保留してレビューへ戻る → 再開の記録とレビュー欄を保つ', () => {
     const root = tempDir('issue-');
-    call(root, ['--add', '依存更新', 'mid', '--upgrade']);
+    const name = seededUpgrade(root);
     call(root, ['--set', 'wip', name]);
     call(root, ['--set', 'in_review', name]);
     const before = `${read(root, name)}\n## Pending\n\n- 再開条件: 別 issue の完了\n`;

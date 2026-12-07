@@ -9,9 +9,9 @@
  * 引数がないときも `--help` と同じにする。
  */
 
-import type { IssueKind, Priority } from '../content/index.ts';
 import { toIssueName, type IssueName } from '../name/index.ts';
 import { directoryOf, STATES, type State } from '../store/index.ts';
+import type { IssueKind, Priority } from '../types.ts';
 
 /** `--help` が表示する文 */
 export const USAGE = `usage: issue-management <command>
@@ -36,7 +36,7 @@ You do not choose the name, and you do not make a folder.
 Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, and Affected.
 With --upgrade, it writes an upgrade issue instead: a kind marker, Target & Decisions, and Changes & Verification.
 
-For standard issues, --set wip adds two parts, right after the title:
+For normal issues, --set wip adds two parts, right after the title:
 Files, made from the issue's Affected, and Todos.
 A Path in Affected that is still a placeholder is an error, since Files would carry it.
 
@@ -86,7 +86,7 @@ export function parse(argv: readonly string[]): Command {
       kind: 'add',
       title: toTitle(values[0]),
       priority: toPriority(values[1]),
-      issueKind: upgrade ? 'upgrade' : 'standard',
+      issueKind: upgrade ? 'upgrade' : 'normal',
     };
   }
   if (flag === '--set') {

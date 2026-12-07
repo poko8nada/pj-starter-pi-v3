@@ -24,7 +24,7 @@ Daily work runs through a pi harness with settled roles and bounded duties.
 - skills:
   - `issue`: Settles the intent, splits it into issues, and makes each issue ready to work.
   - `work`: Runs an issue's Todos in order and leaves the record in the issue.
-  - `review`: Runs three rounds of review, reports each finding, and closes the issue as done.
+  - `review`: Runs up to two rounds per applicable review type, reports each finding, and closes the issue as done.
   - `yolo`: Walks the issue stages without owner confirmations and stops before done.
   - `upgrade`: Updates dependencies and keeps decisions, checks, and audit results in a dedicated upgrade issue, without using the normal `issue`, `work`, or `review` skills.
 - extensions:

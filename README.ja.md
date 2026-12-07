@@ -24,7 +24,7 @@ English: [README.md](README.md)
 - skills:
   - `issue`: 意図を定め、issue に分解し、作業できる形にする。
   - `work`: issue の Todos を順に実行し、記録を issue に残す。
-  - `review`: 3 ラウンドのレビューを行い、指摘ごとに報告し、issue を done にする。
+  - `review`: 対象となるレビュー種別ごとに最大 2 ラウンドを行い、指摘を個別に報告して issue を done にする。
   - `yolo`: オーナーの確認を挟まずに issue の段階を進め、done の手前で止まる。
   - `upgrade`: 依存を更新し、判断・検証・監査の結果を専用 issue に残す。通常の `issue`・`work`・`review` スキルは使わない。
 - extensions:
