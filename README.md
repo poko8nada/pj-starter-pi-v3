@@ -32,7 +32,6 @@ Daily work runs through a pi harness with settled roles and bounded duties.
   - `quality-gate`: Checks only changed parts on each turn, with fix and check stages.
   - `context-precompact`: Prepares context in the background before the threshold and applies it at the boundary.
   - `thinking-scrub`: Stops looped thinking during generation and keeps it out of the next turn.
-  - `sound-notify`: Plays a sound and sends a cmux notice while pi waits for the user.
 
 ### Checks
 

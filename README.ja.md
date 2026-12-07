@@ -32,7 +32,6 @@ English: [README.md](README.md)
   - `quality-gate`: ターンの変更分だけを検査し、修正と確認を分けて進める。
   - `context-precompact`: しきい値に達する前にバックグラウンドで準備し、境界で適用する。
   - `thinking-scrub`: 同じ思考の繰り返しを生成中に止めて取り除き、次のターンに持ち越さない。
-  - `sound-notify`: pi がユーザーを待つ間に、音と cmux の通知でユーザーに知らせる。
 
 ### Checks
 
