@@ -1,10 +1,7 @@
 /**
  * index — issue の作成と移動。
  *
- *   node index.ts --add <title> <high|mid|low> [--upgrade]
- *   node index.ts --set <state> <YYMMDD_NN>
- *   node index.ts --remove <YYMMDD_NN>
- *   node index.ts --help
+ * 使い方は `node index.ts --help` で表示する。
  *
  * 移動先と issue の種別に応じて見出しを追加する。
  * 追加する本文は移動前に作り、移動できない場合は書き込まない。
@@ -30,7 +27,7 @@ import {
  * @param root issue の保存場所
  * @param command 読み取った命令
  * @param today 作った日（`YYMMDD`）。既定は今日
- * @returns 表示する 1 行
+ * @returns 表示するテキスト
  */
 export function run(
   root: string,
@@ -52,16 +49,21 @@ export function run(
 }
 
 /**
- * issue を 1 つ作る。
+ * 同じ改修の issue をまとめて作る。書き込む前に一式の名を決める。
  * @param root issue の保存場所
  * @param command 作成の命令
  * @param today 作った日（`YYMMDD`）
- * @returns 表示する 1 行
+ * @returns 作成したパス。1 行につき 1 件
  */
 function add(root: string, command: Extract<Command, { kind: 'add' }>, today: DateStamp): string {
-  const [name] = assignNames(today, list(root), 1);
-  const path = create(root, name, scaffold(command.title, command.priority, command.issueKind));
-  return `created: ${path}`;
+  const { allocation, code, drafts, issueKind } = command;
+  const names = assignNames({ date: today, code }, list(root), drafts.length, allocation);
+  return drafts
+    .map(({ title, priority }, index) => {
+      const path = create(root, names[index], scaffold(title, priority, issueKind));
+      return `created: ${path}`;
+    })
+    .join('\n');
 }
 
 /**

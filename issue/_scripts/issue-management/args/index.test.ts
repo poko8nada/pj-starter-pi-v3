@@ -16,49 +16,47 @@ describe('parse', () => {
     expect(parse(['--help'])).toEqual({ kind: 'help' });
   });
 
-  it('(happy) --add 題名 mid → add', () => {
-    expect(parse(['--add', '題名', 'mid'])).toEqual({
+  it('(happy) 略号と 2 件分のタイトル・優先度 → 同じ改修の作成命令', () => {
+    expect(parse(['--add', 'CIM', 'issue の 分割', 'mid', '規則を更新', 'low'])).toEqual({
       kind: 'add',
-      title: '題名',
-      priority: 'mid',
+      code: 'CIM',
+      drafts: [
+        { title: 'issue の 分割', priority: 'mid' },
+        { title: '規則を更新', priority: 'low' },
+      ],
       issueKind: 'normal',
+      allocation: 'new',
     });
   });
 
-  it('(happy) 空白を含むタイトル → そのまま読む', () => {
-    const command = parse(['--add', 'issue の 分割', 'low']);
-    expect(command).toEqual({
+  it('(happy) --upgrade と --continue を指定 → 専用の本文で連番を続ける作成命令', () => {
+    expect(parse(['--add', '--upgrade', '--continue', 'UDE', '依存更新', 'mid'])).toEqual({
       kind: 'add',
-      title: 'issue の 分割',
-      priority: 'low',
-      issueKind: 'normal',
-    });
-  });
-
-  it('(happy) --add に --upgrade を指定 → upgrade 用の作成命令', () => {
-    expect(parse(['--add', '依存更新', 'mid', '--upgrade'])).toEqual({
-      kind: 'add',
-      title: '依存更新',
-      priority: 'mid',
+      code: 'UDE',
+      drafts: [{ title: '依存更新', priority: 'mid' }],
       issueKind: 'upgrade',
+      allocation: 'continue',
     });
   });
 
   it('(happy) --set wip → set', () => {
-    expect(parse(['--set', 'wip', '261130_01'])).toEqual({
+    expect(parse(['--set', 'wip', '261130_CIM_01'])).toEqual({
       kind: 'set',
       state: 'wip',
-      name: '261130_01',
+      name: '261130_CIM_01',
     });
   });
 
   it('(happy) --set archive → set', () => {
-    const command = parse(['--set', 'archive', '261130_07']);
-    expect(command).toEqual({ kind: 'set', state: 'archive', name: '261130_07' });
+    const command = parse(['--set', 'archive', '261130_CIM_07']);
+    expect(command).toEqual({ kind: 'set', state: 'archive', name: '261130_CIM_07' });
   });
 
   it('(happy) --remove → remove', () => {
-    expect(parse(['--remove', '261130_01'])).toEqual({ kind: 'remove', name: '261130_01' });
+    expect(parse(['--remove', '261130_CIM_01'])).toEqual({
+      kind: 'remove',
+      name: '261130_CIM_01',
+    });
   });
 
   it('(error) 知らない命令 → エラー', () => {
@@ -67,47 +65,69 @@ describe('parse', () => {
     }).toThrow(/unknown argument/);
   });
 
-  it('(error) --add の値が足りない → エラー', () => {
-    expect(() => {
-      parse(['--add', '題名']);
-    }).toThrow(/takes 2 value/);
+  it('(error) 略号だけを指定 → エラー', () => {
+    expect(() => parse(['--add', 'CIM'])).toThrow(/requires a VOO and one or more/);
   });
 
-  it('(error) --add の値が多い → エラー', () => {
-    expect(() => {
-      parse(['--add', '題名', 'mid', 'extra']);
-    }).toThrow(/takes 2 value/);
+  it('(error) 2 件目に優先度を指定しない → エラー', () => {
+    expect(() => parse(['--add', 'CIM', '題名', 'mid', '別の題名'])).toThrow(
+      /title and priority pairs/,
+    );
+  });
+
+  it('(error) 略号が英大文字 3 文字でない → エラー', () => {
+    expect(() => parse(['--add', 'CI', '題名', 'mid'])).toThrow(
+      /VOO must be three uppercase letters/,
+    );
+  });
+
+  it('(error) 知らない --add オプション → エラー', () => {
+    expect(() => parse(['--add', '--nope', 'CIM', '題名', 'mid'])).toThrow(/unknown --add option/);
+  });
+
+  it('(error) 同じ --add オプションを繰り返す → エラー', () => {
+    expect(() => parse(['--add', '--continue', '--continue', 'CIM', '題名', 'mid'])).toThrow(
+      /duplicate --add option/,
+    );
   });
 
   it('(error) 知らない優先度 → エラー', () => {
     expect(() => {
-      parse(['--add', '題名', 'urgent']);
+      parse(['--add', 'CIM', '題名', 'urgent']);
     }).toThrow(/not a priority/);
   });
 
   it('(error) 空のタイトル → エラー', () => {
     expect(() => {
-      parse(['--add', '   ', 'mid']);
+      parse(['--add', 'CIM', '   ', 'mid']);
     }).toThrow(/empty title/);
   });
 
   it('(error) 2 行のタイトル → エラー', () => {
     expect(() => {
-      parse(['--add', '題名\n二行目', 'mid']);
+      parse(['--add', 'CIM', '題名\n二行目', 'mid']);
     }).toThrow(/one line/);
   });
 
   it('(error) 知らない状態 → エラー', () => {
     expect(() => {
-      parse(['--set', 'doing', '261130_01']);
+      parse(['--set', 'doing', '261130_CIM_01']);
     }).toThrow(/not a state/);
   });
 
-  it('(error) issue の名でない → エラー', () => {
-    expect(() => {
-      parse(['--remove', '261130-01']);
-    }).toThrow(/not an issue name/);
-  });
+  it.each([['--set', 'wip'], ['--remove']])(
+    '(error) %s に旧形式の ID を指定 → エラー',
+    (...command) => {
+      expect(() => parse([...command, '261130_01'])).toThrow(/not an issue name/);
+    },
+  );
+
+  it.each([['--set', 'wip'], ['--remove']])(
+    '(error) %s に複数の ID を指定 → エラー',
+    (...command) => {
+      expect(() => parse([...command, '261130_CIM_01', '261130_CIM_02'])).toThrow(/takes \d value/);
+    },
+  );
 
   it('(error) --remove の値がない → エラー', () => {
     expect(() => {

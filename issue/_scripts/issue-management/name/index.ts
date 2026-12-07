@@ -1,33 +1,38 @@
 /**
  * issue の名を扱う。採番と読み取りだけで、ファイルも時計も触らない。
  *
- * 名は `<日付>_<連番>`。日付は作った日を `YYMMDD` で、連番は同じ日付の中で `01` から振る。
- *
- * どうして 6 つのフォルダをまたいで数えるか
- * - issue は `--set` でフォルダを移るが、名は動かない。
- * - 数える範囲をフォルダの中に閉じると、移った先の別の issue と番号が重なる。
- *
- * 値を確かめて返すのは `toDateStamp`、`toSequence`、`toIssueName` の 3 つ。
- * 形を読むだけの `isDateStamp` と `parseName` は値を作らない。
+ * 名は `YYMMDD_<VOO>_NN`。日付と略号が同じまとまりの中で `01` から振る。
+ * 状態を移しても名は変わらないので、採番は全 6 状態のファイルを対象にする。
  */
 
 /** `YYMMDD` の 6 桁 */
 export type DateStamp = string;
 
-/** 同じ日付の中で `01` から振る連番 */
+/** 動詞 1 文字と対象 2 文字から選んだ略号。英大文字 3 文字 */
+export type GroupCode = string;
+
+/** 接頭辞が同じまとまりの中で `01` から振る連番 */
 export type Sequence = number;
+
+/** 未使用の接頭辞を使うか、既存の連番を続けてもよいか */
+export type Allocation = 'new' | 'continue';
 
 /** issue の名。ファイル名から `.md` を除いたもの */
 export type IssueName = string;
 
-/** 分割した名 */
-export type ParsedName = {
+/** 1 つの改修を表す日付と略号 */
+type IssueGroup = {
   readonly date: DateStamp;
+  readonly code: GroupCode;
+};
+
+/** 分割した名 */
+export type ParsedName = IssueGroup & {
   readonly sequence: Sequence;
 };
 
 /** 名の形 */
-const SHAPE = /^(\d{6})_(\d{2,})$/;
+const SHAPE = /^(\d{6})_([A-Z]{3})_(\d{2,})$/;
 
 /** ファイル名の拡張子 */
 const EXT = '.md';
@@ -60,17 +65,28 @@ export function isDateStamp(value: string): boolean {
 }
 
 /**
- * 日付と連番から名を作る。
+ * 日付と略号から接頭辞を作る。
  * @param date `YYMMDD` の 6 桁
- * @param sequence 1 以上の連番
- * @returns `<日付>_<連番>`
+ * @param code 英大文字 3 文字の略号
+ * @returns `YYMMDD_<VOO>`
  */
-export function formatName(date: DateStamp, sequence: Sequence): IssueName {
-  return `${toDateStamp(date)}_${String(toSequence(sequence)).padStart(WIDTH, '0')}`;
+function prefix(date: DateStamp, code: GroupCode): string {
+  return `${toDateStamp(date)}_${toGroupCode(code)}`;
 }
 
 /**
- * 名を日付と連番に分ける。
+ * 日付・略号・連番から名を作る。
+ * @param date `YYMMDD` の 6 桁
+ * @param code 英大文字 3 文字の略号
+ * @param sequence 1 以上の連番
+ * @returns `YYMMDD_<VOO>_NN`
+ */
+export function formatName(date: DateStamp, code: GroupCode, sequence: Sequence): IssueName {
+  return `${prefix(date, code)}_${String(toSequence(sequence)).padStart(WIDTH, '0')}`;
+}
+
+/**
+ * 名を日付・略号・連番に分ける。
  * @param name 分ける名
  * @returns 分割した名。形が違えば null
  */
@@ -79,12 +95,16 @@ export function parseName(name: string): ParsedName | null {
   if (shape === null) {
     return null;
   }
-  const date = shape[1];
-  const sequence = Number(shape[2]);
-  if (sequence < 1 || formatName(date, sequence) !== name) {
+  const [, date, code, digits] = shape;
+  const sequence = Number(digits);
+  if (
+    !Number.isSafeInteger(sequence) ||
+    sequence < 1 ||
+    formatName(date, code, sequence) !== name
+  ) {
     return null;
   }
-  return { date, sequence };
+  return { date, code, sequence };
 }
 
 /**
@@ -97,7 +117,7 @@ export function fileName(name: IssueName): string {
 }
 
 /**
- * ファイル名を日付と連番に分ける。
+ * ファイル名を日付・略号・連番に分ける。
  * @param file 分けるファイル名
  * @returns 分割した名。issue のファイル名でなければ null
  */
@@ -111,15 +131,15 @@ export function parseFileName(file: string): ParsedName | null {
 /**
  * 次に振る連番を返す。
  * @param date `YYMMDD` の 6 桁
- * @param files 同じ親の下にあるファイル名
- * @returns その日付の最大の連番 + 1。1 件もなければ 1
+ * @param code 英大文字 3 文字の略号
+ * @param files 全状態のファイル名
+ * @returns 接頭辞が一致する名の最大連番の次。1 件もなければ 1
  */
-export function nextSequence(date: DateStamp, files: readonly string[]): Sequence {
-  const wanted = toDateStamp(date);
+function nextSequence(date: DateStamp, code: GroupCode, files: readonly string[]): Sequence {
   let highest = 0;
   for (const file of files) {
     const parsed = parseFileName(file);
-    if (parsed === null || parsed.date !== wanted) {
+    if (parsed === null || parsed.date !== date || parsed.code !== code) {
       continue;
     }
     if (parsed.sequence > highest) {
@@ -131,21 +151,28 @@ export function nextSequence(date: DateStamp, files: readonly string[]): Sequenc
 
 /**
  * まとめて作るときの名を、先に全て振る。
- * @param date `YYMMDD` の 6 桁
- * @param files 同じ親の下にあるファイル名
+ * @param group 改修の日付と略号
+ * @param files 全状態のファイル名
  * @param count 作る件数
+ * @param allocation 未使用の接頭辞を使うか、既存の連番を続けてもよいか
  * @returns 振った名。作る順に並ぶ
  */
 export function assignNames(
-  date: DateStamp,
+  group: IssueGroup,
   files: readonly string[],
   count: number,
+  allocation: Allocation,
 ): readonly IssueName[] {
+  const { date, code } = group;
+  const groupPrefix = prefix(date, code);
   if (!Number.isInteger(count) || count < 0) {
     throw new Error(`count must be a non-negative integer: ${count}`);
   }
-  const start = nextSequence(date, files);
-  return Array.from({ length: count }, (_, offset) => formatName(date, start + offset));
+  const start = nextSequence(date, code, files);
+  if (allocation === 'new' && start !== 1) {
+    throw new Error(`issue prefix already exists: ${groupPrefix}. Choose a different VOO.`);
+  }
+  return Array.from({ length: count }, (_, offset) => formatName(date, code, start + offset));
 }
 
 /**
@@ -161,12 +188,24 @@ export function toDateStamp(value: string): DateStamp {
 }
 
 /**
+ * 略号の形を確かめる。
+ * @param value 確かめる値
+ * @returns 英大文字 3 文字の略号
+ */
+export function toGroupCode(value: string): GroupCode {
+  if (value.length !== 3 || !/^[A-Z]{3}$/.test(value)) {
+    throw new Error(`VOO must be three uppercase letters: ${value}`);
+  }
+  return value;
+}
+
+/**
  * 連番の形を確かめる。
  * @param value 確かめる値
  * @returns 1 以上の整数
  */
 export function toSequence(value: number): Sequence {
-  if (!Number.isInteger(value) || value < 1) {
+  if (!Number.isSafeInteger(value) || value < 1) {
     throw new Error(`sequence must be a positive integer: ${value}`);
   }
   return value;

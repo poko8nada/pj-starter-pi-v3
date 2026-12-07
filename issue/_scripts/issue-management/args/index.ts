@@ -1,38 +1,42 @@
 /**
  * 引数を読み、何をするか決める。
  *
- *   issue-management --add <title> <high|mid|low> [--upgrade]
- *   issue-management --set <state> <YYMMDD_NN>
- *   issue-management --remove <YYMMDD_NN>
- *   issue-management --help
- *
  * 引数がないときも `--help` と同じにする。
  */
 
-import { toIssueName, type IssueName } from '../name/index.ts';
+import {
+  toGroupCode,
+  toIssueName,
+  type Allocation,
+  type GroupCode,
+  type IssueName,
+} from '../name/index.ts';
 import { directoryOf, STATES, type State } from '../store/index.ts';
 import type { IssueKind, Priority } from '../types.ts';
 
 /** `--help` が表示する文 */
 export const USAGE = `usage: issue-management <command>
 
-  --add <title> <high|mid|low> [--upgrade]   make an issue
-  --set <state> <YYMMDD_NN>                 move an issue, and add the parts the state needs
-  --remove <YYMMDD_NN>                      remove an issue
-  --help                                   show this
+  --add [--upgrade] [--continue] <VOO> <title> <high|mid|low> [<title> <high|mid|low> ...]
+  --set <state> <YYMMDD_VOO_NN>   move one issue and add the parts the state needs
+  --remove <YYMMDD_VOO_NN>        remove one issue
+  --help                        show this
 
 state: ${STATES.map((state) => `${state}(${directoryOf(state)})`).join('  ')}
 
-An issue is one file, issue/<state>/<YYMMDD_NN>.md. The state is the folder the file sits in.
+An issue is one file, issue/<state>/<YYMMDD_VOO_NN>.md. The state is the folder the file sits in.
 
 A move takes one step: not_yet -> wip -> in_review -> done.
 pending and archive take an issue from anywhere.
 A move to the state it is already in is an error, because it is not a move.
 
-The script names the file, from the day it is made and the issues made that day.
-You do not choose the name, and you do not make a folder.
+VOO is three uppercase letters: one for the verb, two for the object.
+--add accepts one or more title and priority pairs for the same group.
+The script names the files using today's date, VOO, and a sequence starting at 01.
+A new group is rejected if its YYMMDD_VOO prefix is already used in any state.
+With --continue, a used prefix starts at the next number instead.
 
---add writes the issue's scaffold:
+--add writes each issue's scaffold:
 Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, and Affected.
 With --upgrade, it writes an upgrade issue instead: a kind marker, Target & Decisions, and Changes & Verification.
 
@@ -52,13 +56,20 @@ Use the same --set command for both kinds.
 A part that is already there is not added again, and a move never removes one.
 `;
 
+/** 作成する issue のタイトルと優先度 */
+type IssueDraft = {
+  readonly title: string;
+  readonly priority: Priority;
+};
+
 /** 読み取った命令 */
 export type Command =
   | {
       readonly kind: 'add';
-      readonly title: string;
-      readonly priority: Priority;
+      readonly code: GroupCode;
+      readonly drafts: readonly IssueDraft[];
       readonly issueKind: IssueKind;
+      readonly allocation: Allocation;
     }
   | { readonly kind: 'set'; readonly state: State; readonly name: IssueName }
   | { readonly kind: 'remove'; readonly name: IssueName }
@@ -80,14 +91,7 @@ export function parse(argv: readonly string[]): Command {
     return { kind: 'help' };
   }
   if (flag === '--add') {
-    const upgrade = values[2] === '--upgrade';
-    expectValues(flag, values, upgrade ? 3 : 2);
-    return {
-      kind: 'add',
-      title: toTitle(values[0]),
-      priority: toPriority(values[1]),
-      issueKind: upgrade ? 'upgrade' : 'normal',
-    };
+    return parseAdd(values);
   }
   if (flag === '--set') {
     expectValues(flag, values, 2);
@@ -98,6 +102,42 @@ export function parse(argv: readonly string[]): Command {
     return { kind: 'remove', name: toIssueName(values[0]) };
   }
   throw new Error(`unknown argument: ${flag}`);
+}
+
+/**
+ * 作成のオプション、略号、各 issue のタイトルと優先度を読む。
+ * @param values `--add` に続く値
+ * @returns 作成の命令
+ */
+function parseAdd(values: readonly string[]): Extract<Command, { kind: 'add' }> {
+  const options = new Set<string>();
+  let start = 0;
+  while (values[start]?.startsWith('--')) {
+    const option = values[start];
+    if (option !== '--upgrade' && option !== '--continue') {
+      throw new Error(`unknown --add option: ${option}`);
+    }
+    if (options.has(option)) {
+      throw new Error(`duplicate --add option: ${option}`);
+    }
+    options.add(option);
+    start += 1;
+  }
+  const [code, ...pairs] = values.slice(start);
+  if (code === undefined || pairs.length === 0 || pairs.length % 2 !== 0) {
+    throw new Error('--add requires a VOO and one or more title and priority pairs');
+  }
+  const drafts: IssueDraft[] = [];
+  for (let index = 0; index < pairs.length; index += 2) {
+    drafts.push({ title: toTitle(pairs[index]), priority: toPriority(pairs[index + 1]) });
+  }
+  return {
+    kind: 'add',
+    code: toGroupCode(code),
+    drafts,
+    issueKind: options.has('--upgrade') ? 'upgrade' : 'normal',
+    allocation: options.has('--continue') ? 'continue' : 'new',
+  };
 }
 
 /**

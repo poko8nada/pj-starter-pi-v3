@@ -49,7 +49,7 @@ function withPath(body: string, path: string): string {
  * @returns issue の名
  */
 function seeded(root: string, path: string): string {
-  call(root, ['--add', '題名', 'mid']);
+  call(root, ['--add', 'CIM', '題名', 'mid']);
   const [file] = list(root);
   const name = file.slice(0, -'.md'.length);
   write(root, name, withPath(read(root, name), path));
@@ -57,19 +57,38 @@ function seeded(root: string, path: string): string {
 }
 
 describe('入口', () => {
-  it('(happy) --add 題名 mid → not_yet に骨組みができる', () => {
-    const root = tempDir('issue-');
+  it('(happy) 日付か略号だけが一致 → 別の改修として 01 からまとめて作る', () => {
+    const root = issueRoot([
+      ['done', '261130_FPA_07'],
+      ['wip', '261129_CIM_09'],
+      ['archive', '261130_07'],
+    ]);
 
-    const message = call(root, ['--add', '題名', 'mid']);
+    const message = call(root, ['--add', 'CIM', '題名', 'mid', '規則の更新', 'low']);
 
-    const [file] = list(root);
-    expect(message).toBe(`created: ${join(root, '01not_yet', file)}`);
-    expect(read(root, file.slice(0, -'.md'.length)).split('\n')[0]).toBe('# 題名:mid');
+    expect(message.split('\n')).toEqual([
+      `created: ${join(root, '01not_yet', '261130_CIM_01.md')}`,
+      `created: ${join(root, '01not_yet', '261130_CIM_02.md')}`,
+    ]);
+    expect(read(root, '261130_CIM_01').split('\n')[0]).toBe('# 題名:mid');
+    expect(read(root, '261130_CIM_02').split('\n')[0]).toBe('# 規則の更新:low');
+  });
+
+  it('(error) archive に同じ接頭辞の 02 だけがある → 一式を作成しない', () => {
+    const root = issueRoot([['archive', '261130_CIM_02']]);
+    write(root, '261130_CIM_02', '既存の本文');
+
+    expect(() => call(root, ['--add', 'CIM', '題名', 'mid', '別の題名', 'low'])).toThrow(
+      /issue prefix already exists: 261130_CIM.*Choose a different VOO/,
+    );
+
+    expect(list(root)).toEqual(['261130_CIM_02.md']);
+    expect(read(root, '261130_CIM_02')).toBe('既存の本文');
   });
 
   it('(error) Affected がプレースホルダーのまま wip → 移らず、本文も変わらない', () => {
     const root = tempDir('issue-');
-    call(root, ['--add', '題名', 'mid']);
+    call(root, ['--add', 'CIM', '題名', 'mid']);
     const [file] = list(root);
     const name = file.slice(0, -'.md'.length);
     const before = read(root, name);
@@ -140,10 +159,15 @@ describe('入口', () => {
     expect(read(root, name)).toBe(before);
   });
 
-  it('(happy) --help → 使い方の文をそのまま返す', () => {
+  it('(happy) --help → 一括作成と新形式の ID を案内する', () => {
     const root = tempDir('issue-');
 
-    expect(call(root, ['--help'])).toBe(USAGE.trimEnd());
+    const help = call(root, ['--help']);
+
+    expect(help).toBe(USAGE.trimEnd());
+    expect(help).toContain('<VOO> <title> <high|mid|low> [<title> <high|mid|low> ...]');
+    expect(help).toContain('--set <state> <YYMMDD_VOO_NN>');
+    expect(help).toContain('--remove <YYMMDD_VOO_NN>');
   });
 });
 
@@ -153,15 +177,24 @@ describe('入口', () => {
  * @returns 作成した issue の名
  */
 function seededUpgrade(root: string): string {
-  call(root, ['--add', '依存更新', 'mid', '--upgrade']);
-  const [file] = list(root);
-  return file.slice(0, -'.md'.length);
+  const name = '261130_UDE_01';
+  expect(call(root, ['--add', '--upgrade', '--continue', 'UDE', '依存更新', 'mid'])).toBe(
+    `created: ${join(root, '01not_yet', `${name}.md`)}`,
+  );
+  return name;
 }
 
 describe('upgrade 専用 issue', () => {
-  it('(happy) 専用 issue を作成して完了 → 専用形式を保って移動する', () => {
-    const root = tempDir('issue-');
-    const name = seededUpgrade(root);
+  it('(happy) 同日に依存更新の欠番がある → 最大連番の次で作り専用形式を保つ', () => {
+    const root = issueRoot([
+      ['done', '261130_UDE_01'],
+      ['archive', '261130_UDE_03'],
+    ]);
+    const name = '261130_UDE_04';
+
+    const message = call(root, ['--add', '--upgrade', '--continue', 'UDE', '依存更新', 'mid']);
+
+    expect(message).toBe(`created: ${join(root, '01not_yet', `${name}.md`)}`);
     const initial = read(root, name);
     expect(locate(root, name)).toBe(join(root, '01not_yet', `${name}.md`));
     expect(initial.trimEnd()).toBe(
@@ -224,50 +257,54 @@ describe('upgrade 専用 issue', () => {
 describe('store の I/O', () => {
   it('(happy) 別々のフォルダに置く → すべてのファイル名を集める', () => {
     const root = issueRoot([
-      ['not_yet', '261130_01'],
-      ['wip', '261130_02'],
-      ['archive', '261129_01'],
+      ['not_yet', '261130_CIM_01'],
+      ['wip', '261130_CIM_02'],
+      ['archive', '261129_CIM_01'],
     ]);
 
-    expect(list(root).toSorted()).toEqual(['261129_01.md', '261130_01.md', '261130_02.md']);
+    expect(list(root).toSorted()).toEqual([
+      '261129_CIM_01.md',
+      '261130_CIM_01.md',
+      '261130_CIM_02.md',
+    ]);
   });
 
   it('(happy) 保存済みの名 → その場所を返す', () => {
-    const root = issueRoot([['in_review', '261130_01']]);
+    const root = issueRoot([['in_review', '261130_CIM_01']]);
 
-    expect(locate(root, '261130_01')).toBe(join(root, '20in_review', '261130_01.md'));
+    expect(locate(root, '261130_CIM_01')).toBe(join(root, '20in_review', '261130_CIM_01.md'));
   });
 
   it('(error) 同じ名が 2 か所にある → エラー', () => {
     const root = issueRoot([
-      ['not_yet', '261130_01'],
-      ['wip', '261130_01'],
+      ['not_yet', '261130_CIM_01'],
+      ['wip', '261130_CIM_01'],
     ]);
 
-    expect(() => locate(root, '261130_01')).toThrow(/more than one place/);
+    expect(() => locate(root, '261130_CIM_01')).toThrow(/more than one place/);
   });
 
   it('(error) 同じ名が既にある → 作成しない', () => {
-    const root = issueRoot([['wip', '261130_01']]);
+    const root = issueRoot([['wip', '261130_CIM_01']]);
 
-    expect(() => create(root, '261130_01', '')).toThrow(/already exists/);
+    expect(() => create(root, '261130_CIM_01', '')).toThrow(/already exists/);
   });
 
   it('(happy) 書いた本文 → そのまま読める', () => {
-    const root = issueRoot([['wip', '261130_01']]);
-    write(root, '261130_01', '一行目\n二行目\n');
+    const root = issueRoot([['wip', '261130_CIM_01']]);
+    write(root, '261130_CIM_01', '一行目\n二行目\n');
 
-    expect(read(root, '261130_01')).toBe('一行目\n二行目\n');
+    expect(read(root, '261130_CIM_01')).toBe('一行目\n二行目\n');
   });
 
   it('(error) ない名を読む → エラー', () => {
-    expect(() => read(tempDir('issue-'), '261130_01')).toThrow(/no such issue/);
+    expect(() => read(tempDir('issue-'), '261130_CIM_01')).toThrow(/no such issue/);
   });
 
   it('(happy) done にある issue → 消える', () => {
-    const root = issueRoot([['done', '261130_01']]);
+    const root = issueRoot([['done', '261130_CIM_01']]);
 
-    remove(root, '261130_01');
+    remove(root, '261130_CIM_01');
 
     expect(list(root)).toEqual([]);
   });

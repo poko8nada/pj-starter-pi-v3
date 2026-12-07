@@ -11,9 +11,9 @@ import {
   fileName,
   formatDate,
   formatName,
-  nextSequence,
   parseFileName,
   type DateStamp,
+  type GroupCode,
   type Sequence,
 } from './index.ts';
 
@@ -24,9 +24,12 @@ const OTHER_DAY: DateStamp = '261129';
 /** 6 桁でない日付 */
 const SHORT_DAY = '26113';
 
+/** 基準にする改修の略号 */
+const CODE: GroupCode = 'CIM';
+
 /** 置いてあるファイル名を作る。 */
-function aFileName(date: DateStamp, sequence: Sequence): string {
-  return fileName(formatName(date, sequence));
+function aFileName(date: DateStamp, sequence: Sequence, code: GroupCode = CODE): string {
+  return fileName(formatName(date, code, sequence));
 }
 
 describe('formatDate', () => {
@@ -48,87 +51,84 @@ describe('formatDate', () => {
 });
 
 describe('formatName', () => {
-  it('(happy) 連番 1 → 01 で埋まる', () => {
-    expect(formatName(DAY, 1)).toBe(`${DAY}_01`);
+  it('(happy) 連番 1 → 日付と略号に 01 を付ける', () => {
+    expect(formatName(DAY, CODE, 1)).toBe(`${DAY}_${CODE}_01`);
   });
 
   it('(boundary) 連番 100 → 桁が増える', () => {
-    expect(formatName(DAY, 100)).toBe(`${DAY}_100`);
+    expect(formatName(DAY, CODE, 100)).toBe(`${DAY}_${CODE}_100`);
   });
 
   it('(error) 連番 0 → エラー', () => {
-    expect(() => formatName(DAY, 0)).toThrow(/positive integer/);
+    expect(() => formatName(DAY, CODE, 0)).toThrow(/positive integer/);
   });
 
   it('(error) 6 桁でない日付 → エラー', () => {
-    expect(() => formatName(SHORT_DAY, 1)).toThrow(/YYMMDD/);
+    expect(() => formatName(SHORT_DAY, CODE, 1)).toThrow(/YYMMDD/);
+  });
+
+  it.each(['CI', 'Cim', 'CI1'])('(error) 略号が %s → エラー', (code) => {
+    expect(() => formatName(DAY, code, 1)).toThrow(/VOO must be three uppercase letters/);
   });
 });
 
 describe('parseFileName', () => {
-  it('(happy) 261130_01.md → 日付と連番', () => {
-    expect(parseFileName(aFileName(DAY, 1))).toEqual({ date: DAY, sequence: 1 });
+  it('(happy) 新形式のファイル名 → 日付・略号・連番', () => {
+    expect(parseFileName(`${DAY}_${CODE}_07.md`)).toEqual({
+      date: DAY,
+      code: CODE,
+      sequence: 7,
+    });
   });
 
-  it('(boundary) 261130_100.md → 連番 100', () => {
-    expect(parseFileName(aFileName(DAY, 100))).toEqual({ date: DAY, sequence: 100 });
+  it('(boundary) 3 桁の連番 → 連番 100', () => {
+    expect(parseFileName(`${DAY}_${CODE}_100.md`)).toEqual({
+      date: DAY,
+      code: CODE,
+      sequence: 100,
+    });
   });
 
-  it('(happy) 名 → ファイル名 → 名 に戻る', () => {
-    const name = formatName(DAY, 7);
-
-    expect(parseFileName(fileName(name))).toEqual({ date: DAY, sequence: 7 });
-  });
-
-  it('(error) .md でない → null', () => {
-    expect(parseFileName(`${DAY}_01.markdown`)).toBeNull();
-  });
-
-  it('(error) 連番が 1 桁 → null', () => {
-    expect(parseFileName(`${DAY}_1.md`)).toBeNull();
-  });
-
-  it('(error) 連番 00 → null', () => {
-    expect(parseFileName(`${DAY}_00.md`)).toBeNull();
-  });
-
-  it('(error) 0 が余分に付いた連番 → null', () => {
-    expect(parseFileName(`${DAY}_007.md`)).toBeNull();
-  });
-});
-
-describe('nextSequence', () => {
-  it('(empty) 同じ日付のファイルがない → 1', () => {
-    expect(nextSequence(DAY, [])).toBe(1);
-  });
-
-  it('(happy) 同じ日付に 2 件 → 3', () => {
-    expect(nextSequence(DAY, [aFileName(DAY, 1), aFileName(DAY, 2)])).toBe(3);
-  });
-
-  it('(happy) 別の日付は数えない → 3', () => {
-    expect(nextSequence(DAY, [aFileName(OTHER_DAY, 9), aFileName(DAY, 2)])).toBe(3);
-  });
-
-  it('(boundary) 間に抜けがあっても最大 + 1 → 8', () => {
-    expect(nextSequence(DAY, [aFileName(DAY, 1), aFileName(DAY, 7)])).toBe(8);
-  });
-
-  it('(error) 6 桁でない日付 → エラー', () => {
-    expect(() => nextSequence(SHORT_DAY, [])).toThrow(/YYMMDD/);
+  it.each([
+    `${DAY}_01.md`,
+    `${DAY}_CI_01.md`,
+    `${DAY}_Cim_01.md`,
+    `${DAY}_${CODE}_01.markdown`,
+    `${DAY}_${CODE}_1.md`,
+    `${DAY}_${CODE}_00.md`,
+    `${DAY}_${CODE}_007.md`,
+  ])('(error) 形式外のファイル名 %s → null', (file) => {
+    expect(parseFileName(file)).toBeNull();
   });
 });
 
 describe('assignNames', () => {
-  it('(happy) 2 件を続けて振る → 次の番号から 2 つ', () => {
-    expect(assignNames(DAY, [aFileName(DAY, 1)], 2)).toEqual([`${DAY}_02`, `${DAY}_03`]);
+  const group = { date: DAY, code: CODE };
+
+  it('(happy) 同じ接頭辞のファイルがない → 01 から件数分の名', () => {
+    const files = [aFileName(OTHER_DAY, 9), aFileName(DAY, 9, 'FPA'), `${DAY}_09.md`];
+    expect(assignNames(group, files, 2, 'new')).toEqual([`${DAY}_${CODE}_01`, `${DAY}_${CODE}_02`]);
   });
 
-  it('(empty) 0 件 → 空', () => {
-    expect(assignNames(DAY, [], 0)).toEqual([]);
+  it('(error) 同じ接頭辞の 02 がある → 新規の接頭辞として使えない', () => {
+    expect(() => assignNames(group, [aFileName(DAY, 2)], 2, 'new')).toThrow(
+      /prefix already exists: 261130_CIM.*Choose a different VOO/,
+    );
+  });
+
+  it('(boundary) 同じ接頭辞に欠番がある → 継続時は最大の次から振る', () => {
+    const files = [aFileName(DAY, 1), aFileName(DAY, 7), aFileName(DAY, 20, 'FPA')];
+    expect(assignNames(group, files, 2, 'continue')).toEqual([
+      `${DAY}_${CODE}_08`,
+      `${DAY}_${CODE}_09`,
+    ]);
+  });
+
+  it('(empty) 作る件数が 0 件 → 空', () => {
+    expect(assignNames(group, [], 0, 'new')).toEqual([]);
   });
 
   it('(error) 負の件数 → エラー', () => {
-    expect(() => assignNames(DAY, [], -1)).toThrow(/non-negative/);
+    expect(() => assignNames(group, [], -1, 'new')).toThrow(/non-negative/);
   });
 });
