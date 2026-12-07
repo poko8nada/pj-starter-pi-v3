@@ -147,6 +147,72 @@ describe('入口', () => {
   });
 });
 
+describe('upgrade 専用 issue', () => {
+  /** 作成時刻を固定した最初の issue の名 */
+  const name = `${TODAY}_01`;
+
+  it('(happy) 専用 issue を作成して完了 → 専用形式を保って移動する', () => {
+    const root = tempDir('issue-');
+    call(root, ['--add', '依存更新', 'mid', '--upgrade']);
+    const initial = read(root, name);
+    expect(locate(root, name)).toBe(join(root, '01not_yet', `${name}.md`));
+    expect(initial.trimEnd()).toBe(
+      [
+        '# 依存更新:mid',
+        '',
+        '<!-- issue-kind: upgrade -->',
+        '',
+        '## Target & Decisions',
+        '',
+        '## Changes & Verification',
+      ].join('\n'),
+    );
+
+    call(root, ['--set', 'wip', name]);
+    expect(locate(root, name)).toBe(join(root, '10wip', `${name}.md`));
+    expect(read(root, name)).toBe(initial);
+
+    const decisions = `${initial}\n- 適用済み: example-lib\n`;
+    write(root, name, decisions);
+    call(root, ['--set', 'in_review', name]);
+    expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
+    const reviewed = `${decisions}\n## Review & Audit\n`;
+    expect(read(root, name)).toBe(reviewed);
+
+    call(root, ['--set', 'done', name]);
+    expect(locate(root, name)).toBe(join(root, '30done', `${name}.md`));
+    expect(read(root, name)).toBe(reviewed);
+  });
+
+  it('(error) 隣でない先へ移す → レビュー欄を追加せず、元の場所に残す', () => {
+    const root = tempDir('issue-');
+    call(root, ['--add', '依存更新', 'mid', '--upgrade']);
+    const before = read(root, name);
+
+    expect(() => call(root, ['--set', 'in_review', name])).toThrow(/cannot move/);
+
+    expect(locate(root, name)).toBe(join(root, '01not_yet', `${name}.md`));
+    expect(read(root, name)).toBe(before);
+  });
+
+  it('(happy) 保留してレビューへ戻る → 再開の記録とレビュー欄を保つ', () => {
+    const root = tempDir('issue-');
+    call(root, ['--add', '依存更新', 'mid', '--upgrade']);
+    call(root, ['--set', 'wip', name]);
+    call(root, ['--set', 'in_review', name]);
+    const before = `${read(root, name)}\n## Pending\n\n- 再開条件: 別 issue の完了\n`;
+    write(root, name, before);
+
+    call(root, ['--set', 'pending', name]);
+    expect(locate(root, name)).toBe(join(root, '40pending', `${name}.md`));
+    expect(read(root, name)).toBe(before);
+
+    call(root, ['--set', 'in_review', name]);
+    expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
+    expect(read(root, name)).toBe(before);
+  });
+});
+
 describe('store の I/O', () => {
   it('(happy) 別々のフォルダに置く → すべてのファイル名を集める', () => {
     const root = issueRoot([

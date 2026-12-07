@@ -1,7 +1,7 @@
 /**
  * 引数を読み、何をするか決める。
  *
- *   issue-management --add <title> <high|mid|low>
+ *   issue-management --add <title> <high|mid|low> [--upgrade]
  *   issue-management --set <state> <YYMMDD_NN>
  *   issue-management --remove <YYMMDD_NN>
  *   issue-management --help
@@ -9,17 +9,17 @@
  * 引数がないときも `--help` と同じにする。
  */
 
-import type { Priority } from '../content/index.ts';
+import type { IssueKind, Priority } from '../content/index.ts';
 import { toIssueName, type IssueName } from '../name/index.ts';
 import { directoryOf, STATES, type State } from '../store/index.ts';
 
 /** `--help` が表示する文 */
 export const USAGE = `usage: issue-management <command>
 
-  --add <title> <high|mid|low>   make an issue
-  --set <state> <YYMMDD_NN>      move an issue, and add the parts the state needs
-  --remove <YYMMDD_NN>           remove an issue
-  --help                         show this
+  --add <title> <high|mid|low> [--upgrade]   make an issue
+  --set <state> <YYMMDD_NN>                 move an issue, and add the parts the state needs
+  --remove <YYMMDD_NN>                      remove an issue
+  --help                                   show this
 
 state: ${STATES.map((state) => `${state}(${directoryOf(state)})`).join('  ')}
 
@@ -34,8 +34,9 @@ You do not choose the name, and you do not make a folder.
 
 --add writes the issue's scaffold:
 Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, and Affected.
+With --upgrade, it writes an upgrade issue instead: a kind marker, Target & Decisions, and Changes & Verification.
 
---set wip adds two parts, right after the title:
+For standard issues, --set wip adds two parts, right after the title:
 Files, made from the issue's Affected, and Todos.
 A Path in Affected that is still a placeholder is an error, since Files would carry it.
 
@@ -45,12 +46,20 @@ The types come from the badges in Files: A always, and B, C or D when a changed 
 A block's first viewpoint carries two lines, so that a viewpoint can hold more than one finding.
 The Review ends with the Confirmation: the verification and the findings.
 
+For upgrade issues, --set wip adds no headings and --set in_review adds Review & Audit.
+Use the same --set command for both kinds.
+
 A part that is already there is not added again, and a move never removes one.
 `;
 
 /** 読み取った命令 */
 export type Command =
-  | { readonly kind: 'add'; readonly title: string; readonly priority: Priority }
+  | {
+      readonly kind: 'add';
+      readonly title: string;
+      readonly priority: Priority;
+      readonly issueKind: IssueKind;
+    }
   | { readonly kind: 'set'; readonly state: State; readonly name: IssueName }
   | { readonly kind: 'remove'; readonly name: IssueName }
   | { readonly kind: 'help' };
@@ -71,8 +80,14 @@ export function parse(argv: readonly string[]): Command {
     return { kind: 'help' };
   }
   if (flag === '--add') {
-    expectValues(flag, values, 2);
-    return { kind: 'add', title: toTitle(values[0]), priority: toPriority(values[1]) };
+    const upgrade = values[2] === '--upgrade';
+    expectValues(flag, values, upgrade ? 3 : 2);
+    return {
+      kind: 'add',
+      title: toTitle(values[0]),
+      priority: toPriority(values[1]),
+      issueKind: upgrade ? 'upgrade' : 'standard',
+    };
   }
   if (flag === '--set') {
     expectValues(flag, values, 2);

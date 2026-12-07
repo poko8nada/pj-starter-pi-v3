@@ -1,9 +1,13 @@
 /**
  * issue の本文を組み立てる。`--add` が書く骨組みと、`--set` が差し込む塊。
  *
- * 差し込みはいつも「タイトルのすぐ後」で、一度入った塊は消さず、二度は入れない。
- * そのため `--set wip` の次に `--set in_review` を実行すると、Review が Files と Todos の上に来る。
+ * 通常 issue では見出しをタイトルのすぐ後に差し込む。`in_review` で Review が Files と Todos の上に来る。
+ * upgrade 専用 issue ではレビューと監査の見出しを末尾に追加する。いずれも既存の見出しは消さず、重複して追加しない。
  */
+
+import { scaffoldUpgrade, UPGRADE_REVIEW, type IssueKind } from './upgrade.ts';
+
+export { isUpgradeIssue, type IssueKind } from './upgrade.ts';
 
 /** タイトルの後ろに付く優先度 */
 export type Priority = 'high' | 'mid' | 'low';
@@ -59,9 +63,13 @@ const TODOS = [1, 2] as const;
  * `--add` が書く骨組みを作る。
  * @param title issue のタイトル
  * @param priority 優先度
+ * @param kind issue の種別
  * @returns issue の本文
  */
-export function scaffold(title: string, priority: Priority): string {
+export function scaffold(title: string, priority: Priority, kind: IssueKind = 'standard'): string {
+  if (kind === 'upgrade') {
+    return scaffoldUpgrade(title, priority);
+  }
   return `# ${title}:${priority}
 
 ## Purpose & Description
@@ -250,6 +258,18 @@ export function addReview(body: string): string {
     return body;
   }
   return afterTitle(body, reviewBlock(body));
+}
+
+/**
+ * upgrade 専用 issue のレビューと監査の記録欄を末尾に追加する。
+ * @param body issue の本文
+ * @returns 記録欄を追加した本文。すでにあれば変更しない
+ */
+export function addUpgradeReview(body: string): string {
+  if (hasHeading(body, UPGRADE_REVIEW)) {
+    return body;
+  }
+  return `${body.trimEnd()}\n\n${UPGRADE_REVIEW}\n`;
 }
 
 /**

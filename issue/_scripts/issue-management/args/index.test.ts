@@ -21,12 +21,27 @@ describe('parse', () => {
       kind: 'add',
       title: '題名',
       priority: 'mid',
+      issueKind: 'standard',
     });
   });
 
   it('(happy) 空白を含むタイトル → そのまま読む', () => {
     const command = parse(['--add', 'issue の 分割', 'low']);
-    expect(command).toEqual({ kind: 'add', title: 'issue の 分割', priority: 'low' });
+    expect(command).toEqual({
+      kind: 'add',
+      title: 'issue の 分割',
+      priority: 'low',
+      issueKind: 'standard',
+    });
+  });
+
+  it('(happy) --add に --upgrade を指定 → upgrade 用の作成命令', () => {
+    expect(parse(['--add', '依存更新', 'mid', '--upgrade'])).toEqual({
+      kind: 'add',
+      title: '依存更新',
+      priority: 'mid',
+      issueKind: 'upgrade',
+    });
   });
 
   it('(happy) --set wip → set', () => {

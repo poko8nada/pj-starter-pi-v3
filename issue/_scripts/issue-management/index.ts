@@ -1,18 +1,18 @@
 /**
  * index — issue の作成と移動。
  *
- *   node index.ts --add <title> <high|mid|low>
+ *   node index.ts --add <title> <high|mid|low> [--upgrade]
  *   node index.ts --set <state> <YYMMDD_NN>
  *   node index.ts --remove <YYMMDD_NN>
  *   node index.ts --help
  *
- * `--set wip` は Files と Todos を、`--set in_review` は Review を足す。
- * 足すのは移す前で、移せない相手なら本文も動かない。
+ * 移動先と issue の種別に応じて見出しを追加する。
+ * 追加する本文は移動前に作り、移動できない場合は書き込まない。
  */
 
 import { pathToFileURL } from 'node:url';
 import { parse, USAGE, type Command } from './args/index.ts';
-import { addReview, addWip, scaffold, type Priority } from './content/index.ts';
+import { addReview, addUpgradeReview, addWip, isUpgradeIssue, scaffold } from './content/index.ts';
 import { assignNames, formatDate, type DateStamp, type IssueName } from './name/index.ts';
 import {
   create,
@@ -41,7 +41,7 @@ export function run(
     case 'help':
       return USAGE.trimEnd();
     case 'add':
-      return add(root, command.title, command.priority, today);
+      return add(root, command, today);
     case 'set':
       return set(root, command.name, command.state);
     case 'remove':
@@ -54,14 +54,13 @@ export function run(
 /**
  * issue を 1 つ作る。
  * @param root issue の保存場所
- * @param title タイトル
- * @param priority 優先度
+ * @param command 作成の命令
  * @param today 作った日（`YYMMDD`）
  * @returns 表示する 1 行
  */
-function add(root: string, title: string, priority: Priority, today: DateStamp): string {
+function add(root: string, command: Extract<Command, { kind: 'add' }>, today: DateStamp): string {
   const [name] = assignNames(today, list(root), 1);
-  const path = create(root, name, scaffold(title, priority));
+  const path = create(root, name, scaffold(command.title, command.priority, command.issueKind));
   return `created: ${path}`;
 }
 
@@ -100,6 +99,9 @@ function drop(root: string, name: IssueName): string {
  * @returns 見出しを足した本文
  */
 function withHeadings(body: string, state: State): string {
+  if (isUpgradeIssue(body)) {
+    return state === 'in_review' ? addUpgradeReview(body) : body;
+  }
   if (state === 'wip') {
     return addWip(body);
   }
