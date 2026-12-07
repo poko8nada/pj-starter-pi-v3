@@ -23,7 +23,7 @@
 
 - issue-skill: エージェントが、要求を issue に分解して作れる
 - work-skill: エージェントが、issue の Todos を 1 つずつ片付けられる
-- review-skill: エージェントが、レビューを 3 ラウンドまわして issue を done にできる
+- review-skill: エージェントが、対象となるレビュー種別ごとに最大 2 ラウンドを行い、issue を done にできる
 - yolo-skill: エージェントが、オーナーの確認を挟まずに、issue を done にする手前まで進めることができる
 
 #### 作ったものを検査する
