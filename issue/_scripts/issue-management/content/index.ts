@@ -74,7 +74,9 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
 ## Purpose & Description
 
 - Purpose: <目的>
-- Description: <簡潔な説明>
+- Description: <変更の概要>
+  - 対象: <変更に含めること>
+  - 対象外: <変更に含めないこと>
 
 ### Research & Trial
 
@@ -85,7 +87,7 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
   - <知見や事実>
     - [ファイルパス](path)
 - Trial(from worktree)
-  - <知見や事実>
+  - <試行の要否は未判定>
 
 ## Scope
 
@@ -111,8 +113,7 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
 
 ## Definition
 
-- \`Unit.<name>\`(updated): <新しい説明>
-- \`Unit.<name>\`(kept): <その説明が変わらない理由>
+- \`<見出しと項目名を > でつないだパス>\`(<added|updated|dropped|kept>): <操作に応じた記述>
 
 ## Affected
 
