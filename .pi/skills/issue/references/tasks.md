@@ -1,6 +1,9 @@
 # Texts handed to subagents
 
-A subagent does not read this skill. What it knows is the task, so the task carries the rules.
+- Give the subagent the task and the issue path.
+- Run it in the tree that holds the issue file.
+- It edits the file directly.
+- Its report confirms the edit or explains what stopped it.
 
 ## Look outside and inside (a `research` subagent)
 
@@ -9,13 +12,15 @@ When an issue is made and its purpose is written.
 ```text
 Answer one question for one issue, and nothing else: what should this change rest on?
 
-Write the answer into the issue's `### Research & Trial`, in the two parts below. Write only this issue.
+Edit the issue file directly.
+Write only `Outside` and `Inside` under `### Research & Trial`.
+Leave `Trial` unchanged.
 
 1. `Outside` — the official source of the thing the issue touches, and the way it is done where it is already done.
 2. `Inside` — how the code is now, and whether the same work is already there.
 3. One line is one concern, and the fact comes first. The source follows it as child's bullet, in the bracket the part's heading gives.
    - A fact nobody can find is a fact too: write it, and say what it is holding up.
-4. Do not edit a part of the issue other than `### Research & Trial`.
+4. Do not edit any other part of the issue.
 ```
 
 - The agent puts the issue's path and its purpose in the task.
@@ -37,7 +42,22 @@ Try <the candidate> in <the setting>, in a worktree.
 
 - The agent asks the owner before the subagent touches the shared store.
 - The trial is the bench: what it leaves is the fact, and nothing else.
-- The agent writes the result into the issue's `Trial`. The subagent does not.
+- The trial subagent reports its findings. It does not edit the issue.
+- Use `Record the trial outcome` to record the findings.
+
+## Record the trial outcome (a `research` subagent)
+
+After the trial report or the decision not to run a trial is available.
+
+```text
+1. Replace the placeholder under `Trial` with the outcome supplied.
+   - If there is a trial report, record its conditions, versions, result,
+     and relevant limits.
+   - If a decision was made not to run a trial, write `実施なし`.
+2. Leave every other entry unchanged.
+3. Do not decide the scope.
+4. Do not copy the trial's implementation.
+```
 
 ## Look at the affected (a `research` subagent)
 
@@ -46,7 +66,8 @@ When the scope is agreed.
 ```text
 Answer one question for one issue, and nothing else: what does this change reach?
 
-The change is the issue's `Scope`. The record is the issue's `## Affected`; its shape is the one the heading already holds.
+Use the issue's `Scope` to identify the change.
+Edit only `## Affected`, in its existing format.
 
 Do not read another issue or a memo: the answers are there, and the facts come from the issue and the repository.
 
@@ -77,7 +98,7 @@ Do not read another issue or a memo: the answers are there, and the facts come f
 
 ## Proofread the issue (a `proofreader` subagent)
 
-When the issue's affected is reported.
+After the researcher has written `## Affected` into the issue file.
 
 ```text
 Proofread the Japanese of one issue file, and nothing else.
