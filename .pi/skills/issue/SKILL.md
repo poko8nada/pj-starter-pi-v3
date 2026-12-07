@@ -76,20 +76,15 @@ This part runs once per issue, in the order the split gave. Walk it to its end b
 
 ### 1. Scope
 
-Steps:
+#### Classify each kind
 
-1. Must answer every question in the table below, and put each kind in `In` or `Out`.
-   - Formulate an answer **by using the purpose of the issue and the results of the pre-research as inputs** for your inquiry.
-   - Every kind belongs to `In` or `Out`, and to only one of them.
-2. In `In`, write the requirement or the approach of each item.
-   - An `In` kind carries at least one thing.
-   - **"Requirement" is what must hold, not what you will do.**
-   - **"Approach" is the overall approach, not the specific code.**
-3. Discuss with the owner, kind by kind. (Write first, then discuss.)
-4. Let the owner correct the list.
-5. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+1. Answer every question below using the issue's purpose and research.
+2. Show one row per kind in chat: kind, Yes or No, reason, and `In` or `Out`.
+3. Ask the owner whether each answer addresses its question.
+   - Correct the answers or classifications as needed.
+   - Wait for approval of the classification before writing `## Scope`.
 
-View:
+Questions:
 
 | kinds               | question (yes → in)                                                                                                                              |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -107,6 +102,19 @@ View:
 | observability       | Do the records or signals the product leave change? (logs, metrics, audit records) For audit-related only.                                       |
 | release             | Does it affect how the change is published, distributed, or applied, or how it can be rolled back?                                               |
 | other               | Is there a concern that none of the above covers?                                                                                                |
+
+#### Agree on the scope for this issue
+
+1. Draft `## Scope` in the issue.
+   - List each kind once.
+   - For each `In` kind, write a requirement or an approach.
+   - A requirement says what must hold.
+   - An approach says how the change works, without specifying code.
+   - For each `Out` kind, give the reason.
+2. Review the draft with the owner, kind by kind.
+   - Write agreed changes into the issue.
+   - If a classification changes, confirm the new answer to its question.
+3. Get separate approval of the written scope before Feature Acceptance.
 
 ### 2. Feature acceptance
 
