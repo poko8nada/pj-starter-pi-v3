@@ -26,7 +26,7 @@ Daily work runs through a pi harness with settled roles and bounded duties.
   - `work`: Runs an issue's Todos in order and leaves the record in the issue.
   - `review`: Runs three rounds of review, reports each finding, and closes the issue as done.
   - `yolo`: Walks the issue stages without owner confirmations and stops before done.
-  - `upgrade`: Upgrades dependencies on its own, apart from issues.
+  - `upgrade`: Updates dependencies and keeps decisions, checks, and audit results in a dedicated upgrade issue, without using the normal `issue`, `work`, or `review` skills.
 - extensions:
   - `consult`: Runs one subagent pi with a role and a place, plus worktree and commit helpers.
   - `quality-gate`: Checks only changed parts on each turn, with fix and check stages.

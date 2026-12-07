@@ -53,3 +53,13 @@ Try the update in this worktree, and report what it changes.
 2. Run the checks: `pnpm test:run`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`.
 3. Report the resolved versions, the failed check and its output, and the smallest change that makes it pass.
 4. Leave the worktree as it is. Do not commit.
+
+## Independently review the update (a `review` subagent)
+
+Give the reviewer the upgrade issue path, the diff base (the parent of the start checkpoint), and the current verified commit.
+
+```text
+Review the dependency update diff between the named commits. Exclude the upgrade issue record. Read the update decisions and verification recorded there for context.
+
+Review changed code, tests and docs against the updated dependency behavior and repository rules. Check for unintended behavior changes, missing coverage for changed behavior, and outdated instructions. Report actionable findings with paths and line numbers, or report none. Do not change files or commit.
+```

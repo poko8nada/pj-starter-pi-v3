@@ -26,7 +26,7 @@ English: [README.md](README.md)
   - `work`: issue の Todos を順に実行し、記録を issue に残す。
   - `review`: 3 ラウンドのレビューを行い、指摘ごとに報告し、issue を done にする。
   - `yolo`: オーナーの確認を挟まずに issue の段階を進め、done の手前で止まる。
-  - `upgrade`: 依存を issue とは別に単独で更新し、監査まで行う。
+  - `upgrade`: 依存を更新し、判断・検証・監査の結果を専用 issue に残す。通常の `issue`・`work`・`review` スキルは使わない。
 - extensions:
   - `consult`: 役割と場所を指定して pi の子エージェントを1体起動し、worktree と commit の補助も持つ。
   - `quality-gate`: ターンの変更分だけを検査し、修正と確認を分けて進める。

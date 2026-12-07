@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use when the owner asks for a review of an issue in in_review. It runs the review types the issue carries, two rounds each, reports each finding to the owner, fixes what is accepted, and closes the issue as done.
+description: Use when the owner asks for a review of a normal issue in in_review. It runs the review types the issue carries, two rounds each, reports each finding to the owner, fixes what is accepted, and closes the issue as done.
 ---
 
 # review
@@ -20,7 +20,7 @@ This part runs once.
 
 Steps:
 
-1. Show the owner the titles of the issues in `20in_review`, and take the one they name.
+1. Show the owner the titles of normal issues in `20in_review`, and take the one they name. Omit issues with `<!-- issue-kind: upgrade -->` directly after the title and its blank line. If they name an upgrade issue, direct them to the `upgrade` skill instead.
 2. Read the issue in full.
 3. Find the commit that started the work: the one whose message begins with `YYMMDD_NN todos created`. Its parent is where the diff starts.
 

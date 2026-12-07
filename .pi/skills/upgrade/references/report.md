@@ -1,6 +1,6 @@
 # Report format
 
-What `upgrade` puts in front of the owner once the ground and the out-of-range packages are known. It goes to the chat, not into a file.
+Put the full report in the chat once the ground and the out-of-range packages are known. After the owner answers, record the candidates, choices, reasons, order, and source links in the upgrade issue under `Target & Decisions`. Record the in-range update result under `Changes & Verification`.
 
 ## Shape
 

@@ -1,6 +1,6 @@
 ---
 name: work
-description: Use when the owner asks to work an issue. It takes one issue from wip to in_review, making the code and writing its record back into the issue.
+description: Use when the owner asks to work a normal issue. It takes one issue from wip to in_review, making the code and writing its record back into the issue.
 ---
 
 # work
@@ -20,8 +20,8 @@ This part runs once, for a new issue and for one already under way.
 
 Steps:
 
-1. Show the owner the titles of the issues in `01not_yet` and `10wip`.
-2. Take the one the owner names.
+1. Show the owner the titles of normal issues in `01not_yet` and `10wip`. Omit issues with `<!-- issue-kind: upgrade -->` directly after the title and its blank line.
+2. Take the normal issue the owner names. If they name an upgrade issue, direct them to the `upgrade` skill instead.
 3. When it sits in `01not_yet`, run `--set wip <YYMMDD_NN>`.
 
 Notes:
