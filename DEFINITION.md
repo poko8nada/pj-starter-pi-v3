@@ -41,7 +41,6 @@
 
 - definition-file: オーナーまたはエージェントが、プロダクトの全体像を 1 枚で読める
 - definition-rules: エージェントが、全体像の書き方の規則を読める
-- sound-notify: オーナーが、pi からの通知、commit が通ったことに気づける
 - agent-rules: エージェントが、毎セッション同じ規則を読むことができる
 - usage-readme: オーナーが、このスターターの使い方を読むことができる
 
