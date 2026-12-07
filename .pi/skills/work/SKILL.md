@@ -22,7 +22,8 @@ Steps:
 
 1. Show the owner the titles of normal issues in `01not_yet` and `10wip`. Omit issues with `<!-- issue-kind: upgrade -->` directly after the title and its blank line.
 2. Take the normal issue the owner names. If they name an upgrade issue, direct them to the `upgrade` skill instead.
-3. When it sits in `01not_yet`, run `--set wip <YYMMDD_NN>`.
+3. Read the issue ID from the file name, without `.md`.
+4. When it sits in `01not_yet`, run `--set wip <YYMMDD_VOO_NN>`.
 
 Notes:
 
@@ -92,7 +93,7 @@ Steps:
 
 ```bash
 git commit -F- <<'EOF'
-YYMMDD_NN todos created: <one liner description in English>
+YYMMDD_VOO_NN todos created: <one liner description in English>
 EOF
 ```
 
@@ -134,7 +135,7 @@ Steps:
 
 ```bash
 git commit -F- <<'EOF'
-YYMMDD_NN todo N done: <one liner description in English>
+YYMMDD_VOO_NN todo N done: <one liner description in English>
 EOF
 ```
 
@@ -154,12 +155,12 @@ Steps:
 2. When the owner approves it, do it here, and write it under `OutOfScope` as `Approved`.
 3. When the owner stops it:
    - Put back what this issue changed and did not commit: the lines it wrote to `DEFINITION.md`, and the change the Todo had in hand.
-   - Run `--set pending <YYMMDD_NN>`.
+   - Run `--set pending <YYMMDD_VOO_NN>`.
    - Commit the issue:
 
 ```bash
 git commit -F- <<'EOF'
-YYMMDD_NN pending: <one liner description in English>
+YYMMDD_VOO_NN pending: <one liner description in English>
 EOF
 ```
 
@@ -175,12 +176,12 @@ This part runs once, after the last Todo is closed.
 Steps:
 
 1. Repeat until no point is left in dispute. The owner has the only right to finish them.
-2. Run `--set in_review <YYMMDD_NN>`.
+2. Run `--set in_review <YYMMDD_VOO_NN>`.
 3. Commit the issue:
 
 ```bash
 git commit -F- <<'EOF'
-YYMMDD_NN in_review: <one liner description in English>
+YYMMDD_VOO_NN in_review: <one liner description in English>
 EOF
 ```
 

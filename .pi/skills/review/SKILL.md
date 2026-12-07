@@ -22,7 +22,10 @@ Steps:
 
 1. Show the owner the titles of normal issues in `20in_review`, and take the one they name. Omit issues with `<!-- issue-kind: upgrade -->` directly after the title and its blank line. If they name an upgrade issue, direct them to the `upgrade` skill instead.
 2. Read the issue in full.
-3. Find the commit that started the work: the one whose message begins with `YYMMDD_NN todos created`. Its parent is where the diff starts.
+3. Read the issue ID from the file name, without `.md`.
+4. Find the commit starting with `YYMMDD_VOO_NN todos created:`.
+   - Use the full issue ID, including `VOO`.
+   - Use the commit's parent as the start of the diff.
 
 Notes: The diff is what the review looks at, not the chat.
 
@@ -104,7 +107,7 @@ This part runs once, after the last round of every type.
    - When this review fixed something, commit it once:
    ```bash
    git commit -F- <<'EOF'
-   YYMMDD_NN review and fixed: <one liner description in English>
+   YYMMDD_VOO_NN review and fixed: <one liner description in English>
    <Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
    <Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
    ...
@@ -112,11 +115,11 @@ This part runs once, after the last round of every type.
    EOF
    ```
 6. Remove the demo files after confirmation. Do not stage or commit them.
-7. When nothing is left open, run `--set done <YYMMDD_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
+7. When nothing is left open, run `--set done <YYMMDD_VOO_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
 
 ```bash
 git commit -F- <<'EOF'
-YYMMDD_NN done: <one liner description in English>
+YYMMDD_VOO_NN done: <one liner description in English>
 EOF
 ```
 
@@ -138,7 +141,7 @@ Steps:
 ```bash
 git commit -F- <<'EOF'
 issue updated: <one liner description in English>
-<YYMMDD_NN> <日本語タイトル>
+<YYMMDD_VOO_NN> <日本語タイトル>
 ...
 EOF
 ```

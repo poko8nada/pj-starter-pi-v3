@@ -56,8 +56,13 @@ Steps:
    - Set up a worktree before `--add` if writing subagents need one.
    - Give each writing subagent that tree and the issue file's path.
    - Do not make copies or reconstruct edits from a report.
-2. Run `--add` once per issue before filling any of the files.
-3. Fill `Purpose` and `Description`.
+2. Choose a `VOO` for each change group.
+   - Use one uppercase letter for the verb and two for the object.
+3. Run `--add <VOO> <title> <priority> ...` once per group.
+   - Pass all title and priority pairs for that group.
+   - If the prefix is taken, choose a different `VOO`.
+   - Do not use `--continue` for normal issues.
+4. Fill `Purpose` and `Description` in each file from the returned paths.
    - Start the description with a short summary.
    - Use child bullets for what is in and out, when needed.
 
@@ -206,8 +211,8 @@ Steps:
 ```bash
 git commit -F- <<'EOF'
 issue created: <one liner description in English>
-<YYMMDD_NN> <日本語タイトル>
-<YYMMDD_NN> <日本語タイトル>
+<YYMMDD_VOO_NN> <日本語タイトル>
+<YYMMDD_VOO_NN> <日本語タイトル>
 ...
 EOF
 ```

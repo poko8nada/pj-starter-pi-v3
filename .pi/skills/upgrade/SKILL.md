@@ -15,8 +15,11 @@ Steps:
 2. For a new run, create the issue in `not_yet`:
 
    ```sh
-   node issue/_scripts/issue-management/index.ts --add "Dependency upgrade" mid --upgrade
+   node issue/_scripts/issue-management/index.ts --add --upgrade --continue UDE "Dependency upgrade" mid
    ```
+
+   Use the fixed `UDE` for dependency upgrades.
+   `--continue` keeps the sequence for today's `YYMMDD_UDE`.
 
 3. Read the issue ID from the returned path.
 4. Move it to `wip` and commit the start checkpoint:
@@ -122,7 +125,10 @@ Notes:
 
 - If the trial reaches its turn limit while making progress, continue it. Treat an unresolved trial as failed.
 - Do not apply a failed trial. Report it and wait for the owner to narrow the selection or stop.
-- If a product decision blocks the trial, create a normal issue with `--add` without `--upgrade`. Record the question and link both issues.
+- If a product decision blocks the trial, create a normal issue.
+  - Choose a `VOO` for the decision as in the issue skill.
+  - Run `--add <VOO> <title> <priority>` without upgrade options.
+  - Record the question and link both issues.
 - If the trial cannot continue, write `Pending` with the reason and next action. Move to `pending` and commit, including the new normal issue if created.
 
 ### 5. Apply selected updates
@@ -148,7 +154,9 @@ If the attempt fails:
 If a product decision is needed:
 
 1. Stop before making it. Restore the incomplete attempt.
-2. Create a separate normal issue with `--add` without `--upgrade`.
+2. Create a separate normal issue.
+   - Choose a `VOO` for the decision as in the issue skill.
+   - Run `--add <VOO> <title> <priority>` without upgrade options.
 3. Record the question and link both issues.
 4. Write the upgrade issue's `Pending` record. Move it to `pending` and commit both records.
 
