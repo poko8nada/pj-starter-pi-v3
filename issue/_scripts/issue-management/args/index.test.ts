@@ -65,6 +65,10 @@ describe('parse', () => {
     }).toThrow(/unknown argument/);
   });
 
+  it('(error) --add の後にオプションしかない → エラー', () => {
+    expect(() => parse(['--add', '--upgrade'])).toThrow(/requires a VOO and one or more/);
+  });
+
   it('(error) 略号だけを指定 → エラー', () => {
     expect(() => parse(['--add', 'CIM'])).toThrow(/requires a VOO and one or more/);
   });

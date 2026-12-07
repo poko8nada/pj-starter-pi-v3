@@ -8,7 +8,7 @@ It is the layer outside `DEFINITION.md`: the picture says what the product is, a
 
 - `No` — the item's number, from `001`, in each version.
 - `Ver` — the version the item belongs to. The person writes it; it is not tied to a `git tag` or to `package.json`'s `version`.
-- `issue` — the ID of the issue that took the item.
+- `issue` — the ID or range of IDs for the item.
   - Use `YYMMDD_VOO_NN` for one issue.
   - Use a range such as `YYMMDD_VOO_01-03` for consecutive issues in one group.
   - Leave it empty while no issue has taken the item.
@@ -18,7 +18,10 @@ It is the layer outside `DEFINITION.md`: the picture says what the product is, a
 ## Who writes it
 
 - The owner. The agent reads it.
-- An item is where an issue comes from. To find the issue an item became, take its `issue` and look for that file under `issue/`.
+- To find the issues for an item, read its `issue` field.
+  - Expand a range into individual IDs. For example, `YYMMDD_VOO_01-03` expands to
+    `YYMMDD_VOO_01`, `YYMMDD_VOO_02`, and `YYMMDD_VOO_03`.
+  - Look for `<ID>.md` under `issue/` for each ID.
 
 ## What is not here
 

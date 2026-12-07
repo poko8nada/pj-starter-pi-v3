@@ -59,8 +59,8 @@ describe('formatName', () => {
     expect(formatName(DAY, CODE, 100)).toBe(`${DAY}_${CODE}_100`);
   });
 
-  it('(error) 連番 0 → エラー', () => {
-    expect(() => formatName(DAY, CODE, 0)).toThrow(/positive integer/);
+  it.each([0, 0.5, Number.MAX_SAFE_INTEGER + 1])('(error) 連番が %s → エラー', (sequence) => {
+    expect(() => formatName(DAY, CODE, sequence)).toThrow(/positive integer/);
   });
 
   it('(error) 6 桁でない日付 → エラー', () => {
@@ -87,6 +87,19 @@ describe('parseFileName', () => {
       code: CODE,
       sequence: 100,
     });
+  });
+
+  it('(boundary) 最大安全整数の連番 → 正しい連番を読み取る', () => {
+    const file = aFileName(DAY, Number.MAX_SAFE_INTEGER);
+    expect(parseFileName(file)).toEqual({
+      date: DAY,
+      code: CODE,
+      sequence: Number.MAX_SAFE_INTEGER,
+    });
+  });
+
+  it('(error) 安全整数の上限を超えた連番 → null', () => {
+    expect(parseFileName(`${DAY}_${CODE}_${Number.MAX_SAFE_INTEGER + 1}.md`)).toBeNull();
   });
 
   it.each([

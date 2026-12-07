@@ -12,7 +12,7 @@ import { tempDir } from '../../../test/temp-dir.ts';
 import { parse, USAGE } from './args/index.ts';
 import { run } from './index.ts';
 import { issueRoot } from './issue.fixture.ts';
-import { create, list, locate, read, remove, write } from './store/index.ts';
+import { create, list, locate, read, write } from './store/index.ts';
 
 /** 試験で固定する日付 */
 const TODAY = '261130';
@@ -21,7 +21,7 @@ const TODAY = '261130';
  * 今日の日付を固定して命令を実行する。
  * @param root issue の保存場所
  * @param argv `--` より後ろの引数
- * @returns 表示する 1 行
+ * @returns 表示するテキスト。複数件の作成なら複数行
  */
 function call(root: string, argv: readonly string[]): string {
   return run(root, parse(argv), TODAY);
@@ -159,6 +159,16 @@ describe('入口', () => {
     expect(read(root, name)).toBe(before);
   });
 
+  it('(happy) --remove で 2 件の一方を指定 → 指定した issue だけを消す', () => {
+    const root = issueRoot([
+      ['done', '261130_CIM_01'],
+      ['done', '261130_CIM_02'],
+    ]);
+
+    expect(call(root, ['--remove', '261130_CIM_01'])).toBe('removed: 261130_CIM_01');
+    expect(list(root)).toEqual(['261130_CIM_02.md']);
+  });
+
   it('(happy) --help → 一括作成と新形式の ID を案内する', () => {
     const root = tempDir('issue-');
 
@@ -172,9 +182,9 @@ describe('入口', () => {
 });
 
 /**
- * upgrade 専用 issue を作成し、保存先から名を返す。
+ * 指定した日付で最初の upgrade 専用 issue を作成する。
  * @param root issue の保存場所
- * @returns 作成した issue の名
+ * @returns 最初に作成した upgrade issue の名
  */
 function seededUpgrade(root: string): string {
   const name = '261130_UDE_01';
@@ -299,13 +309,5 @@ describe('store の I/O', () => {
 
   it('(error) ない名を読む → エラー', () => {
     expect(() => read(tempDir('issue-'), '261130_CIM_01')).toThrow(/no such issue/);
-  });
-
-  it('(happy) done にある issue → 消える', () => {
-    const root = issueRoot([['done', '261130_CIM_01']]);
-
-    remove(root, '261130_CIM_01');
-
-    expect(list(root)).toEqual([]);
   });
 });
