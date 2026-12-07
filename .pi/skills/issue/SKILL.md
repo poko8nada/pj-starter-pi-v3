@@ -24,9 +24,9 @@ Steps:
 
 1. Read what the owner names, and the code it touches, to grab the context.
    - The intent is the only measure of what follows.
-2. Write down your understanding in your own words, in three groups. Each becomes a part of every issue:
-   - what it achieves — the issue's purpose
-   - the changes it may make or not — its `scope in & out`, written in the issue's description as scope in & out
+2. Explain the purpose, what may change, and what stays out.
+   - Use this boundary to fill `Purpose & Description` later.
+   - Leave the kind-by-kind decisions to `Scope`.
 3. Let the owner correct it.
 4. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
@@ -52,27 +52,35 @@ Notes: A priority is one of `high`, `mid`, `low`. It is written by scripts in th
 
 Steps:
 
-1. Run `--add` once per issue, for every issue of the split, before you fill any of them.
-2. Fill each issue's `- Purpose:` and `- Description:`.
+1. Choose one working tree for the entire flow.
+   - Set up a worktree before `--add` if writing subagents need one.
+   - Give each writing subagent that tree and the issue file's path.
+   - Do not make copies or reconstruct edits from a report.
+2. Run `--add` once per issue before filling any of the files.
+3. Fill `Purpose` and `Description`.
+   - Start the description with a short summary.
+   - Use child bullets for what is in and out, when needed.
 
 ### 4. Pre-research
 
 Steps:
 
-1. Run one `research` subagent on each issue, all at once. Each writes its issue's `### Research & Trial`.
-2. Wait until every issue is filled, or its trial has returned.
-3. When a trial is needed, ask the owner first, run it in a worktree, and write its result into the issue yourself.
+1. Run one `research` subagent per issue, in parallel.
+   - Each writes `Outside` and `Inside` under `### Research & Trial`.
+2. Read each issue file to check that the findings are there.
+3. Run a trial only if a fact blocks the scope.
+   - Ask the owner before running it.
+   - Run `trial` in a separate worktree.
+4. Give `research` the trial report or the decision not to run a trial.
+   - Have it record the outcome in the issue's `Trial` entry.
+   - Read the entry before deciding the scope.
 
-Notes:
-
-- The task is in the `Look outside and inside` and the `Try it` sections of `references/tasks.md`.
-- The subagent writes into the issue. Read what it wrote.
-- A trial is not required. Run it only when a fact blocks the scope.
-- Do not pick the answer yourself. The subagent writes the facts, and the scope rests on them.
+See `Look outside and inside`, `Try it`, and `Record the trial outcome` in `references/tasks.md`.
 
 ## One issue
 
-This part runs once per issue, in the order the split gave. Walk it to its end before you start the next.
+Finish the owner discussions for each issue in the order of the split.
+Its remaining steps may overlap with discussions on the next issue.
 
 ### 1. Scope
 
@@ -124,8 +132,10 @@ Steps:
    - **The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.**
    - **It is a test that does not have to be within the issue's acutual concern, but is affected by changes made by the issue.**
 2. Decide each one's mark: `Add`, `Update` or `Keep`.
+
    - It is rare for something to be an `Add` when the functionality already exists.
    - The absence of any guarantee regarding functionality is, above all else, a major problem.
+
 3. Write each line in the shape the template gives.
    - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
 4. Let the owner correct the list.
@@ -145,12 +155,19 @@ Note: For test rules, refer to `work.rules.md`
 
 Steps:
 
-1. Name the parts of `DEFINITION.md` this issue relates to, and write each with one operation.
-   - A part is named, not summarised. A part left unnamed is a part the issue did not weigh.
-2. Let the owner correct the list.
-3. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+1. Read `rules/definition.rules.md` and the related parts of `DEFINITION.md`.
+2. For each part you considered, record its path and one operation.
+   - Join the actual headings and item names with `>`.
+   - Example: `Users can do > issue を管理し実行する > issue-skill`.
+   - Use as many levels as the item needs.
+3. Change a line only if what it defines changes.
+   - For a Unit or Sub, check what a user can do with it.
+   - Use `(kept)` when only the steps, code, or checks change.
+   - Say why the existing definition still holds.
+4. Ask the owner to approve the entries.
+   - Record them in the issue, not in `DEFINITION.md`.
 
-View:
+Operations:
 
 | operation   | the value                  |
 | ----------- | -------------------------- |
@@ -163,16 +180,15 @@ View:
 
 Steps:
 
-1. Run one `research` subagent on this issue to write its `## Affected`.
-2. **If having another issue, move to focus it while subagent running.**
-3. When an affected is reported, run one `proofreader` subagent on that issue.
-   - do NOT need to check the `affected` report. Keep to focus the another issue.
-4. When a proofread is reported, hold it.
+1. Run one `research` subagent to write `## Affected` in the issue file.
+2. Check that `## Affected` is filled in before starting proofreading.
+   - If it is incomplete, have the researcher finish it.
+   - Leave review of its content to `Every issue, together`.
+3. Run one `proofreader` subagent on the same file.
+   - Give it the issue path, not a copy of the text.
+   - Check the file after the proofreader finishes.
 
-Notes:
-
-- The task is in the `Look at the affected` and the `Proofread the issue` sections of `references/tasks.md`.
-- The subagent writes into the issue. Do not reword its affected when the report arrives; `Every issue, together` checks it.
+Use `Look at the affected` and `Proofread the issue` in `references/tasks.md`.
 
 ## Every issue, together
 
