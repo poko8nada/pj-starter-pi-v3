@@ -2,7 +2,7 @@
  * テストが使う settings.json のファクトリ。
  *
  * 一時ディレクトリを作り、settings.json を書いて、そのディレクトリを返す。
- * thinking-scrub、context-precompact、sound-notify のテストが読む共有の品。
+ * thinking-scrub、context-precompact のテストが読む共有の品。
  *
  * 値と文字列を組み立て、一時ファイルを開く。
  * この fixture はテストの中だけで使う。テストの外で読むと、`temp-dir.ts` の `afterEach` が `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。

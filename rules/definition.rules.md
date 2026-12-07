@@ -70,7 +70,7 @@ A Sub is one thing the `Who` can do with a Unit, below the Unit's main function.
 
 - A Unit's name is two or more words joined with hyphens. Two shapes:
   - a thing and its kind: `lefthook-gate`, `issue-skill`, `agent-rules`
-  - an object and its work: `sound-notify`
+  - an object and its work: `thinking-scrub`
 - A bare word is not written: `lint`, `test`, `consult`, `readme`.
 - The tool's name belongs to the `Stack`: `oxlint` is written there, and the Unit is named for what the `Who` uses.
 
