@@ -11,22 +11,32 @@ A feature is usually a dir, and its files follow the concern they serve.
 | the thing                            | where it lives                           |
 | ------------------------------------ | ---------------------------------------- |
 | a file                               | the dir of the concern the feature needs |
-| a test file                          | beside the file it tests                 |
+| a unit test file                     | beside the file it tests                 |
 | a feature's `index`                  | the feature's root                       |
 | a feature whose files are very few   | flat at its root                         |
 | a feature that outgrows its flat set | `dirs`, one per concern                  |
 
 The way in is one: the rest of the project comes in through the feature's `index` at its root.
 
-### Shared with refactoring
+### Reuse and placement
 
-If the your changes result in the creation of shared parts (components, scripts, types, fixtures, or similar items)
+- Look before adding.
+  - Check shared directories and features that handle the same concern.
+  - **Search by behavior, not just by name.**
+- Reuse or extract.
+  - Reuse a shared part as-is if its behavior and assumptions fit.
+  - Extract from a feature only if both features need the same rule or contract and should change together.
+  - Keep feature-specific behavior local. Similar code alone is not enough.
+- Place newly shared parts.
+  1. Use an appropriate shared directory, or create one if it fits the project structure.
+  2. Otherwise, use the consumers' nearest common parent directory.
+  3. Use the project root as a last resort.
+- Recheck when usage changes.
+  - Count consuming features, not references.
+  - If only one feature still uses the part, move it into that feature.
+  - If nothing uses it, remove it.
 
-1. Group them into a single dir, following standard web-app project conventions.
-2. If that is not feasible, consider placing them in a parent dir common to all the dirs that use these shared items.
-3. If that is also not possible, place them directly under the project root.
-
-Notes: If the your change results in an item no longer being shared (i.e., it is referenced by only one entity), **must transition it from a "shared" to a "colocated".**
+For fixture and double placement, see **Test → Fixture or double**.
 
 ## Coding
 
@@ -36,8 +46,8 @@ Notes: If the your change results in an item no longer being shared (i.e., it is
 2. **Avoid storing values that can be derived;** keep the use of hardcoded values to a minimum.
 3. Do not mix pure calculation with side effects in the same function.
 4. Prefer **dependency injection (DI)** or a thin adapter that can be faked.
-5. Refactor and use anything that already exists in the repository or can be shared and used by updating it.
-6. **Tests should always be created, updated, and deleted** at the same time as they are implemented.
+5. Follow **Structure → Reuse and placement** when adding or reusing parts.
+6. **Keep existing tests consistent with the implementation:** update or remove them as part of the same change. Follow the Test rules when adding new tests.
 7. Docs and comments should follow the implementation.
 
 ### Type
@@ -75,7 +85,7 @@ Notes:
 
 ## Test
 
-**Tests written by AI for one's own changes tend to simply mirror the implementation, so do NOT add them unless there is a specific reason to do so.**
+**When adding a test for your own changes, identify an important failure it would catch that existing tests do not. Do not add a test that merely mirrors the implementation.**
 
 ### Basic rules
 
@@ -101,11 +111,9 @@ Notes:
 
 1. Test case
    - Only data transfer and sequencing (including I/O).
-     - **I/O testing for a single unit is performed in root of feature (index.test.ts, etc.)**
-     - Entails multiple completely different features or upstream/downstream components.
-     - Data type mismatches, discrepancies in field names, and issues with invocation order or integration.
-     - When a function with an I/O, it should be tested via an entry-point test file.
-   - They cannot be collocation style, so parent dir of the feature to be integrated or project root.
+   - Data type mismatches, discrepancies in field names, and issues with invocation order or integration.
+   - **Test I/O within a single feature through its entry point, in a test file at the feature root (`index.test.ts`, etc.).**
+   - Place tests that span multiple features in their nearest common parent dir, which may be the project root.
 2. Not to test
    - Items already verified by existing tests (and thus redundant)
    - Senarios that is unlikely to happen, and whose breakage nobody would notice
@@ -156,11 +164,13 @@ As a general rule, use English for docs intended for agents, and Japanese for do
 
 ### Writing
 
-Markdown should always be structured; flat, unstructured prose is a poor approach.
-
-1. Following specific rules if we have in `rules/`
-2. Heading (up to level 4)
-3. Bullet and numbered lists with indentation
-4. Short tables
-5. Code blocks using fence
-6. Only a few bold
+1. Follow any applicable rules in `rules/`.
+2. When editing, preserve the document's structure and formatting unless the change requires otherwise.
+   - Keep heading levels, section order, and list style consistent.
+3. Use the simplest format that fits the content.
+   - Use headings up to level 4 to group related topics.
+   - Keep sentences short, with one instruction per item.
+   - Nest details and exceptions under the rule they qualify.
+   - Use bullets for unordered items and numbered lists for steps or priorities.
+   - Use short tables for consistent mappings and fenced code blocks for code.
+4. Use bold only for instructions readers must not miss, not for headings or list labels.
