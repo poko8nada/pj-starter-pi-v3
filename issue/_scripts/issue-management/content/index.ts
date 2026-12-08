@@ -79,6 +79,9 @@ const TODOS = [1, 2] as const;
 export function scaffold(title: string, priority: Priority, kind: IssueKind = 'normal'): string {
   const upgrade = kind === 'upgrade';
   const marker = upgrade ? UPGRADE_TITLE_SUFFIX : '';
+  const inScopePrompt = upgrade
+    ? '<スコープに対する要件、もしくはアプローチ>'
+    : '<調査結果に基づくアプローチ> [<対応する成果条件の番号>]';
   return `# ${title}:${priority}${marker}
 
 ## Purpose & Description
@@ -104,10 +107,10 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
 
 - In:
   - <kind>:
-    - <スコープに対する要件、もしくはアプローチ>
-    - <スコープに対する要件、もしくはアプローチ>
+    - ${inScopePrompt}
+    - ${inScopePrompt}
   - <kind>:
-    - <スコープに対する要件、もしくはアプローチ>
+    - ${inScopePrompt}
 - Out:
   - <kind>: <Outである理由>
 

@@ -1,8 +1,7 @@
 # Texts handed to subagents
 
 - Give the subagent the task and the issue path.
-- Run it in the tree that holds the issue file.
-- It edits the file directly.
+- Have the subagent edit the named issue file directly when its task calls for an edit.
 - Its report confirms the edit or explains what stopped it.
 
 ## Look outside and inside (a `research` subagent)

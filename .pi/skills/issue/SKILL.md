@@ -55,17 +55,13 @@ Notes: A priority is one of `high`, `mid`, `low`. It is written by scripts in th
 
 Steps:
 
-1. Choose one working tree for the entire flow.
-   - Set up a worktree before `--add` if writing subagents need one.
-   - Give each writing subagent that tree and the issue file's path.
-   - Do not make copies or reconstruct edits from a report.
-2. Choose a `VOO` for each change group.
+1. Choose a `VOO` for each change group.
    - Use one uppercase letter for the verb and two for the object.
-3. Run `--add <VOO> <title> <priority> ...` once per group.
+2. Run `--add <VOO> <title> <priority> ...` once per group in the current working tree.
    - Pass all title and priority pairs for that group.
    - If the prefix is taken, choose a different `VOO`.
    - Do not use `--continue` for normal issues.
-4. Fill `Purpose` and `Description` in each file from the returned paths.
+3. Fill `Purpose` and `Description` in each file from the returned paths.
    - For one issue, use the agreed intent. For a split, use the part agreed for that issue.
    - Keep the summary, `Outcomes`, and `Out of scope` separate. Preserve the conditions and any reference agreed for each outcome.
    - Number outcomes within the issue as `O1`, `O2`, and so on. Keep existing IDs when revising the issue and assign new IDs to new outcomes.
@@ -92,31 +88,21 @@ Its remaining steps may overlap with discussions on the next issue.
 
 ### 1. Scope
 
-#### Derive scope from the agreed outcomes
+Steps:
 
-1. Take the numbered `Outcomes` in order. In chat, use one row per outcome: ID | sourced current state | gap | scope candidates.
-   - Cite the relevant finding in `Research & Trial`. If the outcome names a reference, state where the current and reference behaviors match or differ on the agreed points.
-   - Mark each candidate as `Change`, `Keep`, or `Unknown`. State what must change to close the gap, what must be preserved, or what fact or decision is missing. If no change or requirement is needed, explain why.
-2. Resolve questions that could change what is in or out. Use further research or the approved trial procedure for missing facts. Ask the owner to decide open choices.
-3. Do not add a requirement just because a finding exists. If a choice would change the agreed purpose, an outcome, or an exclusion, use `Reopen Intent` below.
-
-#### Reopen Intent
-
-1. Pause scope approval for each affected issue. Repeat `Intent` for the proposed change only: show the affected `Purpose & Description` text, the reason, and which issues and prior approvals it affects. Wait for the owner's agreement before editing it.
-2. Reopen `Split into issues` only if the change affects the number of issues or how they divide the work. Create any agreed new files through `Make the files`. Do not move or remove an existing issue unless the owner directs it.
-3. Update the affected `Purpose & Description` fields after agreement. Assign a new ID when adding an outcome, including one promoted from `Out of scope`. Do not renumber unchanged outcomes or retag their findings unless the findings apply to a different outcome.
-4. Keep findings and approvals that still apply. Repeat the affected research, trial decision, and scope approvals in their normal order. Run a new trial only if the existing evidence no longer answers a fact that blocks scope, and the owner approves it.
-5. Continue unaffected issues without reopening their approvals. Keep the single final commit for the split in `Every issue, together`.
-
-#### Classify each kind
-
-1. For each kind, apply its question to all candidates. Mark `Yes / In` if at least one candidate answers Yes and name its outcome ID. Otherwise mark `No / Out` and say why. A No for one candidate does not override a Yes for another.
-2. If a question reveals a missed risk or constraint, add it to the relevant outcome's candidates and classify again. If it changes the agreed purpose, an outcome, or an exclusion, use `Reopen Intent`.
-3. Show the outcome mapping and one row per kind in chat: kind | Yes or No | reason and supporting outcome IDs for Yes | In or Out. Refer to the first table instead of restating the candidate.
-4. Ask the owner whether each answer addresses its question.
-   - Do not ask for approval until each outcome has a candidate or a reason no change is needed, and no unanswered question could change what is in or out.
-   - Correct the answers or classifications as needed.
-   - Wait for approval of the classification before writing `## Scope`.
+1. Answer each question in the table for the agreed `Purpose & Description`.
+   - Base each answer on the findings in `Research & Trial`.
+   - If the agreed purpose or description changes, update `Purpose & Description`.
+2. Show one row per kind in chat: `Kind | In or Out | Reason`.
+3. Get the owner's approval of the `In` and `Out` decisions.
+4. Write `## Scope` in the issue after approval.
+   - List each kind once.
+   - For each `In` kind, write approaches **based on the findings in `Research & Trial`.**
+     - Describe what to do without specifying code.
+     - **End each approach with the IDs of the outcomes it addresses,** such as `[O1, O2]`.
+   - For each `Out` kind, give the reason.
+5. Check that the approaches together satisfy every numbered outcome.
+6. Get the owner's approval of the written scope before Feature Acceptance.
 
 Questions:
 
@@ -136,19 +122,6 @@ Questions:
 | observability       | Do the records or signals the product leave change? (logs, metrics, audit records) For audit-related only.                                       |
 | release             | Does it affect how the change is published, distributed, or applied, or how it can be rolled back?                                               |
 | other               | Is there a concern that none of the above covers?                                                                                                |
-
-#### Agree on the scope for this issue
-
-1. Draft `## Scope` in the issue.
-   - List each kind once.
-   - For each `In` kind, write the requirements or approaches from the agreed candidates. Refer to the outcome IDs and keep the conditions that distinguish the agreed outcome from a partial change.
-   - A requirement says what must hold.
-   - An approach says how the change works, without specifying code.
-   - For each `Out` kind, give the reason.
-2. Review the draft with the owner, kind by kind.
-   - Write agreed changes into the issue.
-   - If a classification changes, confirm the new answer to its question.
-3. Get separate approval of the written scope before Feature Acceptance.
 
 ### 2. Feature acceptance
 
