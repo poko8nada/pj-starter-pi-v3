@@ -16,13 +16,12 @@ import {
 } from '@earendil-works/pi-tui';
 import {
   getMarkdownTheme,
-  keyText,
   type MessageRenderer,
   type MessageRenderOptions,
   type Theme,
 } from '@earendil-works/pi-coding-agent';
 
-/** レンダラーが受け取るメッセージ。公開された口から `CustomMessage<unknown>` と同じ型を取る */
+/** レンダラーが受け取るメッセージ。公開型 `MessageRenderer` の第1引数から取得する */
 export type NoticeMessage = Parameters<MessageRenderer>[0];
 
 /** 描画に使う色。`Theme` の `fg` と `bg` だけを使う */
@@ -154,9 +153,9 @@ function noticeView(
   opened: NoticeOpenState,
 ): Component {
   return {
-    render(width: number): string[] {
+    render(width: number): readonly string[] {
       const expanded = options.expanded || opened.isOpened(message.timestamp);
-      const line = noticeLine(noticeParts(message.details), keyText('app.tools.expand'));
+      const line = noticeLine(noticeParts(message.details), options.keyText('app.tools.expand'));
       const box = new Box(options.outputPad, 1, (text) => paint.bg('customMessageBg', text));
       box.addChild(new Text(paint.fg('customMessageText', line), 0, 0));
       if (expanded) {

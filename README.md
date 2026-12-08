@@ -1,6 +1,6 @@
 # Harness-included starter
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-7.0.2-3178C6)](https://www.typescriptlang.org/) [![Node](https://img.shields.io/badge/Node-24-339933)](https://nodejs.org/) [![pnpm](https://img.shields.io/badge/pnpm-12.21.0-F69220)](https://pnpm.io/) [![pi](https://img.shields.io/badge/pi-1.4.0-7C3AED)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0.2-3178C6)](https://www.typescriptlang.org/) [![Node](https://img.shields.io/badge/Node-24-339933)](https://nodejs.org/) [![pnpm](https://img.shields.io/badge/pnpm-12.21.0-F69220)](https://pnpm.io/) [![pi](https://img.shields.io/badge/pi-1.8.0-7C3AED)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
 A starter where a project and its **agent harness** are in place from the start. This starter already has the checks, the commit gates, the agent rules and the issue mechanism at the moment you clone it.
 

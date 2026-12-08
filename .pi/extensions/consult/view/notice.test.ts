@@ -5,8 +5,12 @@
  * 開閉の状態はレンダラーごとに作る（モジュールで共有しない）。
  */
 
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { initTheme } from '@earendil-works/pi-coding-agent';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  initTheme,
+  type MessageRenderer,
+  type MessageRenderOptions,
+} from '@earendil-works/pi-coding-agent';
 import type { MouseRegion, TuiMouseButton, TuiMouseEvent } from '@earendil-works/pi-tui';
 import {
   createOpenState,
@@ -19,14 +23,6 @@ import {
   type NoticePaint,
   type NoticeRegistry,
 } from './notice.ts';
-import type { MessageRenderer } from '@earendil-works/pi-coding-agent';
-
-// キーが未設定の環境では `keyText` が空文字を返すため、案内の配線を確かめられるよう固定する
-vi.mock('@earendil-works/pi-coding-agent', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, keyText: () => 'ctrl+o' };
-});
-
 /** 色を付けないテーマ。表示は `fg` と `bg` だけを使う */
 const plainTheme: NoticePaint = {
   fg: (_color, text) => text,
@@ -52,6 +48,15 @@ function aMessage(detailsOf: unknown, timestamp: number, content = '本文です
     display: true,
     details: detailsOf,
     timestamp,
+  };
+}
+
+function aOptions(expanded: boolean, expandKey = 'ctrl+o'): MessageRenderOptions {
+  return {
+    expanded,
+    outputPad: 1,
+    keyText: (keybinding) => (keybinding === 'app.tools.expand' ? expandKey : ''),
+    keyHint: () => '',
   };
 }
 
@@ -115,12 +120,7 @@ describe('noticeLine', () => {
 
 describe('renderNotice', () => {
   it('(happy) 展開している → turns・spend・files と本文を描画する', () => {
-    const view = renderNotice(
-      aMessage(details, 1),
-      { expanded: true, outputPad: 1 },
-      plainTheme,
-      aState(),
-    );
+    const view = renderNotice(aMessage(details, 1), aOptions(true), plainTheme, aState());
     const text = drawn(view);
     expect(text).toContain('turns: 21');
     expect(text).toContain('spend: 0.0111 usd');
@@ -129,22 +129,17 @@ describe('renderNotice', () => {
   });
 
   it('(happy) 折りたたんでいる → 案内を添えた1行だけを描画する', () => {
-    const view = renderNotice(
-      aMessage(details, 2),
-      { expanded: false, outputPad: 1 },
-      plainTheme,
-      aState(),
-    );
+    const view = renderNotice(aMessage(details, 2), aOptions(false, 'alt+o'), plainTheme, aState());
     const lines = view.render(78).filter((line) => line.trim() !== '');
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('[consult] consult-1 — code / done (ctrl+o かクリックで展開)');
+    expect(lines[0]).toContain('[consult] consult-1 — code / done (alt+o かクリックで展開)');
   });
 
   it('(happy) 本文が文字の塊の配列 → 本文を描画する', () => {
     const message = aMessage(details, 21);
     const view = renderNotice(
       { ...message, content: [{ type: 'text', text: '本文です' }] },
-      { expanded: true, outputPad: 1 },
+      aOptions(true),
       plainTheme,
       aState(),
     );
@@ -154,7 +149,7 @@ describe('renderNotice', () => {
   it('(empty) files が空 → files: (none) を描画する', () => {
     const view = renderNotice(
       aMessage({ turns: 3, spend: '0.0001 usd', files: [] }, 23),
-      { expanded: true, outputPad: 1 },
+      aOptions(true),
       plainTheme,
       aState(),
     );
@@ -162,12 +157,7 @@ describe('renderNotice', () => {
   });
 
   it('(happy) 折りたたみを左クリックし、もう一度押す → 開いて閉じる', () => {
-    const view = renderNotice(
-      aMessage(details, 11),
-      { expanded: false, outputPad: 1 },
-      plainTheme,
-      aState(),
-    );
+    const view = renderNotice(aMessage(details, 11), aOptions(false), plainTheme, aState());
     expect(drawn(view)).not.toContain('本文です');
     view.handleMouse(aClick());
     expect(drawn(view)).toContain('本文です');
@@ -177,18 +167,8 @@ describe('renderNotice', () => {
 
   it('(boundary) 時刻の違う2件のうち1件をクリックする → 開くのはその1件だけになる', () => {
     const opened = aState();
-    const first = renderNotice(
-      aMessage(details, 15),
-      { expanded: false, outputPad: 1 },
-      plainTheme,
-      opened,
-    );
-    const second = renderNotice(
-      aMessage(details, 16),
-      { expanded: false, outputPad: 1 },
-      plainTheme,
-      opened,
-    );
+    const first = renderNotice(aMessage(details, 15), aOptions(false), plainTheme, opened);
+    const second = renderNotice(aMessage(details, 16), aOptions(false), plainTheme, opened);
     first.handleMouse(aClick());
     expect(drawn(first)).toContain('本文です');
     expect(drawn(second)).not.toContain('本文です');

@@ -51,11 +51,12 @@ function fakePi(): FakePi {
           stderr: '',
           code: checkIgnoreCode,
           killed: false,
+          truncated: false,
         });
       }
       const script = args[1] ?? '';
       const result = overrides.get(script) ?? defaultPnpm;
-      return Promise.resolve({ ...result, killed: false });
+      return Promise.resolve({ ...result, killed: false, truncated: false });
     },
   };
   return {
