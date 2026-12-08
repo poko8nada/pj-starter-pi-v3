@@ -7,25 +7,23 @@
 
 ## Look outside and inside (a `research` subagent)
 
-When an issue is made and its purpose is written.
+When `Purpose & Description` has the agreed outcomes and exclusions.
 
 ```text
-Answer one question for one issue, and nothing else: what should this change rest on?
+Read `Purpose & Description` in the named issue. Research each numbered item under `Outcomes`.
 
-Edit the issue file directly.
-Write only `Outside` and `Inside` under `### Research & Trial`.
-Leave `Trial` unchanged.
+Edit only `Outside` and `Inside` under `### Research & Trial`. Leave `Trial` unchanged.
 
-1. `Outside` — the official source of the thing the issue touches, and the way it is done where it is already done.
-2. `Inside` — how the code is now, and whether the same work is already there.
-3. One line is one concern, and the fact comes first. The source follows it as child's bullet, in the bracket the part's heading gives.
-   - A fact nobody can find is a fact too: write it, and say what it is holding up.
-4. Do not edit any other part of the issue.
+1. For each outcome, find how the product works now. If the outcome names a reference, also find how the reference works on the points that must match or may differ. Report the matches and differences that the sources support.
+2. Write facts about this repository in `Inside`. Write facts about the world outside it in `Outside`, using official sources where available. If there is no outside fact needed, say so rather than inventing one.
+3. Write one fact per bullet. End it with the relevant outcome IDs (for example, `[O1, O2]`), then put its source in a child bullet. Record a shared fact once.
+4. If an outcome or a comparison point cannot be established, state what could not be confirmed, what was checked, and what question remains. Include its outcome ID. Do not treat an unknown as a match or a difference.
+5. If a fact shows that an exclusion may prevent an outcome, quote the relevant `Out of scope` text in the finding and include the affected outcome ID. Do not turn the exclusion into a new outcome.
+6. Do not propose scope or change any other part of the issue.
 ```
 
-- The agent puts the issue's path and its purpose in the task.
-- The subagent writes into the issue. The agent reads what it wrote.
-- A fact about the product's own code goes in `Inside`. A fact about the world outside goes in `Outside`.
+- The agent gives the subagent the issue path. The issue file is the source of the agreed outcomes and references.
+- The subagent writes into the issue. The agent checks that each outcome ID has a finding or an explicit unknown.
 
 ## Try it (a `trial` subagent)
 

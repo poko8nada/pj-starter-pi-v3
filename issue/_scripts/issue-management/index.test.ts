@@ -74,6 +74,17 @@ describe('入口', () => {
     expect(read(root, '261130_CIM_02').split('\n')[0]).toBe('# 規則の更新:low');
   });
 
+  it('(happy) 通常 issue を作成 → 達成条件と対象外を Description の下に分けて書ける', () => {
+    const root = tempDir('issue-');
+
+    call(root, ['--add', 'CIM', '題名', 'mid']);
+
+    const body = read(root, '261130_CIM_01');
+    expect(body).toMatch(
+      /^## Purpose & Description\n\n- Purpose: [^\n]+\n- Description: [^\n]+\n  - Outcomes:\n    - O1: [^\n]+\n  - Out of scope: [^\n]+\n\n### Research & Trial$/m,
+    );
+  });
+
   it('(error) archive に同じ接頭辞の 02 だけがある → 一式を作成しない', () => {
     const root = issueRoot([['archive', '261130_CIM_02']]);
     write(root, '261130_CIM_02', '既存の本文');

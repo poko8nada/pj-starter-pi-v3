@@ -73,10 +73,11 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
 
 ## Purpose & Description
 
-- Purpose: <目的>
+- Purpose: <誰のどんな問題を解決するか、なぜ必要か>
 - Description: <変更の概要>
-  - 対象: <変更に含めること>
-  - 対象外: <変更に含めないこと>
+  - Outcomes:
+    - O1: <変更後に成り立つこと。比較する場合は、比較元・揃える点・異なってよい点も記入する>
+  - Out of scope: <変えないこと、別途扱うこと、またはなし>
 
 ### Research & Trial
 

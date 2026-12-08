@@ -24,11 +24,13 @@ Steps:
 
 1. Read what the owner names, and the code it touches, to grab the context.
    - The intent is the only measure of what follows.
-2. Explain the purpose, what may change, and what stays out.
-   - Use this boundary to fill `Purpose & Description` later.
-   - Leave the kind-by-kind decisions to `Scope`.
-3. Let the owner correct it.
-4. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+2. Show the owner a draft of `Purpose & Description` in chat.
+   - `Purpose`: Say who is affected, what problem or need they have, and why it matters.
+   - `Description`: Give a short summary. Under `Outcomes`, state what must be true after the change. Use one item per outcome the owner can accept or reject separately.
+   - Under `Out of scope`, state what must stay unchanged or be handled separately. Leave implementation and kind-by-kind decisions to `Scope`.
+3. For each outcome, ask what incomplete change could still satisfy the wording. If one could pass, add the condition it would miss to that outcome.
+   - When an outcome must match or follow something, record the reference, what must match, and what may differ under that outcome. Leave the detailed comparison to pre-research.
+4. Ask the owner to correct the draft. Stop here until they agree to proceed.
 
 Notes: Do not write the issue yet. The split comes next.
 
@@ -41,7 +43,8 @@ Steps:
    - the same change across features or Units that are loosely coupled
    - a change to features or Units that are tightly coupled: one has an upstream or a downstream of the other, and the effect reaches both
 2. Otherwise, propose a split.
-3. Give each issue a title, a priority, a purpose, and its relation to the intent.
+3. Give each issue a title, a priority, and its part of the agreed purpose, outcomes, and exclusions.
+   - Account for every agreed outcome across the split. If an outcome is shared, say what each issue contributes.
    - A ROADMAP item's priority follows `ROADMAP.md`. If not, you propose it.
 4. Let the owner correct the split.
 5. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
@@ -63,16 +66,16 @@ Steps:
    - If the prefix is taken, choose a different `VOO`.
    - Do not use `--continue` for normal issues.
 4. Fill `Purpose` and `Description` in each file from the returned paths.
-   - Start the description with a short summary.
-   - Use child bullets for what is in and out, when needed.
+   - For one issue, use the agreed intent. For a split, use the part agreed for that issue.
+   - Keep the summary, `Outcomes`, and `Out of scope` separate. Preserve the conditions and any reference agreed for each outcome.
+   - Number outcomes within the issue as `O1`, `O2`, and so on. Keep existing IDs when revising the issue and assign new IDs to new outcomes.
 
 ### 4. Pre-research
 
 Steps:
 
-1. Run one `research` subagent per issue, in parallel.
-   - Each writes `Outside` and `Inside` under `### Research & Trial`.
-2. Read each issue file to check that the findings are there.
+1. Run one `research` subagent per issue, in parallel. Use `Look outside and inside` in `references/tasks.md`.
+2. Check that `Outside` and `Inside` together cover each outcome ID with sourced facts or an explicit unknown. Have the researcher fill any gaps.
 3. Run a trial only if a fact blocks the scope.
    - Ask the owner before running it.
    - Run `trial` in a separate worktree.
@@ -89,11 +92,29 @@ Its remaining steps may overlap with discussions on the next issue.
 
 ### 1. Scope
 
+#### Derive scope from the agreed outcomes
+
+1. Take the numbered `Outcomes` in order. In chat, use one row per outcome: ID | sourced current state | gap | scope candidates.
+   - Cite the relevant finding in `Research & Trial`. If the outcome names a reference, state where the current and reference behaviors match or differ on the agreed points.
+   - Mark each candidate as `Change`, `Keep`, or `Unknown`. State what must change to close the gap, what must be preserved, or what fact or decision is missing. If no change or requirement is needed, explain why.
+2. Resolve questions that could change what is in or out. Use further research or the approved trial procedure for missing facts. Ask the owner to decide open choices.
+3. Do not add a requirement just because a finding exists. If a choice would change the agreed purpose, an outcome, or an exclusion, use `Reopen Intent` below.
+
+#### Reopen Intent
+
+1. Pause scope approval for each affected issue. Repeat `Intent` for the proposed change only: show the affected `Purpose & Description` text, the reason, and which issues and prior approvals it affects. Wait for the owner's agreement before editing it.
+2. Reopen `Split into issues` only if the change affects the number of issues or how they divide the work. Create any agreed new files through `Make the files`. Do not move or remove an existing issue unless the owner directs it.
+3. Update the affected `Purpose & Description` fields after agreement. Assign a new ID when adding an outcome, including one promoted from `Out of scope`. Do not renumber unchanged outcomes or retag their findings unless the findings apply to a different outcome.
+4. Keep findings and approvals that still apply. Repeat the affected research, trial decision, and scope approvals in their normal order. Run a new trial only if the existing evidence no longer answers a fact that blocks scope, and the owner approves it.
+5. Continue unaffected issues without reopening their approvals. Keep the single final commit for the split in `Every issue, together`.
+
 #### Classify each kind
 
-1. Answer every question below using the issue's purpose and research.
-2. Show one row per kind in chat: kind, Yes or No, reason, and `In` or `Out`.
-3. Ask the owner whether each answer addresses its question.
+1. For each kind, apply its question to all candidates. Mark `Yes / In` if at least one candidate answers Yes and name its outcome ID. Otherwise mark `No / Out` and say why. A No for one candidate does not override a Yes for another.
+2. If a question reveals a missed risk or constraint, add it to the relevant outcome's candidates and classify again. If it changes the agreed purpose, an outcome, or an exclusion, use `Reopen Intent`.
+3. Show the outcome mapping and one row per kind in chat: kind | Yes or No | reason and supporting outcome IDs for Yes | In or Out. Refer to the first table instead of restating the candidate.
+4. Ask the owner whether each answer addresses its question.
+   - Do not ask for approval until each outcome has a candidate or a reason no change is needed, and no unanswered question could change what is in or out.
    - Correct the answers or classifications as needed.
    - Wait for approval of the classification before writing `## Scope`.
 
@@ -120,7 +141,7 @@ Questions:
 
 1. Draft `## Scope` in the issue.
    - List each kind once.
-   - For each `In` kind, write a requirement or an approach.
+   - For each `In` kind, write the requirements or approaches from the agreed candidates. Refer to the outcome IDs and keep the conditions that distinguish the agreed outcome from a partial change.
    - A requirement says what must hold.
    - An approach says how the change works, without specifying code.
    - For each `Out` kind, give the reason.

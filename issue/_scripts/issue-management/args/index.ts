@@ -38,6 +38,7 @@ With --continue, a used prefix starts at the next number instead.
 
 --add writes each issue's scaffold:
 Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, and Affected.
+Description includes numbered Outcomes and Out of scope.
 With --upgrade, it writes an upgrade issue instead: a kind marker, Target & Decisions, and Changes & Verification.
 
 For normal issues, --set wip adds two parts, right after the title:
