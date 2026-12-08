@@ -204,13 +204,13 @@ importers:
   .pi:
     devDependencies:
       '@earendil-works/pi-coding-agent':
-        specifier: ^1.4.0
+        specifier: ^1.8.0
         version: 1.8.0(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1)(ws@8.23.1)
       '@earendil-works/pi-tui':
-        specifier: ^1.4.0
+        specifier: ^1.8.0
         version: 1.8.0
       typebox:
-        specifier: '*'
+        specifier: ^1.4.8
         version: 1.4.8
 
 packages:
