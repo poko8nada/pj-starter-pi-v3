@@ -7,6 +7,8 @@ description: Use when the owner asks to update dependencies or resume a held upd
 
 _The goal of this skill is to agree on, apply, audit, and confirm a dependency update._
 
+When the goal is to track newer releases of a direct dependency, raise the declaration to the version the owner approves and record the resulting resolution in the lockfile. Adapt the implementation to that version, including any breaking changes. Keep the declaration unchanged only when the owner has agreed to a lockfile-only update.
+
 Use one dedicated UDE. Follow the current steps of the named normal stage within this skill, not by invoking another skill. The normal rules that exclude UDEs from issue selection do not apply here. Get separate agreement before omitting or changing any other normal step.
 
 ## script
@@ -62,10 +64,10 @@ Steps:
 
 1. Ask separately whether to run the optional patch and EOL check. Run [Check the ground](references/tasks.md#check-the-ground) only with explicit consent. Record the response in `Update Candidates`.
 2. Discover candidates without applying updates to the main worktree. Use [Collect candidates](references/report.md#collect-candidates) to inspect the declarations, lockfile, and registry metadata.
-3. Use [Look one update unit up](references/tasks.md#look-one-update-unit-up) for candidates inside and outside the declared range. Record the results in `Research & Trial` and `Update Candidates`.
-4. Determine whether a trial is needed using [Decide whether to try](references/report.md#decide-whether-to-try). Explain the trial's question, versions, method, and expected result. Wait for approval before starting it.
+3. Use [Look one update unit up](references/tasks.md#look-one-update-unit-up) for candidates inside and outside the declared range. Propose the declaration and exact resolution for each candidate. Record the results in `Research & Trial` and `Update Candidates`.
+4. Determine whether a trial is needed using [Decide whether to try](references/report.md#decide-whether-to-try). Explain the trial's question, proposed declarations, exact versions, method, and expected result. Wait for approval before starting it.
 5. Run any approved [trial](references/tasks.md#try-the-update-in-a-worktree) in a separate worktree. Record its evidence before removing it.
-6. Present the [candidate report](references/report.md). Wait for the owner to select the units and their order. Record separate decisions on the versions to resolve and the ranges to declare.
+6. Present the [candidate report](references/report.md). Have the owner select the units, order, and exact versions to adopt. Confirm separately how each approved version is declared.
 
 Notes:
 
@@ -114,7 +116,7 @@ Steps:
 1. Record the verified starting point. Check the versions, declarations, policy, toolchain, and local changes against the approved plan.
 2. Apply the unit as described in [Application](references/report.md#application). Use the same unit and method as the trial. Do not substitute `latest` for an agreed version.
 3. Inspect the actual declarations and lockfile in both workspaces. Check the reach of transitive changes. Stop if the result differs from the agreement.
-4. Make the compatibility corrections needed for the affected behavior. Run the applicable checks. Record the actual paths, resolutions, results, and remaining gaps in `Update Execution` for this Todo.
+4. Adapt the implementation to the approved versions while preserving the agreed behavior. Run the applicable checks. Record the actual paths, declarations, resolutions, results, and remaining gaps in `Update Execution` for this Todo.
 5. If the Todo is marked `_w/owner_`, show progress and wait for direction during the work.
 6. Follow the normal `Unplanned`, `Findings`, and `OutOfScope` steps. For out-of-scope work, stop and ask before continuing.
 7. Show the diff and results before committing. Wait for approval of this Todo. Commit it and record its short hash.

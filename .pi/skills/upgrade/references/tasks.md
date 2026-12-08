@@ -35,15 +35,15 @@ Give it the installed and candidate versions, manifests, lockfile, workspace pol
 
 ## Try the update in a worktree
 
-Give it the verified baseline, exact candidates, approved unit, expected declarations, and the intended application method. Ask the owner before allowing shared-store writes.
+Give it the verified baseline, the unit approved for trial, the proposed declarations, the exact versions to resolve, and the intended application method. Ask the owner before allowing shared-store writes.
 
 ```text
 1. Install the baseline with the frozen lockfile.
 2. Run the baseline checks and behavior needed for comparison.
-3. Apply only the named unit. Stop on a difference from the agreed trial.
-4. Compare the checks and behavior using the same conditions.
+3. Apply only the named unit with the proposed declarations and exact versions. Stop on a difference from the agreed trial.
+4. Find any compatibility changes needed to preserve the agreed behavior. Compare the checks and behavior against the baseline.
 5. Report pre-existing failures, incompatibility, incomplete work, and verified results separately.
-6. Return the commands, resulting versions, diff, and limitations. Do not commit.
+6. Return the commands, resulting declarations and resolutions, compatibility changes, diff, and limitations. Do not commit.
 ```
 
 - Try later units against the verified predecessor they will actually use.
