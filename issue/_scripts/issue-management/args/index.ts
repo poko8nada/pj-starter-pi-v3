@@ -39,9 +39,9 @@ With --continue, a used prefix starts at the next number instead.
 --add writes each issue's scaffold:
 Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, and Affected.
 Description includes numbered Outcomes and Out of scope.
-With --upgrade, it writes an upgrade issue instead: a kind marker, Target & Decisions, and Changes & Verification.
+With --upgrade, the same scaffold also includes the upgrade marker and Update Candidates.
 
-For normal issues, --set wip adds two parts, right after the title:
+--set wip adds two parts, right after the title (and marker, when present):
 Files, made from the issue's Affected, and Todos.
 A Path in Affected that is still a placeholder is an error, since Files would carry it.
 
@@ -51,8 +51,9 @@ The types come from the badges in Files: A always, and B, C or D when a changed 
 A block's first viewpoint carries two lines, so that a viewpoint can hold more than one finding.
 The Review ends with the Confirmation: the verification and the findings.
 
-For upgrade issues, --set wip adds no headings and --set in_review adds Review & Audit.
-Use the same --set command for both kinds.
+For upgrade issues, --set wip also adds Update Execution, --set in_review adds Audit,
+and --set pending adds a place for hold and resume records. Use the same --set command for both kinds.
+The upgrade skill checks and records approvals; the CLI does not infer them from the body.
 
 A part that is already there is not added again, and a move never removes one.
 `;

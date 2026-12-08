@@ -1,32 +1,51 @@
 /**
- * upgrade 専用 issue の種別と本文を扱う。
+ * upgrade 専用 issue の種別と記録欄を扱う。
  */
 
-import type { Priority } from '../types.ts';
 import { hasHeading } from './heading.ts';
 
 /** タイトル直後に置く種別マーカー。本文中の引用は種別として扱わない。 */
-const MARKER = '<!-- issue-kind: upgrade -->';
+export const UPGRADE_MARKER = '<!-- issue-kind: upgrade -->';
 
-/** レビューと監査の記録を置く見出し */
-const UPGRADE_REVIEW = '## Review & Audit';
+/** 候補と採用判断を調査の一部として残す欄。 */
+export const UPGRADE_RESEARCH = `### Update Candidates
 
-/**
- * upgrade 専用 issue の初期本文を作る。
- * @param title issue のタイトル
- * @param priority 優先度
- * @returns 専用の本文
- */
-export function scaffoldUpgrade(title: string, priority: Priority): string {
-  return `# ${title}:${priority}
+- Target: <対象と対象外のワークスペース、依存、判断の根拠>
+- Ground: <任意確認の承認と結果、または未実施の理由>
+- Update unit: <候補の ID と一緒に更新する依存、組み合わせの理由>
+  - Versions: <宣言範囲・現在の解決値・候補・変更後の宣言範囲>
+  - Eligibility: <公開日・採用条件・Node / pnpm / peer の互換性と出典>
+  - Impact: <範囲内外・上流の変更・到達経路・影響する Unit・守る挙動・出典>
+  - Trial: <要否・更新前の基準と試行条件・結果・残る不明点>
+  - Decision: <採用・見送り・追加調査、順序、理由、オーナーの確認>`;
 
-${MARKER}
+const EXECUTION = `## Update Execution
 
-## Target & Decisions
+### Todo <番号>
 
-## Changes & Verification
-`;
-}
+- Baseline: <検証済みコミット、対象、基準となる解決値と挙動>
+- Changes: <実際の変更パス、宣言範囲と解決値、対象外への影響>
+- Verification: <対象コミットまたは差分、コマンド・機能と結果、未確認の範囲>
+- Decision: <変更や復元の理由、オーナーの確認と対応するコミット>`;
+
+const AUDIT = `## Audit
+
+- Run: <対象コミット、監査範囲、コマンド・出力・終了コード、完了または実行失敗>
+- Advisory: <識別子、深刻度、対象パッケージ、依存経路、出典>
+  - Status: <検出・修正済み・承認済み例外・未承認>
+  - Decision: <選んだ対応、修正を許可された範囲、根拠とオーナーの判断>
+  - Verification: <再監査・差分と検証結果、対応するコミット>
+  - Reassessment: <例外の再評価時期・条件・担当、または対象外>`;
+
+const PENDING = `## Pending
+
+### Hold 1
+
+- Reason: <保留理由と未解決事項>
+- Previous stage: <保留前の状態と手順、再開先>
+- Baseline: <最後の検証済みコミット、対象と復元の結果>
+- Resume condition: <再開に必要な条件と次の作業>
+- Revalidation: <再開時に変わった条件、やり直す調査・検証・合意、結果>`;
 
 /**
  * タイトル直後のマーカーから upgrade 専用 issue か判別する。
@@ -35,17 +54,43 @@ ${MARKER}
  */
 export function isUpgradeIssue(body: string): boolean {
   const [title, blank, marker] = body.split(/\r?\n/, 3);
-  return title.startsWith('# ') && blank === '' && marker === MARKER;
+  return title.startsWith('# ') && blank === '' && marker === UPGRADE_MARKER;
 }
 
 /**
- * レビューと監査の記録欄を末尾に追加する。
+ * 作業の実績欄を追加する。
  * @param body issue の本文
- * @returns 記録欄を追加した本文。すでにあれば変更しない
+ * @returns 既存の記録を保った本文
  */
-export function addUpgradeReview(body: string): string {
-  if (hasHeading(body, UPGRADE_REVIEW)) {
-    return body;
-  }
-  return `${body.trimEnd()}\n\n${UPGRADE_REVIEW}\n`;
+export function addUpgradeExecution(body: string): string {
+  return appendSection(body, EXECUTION);
+}
+
+/**
+ * 通常のレビューとは別に監査欄を追加する。
+ * @param body issue の本文
+ * @returns 既存の記録を保った本文
+ */
+export function addUpgradeAudit(body: string): string {
+  return appendSection(body, AUDIT);
+}
+
+/**
+ * 最初の保留の記入欄を追加する。再度保留するときは既存の記録の後に追記する。
+ * @param body issue の本文
+ * @returns 既存の記録を保った本文
+ */
+export function addUpgradePending(body: string): string {
+  return appendSection(body, PENDING);
+}
+
+/**
+ * まだ存在しない記録欄を本文の末尾に追加する。
+ * @param body issue の本文
+ * @param section 見出しから始まる記録欄
+ * @returns 既存の記録を保った本文
+ */
+function appendSection(body: string, section: string): string {
+  const heading = section.split('\n', 1)[0];
+  return hasHeading(body, heading) ? body : `${body.trimEnd()}\n\n${section}\n`;
 }

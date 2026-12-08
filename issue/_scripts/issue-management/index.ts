@@ -7,17 +7,29 @@
  * 追加する本文は移動前に作り、移動できない場合は書き込まない。
  */
 
+import { basename, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse, USAGE, type Command } from './args/index.ts';
-import { addReview, addUpgradeReview, addWip, isUpgradeIssue, scaffold } from './content/index.ts';
+import {
+  addReview,
+  addUpgradeAudit,
+  addUpgradeExecution,
+  addUpgradePending,
+  addWip,
+  isUpgradeIssue,
+  scaffold,
+} from './content/index.ts';
 import { assignNames, formatDate, type DateStamp, type IssueName } from './name/index.ts';
 import {
+  canMove,
   create,
   list,
+  locate,
   move,
   read,
   remove as removeIssue,
   ROOT,
+  stateOf,
   write,
   type State,
 } from './store/index.ts';
@@ -74,6 +86,14 @@ function add(root: string, command: Extract<Command, { kind: 'add' }>, today: Da
  * @returns 表示する 1 行
  */
 function set(root: string, name: IssueName, state: State): string {
+  const path = locate(root, name);
+  if (path === null) {
+    throw new Error(`no such issue: ${name}`);
+  }
+  const from = stateOf(basename(dirname(path)));
+  if (from === null || !canMove(from, state)) {
+    throw new Error(`cannot move ${from} to ${state}: ${name}`);
+  }
   const body = read(root, name);
   const next = withHeadings(body, state);
   move(root, name, state);
@@ -101,14 +121,17 @@ function drop(root: string, name: IssueName): string {
  * @returns 見出しを足した本文
  */
 function withHeadings(body: string, state: State): string {
-  if (isUpgradeIssue(body)) {
-    return state === 'in_review' ? addUpgradeReview(body) : body;
-  }
+  const upgrade = isUpgradeIssue(body);
   if (state === 'wip') {
-    return addWip(body);
+    const work = addWip(body);
+    return upgrade ? addUpgradeExecution(work) : work;
   }
   if (state === 'in_review') {
-    return addReview(body);
+    const review = addReview(body);
+    return upgrade ? addUpgradeAudit(review) : review;
+  }
+  if (state === 'pending' && upgrade) {
+    return addUpgradePending(body);
   }
   return body;
 }

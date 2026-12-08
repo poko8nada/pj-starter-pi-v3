@@ -206,7 +206,7 @@ function seededUpgrade(root: string): string {
 }
 
 describe('upgrade 専用 issue', () => {
-  it('(happy) 同日に依存更新の欠番がある → 最大連番の次で作り専用形式を保つ', () => {
+  it('(happy) 同日に依存更新の欠番がある → 次の連番で作り、各段階の記録を保つ', () => {
     const root = issueRoot([
       ['done', '261130_UDE_01'],
       ['archive', '261130_UDE_03'],
@@ -217,33 +217,53 @@ describe('upgrade 専用 issue', () => {
 
     expect(message).toBe(`created: ${join(root, '01not_yet', `${name}.md`)}`);
     const initial = read(root, name);
-    expect(locate(root, name)).toBe(join(root, '01not_yet', `${name}.md`));
-    expect(initial.trimEnd()).toBe(
-      [
-        '# 依存更新:mid',
-        '',
-        '<!-- issue-kind: upgrade -->',
-        '',
-        '## Target & Decisions',
-        '',
-        '## Changes & Verification',
-      ].join('\n'),
+    const marker = '<!-- issue-kind: upgrade -->';
+    expect(initial).toMatch(
+      /^# 依存更新:mid\n\n<!-- issue-kind: upgrade -->\n\n## Purpose & Description/,
     );
+    expect(initial).toMatch(/^### Update Candidates[\s\S]*?- Decision: .+\n\n## Scope/m);
+    const decision = '- Target: harness のみ';
+    write(root, name, withPath(initial, 'src/a.ts').replace(/^- Target: .+$/m, decision));
 
     call(root, ['--set', 'wip', name]);
+    const work = read(root, name);
     expect(locate(root, name)).toBe(join(root, '10wip', `${name}.md`));
-    expect(read(root, name)).toBe(initial);
+    expect(work.split('\n')[2]).toBe(marker);
+    expect(work).toMatch(/^## Files\n\n```text\nsrc\/\n  a\.ts\n```\n\n## Todos/m);
+    const execution = '- Baseline: 更新前の検証済みコミット';
+    write(
+      root,
+      name,
+      work.replace('  a.ts\n', '  a.ts  update\n').replace(/^- Baseline: .+$/m, execution),
+    );
 
-    const decisions = `${initial}\n- 適用済み: example-lib\n`;
-    write(root, name, decisions);
     call(root, ['--set', 'in_review', name]);
+    const review = read(root, name);
     expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
-    const reviewed = `${decisions}\n## Review & Audit\n`;
-    expect(read(root, name)).toBe(reviewed);
+    expect(review.split('\n')[2]).toBe(marker);
+    expect(review).toMatch(
+      /^## Review\n\n### A\. Structure[\s\S]+### B\. Coding and code comments/m,
+    );
+    expect(review.match(/^#### Round /gm)).toHaveLength(4);
+    expect(review).toMatch(
+      /^### Confirmation\n[\s\S]+^3\. Owner approval:[\s\S]+^## Audit\n[\s\S]+^  - Reassessment: /m,
+    );
+    expect(review).toContain(decision);
+    expect(review).toContain(execution);
+    const confirmed = review.replace(
+      '1. Verification:\n',
+      '1. Verification:\n   - 起動確認: 承認済み\n',
+    );
+    const approved = confirmed.replace(
+      /^   - <機能ごとの合否・残件・更新全体を完了してよいかの回答>$/m,
+      '   - 起動は期待どおり。残件なし。完了を承認。',
+    );
+
+    write(root, name, approved);
 
     call(root, ['--set', 'done', name]);
     expect(locate(root, name)).toBe(join(root, '30done', `${name}.md`));
-    expect(read(root, name)).toBe(reviewed);
+    expect(read(root, name)).toBe(approved);
   });
 
   it('(error) 隣でない先へ移す → レビュー欄を追加せず、元の場所に残す', () => {
@@ -257,21 +277,36 @@ describe('upgrade 専用 issue', () => {
     expect(read(root, name)).toBe(before);
   });
 
-  it('(happy) 保留してレビューへ戻る → 再開の記録とレビュー欄を保つ', () => {
+  it('(happy) 保留とレビュー再開を繰り返す → 各回の記録を残せる', () => {
     const root = tempDir('issue-');
     const name = seededUpgrade(root);
+    write(root, name, withPath(read(root, name), 'src/a.ts'));
     call(root, ['--set', 'wip', name]);
     call(root, ['--set', 'in_review', name]);
-    const before = `${read(root, name)}\n## Pending\n\n- 再開条件: 別 issue の完了\n`;
+    const before = read(root, name).replace(
+      '1. Verification:\n',
+      '1. Verification:\n   - 前回の確認結果\n',
+    );
     write(root, name, before);
 
     call(root, ['--set', 'pending', name]);
     expect(locate(root, name)).toBe(join(root, '40pending', `${name}.md`));
-    expect(read(root, name)).toBe(before);
+    const held = read(root, name);
+    expect(held.startsWith(before.trimEnd())).toBe(true);
+    expect(held).toMatch(/^## Pending\n\n### Hold 1[\s\S]+^- Resume condition: /m);
+    const first = held.replace(/^- Resume condition: .+$/m, '- Resume condition: 別 issue の完了');
+    write(root, name, first);
 
     call(root, ['--set', 'in_review', name]);
     expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
-    expect(read(root, name)).toBe(before);
+    expect(read(root, name)).toBe(first);
+
+    call(root, ['--set', 'pending', name]);
+    expect(read(root, name)).toBe(first);
+    const second = `${first}\n### Hold 2\n\n- Resume condition: 再調査の完了\n`;
+    write(root, name, second);
+    call(root, ['--set', 'in_review', name]);
+    expect(read(root, name)).toBe(second);
   });
 });
 

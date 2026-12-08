@@ -1,65 +1,73 @@
 # Texts handed to subagents
 
-A subagent does not read this skill. What it knows is the task, so the task carries the rules.
+Give the subagent its task and allowed paths. The subagent reports facts, not owner decisions.
 
-## Check the ground
+## Check the ground (a `research` subagent)
 
-Report the ground the update stands on, and nothing else.
-
-1. pnpm: the version in `packageManager`. Is there a newer patch in the same minor? Is the version deprecated?
-2. Node: the running version and the range in `engines.node`. Is there a newer patch in the same major? Is the major EOL?
-3. Read the sources:
-   - pnpm: `https://registry.npmjs.org/pnpm/<version>`, `https://data.jsdelivr.com/v1/package/npm/pnpm`, `https://api.github.com/repos/pnpm/pnpm/releases`
-   - Node: `https://nodejs.org/dist/index.json`, `https://endoflife.date/api/nodejs.json`
-4. Report one line per item, with the value and the source URL.
-   - IF a source cannot be read → write `unknown`, and write what stopped it.
-
-## Look one package up (a `research` subagent)
-
-When the agent has a package's installed and target versions.
+Run after the owner accepts the optional check.
 
 ```text
-Report what a package's move from <A> to <B> changes in this repository, and nothing else.
-
-Repository: <root>
-
-Target: `<name>`. Installed <A> → target <B>.
-
-1. Read this repository first: <the files that hold this package's setting and its use>. Name them in the task.
-2. Read the breaking changes between <A> and <B>, from the changelog, the releases, or the migration guide.
-3. For each breaking change, write what changed in one sentence, whether it hits this repository (hits / does not hit / unknown) with the ground: a file and a line, what to change here in one sentence when it hits, and the source URL.
-   - IF the change does not hit → write it as one line in a list.
-4. For each breaking change that hits, write the check that closes it here in one sentence.
-   - IF the check is a command → name the command.
-   - IF the check is a read-through → name the file and what to read.
-5. Add what only a run settles: a type, a setting, a requirement. Write it as `unknown`, with the run that settles it.
-6. Report facts and sources. Do not decide, and do not design the procedure.
-   - A question you could not answer is a fact too: report it, and say what it is holding up.
+1. Read the declared and running versions of Node and pnpm.
+2. Check for the latest Node patch in its major and the latest pnpm patch in its minor.
+3. Check Node support status and pnpm deprecation.
+4. Report each value, finding, and official source.
+5. If a fact cannot be verified, report unknown and why.
 ```
 
-- Hand it the paths to read.
-- About Release info:
-  - The notes are not always a `CHANGELOG.md`.
-  - A package may keep them in its releases, a migration guide or a product blog.
-  - Some have no notes at all.
-- The task carries the range (`<A>` to `<B>`) and the repository's own files.
-- The answer says whether a change hits.
+This does not replace checking the candidates against the actual runtime, CI, or peer requirements.
 
-## Try the update in a worktree
+## Look one update unit up (a `research` subagent)
 
-Try the update in this worktree, and report what it changes.
-
-1. Apply the packages with the target the owner chose: `pnpm update --latest <package>` with `-w`, `-r -F ./.pi`, or `-r`.
-2. Run the checks: `pnpm test:run`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`.
-3. Report the resolved versions, the failed check and its output, and the smallest change that makes it pass.
-4. Leave the worktree as it is. Do not commit.
-
-## Independently review the update (a `review` subagent)
-
-Give the reviewer the upgrade issue path, the diff base (the parent of the start checkpoint), and the current verified commit.
+Give it the installed and candidate versions, manifests, lockfile, workspace policies, toolchain, and use sites. Use the same task for candidates inside and outside the declared range.
 
 ```text
-Review the dependency update diff between the named commits. Exclude the upgrade issue record. Read the update decisions and verification recorded there for context.
-
-Review changed code, tests and docs against the updated dependency behavior and repository rules. Check for unintended behavior changes, missing coverage for changed behavior, and outdated instructions. Report actionable findings with paths and line numbers, or report none. Do not change files or commit.
+1. Read the intervening releases and migration guides. List the versions covered.
+2. Report changes to contracts, defaults, configuration, outputs, and operation.
+3. Check eligibility and Node, pnpm, CI, and peer requirements.
+4. Trace direct and transitive changes to callers and workspaces.
+5. For each change, say whether it hits here. Cite the source and the path or Unit.
+6. Name the behavior to preserve and how to verify it.
+7. List unknowns and which a trial could answer. Do not apply the update.
 ```
+
+- Use the normal pre-research task for `Outside` and `Inside`. Link the findings or explicit unknowns to the agreed outcomes.
+- Keep candidate details in `Update Candidates`. Do not classify missing evidence as no effect.
+
+## Try the update in a worktree (a `trial` subagent)
+
+Give it the verified baseline, exact candidates, approved unit, expected declarations, and the intended application method. Ask the owner before allowing shared-store writes.
+
+```text
+1. Install the baseline with the frozen lockfile.
+2. Run the baseline checks and behavior needed for comparison.
+3. Apply only the named unit. Stop on a difference from the agreed trial.
+4. Compare the checks and behavior using the same conditions.
+5. Report pre-existing failures, incompatibility, incomplete work, and verified results separately.
+6. Return the commands, resulting versions, diff, and limitations. Do not commit.
+```
+
+- Try later units against the verified predecessor they will actually use.
+- Before removing the worktree, record the evidence in `Research & Trial` and `Update Candidates`.
+
+## Review the plan (a `review` subagent)
+
+Use `Review the plan` in `.pi/skills/work/references/tasks.md`. Add these viewpoints:
+
+- Do the versions, declarations, unit order, and paths match the approvals and trial evidence?
+- Does each Todo name its stop conditions and the baseline to restore?
+- Do the checks cover the affected behavior?
+
+Report only. The parent records the accepted decisions.
+
+## Review one round (a `review` subagent)
+
+Use `Review one round` in `.pi/skills/review/references/tasks.md`. Give it the issue, worktree, type, round, exact diff, base, and excluded paths.
+
+- Include approved audit changes. Exclude the issue record from the implementation diff.
+- Include dependency paths and workspace policy in Structure even when no source changes.
+- Supply the relevant upstream contracts and trial limitations.
+- Separate checks run by the reviewer from results read in the issue and checks not performed.
+- To continue incomplete work, keep its type, round, and base. Name what remains.
+- For round two, send only the accepted fixes for that type.
+
+Report only. The parent copies the report into the issue.

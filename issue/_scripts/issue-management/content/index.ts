@@ -2,14 +2,19 @@
  * issue の本文を組み立てる。`--add` が書く骨組みと、`--set` が差し込む塊。
  *
  * 通常 issue では見出しをタイトルのすぐ後に差し込む。`in_review` で Review が Files と Todos の上に来る。
- * upgrade 専用 issue ではレビューと監査の見出しを末尾に追加する。いずれも既存の見出しは消さず、重複して追加しない。
+ * upgrade 専用 issue は種別マーカーを保ち、共通の塊に専用の記録欄を加える。既存の記録は消さない。
  */
 
 import type { IssueKind, Priority } from '../types.ts';
 import { hasHeading } from './heading.ts';
-import { scaffoldUpgrade } from './upgrade.ts';
+import { isUpgradeIssue, UPGRADE_MARKER, UPGRADE_RESEARCH } from './upgrade.ts';
 
-export { addUpgradeReview, isUpgradeIssue } from './upgrade.ts';
+export {
+  addUpgradeAudit,
+  addUpgradeExecution,
+  addUpgradePending,
+  isUpgradeIssue,
+} from './upgrade.ts';
 
 /** Affected の Code が持つ 1 件 */
 export type AffectedPath = {
@@ -66,10 +71,9 @@ const TODOS = [1, 2] as const;
  * @returns issue の本文
  */
 export function scaffold(title: string, priority: Priority, kind: IssueKind = 'normal'): string {
-  if (kind === 'upgrade') {
-    return scaffoldUpgrade(title, priority);
-  }
-  return `# ${title}:${priority}
+  const upgrade = kind === 'upgrade';
+  const marker = upgrade ? `\n\n${UPGRADE_MARKER}` : '';
+  return `# ${title}:${priority}${marker}
 
 ## Purpose & Description
 
@@ -88,7 +92,7 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
   - <知見や事実>
     - [ファイルパス](path)
 - Trial(from worktree)
-  - <試行の要否は未判定>
+  - <試行の要否は未判定>${upgrade ? `\n\n${UPGRADE_RESEARCH}` : ''}
 
 ## Scope
 
@@ -339,15 +343,18 @@ function reviewBlock(body: string): string {
   const blocks = REVIEW_TYPES.filter((type) => wanted.includes(type.key)).map((type) =>
     typeBlock(type),
   );
-  return ['## Review', '', blocks.join('\n\n'), '', confirmationBlock()].join('\n');
+  return ['## Review', '', blocks.join('\n\n'), '', confirmationBlock(isUpgradeIssue(body))].join(
+    '\n',
+  );
 }
 
 /**
  * 確認の塊を作る。確認した方法と、見つかった不具合を分けて書く。
+ * @param upgrade upgrade 専用の完了承認欄を付けるか
  * @returns `### Confirmation` から始まる塊
  */
-function confirmationBlock(): string {
-  return [
+function confirmationBlock(upgrade: boolean): string {
+  const lines = [
     '### Confirmation',
     '',
     '1. Verification:',
@@ -356,7 +363,11 @@ function confirmationBlock(): string {
     '2. Findings:',
     '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
     '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
-  ].join('\n');
+  ];
+  if (upgrade) {
+    lines.push('3. Owner approval:', '   - <機能ごとの合否・残件・更新全体を完了してよいかの回答>');
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -456,10 +467,8 @@ function afterTitle(body: string, block: string): string {
   if (title === -1) {
     throw new Error('issue has no title');
   }
-  const head = lines.slice(0, title + 1).join('\n');
-  const rest = lines
-    .slice(title + 1)
-    .join('\n')
-    .replace(/^\n+/, '');
+  const firstBodyLine = title + (isUpgradeIssue(body) ? 3 : 1);
+  const head = lines.slice(0, firstBodyLine).join('\n');
+  const rest = lines.slice(firstBodyLine).join('\n').replace(/^\n+/, '');
   return rest === '' ? `${head}\n\n${block}\n` : `${head}\n\n${block}\n\n${rest}`;
 }
