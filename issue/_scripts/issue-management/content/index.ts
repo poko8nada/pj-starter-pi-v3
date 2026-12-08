@@ -7,7 +7,13 @@
 
 import type { IssueKind, Priority } from '../types.ts';
 import { hasHeading } from './heading.ts';
-import { isUpgradeIssue, UPGRADE_MARKER, UPGRADE_RESEARCH } from './upgrade.ts';
+import {
+  isUpgradeIssue,
+  UPGRADE_CONFIRMATION,
+  UPGRADE_RESEARCH,
+  UPGRADE_TITLE_SUFFIX,
+  upgradeHeaderLength,
+} from './upgrade.ts';
 
 export {
   addUpgradeAudit,
@@ -72,7 +78,7 @@ const TODOS = [1, 2] as const;
  */
 export function scaffold(title: string, priority: Priority, kind: IssueKind = 'normal'): string {
   const upgrade = kind === 'upgrade';
-  const marker = upgrade ? `\n\n${UPGRADE_MARKER}` : '';
+  const marker = upgrade ? UPGRADE_TITLE_SUFFIX : '';
   return `# ${title}:${priority}${marker}
 
 ## Purpose & Description
@@ -365,7 +371,7 @@ function confirmationBlock(upgrade: boolean): string {
     '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
   ];
   if (upgrade) {
-    lines.push('3. Owner approval:', '   - <機能ごとの合否・残件・更新全体を完了してよいかの回答>');
+    lines.push(...UPGRADE_CONFIRMATION);
   }
   return lines.join('\n');
 }
@@ -456,7 +462,7 @@ function kindOf(name: string): 'code' | 'test' | 'doc' {
 }
 
 /**
- * タイトルのすぐ後に塊を差し込む。
+ * タイトルの後に塊を差し込む。専用 issue では種別マーカーを先に保つ。
  * @param body issue の本文
  * @param block 差し込む塊
  * @returns 差し込んだ本文
@@ -467,7 +473,7 @@ function afterTitle(body: string, block: string): string {
   if (title === -1) {
     throw new Error('issue has no title');
   }
-  const firstBodyLine = title + (isUpgradeIssue(body) ? 3 : 1);
+  const firstBodyLine = upgradeHeaderLength(body) || title + 1;
   const head = lines.slice(0, firstBodyLine).join('\n');
   const rest = lines.slice(firstBodyLine).join('\n').replace(/^\n+/, '');
   return rest === '' ? `${head}\n\n${block}\n` : `${head}\n\n${block}\n\n${rest}`;

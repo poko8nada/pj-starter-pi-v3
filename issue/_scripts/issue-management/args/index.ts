@@ -45,11 +45,11 @@ With --upgrade, the same scaffold also includes the upgrade marker and Update Ca
 Files, made from the issue's Affected, and Todos.
 A Path in Affected that is still a placeholder is an error, since Files would carry it.
 
---set in_review adds Review, right after the title:
+--set in_review adds Review, right after the title (and marker, when present):
 One block per type, and two rounds in each.
 The types come from the badges in Files: A always, and B, C or D when a changed path is code, a test or a doc.
 A block's first viewpoint carries two lines, so that a viewpoint can hold more than one finding.
-The Review ends with the Confirmation: the verification and the findings.
+Review ends with Confirmation: verification and findings, plus Owner approval for upgrade issues.
 
 For upgrade issues, --set wip also adds Update Execution, --set in_review adds Audit,
 and --set pending adds a place for hold and resume records. Use the same --set command for both kinds.

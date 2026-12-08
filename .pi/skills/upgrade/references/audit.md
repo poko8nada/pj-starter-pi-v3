@@ -22,23 +22,28 @@ View:
 | Unresolved         | A required decision or check is open                                              |
 | Audit failed       | The audit did not produce a valid result                                          |
 
-An empty or invalid payload is not a clean audit. Exit zero with an approved exception is not a fix.
+Notes:
+
+- An empty or invalid payload is not a clean audit.
+- Exit zero with an approved exception is not a fix.
 
 ## Decide before writing
 
 Steps:
 
-1. Show the feasible responses and the diff each would produce. Verify the flags or settings against the installed pnpm.
-2. Identify the paths the fix could change. Ask the owner which paths may be changed.
-3. Wait for explicit approval of each repair or exception. If both are declined, record the reason and hold.
-4. For an approved exception, record its reason, reach, reuse limits, and the condition and owner for reevaluation.
+1. Verify the available flags and settings against the installed pnpm.
+2. Pair every proposed setting with its exact repository-relative file and key. Show the diff for each feasible response.
+3. Identify the paths the response could change. Ask the owner which paths may be changed.
+4. Wait for explicit approval of each repair or exception. If both are declined, record the reason and hold.
+5. For an approved exception, record its reason, reach, reuse limits, and the condition and owner for reevaluation.
 
 Notes:
 
 - Audit scope is not write permission. If a broad fix cannot be confined to approved paths, do not run it in the main worktree. Ask before trying it in isolation.
 - A scope, policy, or compatibility change returns to the relevant investigation and approval before application.
 - Do not combine a fix and an exception. Do not use blanket exceptions.
-- Verify the effective GHSA setting (`audit.ignore` or provision for the legacy `auditConfig.ignoreGhsas` in the installed version). Do not set both or assume which key a flag writes.
+- In `pnpm-workspace.yaml`, the keys are `audit.ignore` and, when supported, `auditConfig.ignoreGhsas`. Neither key has a `pnpm.` prefix in that file.
+- Verify which key is active. Do not set both or assume which key a flag writes.
 - Do not add a release-age exemption to admit a younger version.
 
 ## Verify the decision

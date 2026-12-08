@@ -206,7 +206,7 @@ function seededUpgrade(root: string): string {
 }
 
 describe('upgrade 専用 issue', () => {
-  it('(happy) 同日に依存更新の欠番がある → 次の連番で作り、各段階の記録を保つ', () => {
+  it('(happy) 同日に依存更新の欠番がある → 最大連番の次で作り、各段階の記録を保つ', () => {
     const root = issueRoot([
       ['done', '261130_UDE_01'],
       ['archive', '261130_UDE_03'],

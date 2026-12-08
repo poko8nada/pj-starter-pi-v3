@@ -4,8 +4,17 @@
 
 import { hasHeading } from './heading.ts';
 
-/** タイトル直後に置く種別マーカー。本文中の引用は種別として扱わない。 */
-export const UPGRADE_MARKER = '<!-- issue-kind: upgrade -->';
+/** タイトルに続く種別マーカーの行。 */
+const MARKER_LINES = ['', '<!-- issue-kind: upgrade -->'] as const;
+
+/** タイトルと種別マーカーをつなぐ部分。 */
+export const UPGRADE_TITLE_SUFFIX = `\n${MARKER_LINES.join('\n')}`;
+
+/** 通常の機能確認とは別に全体の完了承認を記録する項目。 */
+export const UPGRADE_CONFIRMATION = [
+  '3. Owner approval:',
+  '   - <機能ごとの合否・残件・更新全体を完了してよいかの回答>',
+] as const;
 
 /** 候補と採用判断を調査の一部として残す欄。 */
 export const UPGRADE_RESEARCH = `### Update Candidates
@@ -15,7 +24,8 @@ export const UPGRADE_RESEARCH = `### Update Candidates
 - Update unit: <候補の ID と一緒に更新する依存、組み合わせの理由>
   - Versions: <宣言範囲・現在の解決値・候補・変更後の宣言範囲>
   - Eligibility: <公開日・採用条件・Node / pnpm / peer の互換性と出典>
-  - Impact: <範囲内外・上流の変更・到達経路・影響する Unit・守る挙動・出典>
+  - Impact: <範囲内外・上流の変更・到達経路・出典>
+  - Verification: <影響する Unit・守る挙動・確認方法>
   - Trial: <要否・更新前の基準と試行条件・結果・残る不明点>
   - Decision: <採用・見送り・追加調査、順序、理由、オーナーの確認>`;
 
@@ -48,13 +58,24 @@ const PENDING = `## Pending
 - Revalidation: <再開時に変わった条件、やり直す調査・検証・合意、結果>`;
 
 /**
+ * タイトルとマーカーが占める行数を返す。本文中の引用は種別として扱わない。
+ * @param body issue の本文
+ * @returns upgrade 専用でなければ 0
+ */
+export function upgradeHeaderLength(body: string): number {
+  const [title, ...marker] = body.split(/\r?\n/, 1 + MARKER_LINES.length);
+  return title.startsWith('# ') && MARKER_LINES.every((line, index) => marker[index] === line)
+    ? 1 + marker.length
+    : 0;
+}
+
+/**
  * タイトル直後のマーカーから upgrade 専用 issue か判別する。
  * @param body issue の本文
  * @returns upgrade 専用なら true
  */
 export function isUpgradeIssue(body: string): boolean {
-  const [title, blank, marker] = body.split(/\r?\n/, 3);
-  return title.startsWith('# ') && blank === '' && marker === UPGRADE_MARKER;
+  return upgradeHeaderLength(body) > 0;
 }
 
 /**
@@ -76,7 +97,7 @@ export function addUpgradeAudit(body: string): string {
 }
 
 /**
- * 最初の保留の記入欄を追加する。再度保留するときは既存の記録の後に追記する。
+ * 最初の保留の記入欄を追加する。以降は本文を変えず、追記はスキルに任せる。
  * @param body issue の本文
  * @returns 既存の記録を保った本文
  */

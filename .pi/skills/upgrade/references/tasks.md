@@ -2,7 +2,7 @@
 
 Give the subagent its task and allowed paths. The subagent reports facts, not owner decisions.
 
-## Check the ground (a `research` subagent)
+## Check the ground
 
 Run after the owner accepts the optional check.
 
@@ -16,7 +16,7 @@ Run after the owner accepts the optional check.
 
 This does not replace checking the candidates against the actual runtime, CI, or peer requirements.
 
-## Look one update unit up (a `research` subagent)
+## Look one update unit up
 
 Give it the installed and candidate versions, manifests, lockfile, workspace policies, toolchain, and use sites. Use the same task for candidates inside and outside the declared range.
 
@@ -33,7 +33,7 @@ Give it the installed and candidate versions, manifests, lockfile, workspace pol
 - Use the normal pre-research task for `Outside` and `Inside`. Link the findings or explicit unknowns to the agreed outcomes.
 - Keep candidate details in `Update Candidates`. Do not classify missing evidence as no effect.
 
-## Try the update in a worktree (a `trial` subagent)
+## Try the update in a worktree
 
 Give it the verified baseline, exact candidates, approved unit, expected declarations, and the intended application method. Ask the owner before allowing shared-store writes.
 
@@ -49,9 +49,9 @@ Give it the verified baseline, exact candidates, approved unit, expected declara
 - Try later units against the verified predecessor they will actually use.
 - Before removing the worktree, record the evidence in `Research & Trial` and `Update Candidates`.
 
-## Review the plan (a `review` subagent)
+## Review the plan
 
-Use `Review the plan` in `.pi/skills/work/references/tasks.md`. Add these viewpoints:
+Use the plan review task named by the [work skill](../../work/SKILL.md). Add these viewpoints:
 
 - Do the versions, declarations, unit order, and paths match the approvals and trial evidence?
 - Does each Todo name its stop conditions and the baseline to restore?
@@ -59,9 +59,11 @@ Use `Review the plan` in `.pi/skills/work/references/tasks.md`. Add these viewpo
 
 Report only. The parent records the accepted decisions.
 
-## Review one round (a `review` subagent)
+## Review one round
 
-Use `Review one round` in `.pi/skills/review/references/tasks.md`. Give it the issue, worktree, type, round, exact diff, base, and excluded paths.
+Use the round task named by the [review skill](../../review/SKILL.md).
+
+Name the issue, worktree, type, round, exact diff, base, and excluded paths in the request.
 
 - Include approved audit changes. Exclude the issue record from the implementation diff.
 - Include dependency paths and workspace policy in Structure even when no source changes.

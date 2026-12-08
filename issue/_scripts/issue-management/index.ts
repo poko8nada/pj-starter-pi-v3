@@ -7,7 +7,6 @@
  * 追加する本文は移動前に作り、移動できない場合は書き込まない。
  */
 
-import { basename, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse, USAGE, type Command } from './args/index.ts';
 import {
@@ -20,19 +19,7 @@ import {
   scaffold,
 } from './content/index.ts';
 import { assignNames, formatDate, type DateStamp, type IssueName } from './name/index.ts';
-import {
-  canMove,
-  create,
-  list,
-  locate,
-  move,
-  read,
-  remove as removeIssue,
-  ROOT,
-  stateOf,
-  write,
-  type State,
-} from './store/index.ts';
+import { create, list, move, remove as removeIssue, ROOT, type State } from './store/index.ts';
 
 /**
  * 命令を実行する。
@@ -86,20 +73,7 @@ function add(root: string, command: Extract<Command, { kind: 'add' }>, today: Da
  * @returns 表示する 1 行
  */
 function set(root: string, name: IssueName, state: State): string {
-  const path = locate(root, name);
-  if (path === null) {
-    throw new Error(`no such issue: ${name}`);
-  }
-  const from = stateOf(basename(dirname(path)));
-  if (from === null || !canMove(from, state)) {
-    throw new Error(`cannot move ${from} to ${state}: ${name}`);
-  }
-  const body = read(root, name);
-  const next = withHeadings(body, state);
-  move(root, name, state);
-  if (next !== body) {
-    write(root, name, next);
-  }
+  move(root, name, state, (body) => withHeadings(body, state));
   return `set: ${name} ${state}`;
 }
 

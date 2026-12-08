@@ -18,6 +18,8 @@ Notes:
 
 - An outdated result may exit 1. Do not read a command or registry failure as an empty candidate list.
 - Publication age does not establish compatibility.
+- A candidate is in range only if its version satisfies the existing dependency declaration.
+- Check the declared range separately from whether the workspace is an approved target.
 - Compare each unit with the verified state it will start from.
 
 ## Per update unit
@@ -26,7 +28,7 @@ View:
 
 | Field        | What to record                                                                           |
 | ------------ | ---------------------------------------------------------------------------------------- |
-| Target       | Workspace, dependencies, and reachable paths outside the target                          |
+| Target       | Approved workspaces, selected dependencies, and reachable paths outside the target       |
 | Versions     | Current declaration and resolution, exact eligible candidate, and proposed declaration   |
 | Eligibility  | Publication date, policy, runtime and peer requirements, and sources                     |
 | Impact       | In or out of range, change upstream, hit or unknown here, reachable paths, and source    |

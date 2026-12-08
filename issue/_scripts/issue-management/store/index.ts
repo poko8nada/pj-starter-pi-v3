@@ -167,12 +167,18 @@ export function write(root: string, name: IssueName, body: string): void {
 }
 
 /**
- * 状態を移す（ファイルを移す）。
+ * 状態を移す。移動前に本文を準備できなければ移さない。
  * @param root issue の保存場所
  * @param name issue の名
  * @param to 移る先
+ * @param prepareBody 移動前に新しい本文を作る処理
  */
-export function move(root: string, name: IssueName, to: State): void {
+export function move(
+  root: string,
+  name: IssueName,
+  to: State,
+  prepareBody: (body: string) => string,
+): void {
   const from = pathOf(root, name);
   const state = stateOf(basename(dirname(from)));
   if (state === null) {
@@ -181,6 +187,8 @@ export function move(root: string, name: IssueName, to: State): void {
   if (!canMove(state, to)) {
     throw new Error(`cannot move ${state} to ${to}: ${name}`);
   }
+  const body = readFileSync(from, 'utf8');
+  const next = prepareBody(body);
   const directory = join(root, DIRECTORIES[to]);
   mkdirSync(directory, { recursive: true });
   const path = join(directory, fileName(name));
@@ -188,6 +196,9 @@ export function move(root: string, name: IssueName, to: State): void {
     throw new Error(`already there: ${path}`);
   }
   renameSync(from, path);
+  if (next !== body) {
+    writeFileSync(path, next, 'utf8');
+  }
 }
 
 /**

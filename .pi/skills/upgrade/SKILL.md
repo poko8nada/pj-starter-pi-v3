@@ -16,12 +16,26 @@ Use one dedicated UDE. Follow the current steps of the named normal stage within
 
 ## All stages
 
-- Ask one decision at a time. Wait for an answer to that question before proceeding. Silence and approval of another decision do not count.
-- Keep decisions, evidence, results, and reports in the issue. Keep the original plan and each attempt distinct from later findings and fixes.
-- Use `not run`, `unverified`, `not applicable`, `verified`, or `awaiting approval` where applicable. A blank is not a result.
-- Inspect status before an attempt. Stage, review, and restore only the relevant paths. Never bypass permissions or hooks.
-- Put the issue ID in each commit. Record which commit or exact diff was checked. Record the short hash of each update commit at the next checkpoint, or separately if none remains.
-- For a move commit, check that both the old and new paths are staged. After the commit, check that the issue exists only in the intended state.
+Steps:
+
+1. Ask one decision at a time.
+2. Wait for an answer to that question before proceeding.
+3. Record decisions, evidence, results, and reports in the issue.
+4. Keep the original plan and each attempt distinct from later findings and fixes.
+5. Inspect status before an attempt.
+6. Limit staged, reviewed, and restored paths to the relevant change.
+7. Put the issue ID in each commit.
+8. Record which commit or exact diff was checked.
+9. Record each update commit's short hash at the next checkpoint, or separately if none remains.
+10. Before a move commit, check that both the old and new paths are staged.
+11. After a move commit, check that the issue exists only in the intended state.
+
+Notes:
+
+- Silence and approval of another decision do not count.
+- Use `not run`, `unverified`, `not applicable`, `verified`, or `awaiting approval` where applicable.
+- A blank is not a result.
+- Never bypass permissions or hooks.
 
 ## Issue → `not_yet`
 
@@ -119,9 +133,13 @@ View:
 | Japanese text    | `node scripts/checks/ja-check.mjs <changed Japanese files>` when Japanese changes                              |
 | Configuration    | After each dependency change, inspect `overrides`, `allowBuilds`, release-age exclusions, and audit exceptions |
 
+Notes:
+
 - Record which checks ran and why any did not apply.
-- Before removing a configuration entry, check its original reason, current reach, and the resolution without it. An override's installed version alone is not proof.
-- Do not add or rewrite a release-age exemption to admit a younger release. Do not change automatic update settings.
+- Before removing a configuration entry, check its original reason, current reach, and the resolution without it.
+- An override's installed version alone is not proof.
+- Do not add or rewrite a release-age exemption to admit a younger release.
+- Do not change automatic update settings.
 
 ### 3. After the Todos → `in_review`
 
