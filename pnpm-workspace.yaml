@@ -8,3 +8,4 @@ allowBuilds:
 minimumReleaseAge: 1440
 overrides:
   undici: ^8.12.3
+  '@earendil-works/pi-coding-agent@1.8.0>minimatch': 11.0.10

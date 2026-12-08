@@ -384,7 +384,7 @@ export default function (pi: ExtensionAPI) {
     now: Date.now,
   });
 
-  // 完了報告は既定では1行で表示し、ctrl+o で本文を開く
+  // 完了報告は折りたたみ時に1行で表示し、ホストで設定したキーまたはクリックで本文を開ける
   registerNotice(pi);
 
   // reload をまたいだサブエージェントがまだ走っていれば知らせ、tick で記録を読み直す

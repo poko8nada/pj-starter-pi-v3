@@ -128,7 +128,7 @@ describe('renderNotice', () => {
     expect(text).toContain('本文です');
   });
 
-  it('(happy) 折りたたんでいる → 案内を添えた1行だけを描画する', () => {
+  it('(happy) 折りたたみ時にホストがキーを渡す → そのキーの案内を添えた1行を描画する', () => {
     const view = renderNotice(aMessage(details, 2), aOptions(false, 'alt+o'), plainTheme, aState());
     const lines = view.render(78).filter((line) => line.trim() !== '');
     expect(lines).toHaveLength(1);
