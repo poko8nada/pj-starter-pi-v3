@@ -90,7 +90,7 @@ Its remaining steps may overlap with discussions on the next issue.
 
 Steps:
 
-1. Answer each question in the table for the agreed `Purpose & Description`.
+1. Classify the scopes based on **the table below** for the agreed `Purpose & Description`.
    - Base each answer on the findings in `Research & Trial`.
    - If the agreed purpose or description changes, update `Purpose & Description`.
 2. Show one row per kind in chat: `Kind | In or Out | Reason`.
@@ -104,24 +104,24 @@ Steps:
 5. Check that the approaches together satisfy every numbered outcome.
 6. Get the owner's approval of the written scope before Feature Acceptance.
 
-Questions:
+Scope Table:
 
-| kinds               | question (yes → in)                                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| safety              | Does it touch secrets, permissions, exposure, or personal data?                                                                                  |
-| failure             | Does the way things fail change, or is there a check, validation, constraint, or failure path that must be kept?                                 |
-| upstream            | Is an ex-thing the product relies on added, updated, or removed? (package, library, contract, data, cited source)                                |
-| result              | Does **the "kinds" of observable result** change? (what kinds is returned or emitted; side effects) Not a content itsself                        |
-| structure           | Does how things are divided, ordered, nested, or placed change? (**module, files, dirs, schema**, layout)                                        |
-| logic               | Do the **pure logic or step inside function** change? (**conditions, order, algorithms, constraints, instructions**)                             |
-| existing data       | Must an existing entity (**stored data, installed versions, distributed docs, past records**) be moved or fixed?                                 |
-| downstream          | Does anything else name, reference, or assume the changed thing? (callers, queries, links, other docs)                                           |
-| cost                | Do time, resources, or money change? (speed, memory, API calls, tokens, effort)                                                                  |
-| values & expression | Does the content or notation (not a result) change? (primitives, objects, references, wording, sentences, tone, formatting, spelling)            |
-| verification        | Do the means of confirming (**NOT a test logic and methods. Commands, classification, etc. that we can use from outside.**) be changed or added? |
-| observability       | Do the records or signals the product leave change? (logs, metrics, audit records) For audit-related only.                                       |
-| release             | Does it affect how the change is published, distributed, or applied, or how it can be rolled back?                                               |
-| other               | Is there a concern that none of the above covers?                                                                                                |
+| kinds               | Scope                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| safety              | secrets, permissions, exposure, or personal data?                                                        |
+| failure             | check, validation, constraint, or failure path that must be kept                                         |
+| upstream            | package, library, contract, data, cited source                                                           |
+| result              | what kinds is returned or emitted; side effects, not a content itsself                                   |
+| structure           | module, files, dirs, DB schema, layout, API, not inside function                                         |
+| logic               | conditions, order, algorithms, constraints, instructions, pure logic or step inside function             |
+| existing data       | stored data, installed versions, distributed docs, past records                                          |
+| downstream          | callers, queries, links, other docs                                                                      |
+| cost                | speed, memory, API calls, tokens, effort                                                                 |
+| values & expression | primitives, objects, references, wording, sentences, tone, formatting, spelling, notation (not a result) |
+| verification        | NOT a test logic and methods, commands, classification, etc. we can use them from outside.               |
+| observability       | logs, metrics, audit records, for audit-related only.                                                    |
+| release             | published, distributed, or applied, or how it can be rolled back?                                        |
+| other               | a concern that none of the above covers                                                                  |
 
 ### 2. Feature acceptance
 
