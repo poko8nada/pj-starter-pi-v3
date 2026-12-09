@@ -247,8 +247,18 @@ function splitPath(path: string): readonly string[] {
   return path.split('/').filter((part) => part !== '');
 }
 
+/** `--set wip` が通常 issue に差し込む、レビュー前の確認欄。 */
+const PRE_REVIEW = `## Pre-review Confirmation
+
+1. Verification:
+   - <確認した機能>: <動かした方法と結果。代替手段なら、その理由も>
+   - <確認した機能>: <動かした方法と結果。代替手段なら、その理由も>
+2. Findings:
+   - <見つかった不具合、またはなし>: <Fixed|Rejected> <修正と再確認の結果、または却下理由>
+   - <見つかった不具合、またはなし>: <Fixed|Rejected> <修正と再確認の結果、または却下理由>`;
+
 /**
- * `--set wip` が差し込む塊（Files と Todos）を入れる。
+ * `--set wip` が差し込む塊（Files と Todos、通常 issue は Pre-review Confirmation）を入れる。
  * @param body issue の本文
  * @returns 塊を入れた本文。すでに入っていれば、そのまま
  */
@@ -258,8 +268,10 @@ export function addWip(body: string): string {
   }
   const tree = filesTree(affectedPaths(body));
   const todos = TODOS.map((index) => todoShape(index)).join('\n');
-  const block = ['## Files', '', '```text', tree, '```', '', '## Todos', '', todos].join('\n');
-  return afterTitle(body, block);
+  const work = ['## Files', '', '```text', tree, '```', '', '## Todos', '', todos];
+  // 確認欄は通常 issue だけが持つ。upgrade 専用 issue は独自の完了判断を保つ。
+  const parts = isUpgradeIssue(body) ? work : work.concat('', PRE_REVIEW);
+  return afterTitle(body, parts.join('\n'));
 }
 
 /**

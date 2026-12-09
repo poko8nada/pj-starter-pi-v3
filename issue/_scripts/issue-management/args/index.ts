@@ -41,8 +41,8 @@ Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, 
 Description includes numbered Outcomes and Out of scope.
 With --upgrade, the same scaffold also includes the upgrade marker and Update Candidates.
 
---set wip adds two parts, right after the title (and marker, when present):
-Files, made from the issue's Affected, and Todos.
+--set wip adds parts, right after the title (and marker, when present):
+Files, made from the issue's Affected; Todos; and, on a normal issue, Pre-review Confirmation.
 A Path in Affected that is still a placeholder is an error, since Files would carry it.
 
 --set in_review adds Review, right after the title (and marker, when present):

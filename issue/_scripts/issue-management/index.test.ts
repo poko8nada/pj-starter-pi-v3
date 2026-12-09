@@ -129,16 +129,29 @@ describe('入口', () => {
     ]);
   });
 
-  it('(happy) wip のあと in_review へ移す → Review が Files より上に付く', () => {
+  it('(happy) wip のあと in_review へ移す → 記入した確認を保ち、Review が Files より上に付く', () => {
     const root = tempDir('issue-');
     const name = seeded(root, 'src/a.ts');
     call(root, ['--set', 'wip', name]);
-    write(root, name, read(root, name).replace('  a.ts', '  a.ts                update'));
+    const confirmed = [
+      '## Pre-review Confirmation',
+      '',
+      '1. Verification:',
+      '   - a を起動して確認: 期待どおり',
+      '2. Findings:',
+      '   - なし',
+    ].join('\n');
+    const filled = read(root, name)
+      .replace('  a.ts', '  a.ts                update')
+      .replace(/## Pre-review Confirmation\n[\s\S]*?(?=\n\n## )/, confirmed);
+    write(root, name, filled);
 
     call(root, ['--set', 'in_review', name]);
 
-    const lines = read(root, name).split('\n');
+    const body = read(root, name);
+    const lines = body.split('\n');
     expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
+    expect(body).toContain(`${confirmed}\n\n## Purpose & Description`);
     expect(lines.indexOf('## Review')).toBeLessThan(lines.indexOf('## Files'));
     expect(lines.filter((line) => /^### [A-D]\. /.test(line))).toEqual([
       '### A. Structure',
@@ -230,6 +243,7 @@ describe('upgrade 専用 issue', () => {
     expect(locate(root, name)).toBe(join(root, '10wip', `${name}.md`));
     expect(work.split('\n')[2]).toBe(marker);
     expect(work).toMatch(/^## Files\n\n```text\nsrc\/\n  a\.ts\n```\n\n## Todos/m);
+    expect(work).not.toContain('## Pre-review Confirmation');
     const execution = '- Baseline: 更新前の検証済みコミット';
     write(
       root,
@@ -241,6 +255,7 @@ describe('upgrade 専用 issue', () => {
     const review = read(root, name);
     expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
     expect(review.split('\n')[2]).toBe(marker);
+    expect(review).not.toContain('## Pre-review Confirmation');
     expect(review).toMatch(
       /^## Review\n\n### A\. Structure[\s\S]+### B\. Coding and code comments/m,
     );
