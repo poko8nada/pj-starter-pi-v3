@@ -12,17 +12,36 @@ disable-model-invocation: true
 
 ## End timing
 
-yolo ends at either of two points.
+The owner names the stage to stop at, in the same message that starts yolo. A normal issue and an upgrade use the same values.
 
-- At a `_w/owner_` Todo in the work stage: stop there and hand that Todo to the owner.
-- Before the `Confirmation with the owner` of the review skill.
+View:
 
-Note: **The pre-review confirmation of the work stage is neither point.** Run it, and skip only the owner's approval.
+| the value | where yolo ends                                                   |
+| --------- | ----------------------------------------------------------------- |
+| `issue`   | the issue commit, in `01not_yet`                                  |
+| `work`    | the move to `20in_review` and its commit                          |
+| `all`     | just before the `Confirmation with the owner` of the review stage |
+
+**The values are `issue`, `work` and `all`. A message that names none of them is `all`: ask nothing about the stage.**
+
+The stage the issue sits in comes from the folder that holds it:
+
+| the folder    | the stage |
+| ------------- | --------- |
+| `01not_yet`   | issue     |
+| `10wip`       | work      |
+| `20in_review` | review    |
+
+Note: **The pre-review confirmation of the work stage is none of these ends.** Run it, and skip only the owner's approval.
 
 Steps:
 
-1. Explicitly end the yolo role here and let the owner know which point it reached.
-2. From then on, follow the steps for the skill.
+1. Read the value from the message that starts yolo alone. A value sent in a later message does not name the stage.
+2. Read the stage the issue sits in, from the folder that holds it, before any work.
+3. When the named stage comes before it, stop and report it as a trouble. Do not rewind, do not continue, and do not move the issue.
+4. Walk to the end of the named stage. End the yolo role there, and tell the owner which point it reached.
+5. End the yolo role the same way when a `_w/owner_` Todo, or a decision the stage leaves to the owner, comes up first, and hand that point to the owner.
+6. From then on, follow the steps for the skill.
 
 ## Criteria for judgment
 
@@ -36,10 +55,11 @@ Steps:
 
 View:
 
-| the case                                                   |
-| ---------------------------------------------------------- |
-| significantly outside the scope of the issue               |
-| you have solutions, but they cost a lot of time or money   |
-| an `Out of scope` case comes up                            |
-| unable to resolve bugs that occurred during implementation |
-| when decisions cannot be made based on principles          |
+| the case                                                         |
+| ---------------------------------------------------------------- |
+| significantly outside the scope of the issue                     |
+| you have solutions, but they cost a lot of time or money         |
+| an `Out of scope` case comes up                                  |
+| unable to resolve bugs that occurred during implementation       |
+| when decisions cannot be made based on principles                |
+| the stage the owner names comes before the one the issue sits in |
