@@ -7,7 +7,7 @@ import type {
 import { runChecks, toRelative } from './gate/checks.ts';
 import type { CheckRun } from './gate/report.ts';
 import { buildGateMessage } from './gate/report.ts';
-import { changedSince, snapshot } from './gate/targets.ts';
+import { snapshot, turnTargets } from './gate/targets.ts';
 
 /**
  * 1 ターンで自動チェックをやり直せる回数の上限である。
@@ -189,11 +189,7 @@ async function resolveTargets(
     state.baseline = after;
   }
 
-  const changed = before === undefined || after === undefined ? [] : changedSince(before, after);
-
-  // 記録も混ぜる。ランの途中で commit や stash をされると差分から消えるためである。
-  // 消えたパスは後段の prepareTargets が除外する。
-  return [...new Set([...changed, ...edited])];
+  return turnTargets(before, after, edited);
 }
 
 /** 失敗が残ったまま変更のないターンが終わったとき、一度だけ告げてループを閉じる。 */

@@ -110,6 +110,22 @@ export function changedSince(
 }
 
 /**
+ * そのターンの変更対象を決める。
+ *
+ * スナップショットが取れないときは、`edit` と `write` の記録だけを使う。
+ * 記録も混ぜるのは、ターンの途中で commit や stash をされると差分から消えるためである。
+ * 消えたパスは、検査の準備（`prepareTargets`）で除外される。
+ */
+export function turnTargets(
+  before: ReadonlyMap<string, string> | undefined,
+  after: ReadonlyMap<string, string> | undefined,
+  edited: readonly string[],
+): string[] {
+  const changed = before === undefined || after === undefined ? [] : changedSince(before, after);
+  return [...new Set([...changed, ...edited])];
+}
+
+/**
  * 未コミットのファイルのフィンガープリントを取る。git が答えられない場合は undefined を返し、
  * 呼び出し側は edit と write の記録に切り替わる。
  *

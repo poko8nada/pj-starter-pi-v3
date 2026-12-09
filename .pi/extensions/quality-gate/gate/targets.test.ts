@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { changedSince, filterByExtensions, parseStatus } from './targets.ts';
+import { changedSince, filterByExtensions, parseStatus, turnTargets } from './targets.ts';
 
 const trackedA = 'src/a.ts';
 const trackedB = 'src/b.ts';
@@ -131,6 +131,43 @@ const changedRows: readonly ChangedRow[] = [
 describe('changedSince', () => {
   it.each(changedRows)('($kind) $given → $result', ({ after, expected }) => {
     expect(changedSince(before, after)).toEqual(expected);
+  });
+});
+
+type TurnRow = {
+  readonly kind: 'error' | 'boundary';
+  readonly given: string;
+  readonly result: string;
+  readonly before: ReadonlyMap<string, string> | undefined;
+  readonly after: ReadonlyMap<string, string> | undefined;
+  readonly edited: readonly string[];
+  readonly expected: readonly string[];
+};
+
+const turnRows: readonly TurnRow[] = [
+  {
+    kind: 'error',
+    given: 'Git のスナップショットが取れない',
+    result: '記録されたパスを返す',
+    before: undefined,
+    after: undefined,
+    edited: [pathA, pathC],
+    expected: [pathA, pathC],
+  },
+  {
+    kind: 'boundary',
+    given: '片方のスナップショットだけが取れない',
+    result: '記録されたパスだけを返す',
+    before: prints([[pathA, printA]]),
+    after: undefined,
+    edited: [pathB],
+    expected: [pathB],
+  },
+];
+
+describe('turnTargets', () => {
+  it.each(turnRows)('($kind) $given → $result', (row) => {
+    expect(turnTargets(row.before, row.after, row.edited)).toEqual(row.expected);
   });
 });
 
