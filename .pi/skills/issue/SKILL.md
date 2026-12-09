@@ -116,9 +116,9 @@ Scope Table:
 | logic               | conditions, order, algorithms, constraints, instructions, pure logic or step inside function             |
 | existing data       | stored data, installed versions, distributed docs, past records                                          |
 | downstream          | callers, queries, links, other docs                                                                      |
-| cost                | speed, memory, API calls, tokens, effort                                                                 |
+| cost                | speed, memory, API calls, tokens effort, only in cases that is CENTER POINT, rather than subordinate     |
 | values & expression | primitives, objects, references, wording, sentences, tone, formatting, spelling, notation (not a result) |
-| verification        | NOT a test logic and methods, commands, classification, etc. we can use them from outside.               |
+| verification        | methods, commands, classification, can use them AS SPECIFIC TOOL from outside, NOT a test logic          |
 | observability       | logs, metrics, audit records, for audit-related only.                                                    |
 | release             | published, distributed, or applied, or how it can be rolled back?                                        |
 | other               | a concern that none of the above covers                                                                  |
@@ -131,10 +131,8 @@ Steps:
    - **The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.**
    - **It is a test that does not have to be within the issue's acutual concern, but is affected by changes made by the issue.**
 2. Decide each one's mark: `Add`, `Update` or `Keep`.
-
    - It is rare for something to be an `Add` when the functionality already exists.
    - The absence of any guarantee regarding functionality is, above all else, a major problem.
-
 3. Write each line in the shape the template gives.
    - One line names one test case and one result.
    - **Say whether the case is a unit test or an integration test.**
@@ -161,6 +159,8 @@ Note: For test rules, refer to `work.rules.md`
 Steps:
 
 1. Read `rules/definition.rules.md` and the related parts of `DEFINITION.md`.
+   - **Strictly apply the rules of definition.**
+   - Moves only when the function it carries changes. A change to the route or to a check leaves the line as it is.
 2. For each part you considered, record its path and one operation.
    - Join the actual headings and item names with `>`.
    - Example: `Users can do > issue を管理し実行する > issue-skill`.
