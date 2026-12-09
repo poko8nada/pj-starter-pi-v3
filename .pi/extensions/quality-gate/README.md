@@ -47,7 +47,7 @@ The notices to the user — unresolved after a change-free run, giving up at the
 | `turn_end`      | Runs lint and typecheck on that turn's changes and returns the failures as entries for the next call                |
 | `agent_end`     | Runs the full suite. Not `agent_settled`: sending from settled leaves a stale extension context on the second round |
 | `agent_settled` | Says once, when git could not list changes, what the early check can and cannot see                                 |
-| `tool_result`   | Records the path of each `edit` / `write`. Used only when git cannot answer                                         |
+| `tool_result`   | Records the path of each `edit` / `write`. Added to the targets always, and the only source when git cannot answer  |
 | `input`         | Clears the retry count and the git notice when the user types something new                                         |
 | `session_start` | Resets state                                                                                                        |
 

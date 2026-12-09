@@ -4,7 +4,7 @@ import {
   truncateHead,
 } from '@earendil-works/pi-coding-agent';
 
-/** 検査の結果である。`interrupted` は検査を実行できず、違反の有無を判断できなかったことを表す。 */
+/** 検査の結果である。`interrupted` は実行が中断したか出力が切り詰められ、違反の有無を判断できなかったことを表す。 */
 export type CheckStatus = 'passed' | 'violated' | 'interrupted';
 
 /** 1 つのチェックの実行結果である。 */

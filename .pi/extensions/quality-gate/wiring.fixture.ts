@@ -1,0 +1,145 @@
+/**
+ * 品質ゲートの配線を動かすための fixture である。
+ *
+ * `wiringSetup()` は、一時ディレクトリ、実ファイルを作る関数、偽の `pi`、偽の `ctx` を返す。
+ * 一時ディレクトリの実ファイルを使うのは、フィンガープリントが stat を見るためである。
+ * `git status` がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
+ * `pnpm` と `git` は起動しない。`exec` に渡された command と args を記録し、戻り値はテストが決める。
+ *
+ * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.ts` の `afterEach` が
+ * `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
+ */
+
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { ExecResult, SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
+import { tempDir } from '../../../test/temp-dir.ts';
+import {
+  createQualityGateWiring,
+  type AgentEndInput,
+  type GateCtx,
+  type GatePort,
+  type GateWiring,
+  type TurnEndInput,
+} from './index.ts';
+
+/** 検査の結果を決めるための値である。 */
+interface ScriptResult {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** 1 回の `exec` 呼び出しである。 */
+interface ExecCall {
+  readonly command: string;
+  readonly args: readonly string[];
+}
+
+export interface WiringSetup {
+  readonly wiring: GateWiring;
+  readonly ctx: GateCtx;
+  /** 一時ディレクトリの絶対パスである。`git status` はここからの相対パスで答える。 */
+  readonly dir: string;
+  /** 実ファイルを作り、絶対パスを返す。 */
+  readonly file: (name: string) => string;
+  /** `git status` が答えるパスを決める。 */
+  readonly setStatus: (paths: readonly string[]) => void;
+  /** git を答えられなくする。 */
+  readonly breakGit: () => void;
+  /** スクリプトごとの結果を決める。 */
+  readonly setScript: (script: string, result: ScriptResult) => void;
+  readonly calls: readonly ExecCall[];
+  /** pnpm で実行したスクリプトの名前を呼んだ順に返す。 */
+  readonly scripts: () => string[];
+  readonly notified: { readonly message: string; readonly type: string | undefined }[];
+  /** `sendMessage` で送った本文である。 */
+  readonly sent: readonly string[];
+}
+
+/** `exec` の戻り値を作る。 */
+function execResult(code: number, stdout = '', stderr = ''): ExecResult {
+  return { code, stdout, stderr, killed: false, truncated: false };
+}
+
+export function wiringSetup(): WiringSetup {
+  const dir = tempDir();
+  const calls: ExecCall[] = [];
+  const notified: { message: string; type: string | undefined }[] = [];
+  const sent: string[] = [];
+  const overrides = new Map<string, ScriptResult>();
+  let status = '';
+  let gitBroken = false;
+
+  const pi: GatePort = {
+    exec: (command, args) => {
+      calls.push({ command, args });
+      if (command !== 'git') {
+        const result = overrides.get(args[1] ?? '') ?? { code: 0, stdout: '', stderr: '' };
+        return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
+      }
+      if (gitBroken) {
+        return Promise.resolve(execResult(1, '', 'not a git repository'));
+      }
+      if (args.includes('status')) {
+        return Promise.resolve(execResult(0, status));
+      }
+      if (args.includes('rev-parse')) {
+        return Promise.resolve(execResult(0, `${dir}\n`));
+      }
+      // check-ignore は「無視されたファイルなし」を返す。
+      return Promise.resolve(execResult(1));
+    },
+    sendMessage: (message) => {
+      if (typeof message.content === 'string') {
+        sent.push(message.content);
+      }
+    },
+  };
+
+  const wiring = createQualityGateWiring(pi);
+  const ctx: GateCtx = {
+    cwd: dir,
+    hasUI: true,
+    ui: {
+      notify: (message, type) => {
+        notified.push({ message, type });
+      },
+    },
+  };
+
+  return {
+    wiring,
+    ctx,
+    dir,
+    file: (name) => {
+      const path = join(dir, name);
+      writeFileSync(path, 'x\n');
+      return path;
+    },
+    setStatus: (paths) => {
+      status = paths.map((path) => `?? ${path}\0`).join('');
+    },
+    breakGit: () => {
+      gitBroken = true;
+    },
+    setScript: (script, result) => {
+      overrides.set(script, result);
+    },
+    calls,
+    scripts: () =>
+      calls.filter((call) => call.command === 'pnpm').map((call) => call.args[1] ?? ''),
+    notified,
+    sent,
+  };
+}
+
+/** 完了したターンの `turn_end` である。 */
+export function turnEnd(entries: readonly SessionBoundaryDraft[] = []): TurnEndInput {
+  return { outcome: 'completed', entries };
+}
+
+/** モデルが普通に終えた `agent_end` である。 */
+export function agentEnd(): AgentEndInput {
+  return { messages: [{ role: 'assistant', stopReason: 'stop' }] };
+}

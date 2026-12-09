@@ -26,8 +26,8 @@ const MUTATING_TOOLS = new Set(['edit', 'write']);
 
 /** 検査と報告に使う Pi の窓口である。配線が使うものだけで足りる。 */
 export interface GatePort {
-  exec: ExtensionAPI['exec'];
-  sendMessage: ExtensionAPI['sendMessage'];
+  readonly exec: ExtensionAPI['exec'];
+  readonly sendMessage: ExtensionAPI['sendMessage'];
 }
 
 /** 作業の場所と通知に使う context である。配線が使うものだけで足りる。 */
@@ -70,7 +70,7 @@ export interface GateWiring {
 interface GateState {
   /** このランで edit と write が変更したファイルである（絶対パス）。git が使えないときの代替である。 */
   touched: Set<string>;
-  /** このターンで edit と write が変更したファイルである（絶対パス）。早期検査の代替である。 */
+  /** このターンで edit と write が変更したファイルである（絶対パス）。早期検査の対象にいつも足す。 */
   turnTouched: Set<string>;
   /** ラン開始時点のフィンガープリントである。git が答えられない場合は undefined である。 */
   baseline: Map<string, string> | undefined;
@@ -78,7 +78,7 @@ interface GateState {
   turnBaseline: Map<string, string> | undefined;
   /** 自動チェックの連続失敗回数である。 */
   attempts: number;
-  /** 直近で失敗したチェックの名前である。変更のないターンで警告するときに使う。 */
+  /** 直近で通らなかったチェックの名前である。変更のないターンで警告するときに使う。 */
   lastFailed: string[];
   /** 上限まで失敗して打ち切ったかどうかである。ユーザーが話すまで動かさない。 */
   gaveUp: boolean;
@@ -340,52 +340,45 @@ async function handleTurnEnd(
     return undefined;
   }
 
-  try {
-    // await の前に控える。待っている間に次のターンが始まっても取り違えない。
-    const before = state.turnBaseline;
-    const after = await snapshot(pi, ctx.cwd);
-    if (state.turnBaseline === before) {
-      state.turnBaseline = after;
-    }
-    if (after === undefined) {
-      state.gitDegraded = true;
-    }
+  // await の前に控える。待っている間に次のターンが始まっても取り違えない。
+  const before = state.turnBaseline;
+  const after = await snapshot(pi, ctx.cwd);
+  if (state.turnBaseline === before) {
+    state.turnBaseline = after;
+  }
+  if (after === undefined) {
+    state.gitDegraded = true;
+  }
 
-    const files = turnTargets(before, after, edited);
-    if (files.length === 0) {
-      // 検査対象の変更がないターンでは、検査を起こさない。
-      return undefined;
-    }
-
-    const run = await runEarlyChecks(pi, ctx, files);
-    const toRel = (file: string) => toRelative(ctx.cwd, file);
-    const message = buildEarlyMessage({
-      outcomes: run.outcomes,
-      relativePaths: files.map(toRel),
-      skippedPaths: run.skipped.map(toRel),
-    });
-    if (message === undefined) {
-      return undefined;
-    }
-
-    // continue は返さない。ツール結果で自然に続く次のモデル呼び出しが、この entries を受け取る。
-    return {
-      entries: [
-        ...event.entries,
-        {
-          type: 'custom_message',
-          customType: GATE_CUSTOM_TYPE,
-          content: message,
-          display: true,
-        },
-      ],
-    };
-  } catch (error) {
-    if (ctx.hasUI) {
-      ctx.ui.notify(`quality-gate: early check failed: ${errorMessage(error)}`, 'error');
-    }
+  const files = turnTargets(before, after, edited);
+  if (files.length === 0) {
+    // 検査対象の変更がないターンでは、検査を起こさない。
     return undefined;
   }
+
+  const run = await runEarlyChecks(pi, ctx, files);
+  const toRel = (file: string) => toRelative(ctx.cwd, file);
+  const message = buildEarlyMessage({
+    outcomes: run.outcomes,
+    relativePaths: files.map(toRel),
+    skippedPaths: run.skipped.map(toRel),
+  });
+  if (message === undefined) {
+    return undefined;
+  }
+
+  // continue は返さない。ツール結果で自然に続く次のモデル呼び出しが、この entries を受け取る。
+  return {
+    entries: [
+      ...event.entries,
+      {
+        type: 'custom_message',
+        customType: GATE_CUSTOM_TYPE,
+        content: message,
+        display: true,
+      },
+    ],
+  };
 }
 
 /**
@@ -442,7 +435,8 @@ export function createQualityGateWiring(pi: GatePort): GateWiring {
       }
     },
 
-    // git が答えられないときの代替である。agent_end の messages にはツール入力がないためここで集める。
+    // edit と write が触ったパスを記録する。agent_end の messages にはツール入力がないためここで集める。
+    // 記録は git の差分にいつも足す（ターンの途中の commit で差分から消えるため）。git が答えられないときは、これだけが対象になる。
     // 相対パスで来るため cwd 基準の絶対パスに直す（existsSync と git は process.cwd() で解決するため）。
     onToolResult: (event, ctx) => {
       if (!MUTATING_TOOLS.has(event.toolName) || event.isError) {

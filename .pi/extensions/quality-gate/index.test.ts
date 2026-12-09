@@ -5,26 +5,19 @@
  * pnpm と git は起動しない。`exec` に渡された command と args を記録し、戻り値はテストが決める。
  * 前提は `checks.fixture.ts` の `checksSetup()` が組み立てる。
  *
- * 配線（`turn_end` と `agent_end` と `agent_settled`）は、偽の `pi` と実ファイルで確かめる。
- * `git status` がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
+ * 配線（`turn_end` と `agent_end` と `agent_settled`）は、`wiring.fixture.ts` の `wiringSetup()` が組み立てる
+ * 偽の `pi` と実ファイルで確かめる。`git status` がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
  */
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ExecResult, SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
+import type { SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../test/temp-dir.ts';
 import { checksSetup } from './checks.fixture.ts';
 import { runChecks } from './gate/checks.ts';
 import { fingerprint } from './gate/targets.ts';
-import {
-  createQualityGateWiring,
-  type AgentEndInput,
-  type GateCtx,
-  type GatePort,
-  type GateWiring,
-  type TurnEndInput,
-} from './index.ts';
+import { agentEnd, turnEnd, wiringSetup } from './wiring.fixture.ts';
 
 describe('prepareTargets（runChecks 越しに見る）', () => {
   it('(happy) 削除済みの対象 → 検査から外れ、skipped に入る', async () => {
@@ -150,133 +143,6 @@ describe('fingerprint', () => {
   });
 });
 
-/** 検査の結果を決めるための値である。 */
-interface ScriptResult {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-/** 1 回の `exec` 呼び出しである。 */
-interface ExecCall {
-  readonly command: string;
-  readonly args: readonly string[];
-}
-
-type SentMessage = Parameters<GatePort['sendMessage']>[0];
-
-interface WiringSetup {
-  readonly wiring: GateWiring;
-  readonly ctx: GateCtx;
-  /** 一時ディレクトリの絶対パスである。`git status` はここからの相対パスで答える。 */
-  readonly dir: string;
-  /** 実ファイルを作り、絶対パスを返す。 */
-  readonly file: (name: string) => string;
-  /** `git status` が答えるパスを決める。 */
-  readonly setStatus: (paths: readonly string[]) => void;
-  /** git を答えられなくする。 */
-  readonly breakGit: () => void;
-  /** スクリプトごとの結果を決める。 */
-  readonly setScript: (script: string, result: ScriptResult) => void;
-  readonly calls: readonly ExecCall[];
-  /** pnpm で実行したスクリプトの名前を呼んだ順に返す。 */
-  readonly scripts: () => string[];
-  readonly notified: { readonly message: string; readonly type: string | undefined }[];
-  /** `sendMessage` に渡したメッセージである。 */
-  readonly sent: readonly SentMessage[];
-}
-
-/** `exec` の戻り値を作る。 */
-function execResult(code: number, stdout = '', stderr = ''): ExecResult {
-  return { code, stdout, stderr, killed: false, truncated: false };
-}
-
-/**
- * 配線の前提を組み立てる。
- *
- * 一時ディレクトリの実ファイルを使うのは、フィンガープリントが stat を見るためである。
- * `git` と `pnpm` は起動せず、`exec` に渡された command と args を記録して、戻り値をテストが決める。
- */
-function wiringSetup(): WiringSetup {
-  const dir = tempDir();
-  const calls: ExecCall[] = [];
-  const notified: { message: string; type: string | undefined }[] = [];
-  const sent: SentMessage[] = [];
-  const overrides = new Map<string, ScriptResult>();
-  let status = '';
-  let gitBroken = false;
-
-  const pi: GatePort = {
-    exec: (command, args) => {
-      calls.push({ command, args });
-      if (command !== 'git') {
-        const result = overrides.get(args[1] ?? '') ?? { code: 0, stdout: '', stderr: '' };
-        return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
-      }
-      if (gitBroken) {
-        return Promise.resolve(execResult(1, '', 'not a git repository'));
-      }
-      if (args.includes('status')) {
-        return Promise.resolve(execResult(0, status));
-      }
-      if (args.includes('rev-parse')) {
-        return Promise.resolve(execResult(0, `${dir}\n`));
-      }
-      // check-ignore は「無視されたファイルなし」を返す。
-      return Promise.resolve(execResult(1));
-    },
-    sendMessage: (message) => {
-      sent.push(message);
-    },
-  };
-
-  const wiring = createQualityGateWiring(pi);
-  const ctx: GateCtx = {
-    cwd: dir,
-    hasUI: true,
-    ui: {
-      notify: (message, type) => {
-        notified.push({ message, type });
-      },
-    },
-  };
-
-  return {
-    wiring,
-    ctx,
-    dir,
-    file: (name) => {
-      const path = join(dir, name);
-      writeFileSync(path, 'x\n');
-      return path;
-    },
-    setStatus: (paths) => {
-      status = paths.map((path) => `?? ${path}\0`).join('');
-    },
-    breakGit: () => {
-      gitBroken = true;
-    },
-    setScript: (script, result) => {
-      overrides.set(script, result);
-    },
-    calls,
-    scripts: () =>
-      calls.filter((call) => call.command === 'pnpm').map((call) => call.args[1] ?? ''),
-    notified,
-    sent,
-  };
-}
-
-/** 完了したターンの `turn_end` である。 */
-function turnEnd(entries: readonly SessionBoundaryDraft[] = []): TurnEndInput {
-  return { outcome: 'completed', entries };
-}
-
-/** モデルが普通に終えた `agent_end` である。 */
-function agentEnd(): AgentEndInput {
-  return { messages: [{ role: 'assistant', stopReason: 'stop' }] };
-}
-
 describe('早期検査の配線', () => {
   it('(happy) 同じ応答の複数のツールが別々のファイルを変える → lint と型チェックは各 1 回で両方を渡す', async () => {
     const setup = wiringSetup();
@@ -318,8 +184,16 @@ describe('早期検査の配線', () => {
       setup.ctx,
     );
 
-    const result = await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+    const existing: SessionBoundaryDraft = {
+      type: 'custom_message',
+      customType: 'other-extension',
+      content: 'keep me',
+      display: false,
+    };
 
+    const result = await setup.wiring.onTurnEnd(turnEnd([existing]), setup.ctx);
+
+    expect(result?.entries?.[0]).toEqual(existing);
     const entry = result?.entries?.at(-1);
     if (entry?.type !== 'custom_message') {
       throw new Error('early message must be a custom_message');
@@ -379,6 +253,10 @@ describe('早期検査の配線', () => {
     );
     expect(beforeSettle).toHaveLength(0);
     expect(afterSettle).toHaveLength(1);
+    expect(afterSettle[0]?.message).toContain(
+      'early checks only see files changed through edit and write',
+    );
+    expect(afterSettle[0]?.message).toContain('The final check and the commit hook still run.');
   });
 
   it('(happy) 早期検査を通ったファイル → 最終検査は自動修正から検証までの順で実行する', async () => {

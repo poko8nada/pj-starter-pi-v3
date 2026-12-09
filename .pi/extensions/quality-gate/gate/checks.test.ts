@@ -1,7 +1,8 @@
 /**
- * 早期検査の対象と結果の分類を、検査の実行越しに確かめる。
+ * 早期検査の結果の分類を、検査の実行越しに確かめる。
  *
  * 分類は `exec` の戻り値の `killed` と `truncated` で決まるため、偽の `exec` にその印を渡して確かめる。
+ * 早期検査がどのスクリプトを実行するかは、機能の入口 `index.test.ts` が見る。
  * `pnpm` と `git` は起動しない。前提は `checks.fixture.ts` の `checksSetup()` が組み立てる。
  */
 
@@ -39,17 +40,5 @@ describe('runEarlyChecks', () => {
       ['lint', 'passed'],
       ['typecheck', 'interrupted'],
     ]);
-  });
-
-  it('(happy) 自動修正を伴う検査がある → 早期検査は lint と型チェックだけを実行する', async () => {
-    const setup = checksSetup();
-    const file = setup.tsFile('a.ts');
-
-    await runEarlyChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
-
-    const scripts = setup.fake.calls
-      .filter((call) => call.command === 'pnpm')
-      .map((call) => call.args[1]);
-    expect(scripts).toEqual(['lint', 'typecheck:staged']);
   });
 });
