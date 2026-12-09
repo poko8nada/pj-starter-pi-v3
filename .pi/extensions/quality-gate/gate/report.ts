@@ -74,16 +74,17 @@ function formatCheckSection(outcome: CheckOutcome): string {
   return exhaustive;
 }
 
-function formatTouched(report: TouchedFiles): string {
+/** 対象になったファイルと、検査から外れたファイルを並べる。見出しは早期検査と最終検査で異なる。 */
+function formatTouched(report: TouchedFiles, scope: 'this turn' | 'this run'): string {
   const lines: string[] = [];
   if (report.relativePaths.length > 0) {
-    lines.push('Files touched in this turn:', ...report.relativePaths);
+    lines.push(`Files touched in ${scope}:`, ...report.relativePaths);
   }
   if (report.skippedPaths.length > 0) {
     lines.push('', 'Skipped (deleted or git-ignored, not checked):', ...report.skippedPaths);
   }
   if (lines.length === 0) {
-    lines.push('Files touched in this turn: (none)');
+    lines.push(`Files touched in ${scope}: (none)`);
   }
   return lines.join('\n');
 }
@@ -115,7 +116,7 @@ export function buildGateMessage(report: GateFailureReport): string {
       : 'The full check suite runs again automatically after your next turn.',
   ].join('\n');
 
-  return [header, '', formatTouched(report), '', body, '', instructions].join('\n');
+  return [header, '', formatTouched(report, 'this run'), '', body, '', instructions].join('\n');
 }
 
 /**
@@ -140,5 +141,5 @@ export function buildEarlyMessage(report: EarlyReport): string | undefined {
     'Do not weaken, disable, or reconfigure the checks themselves.',
   ].join('\n');
 
-  return [header, '', formatTouched(report), '', body, '', instructions].join('\n');
+  return [header, '', formatTouched(report, 'this turn'), '', body, '', instructions].join('\n');
 }

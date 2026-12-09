@@ -100,7 +100,7 @@ describe('buildGateMessage', () => {
   it('(empty) 変更したファイルがない → (none) を出す', () => {
     const text = buildGateMessage(report({ relativePaths: [], skippedPaths: [] }));
 
-    expect(text).toContain('Files touched in this turn: (none)');
+    expect(text).toContain('Files touched in this run: (none)');
   });
 
   it('(happy) 変更したファイルがある → そのパスを出し、(none) は出さない', () => {
@@ -170,5 +170,6 @@ describe('buildEarlyMessage', () => {
     const text = buildEarlyMessage(early) ?? '';
 
     expect(firstLine(text)).toContain('lint');
+    expect(text).toContain('Files touched in this turn:');
   });
 });
