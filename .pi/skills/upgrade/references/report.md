@@ -26,15 +26,15 @@ Notes:
 
 View:
 
-| Field        | What to record                                                                                             |
-| ------------ | ---------------------------------------------------------------------------------------------------------- |
-| Target       | Approved workspaces, selected dependencies, and reachable paths outside the target                         |
-| Versions     | Before and after: declared range or pin and exact locked version                                           |
-| Eligibility  | Publication date, policy, runtime and peer requirements, and sources                                       |
-| Impact       | In or out of range, change upstream, hit or unknown here, reachable paths, and source                      |
-| Verification | Affected Units, behavior to preserve, checks, and what needs a trial or actual operation                   |
-| Trial        | Required, not needed with a reason, or blocked; conditions and evidence                                    |
-| Decision     | Adopt, decline, or investigate further; order, reasons, the chosen version and declaration, and the ground |
+| Field        | What to record                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| Target       | Approved workspaces, selected dependencies, and reachable paths outside the target             |
+| Versions     | Before and after: declared range or pin and exact locked version                               |
+| Eligibility  | Publication date, policy, runtime and peer requirements, and sources                           |
+| Impact       | In or out of range, change upstream, hit or unknown here, reachable paths, and source          |
+| Verification | Affected Units, behavior to preserve, checks, and what needs a trial or actual operation       |
+| Trial        | Required, not needed with a reason, or blocked; conditions and evidence                        |
+| Decision     | Adopt, decline, or investigate further; order, reasons, and the chosen version and declaration |
 
 ## Decide whether to try
 
@@ -47,7 +47,7 @@ View:
 
 Steps:
 
-1. Check that the chosen version and its declaration sit within the target and policy the owner agreed, and that `Update Candidates` holds the ground. For a transitive update, confirm any resolution policy change separately; it leaves the agreed policy.
+1. Check that the chosen version and its declaration sit within the target and policy the owner agreed, and that `Update Candidates` holds the reason. For a transitive update, confirm any resolution policy change separately; it leaves the agreed policy.
 2. Choose a method that reproduces the chosen declaration and resolution. Verify its flags with the installed pnpm.
 3. If a trial ran, apply the same declaration, resolution, method, and unit.
 4. Check the actual declarations, resolutions, and workspace reach against the agreement.

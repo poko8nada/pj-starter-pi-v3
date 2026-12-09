@@ -2,6 +2,26 @@
 
 Give the subagent its task and allowed paths. The subagent reports facts, not owner decisions.
 
+## Look outside and inside
+
+When `Purpose & Description` has the agreed outcomes and exclusions.
+
+```text
+Read `Purpose & Description` in the named issue. Research each numbered item under `Outcomes`.
+
+Edit only `Outside` and `Inside` under `### Research & Trial`. Leave `Trial` unchanged.
+
+1. For each outcome, find how the product works now. If the outcome names a reference, also find how the reference works on the points that must match or may differ. Report the matches and differences that the sources support.
+2. Write facts about this repository in `Inside`. Write facts about the world outside it in `Outside`, using official sources where available. If there is no outside fact needed, say so rather than inventing one.
+3. Write one fact per bullet. End it with the relevant outcome IDs (for example, `[O1, O2]`), then put its source in a child bullet. Record a shared fact once.
+4. If an outcome or a comparison point cannot be established, state what could not be confirmed, what was checked, and what question remains. Include its outcome ID. Do not treat an unknown as a match or a difference.
+5. If a fact shows that an exclusion may prevent an outcome, quote the relevant `Out of scope` text in the finding and include the affected outcome ID. Do not turn the exclusion into a new outcome.
+6. Do not propose scope or change any other part of the issue.
+```
+
+- The agent gives the subagent the issue path. The issue file is the source of the agreed outcomes and references.
+- The subagent writes into the issue. The agent checks that each outcome ID has a finding or an explicit unknown.
+
 ## Check the ground
 
 Run after the owner accepts the optional check.
@@ -33,26 +53,6 @@ Give it the installed and candidate versions, manifests, lockfile, workspace pol
 - Use the task in `## Look outside and inside` for `Outside` and `Inside`. Link the findings or explicit unknowns to the agreed outcomes.
 - Keep candidate details in `Update Candidates`. Do not classify missing evidence as no effect.
 
-## Look outside and inside
-
-When `Purpose & Description` has the agreed outcomes and exclusions.
-
-```text
-Read `Purpose & Description` in the named issue. Research each numbered item under `Outcomes`.
-
-Edit only `Outside` and `Inside` under `### Research & Trial`. Leave `Trial` unchanged.
-
-1. For each outcome, find how the product works now. If the outcome names a reference, also find how the reference works on the points that must match or may differ. Report the matches and differences that the sources support.
-2. Write facts about this repository in `Inside`. Write facts about the world outside it in `Outside`, using official sources where available. If there is no outside fact needed, say so rather than inventing one.
-3. Write one fact per bullet. End it with the relevant outcome IDs (for example, `[O1, O2]`), then put its source in a child bullet. Record a shared fact once.
-4. If an outcome or a comparison point cannot be established, state what could not be confirmed, what was checked, and what question remains. Include its outcome ID. Do not treat an unknown as a match or a difference.
-5. If a fact shows that an exclusion may prevent an outcome, quote the relevant `Out of scope` text in the finding and include the affected outcome ID. Do not turn the exclusion into a new outcome.
-6. Do not propose scope or change any other part of the issue.
-```
-
-- The agent gives the subagent the issue path. The issue file is the source of the agreed outcomes and references.
-- The subagent writes into the issue. The agent checks that each outcome ID has a finding or an explicit unknown.
-
 ## Try the update in a worktree
 
 Give it the verified baseline, the unit approved for trial, the proposed declarations, the exact versions to resolve, and the intended application method. Ask the owner before allowing shared-store writes.
@@ -81,7 +81,7 @@ Answer one question over one issue, and nothing else: does this plan carry every
    - the scope — is every `In` item carried by a Todo? An `In` no Todo carries is a finding.
    - the scope, the other way — does a Todo build something the scope puts in `Out`? That is a finding.
    - the files — does every path a Todo touches sit in `## Files` with a badge? A path without a badge is a finding.
-   - the files, the other way — does every badged path sit in a Todo? A badge no Todo uses is a finding.
+   - the files, the other way — does every badged path sit in a Todo, or in the `DEFINITION.md` change the work makes before the Todos? A badge that neither uses is a finding.
    - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?
    - the acceptance — does every `Add` and `Update` line name the Todo whose implementation moves the test, and does that Todo's title or description name the test? A line with no timing is a finding.
    - the versions — do the versions, declarations, unit order, and paths match the agreed target and policy, and the trial evidence?

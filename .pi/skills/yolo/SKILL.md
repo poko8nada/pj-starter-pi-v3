@@ -41,8 +41,9 @@ Steps:
 3. When the named stage comes before it, stop and report it as a trouble. Do not rewind, do not continue, and do not move the issue.
 4. **Tell the owner where it will stop**, before the first work:
    - The end of the named stage, and each decision the stage leaves to the owner that comes before it.
+   - A checking or a confirmation the stage asks of the owner is not a decision here: it is skipped.
    - This is a report, not a question. Go on after it.
-5. Walk to the end of the named stage. End the yolo role there, and tell the owner which point it reached.
+5. Walk from where the issue is to the end of the named stage. End the yolo role there, and tell the owner which point it reached.
 6. End the yolo role the same way when a `_w/owner_` Todo, or a decision the stage leaves to the owner, comes up first, and hand that point to the owner.
 7. From then on, follow the steps of the skill that runs this issue.
 

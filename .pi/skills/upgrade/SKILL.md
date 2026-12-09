@@ -33,7 +33,7 @@ Steps:
 
 Notes:
 
-- The owner decides the target and the policy. Within them, the agent chooses the adopted version and its declaration, and records the ground. The owner keeps every change outside them, each audit repair or exception, and the final confirmation.
+- The owner decides the target and the policy. Within them, the agent chooses the adopted version and its declaration, and records the reason. The owner keeps every change outside them, each audit repair or exception, and the final confirmation.
 - At a checkpoint with the owner, show the result, ask "anything else ?", and repeat until the owner says "ok, go next".
 - Silence and approval of another decision do not count.
 - Use `not run`, `unverified`, `not applicable`, `verified`, or `awaiting approval` where applicable.
@@ -72,7 +72,7 @@ Steps:
 4. Use [Look one update unit up](references/tasks.md#look-one-update-unit-up) for candidates inside and outside the declared range. Propose the declaration and exact resolution for each candidate. Record the results in `Research & Trial` and `Update Candidates`.
 5. Determine whether a trial is needed using [Decide whether to try](references/report.md#decide-whether-to-try). Explain the trial's question, proposed declarations, exact versions, method, and expected result. Wait for approval before starting it.
 6. Run any approved [trial](references/tasks.md#try-the-update-in-a-worktree) in a separate worktree. Record its evidence before removing it.
-7. Present the [candidate report](references/report.md). Have the owner select the units, the order, and the policy to update by. Choose the exact version and its declaration within that, and record the ground in `Update Candidates`.
+7. Present the [candidate report](references/report.md). Have the owner select the units, the order, and the policy to update by. Choose the exact version and its declaration within that, and record the reason in `Update Candidates`.
 
 Notes:
 
@@ -158,7 +158,7 @@ Steps:
 4. Adapt the implementation to the versions the plan names while preserving the agreed behavior. Run the applicable checks. Record the actual paths, declarations, resolutions, results, and remaining gaps in `Update Execution` for this Todo.
 5. If the Todo is marked `_w/owner_`, show progress and wait for direction during the work.
 6. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone. Write `なし` when there is nothing.
-7. When an `OutOfScope` case comes up, a change the issue's scope does not hold and heavy: the stack, or a file of another feature outside `Files`, stop and explain what came up, why it is outside, and what it would take.
+7. When an `OutOfScope` case comes up (a change the issue's scope does not hold and that is heavy, such as the stack or a file of another feature outside `Files`), stop and explain what came up, why it is outside, and what it would take.
    - When the owner approves it, do it here and record it as `Approved`.
    - When the owner stops it, put back what this issue changed and did not commit, move the issue with `--set pending <YYMMDD_VOO_NN>`, and commit the move with `<YYMMDD_VOO_NN> pending: <summary>`.
 8. Update `Files` when the change adds, moves or drops a path, with the badges aligned. Show the diff and the results before committing. Wait for approval of this Todo, commit it with `<YYMMDD_VOO_NN> todo N done: <summary>`, and write its short hash in the Todo's `Commit:`.
@@ -196,7 +196,7 @@ Notes: The review fills `## Review`; the work does not.
 
 ## Review → `done`
 
-The stage starts at the issue in `20in_review` and ends at the move to `done` and its commit; Related issues follows the move.
+The stage starts at the issue in `20in_review` and ends with `Related issues`; the move to `done` and its commit come before it.
 
 Steps:
 
@@ -255,7 +255,7 @@ Steps:
    4. Read the changed part, and explain why it does not keep the feature from working.
 5. Fix what the demonstration finds, and update `Files` for any further change. Record the verification, the findings, and the owner's responses in `Confirmation`, and wait for separate approval of the whole result.
 6. When the review fixed something, commit the fixes once after Confirmation. Keep demo files inside the repository, do not stage them, and remove them after the owner confirms the result.
-7. Move the issue to `done` with `--set done <YYMMDD_VOO_NN>`, and commit only after the required verification and reviews are complete, the audit is complete with only approved exceptions remaining, and no decisions or findings are open. The commit carries `DEFINITION.md`, which the work rewrote and left uncommitted.
+7. Move the issue to `done` with `--set done <YYMMDD_VOO_NN>`, and commit only after the required verification and reviews are complete, the audit is complete with only approved exceptions remaining, and no decisions or findings are open. When the work rewrote `DEFINITION.md`, the commit carries it.
 
 Notes:
 
