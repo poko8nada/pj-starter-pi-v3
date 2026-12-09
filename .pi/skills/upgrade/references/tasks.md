@@ -84,7 +84,7 @@ Answer one question over one issue, and nothing else: does this plan carry every
    - the files, the other way — does every badged path sit in a Todo? A badge no Todo uses is a finding.
    - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?
    - the acceptance — does every `Add` and `Update` line name the Todo whose implementation moves the test, and does that Todo's title or description name the test? A line with no timing is a finding.
-   - the versions — do the versions, declarations, unit order, and paths match the approvals and the trial evidence?
+   - the versions — do the versions, declarations, unit order, and paths match the agreed target and policy, and the trial evidence?
    - the stop — does each Todo name its stop conditions and the baseline to restore?
    - the checks — do the checks cover the affected behavior?
 3. Report the findings only. `なし` when a viewpoint finds nothing.

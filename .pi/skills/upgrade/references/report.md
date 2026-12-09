@@ -26,15 +26,15 @@ Notes:
 
 View:
 
-| Field        | What to record                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------- |
-| Target       | Approved workspaces, selected dependencies, and reachable paths outside the target                            |
-| Versions     | Before and after: declared range or pin and exact locked version                                              |
-| Eligibility  | Publication date, policy, runtime and peer requirements, and sources                                          |
-| Impact       | In or out of range, change upstream, hit or unknown here, reachable paths, and source                         |
-| Verification | Affected Units, behavior to preserve, checks, and what needs a trial or actual operation                      |
-| Trial        | Required, not needed with a reason, or blocked; conditions and evidence                                       |
-| Decision     | Adopt, decline, or investigate further; order, reasons, approved versions, and separate declaration decisions |
+| Field        | What to record                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| Target       | Approved workspaces, selected dependencies, and reachable paths outside the target                         |
+| Versions     | Before and after: declared range or pin and exact locked version                                           |
+| Eligibility  | Publication date, policy, runtime and peer requirements, and sources                                       |
+| Impact       | In or out of range, change upstream, hit or unknown here, reachable paths, and source                      |
+| Verification | Affected Units, behavior to preserve, checks, and what needs a trial or actual operation                   |
+| Trial        | Required, not needed with a reason, or blocked; conditions and evidence                                    |
+| Decision     | Adopt, decline, or investigate further; order, reasons, the chosen version and declaration, and the ground |
 
 ## Decide whether to try
 
@@ -47,8 +47,8 @@ View:
 
 Steps:
 
-1. Obtain approval for the exact version. Confirm its declaration separately for a direct update. For a transitive update, confirm any resolution policy change separately.
-2. Choose a method that reproduces the approved declaration and resolution. Verify its flags with the installed pnpm.
+1. Check that the chosen version and its declaration sit within the target and policy the owner agreed, and that `Update Candidates` holds the ground. For a transitive update, confirm any resolution policy change separately; it leaves the agreed policy.
+2. Choose a method that reproduces the chosen declaration and resolution. Verify its flags with the installed pnpm.
 3. If a trial ran, apply the same declaration, resolution, method, and unit.
 4. Check the actual declarations, resolutions, and workspace reach against the agreement.
 5. If any of them differ, stop. Restore only the attempt as needed.
@@ -58,6 +58,6 @@ Notes:
 
 - A direct dependency can use an exact target selector where supported. Do not use a blanket update or an unpinned `--latest`.
 - For an agreed lockfile-only update, verify that the chosen method preserves the declarations. Check whether `--no-save` fits the selected dependency and pnpm version.
-- A peer or transitive path may need a different approved method. Do not change a range, catalog, or override without agreement.
+- A peer or transitive path may need a different method. Do not change a range, catalog, or override without agreement.
 
 Sources: [update](https://pnpm.io/cli/update), [outdated](https://pnpm.io/cli/outdated), [dependency resolution](https://pnpm.io/settings/dependency-resolution).
