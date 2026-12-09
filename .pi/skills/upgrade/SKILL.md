@@ -1,6 +1,6 @@
 ---
 name: upgrade
-description: Use when the owner asks to update dependencies or resume a held update. Follow the normal issue stages in one skill, with a dedicated issue for the update.
+description: Use when the owner asks to update dependencies or resume a held update. Run one dependency update through the issue stages, with a dedicated issue for the update.
 ---
 
 # upgrade
@@ -9,7 +9,7 @@ _The goal of this skill is to agree on, apply, audit, and confirm a dependency u
 
 When the goal is to track newer releases of a direct dependency, raise the declaration to the version the owner approves and record the resulting resolution in the lockfile. Adapt the implementation to that version, including any breaking changes. Keep the declaration unchanged only when the owner has agreed to a lockfile-only update.
 
-Use one dedicated UDE. Follow the current steps of the named normal stage within this skill, not by invoking another skill. The normal rules that exclude UDEs from issue selection do not apply here. Get separate agreement before omitting or changing any other normal step.
+Use one dedicated UDE. The stages are `issue`, `work` and `review`, in that order, and each holds its own steps here; the steps of the skills that run a normal issue do not apply. The normal rules that exclude UDEs from issue selection do not apply here. Get separate agreement before omitting or changing a step of these stages.
 
 ## script
 
@@ -28,9 +28,8 @@ Steps:
 6. Limit staged, reviewed, and restored paths to the relevant change.
 7. Put the issue ID in each commit.
 8. Record which commit or exact diff was checked.
-9. Record each update commit's short hash at the next checkpoint, or separately if none remains.
-10. Before a move commit, check that both the old and new paths are staged.
-11. After a move commit, check that the issue exists only in the intended state.
+9. Before a move commit, check that both the old and new paths are staged.
+10. After a move commit, check that the issue exists only in the intended state.
 
 Notes:
 
@@ -41,21 +40,24 @@ Notes:
 
 ## Issue → `not_yet`
 
-Read `.pi/skills/issue/SKILL.md` for this stage. Follow its order from Intent through the issue commit, with the additions below.
+The stage starts at Intent and ends at the issue commit; the issue stays in `not_yet`. It creates the one issue this update needs and makes it ready to work.
 
 ### 1. Intent, split, and create
 
 Steps:
 
 1. Check `git status --porcelain` for a new update. If it is not empty, report what blocks a clean start and stop.
-2. Agree on the purpose, numbered outcomes, and exclusions at Intent. Include the target: product root, harness `.pi`, or both. Offer only targets that fit the request.
-3. Separately confirm which changes the single UDE holds at Split into issues. If an independent decision blocks the update, ask the owner how to handle it. Hold the blocked work.
+2. Agree the purpose, the numbered outcomes, and the exclusions at Intent, in the shape `Purpose & Description` holds:
+   - `Purpose`: who is affected, what problem or need they have, and why it matters.
+   - `Description`: the summary, then `Outcomes`, one item per thing the owner can accept or reject, then `Out of scope`.
+   - The target: the product root, the harness `.pi`, or both. Offer only targets that fit the request.
+   - For each outcome, ask what incomplete change could still satisfy the wording, and add the condition it would miss.
+   - Ask the owner to correct the draft, and wait until they agree to proceed.
+3. Separately confirm which changes the single UDE holds at Split. If an independent decision blocks the update, ask the owner how to handle it. Hold the blocked work.
 4. Create the issue after both agreements:
-
    ```sh
    node issue/_scripts/issue-management/index.ts --add --upgrade --continue UDE "<purpose and target>" <priority>
    ```
-
 5. Fill `Purpose & Description` in the path returned by the script.
 
 ### 2. Pre-research
@@ -78,36 +80,70 @@ Notes:
 
 ### 3. Scope and issue commit
 
+View:
+
+| kind                | the question                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| safety              | secrets, permissions, exposure, or personal data?                                              |
+| failure             | a check, validation, constraint, or failure path that must be kept?                            |
+| upstream            | a package, library, contract, data, or cited source?                                           |
+| result              | what is returned or emitted; side effects, not the content itself?                             |
+| structure           | a module, file, dir, DB schema, layout, or API, not inside a function?                         |
+| logic               | a condition, order, algorithm, constraint, instruction, or step inside a function?             |
+| existing data       | stored data, installed versions, distributed docs, or past records?                            |
+| downstream          | callers, queries, links, or other docs?                                                        |
+| cost                | speed, memory, API calls, or tokens, only when it is the center point?                         |
+| values & expression | primitives, objects, references, wording, sentences, tone, formatting, or spelling?            |
+| verification        | methods, commands, or classification usable as a specific tool from outside, not a test logic? |
+| observability       | logs, metrics, or audit records, for audit-related only?                                       |
+| release             | published, distributed, applied, or how it can be rolled back?                                 |
+| other               | a concern that none of the above covers?                                                       |
+
 Steps:
 
-1. Derive scope from the agreed outcomes. Follow the normal outcome mapping and `Change` / `Keep` / `Unknown` decisions.
-2. Reopen Intent first if the purpose, an outcome, or an exclusion must change.
-3. Wait for approval of the In / Out classification. Then write `Scope` and wait for separate approval of the written requirements.
-4. Confirm `Feature Acceptance` and `Definition` separately. Identify the whole Units and behavior at risk, not just the lines that may change.
-5. Fill `Affected` and have the issue proofread.
-6. Show the issue and wait for the owner's final check. Commit it in `not_yet`.
+1. Derive the scope from the agreed outcomes. Classify each kind `In` or `Out` with the questions in the View, and mark a kind `In` only if the update changes something of that kind.
+2. Show one row per kind, `Kind | In or Out | Reason`, and wait for the owner's approval.
+3. Reopen Intent first if the purpose, an outcome, or an exclusion must change.
+4. Write `Scope` in the issue:
+   - List each kind once.
+   - For an `In` kind, state the approach without code, and end it with the outcome IDs it addresses.
+   - For an `Out` kind, give the reason.
+   - Check that the approaches together satisfy every outcome, and wait for the owner's approval of the written requirements.
+5. Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit or an integration test. Identify the whole Units and behavior at risk, not just the lines that may change.
+6. Confirm `Definition` separately: read `rules/definition.rules.md`, and record each line with the path joined by `>` and one of `added`, `updated`, `dropped` or `kept`.
+7. Fill `Affected` and have the issue proofread. Check that `Affected` holds no keyword or line it should not, and that the proofread did not change what the issue says.
+8. Show the issue and wait for the owner's final check. Commit it in `not_yet`:
+
+```bash
+git commit -F- <<'EOF'
+issue created: <one liner description in English>
+
+<YYMMDD_VOO_NN> <title in Japanese>
+EOF
+```
 
 ## Work → `wip`
 
-Read `.pi/skills/work/SKILL.md` and `rules/work.rules.md` for this stage. Follow the normal plan and Todo steps, with the additions below.
+The stage starts at the move to `wip` and ends at the move to `in_review` and its commit. Follow `rules/work.rules.md` for the implementation.
 
 ### 1. Plan the work
 
 Steps:
 
-1. Wait for the owner to authorize work on the agreed UDE. Move it to `wip`.
-2. Read the issue and all affected paths.
-3. Make one Todo per independent update unit. Record the versions, declarations, method, paths, expected behavior, and checks. Keep dependencies that must resolve together in one Todo.
-4. Ask before marking a Todo `_w/owner_`. Show the Todos and wait for the owner's check.
-5. Write `Files`. Show it and wait for its own check.
-6. Run [Review the plan](references/tasks.md#review-the-plan). Show each finding. Apply accepted changes. Wait for agreement before committing the plan.
+1. Wait for the owner to authorize work on the agreed UDE. Move the issue to `wip` with `--set wip <YYMMDD_VOO_NN>`.
+2. Read the issue in full, as the change it decides, and every path `Affected` names.
+3. Make one Todo per independent update unit, in the shape `## Todos` holds. Record the versions, declarations, method, paths, expected behavior, and checks. Keep dependencies that must resolve together in one Todo, so that each Todo leaves the checks green on its own. When `Feature Acceptance` adds or updates a test, put it in the Todo whose implementation moves it.
+4. Mark a Todo `_w/owner_` only when the owner has to decide it with you, on a shape decided by taste, a dynamic part, an open spec, an unknown cause, or an interest to settle, and only after the owner agrees.
+5. Write `Files` from `Affected`: mark each path the work changes `add`, `update` or `drop`, with the badges aligned in one column. A path it does not change carries no badge.
+6. Show the Todos and `Files`, and wait for the owner's check.
+7. Run [Review the plan](references/tasks.md#review-the-plan). Show each finding, apply the accepted changes, and wait for agreement.
 
 Notes:
 
-- Use `<id> todos created: <summary>` for the plan commit. Its parent is the review base.
+- Use `<YYMMDD_VOO_NN> todos created: <summary>` for the plan commit. Its parent is the review base.
 - Do not apply updates to the main worktree before committing the plan.
 - With no selected or eligible updates, record the reason and `なし` for work that does not apply. Review the plan anyway. Do not run a mutation to produce a diff.
-- If the agreed `Definition` calls for a change, apply the normal Definition step before the Todos.
+- If the agreed `Definition` calls for a change, rewrite `DEFINITION.md` before the Todos and leave it uncommitted. The final review commit carries it.
 
 ### 2. One Todo
 
@@ -118,8 +154,11 @@ Steps:
 3. Inspect the actual declarations and lockfile in both workspaces. Check the reach of transitive changes. Stop if the result differs from the agreement.
 4. Adapt the implementation to the approved versions while preserving the agreed behavior. Run the applicable checks. Record the actual paths, declarations, resolutions, results, and remaining gaps in `Update Execution` for this Todo.
 5. If the Todo is marked `_w/owner_`, show progress and wait for direction during the work.
-6. Follow the normal `Unplanned`, `Findings`, and `OutOfScope` steps. For out-of-scope work, stop and ask before continuing.
-7. Show the diff and results before committing. Wait for approval of this Todo. Commit it and record its short hash.
+6. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone. Write `なし` when there is nothing.
+7. When an `OutOfScope` case comes up, a change the issue's scope does not hold and heavy: the stack, or a file of another feature outside `Files`, stop and explain what came up, why it is outside, and what it would take.
+   - When the owner approves it, do it here and record it as `Approved`.
+   - When the owner stops it, put back what this issue changed and did not commit, move the issue with `--set pending <YYMMDD_VOO_NN>`, and commit the move with `<YYMMDD_VOO_NN> pending: <summary>`.
+8. Update `Files` when the change adds, moves or drops a path, with the badges aligned. Show the diff and the results before committing. Wait for approval of this Todo, commit it with `<YYMMDD_VOO_NN> todo N done: <summary>`, and write its short hash in the Todo's `Commit:`.
 
 Notes:
 
@@ -148,11 +187,21 @@ Notes:
 Steps:
 
 1. Wait for the owner to decide that work is finished. Do this even if no update was applied.
-2. Move the issue to `in_review`. Commit the move on its own.
+2. Move the issue to `in_review` with `--set in_review <YYMMDD_VOO_NN>`, and commit the move on its own with `<YYMMDD_VOO_NN> in_review: <summary>`.
+
+Notes: The review fills `## Review`; the work does not.
 
 ## Review → `done`
 
-Read `.pi/skills/review/SKILL.md` for this stage. Apply its Issue, Round Loop, Confirmation with the owner, and Related issues steps.
+The stage starts at the issue in `20in_review` and ends at the move to `done` and its commit; Related issues follows the move.
+
+Steps:
+
+1. Show the owner the upgrade issues in `20in_review`, and take the one they name.
+2. Read the issue in full, and read the issue ID from the file name without `.md`.
+3. Find the commit starting with `<YYMMDD_VOO_NN> todos created:`, and use its parent as the start of the diff. The diff is what the review looks at, not the chat.
+
+The agent records the findings and applies the accepted fixes. It keeps `Files` current and leaves `Todos` as the work wrote it.
 
 ### 1. Audit
 
@@ -164,14 +213,25 @@ Steps:
 
 ### 2. Round Loop
 
+The types come from the badged paths in `Files`: A always, and B, C or D when a path is code, a test or a doc.
+
+View:
+
+| type | what the reviewer looks at |
+| ---- | -------------------------- |
+| A    | `Structure`                |
+| B    | `Coding and code comments` |
+| C    | `Test and test comments`   |
+| D    | `Docs`                     |
+
 Steps:
 
-1. Select review types from `Files`. Run Structure (A) even for a manifest or lockfile-only change.
-2. Within the round, run [one reviewer per applicable type](references/tasks.md#review-one-round) in parallel. Give all reviewers the same base and target diff. Do not change the issue or implementation while they run.
-3. Copy the reports verbatim into their type and round. Complete any missing first-round work in the first round.
-4. Show each finding and its proposed verdict. Wait for the owner's decision before applying fixes. Update `Files` after each resulting change.
+1. Select the types that apply. Run Structure (A) even for a manifest or lockfile-only change.
+2. Within the round, run [one reviewer per applicable type](references/tasks.md#review-one-round) in parallel, with the same base and target diff. Reviewers report only; only the agent writes into the issue. Do not change the issue or the implementation while they run.
+3. Copy each report verbatim into its type and round. Complete any missing first-round work in the first round.
+4. Show each finding with its verdict, `Fixed` or `Rejected`, and the reason, and wait for the owner's answer. Apply the accepted fixes, and update `Files` for each resulting change with the badges aligned.
 5. If dependency resolution changes again, return to the affected research, scope, and verification decisions. Rerun the audit on the new result before reviewing it.
-6. Send only accepted fixes for the second round. Write `なし` where there are no fixes. Run the first round for a newly applicable type before its second round.
+6. Send only the accepted fixes for the second round. Write `なし` where there are no fixes. Run the first round for a newly applicable type before its second round.
 
 Notes:
 
@@ -182,23 +242,65 @@ Notes:
 
 Steps:
 
-1. Present the changes and remaining conditions. Stop for questions.
-2. Explain the method and expected result for each affected function before demonstrating it.
-3. Demonstrate one whole function at a time. Ask the owner to decide whether it worked before continuing to the next function.
-4. If a function cannot be demonstrated as is, explain why. Propose an alternative in the order specified by the normal review skill. Do not mark unavailable verification as a pass.
-5. Record the verification, findings, and owner's responses in `Confirmation`. Wait for separate approval of the whole result.
-6. When review fixed something, commit the fixes once after Confirmation. Remove demo files after the owner confirms the result. Do not stage them.
-7. Move to `done` and commit only after the required verification and reviews are complete, the audit is complete with only approved exceptions remaining, and no decisions or findings are open.
+1. Explain in chat what this issue changed, then stop and ask whether anything is unclear.
+2. For each affected function, explain the method and the expected result before demonstrating it.
+3. Demonstrate one whole function at a time, and ask the owner whether it worked before moving to the next one.
+4. When a function cannot be demonstrated as it is, explain why, and take the first available alternative:
+   1. Start the development environment and inspect it.
+   2. Prepare mocks and data that simulate the real thing, and check the result.
+   3. Write a one-time script and check the result.
+   4. Read the changed part, and explain why it does not keep the feature from working.
+5. Fix what the demonstration finds, and update `Files` for any further change. Record the verification, the findings, and the owner's responses in `Confirmation`, and wait for separate approval of the whole result.
+6. When the review fixed something, commit the fixes once after Confirmation. Keep demo files inside the repository, do not stage them, and remove them after the owner confirms the result.
+7. Move the issue to `done` with `--set done <YYMMDD_VOO_NN>`, and commit only after the required verification and reviews are complete, the audit is complete with only approved exceptions remaining, and no decisions or findings are open. The commit carries `DEFINITION.md`, which the work rewrote and left uncommitted.
 
 Notes:
 
-- An automated check does not replace the owner's decision on the demonstrated function.
+- **A passing test does not replace the owner's decision on the demonstrated function.**
 - Accepting an advisory exception does not mean the advisory was fixed. It is not approval to close the issue.
+- An issue with a finding still open does not become `done`.
+
+Commit shapes:
+
+```bash
+# after Confirmation, when the review fixed something
+git commit -F- <<'EOF'
+<YYMMDD_VOO_NN> review and fixed: <summary in English>
+
+<Structure|Coding|Test|Docs>: <what was fixed, in Japanese>
+...
+Confirmation: <what the confirmation found and fixed, in Japanese>
+EOF
+
+# the move to done
+git commit -F- <<'EOF'
+<YYMMDD_VOO_NN> done: <summary in English>
+EOF
+```
 
 ### 4. Related issues
 
-- Follow the normal Related issues step. Check affected `not_yet` issues for stale context. Wait for the owner's check before committing any updates.
-- Do not change related issues' intent or scope. Do not edit the owner's roadmap independently.
+Steps:
+
+1. List the issues in `01not_yet`, and take the ones whose `Scope` or `Affected` this issue's change reaches.
+2. Read each in full, and compare it with the code this issue left: the numbers, the paths, the file layout, and the facts the change made stale.
+3. Update the parts that are stale, in the shape the issue already holds. Do not change its purpose, its scope, or its split.
+4. Stop, and ask "anything else ?" until the owner says nothing such as "ok, go next".
+5. Commit them with the issue IDs and titles:
+
+```bash
+git commit -F- <<'EOF'
+issue updated: <one liner description in English>
+
+<YYMMDD_VOO_NN> <title in Japanese>
+...
+EOF
+```
+
+Notes:
+
+- An issue the change does not reach stays as it is, and nothing is committed for it.
+- Do not edit the owner's roadmap independently.
 
 ## Incomplete work, restore, and resume
 

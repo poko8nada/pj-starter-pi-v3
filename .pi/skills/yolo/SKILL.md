@@ -32,7 +32,7 @@ The stage the issue sits in comes from the folder that holds it:
 | `10wip`       | work      |
 | `20in_review` | review    |
 
-Note: **The pre-review confirmation of the work stage is none of these ends.** Run it, and skip only the owner's approval.
+Note: **The pre-review confirmation in the work stage of a normal issue is none of these ends.** Run it, and skip only the owner's approval.
 
 Steps:
 
