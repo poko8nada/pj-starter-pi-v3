@@ -16,7 +16,7 @@ The owner names the stage to stop at, in the same message that starts yolo. A no
 
 View:
 
-| the value | where yolo ends                                                   |
+| the value | the end of the stage                                              |
 | --------- | ----------------------------------------------------------------- |
 | `issue`   | the issue commit, in `01not_yet`                                  |
 | `work`    | the move to `20in_review` and its commit                          |
@@ -44,7 +44,7 @@ Steps:
    - This is a report, not a question. Go on after it.
 5. Walk to the end of the named stage. End the yolo role there, and tell the owner which point it reached.
 6. End the yolo role the same way when a `_w/owner_` Todo, or a decision the stage leaves to the owner, comes up first, and hand that point to the owner.
-7. From then on, follow the steps for the skill.
+7. From then on, follow the steps of the skill that runs this issue.
 
 ## Criteria for judgment
 

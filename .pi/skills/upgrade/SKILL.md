@@ -34,6 +34,7 @@ Steps:
 Notes:
 
 - The owner decides the target and the policy. Within them, the agent chooses the adopted version and its declaration, and records the ground. The owner keeps every change outside them, each audit repair or exception, and the final confirmation.
+- At a checkpoint with the owner, show the result, ask "anything else ?", and repeat until the owner says "ok, go next".
 - Silence and approval of another decision do not count.
 - Use `not run`, `unverified`, `not applicable`, `verified`, or `awaiting approval` where applicable.
 - A blank is not a result.
@@ -48,7 +49,7 @@ The stage starts at Intent and ends at the issue commit; the issue stays in `not
 Steps:
 
 1. Check `git status --porcelain` for a new update. If it is not empty, report what blocks a clean start and stop.
-2. Agree the purpose, the numbered outcomes, and the exclusions at Intent, in the shape `Purpose & Description` holds:
+2. Read what the owner names and the files it touches, then agree the purpose, the numbered outcomes, and the exclusions at Intent, in the shape `Purpose & Description` holds:
    - `Purpose`: who is affected, what problem or need they have, and why it matters.
    - `Description`: the summary, then `Outcomes`, one item per thing the owner can accept or reject, then `Out of scope`.
    - The target: the product root, the harness `.pi`, or both. Offer only targets that fit the request.
@@ -65,12 +66,13 @@ Steps:
 
 Steps:
 
-1. Ask separately whether to run the optional patch and EOL check. Run [Check the ground](references/tasks.md#check-the-ground) only with explicit consent. Record the response in `Update Candidates`.
-2. Discover candidates without applying updates to the main worktree. Use [Collect candidates](references/report.md#collect-candidates) to inspect the declarations, lockfile, and registry metadata.
-3. Use [Look one update unit up](references/tasks.md#look-one-update-unit-up) for candidates inside and outside the declared range. Propose the declaration and exact resolution for each candidate. Record the results in `Research & Trial` and `Update Candidates`.
-4. Determine whether a trial is needed using [Decide whether to try](references/report.md#decide-whether-to-try). Explain the trial's question, proposed declarations, exact versions, method, and expected result. Wait for approval before starting it.
-5. Run any approved [trial](references/tasks.md#try-the-update-in-a-worktree) in a separate worktree. Record its evidence before removing it.
-6. Present the [candidate report](references/report.md). Have the owner select the units, the order, and the policy to update by. Choose the exact version and its declaration within that, and record the ground in `Update Candidates`.
+1. Run [Look outside and inside](references/tasks.md#look-outside-and-inside) for the agreed outcomes, and check that each outcome ID has a finding or an explicit unknown.
+2. Ask separately whether to run the optional patch and EOL check. Run [Check the ground](references/tasks.md#check-the-ground) only with explicit consent. Record the response in `Update Candidates`.
+3. Discover candidates without applying updates to the main worktree. Use [Collect candidates](references/report.md#collect-candidates) to inspect the declarations, lockfile, and registry metadata.
+4. Use [Look one update unit up](references/tasks.md#look-one-update-unit-up) for candidates inside and outside the declared range. Propose the declaration and exact resolution for each candidate. Record the results in `Research & Trial` and `Update Candidates`.
+5. Determine whether a trial is needed using [Decide whether to try](references/report.md#decide-whether-to-try). Explain the trial's question, proposed declarations, exact versions, method, and expected result. Wait for approval before starting it.
+6. Run any approved [trial](references/tasks.md#try-the-update-in-a-worktree) in a separate worktree. Record its evidence before removing it.
+7. Present the [candidate report](references/report.md). Have the owner select the units, the order, and the policy to update by. Choose the exact version and its declaration within that, and record the ground in `Update Candidates`.
 
 Notes:
 
@@ -111,7 +113,7 @@ Steps:
    - For an `Out` kind, give the reason.
    - Check that the approaches together satisfy every outcome, and wait for the owner's approval of the written requirements.
 5. Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit or an integration test. Identify the whole Units and behavior at risk, not just the lines that may change.
-6. Confirm `Definition` separately: read `rules/definition.rules.md`, and record each line with the path joined by `>` and one of `added`, `updated`, `dropped` or `kept`.
+6. Confirm `Definition` separately: read `rules/definition.rules.md`, and record each line with the path joined by `>` and one of `added`, `updated`, `dropped` or `kept`, with the reason for `kept`.
 7. Fill `Affected` and have the issue proofread. Check that `Affected` holds no keyword or line it should not, and that the proofread did not change what the issue says.
 8. Show the issue and wait for the owner's final check. Commit it in `not_yet`:
 
@@ -153,7 +155,7 @@ Steps:
 1. Record the verified starting point. Check the versions, declarations, policy, toolchain, and local changes against the approved plan.
 2. Apply the unit as described in [Application](references/report.md#application). Use the same unit and method as the trial. Do not substitute `latest` for the version chosen in the issue.
 3. Inspect the actual declarations and lockfile in both workspaces. Check the reach of transitive changes. Stop if the result differs from the agreement.
-4. Adapt the implementation to the approved versions while preserving the agreed behavior. Run the applicable checks. Record the actual paths, declarations, resolutions, results, and remaining gaps in `Update Execution` for this Todo.
+4. Adapt the implementation to the versions the plan names while preserving the agreed behavior. Run the applicable checks. Record the actual paths, declarations, resolutions, results, and remaining gaps in `Update Execution` for this Todo.
 5. If the Todo is marked `_w/owner_`, show progress and wait for direction during the work.
 6. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone. Write `なし` when there is nothing.
 7. When an `OutOfScope` case comes up, a change the issue's scope does not hold and heavy: the stack, or a file of another feature outside `Files`, stop and explain what came up, why it is outside, and what it would take.
