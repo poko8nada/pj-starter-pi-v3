@@ -79,7 +79,7 @@ describe('runCheck（runChecks 越しに見る）', () => {
     expect(run.outcomes.map((outcome) => outcome.label)).toEqual(['typecheck']);
   });
 
-  it('(error) pnpm が失敗 → failed と stdout と stderr を改行でつなぐ', async () => {
+  it('(error) pnpm が失敗 → violated と stdout と stderr を改行でつなぐ', async () => {
     const setup = checksSetup();
     const file = setup.tsFile('a.ts');
     const stdout = 'fail-out';
@@ -91,7 +91,11 @@ describe('runCheck（runChecks 越しに見る）', () => {
     const labels = run.outcomes.map((outcome) => outcome.label);
     expect(labels).toEqual(['lint', 'suppression', 'typecheck']);
     const expectedOutput = `${stdout}\n${stderr}`;
-    expect(run.outcomes.map((outcome) => outcome.failed)).toEqual([true, true, true]);
+    expect(run.outcomes.map((outcome) => outcome.status)).toEqual([
+      'violated',
+      'violated',
+      'violated',
+    ]);
     expect(run.outcomes.map((outcome) => outcome.output)).toEqual([
       expectedOutput,
       expectedOutput,
@@ -112,7 +116,7 @@ describe('runChecks（2 フェーズ）', () => {
 
     const labels = run.outcomes.map((outcome) => outcome.label);
     expect(labels).toEqual(['lint', 'suppression', 'typecheck']);
-    expect(run.outcomes.map((outcome) => outcome.failed)).toEqual([false, false, false]);
+    expect(run.outcomes.map((outcome) => outcome.status)).toEqual(['passed', 'passed', 'passed']);
   });
 });
 

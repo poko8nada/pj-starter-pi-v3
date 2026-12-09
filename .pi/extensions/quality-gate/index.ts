@@ -112,7 +112,9 @@ interface FailureInput {
 function reportFailure({ pi, ctx, state, files, run }: FailureInput): void {
   state.attempts += 1;
   const { outcomes, skipped } = run;
-  state.lastFailed = outcomes.filter((outcome) => outcome.failed).map((outcome) => outcome.label);
+  state.lastFailed = outcomes
+    .filter((outcome) => outcome.status !== 'passed')
+    .map((outcome) => outcome.label);
   const isFinalAttempt = state.attempts >= MAX_ATTEMPTS;
   const toRel = (file: string) => toRelative(ctx.cwd, file);
 
@@ -159,7 +161,7 @@ async function runGate(
   files: readonly string[],
 ): Promise<void> {
   const run = await runChecks(pi, ctx, files);
-  if (run.outcomes.every((outcome) => !outcome.failed)) {
+  if (run.outcomes.every((outcome) => outcome.status === 'passed')) {
     clearFailures(state);
     if (ctx.hasUI) {
       const labels = run.outcomes.map((outcome) => outcome.label).join(', ');

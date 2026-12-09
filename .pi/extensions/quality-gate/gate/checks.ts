@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { relative } from 'node:path';
 import type { ExecResult } from '@earendil-works/pi-coding-agent';
-import type { CheckOutcome, CheckRun } from './report.ts';
+import type { CheckOutcome, CheckRun, CheckStatus } from './report.ts';
 import { filterByExtensions } from './targets.ts';
 
 /** 自動修正フェーズと検証フェーズのどちらである。 */
@@ -16,6 +16,8 @@ interface CheckSpec {
   readonly flags: readonly string[];
   /** 対象を選ぶ拡張子の種類である。`all` は絞らない。 */
   readonly targets: 'format' | 'lint' | 'all';
+  /** 早期検査でも実行するかどうかである。早期検査は検証フェーズの検査だけを持つ。 */
+  readonly early: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ const CHECK_SPECS: readonly CheckSpec[] = [
     // 対象が ignore された場合の "No files found" を無害化する
     flags: ['--no-error-on-unmatched-pattern'],
     targets: 'lint',
+    early: false,
   },
   {
     phase: 'fix',
@@ -45,6 +48,7 @@ const CHECK_SPECS: readonly CheckSpec[] = [
     // 対象が ignore された場合に oxfmt が exit 2 で落ちるのを防ぐ
     flags: ['--no-error-on-unmatched-pattern'],
     targets: 'format',
+    early: false,
   },
   {
     phase: 'verify',
@@ -52,6 +56,7 @@ const CHECK_SPECS: readonly CheckSpec[] = [
     script: 'lint',
     flags: ['--no-error-on-unmatched-pattern'],
     targets: 'lint',
+    early: true,
   },
   {
     phase: 'verify',
@@ -59,8 +64,16 @@ const CHECK_SPECS: readonly CheckSpec[] = [
     script: 'suppression-check',
     flags: [],
     targets: 'lint',
+    early: false,
   },
-  { phase: 'verify', label: 'typecheck', script: 'typecheck:staged', flags: [], targets: 'all' },
+  {
+    phase: 'verify',
+    label: 'typecheck',
+    script: 'typecheck:staged',
+    flags: [],
+    targets: 'all',
+    early: true,
+  },
 ];
 
 export function toRelative(cwd: string, path: string): string {
@@ -107,6 +120,17 @@ async function prepareTargets(
   };
 }
 
+/**
+ * 検査の結果を分類する。
+ * 中断した実行と切り詰められた出力では、違反の有無を判断できない。
+ */
+function classify(result: ExecResult): CheckStatus {
+  if (result.killed || result.truncated) {
+    return 'interrupted';
+  }
+  return result.code === 0 ? 'passed' : 'violated';
+}
+
 /** 1 つのチェックを実行する。対象がない場合は undefined を返す。 */
 async function runCheck(
   pi: ExecPort,
@@ -123,9 +147,34 @@ async function runCheck(
   const result = await pi.exec('pnpm', ['run', spec.script, ...spec.flags, ...paths], { cwd });
   return {
     label: spec.label,
-    failed: result.code !== 0,
+    status: classify(result),
     output: [result.stdout, result.stderr].filter((text) => text !== '').join('\n'),
   };
+}
+
+/** 渡した検査を配列順に実行し、検証フェーズの結果だけを返す。 */
+async function runSpecs(
+  pi: ExecPort,
+  ctx: Workdir,
+  targets: readonly string[],
+  specs: readonly CheckSpec[],
+): Promise<CheckRun> {
+  const { checked, skipped } = await prepareTargets(pi, ctx.cwd, targets);
+  const outcomes: CheckOutcome[] = [];
+
+  for (const spec of specs) {
+    // Reason: 修正してから検証する順序が仕様であり、並列にすると検証が修正前の状態を見る
+    // oxlint-disable-next-line no-await-in-loop
+    const outcome = await runCheck(pi, ctx.cwd, spec, checked);
+    if (outcome === undefined) {
+      continue;
+    }
+    if (spec.phase === 'verify') {
+      outcomes.push(outcome);
+    }
+  }
+
+  return { outcomes, skipped };
 }
 
 /**
@@ -140,20 +189,24 @@ export async function runChecks(
   ctx: Workdir,
   targets: readonly string[],
 ): Promise<CheckRun> {
-  const { checked, skipped } = await prepareTargets(pi, ctx.cwd, targets);
-  const outcomes: CheckOutcome[] = [];
+  return runSpecs(pi, ctx, targets, CHECK_SPECS);
+}
 
-  for (const spec of CHECK_SPECS) {
-    // Reason: 修正してから検証する順序が仕様であり、並列にすると検証が修正前の状態を見る
-    // oxlint-disable-next-line no-await-in-loop
-    const outcome = await runCheck(pi, ctx.cwd, spec, checked);
-    if (outcome === undefined) {
-      continue;
-    }
-    if (spec.phase === 'verify') {
-      outcomes.push(outcome);
-    }
-  }
-
-  return { outcomes, skipped };
+/**
+ * ターンの変更分を早期に検査する。
+ *
+ * ターンの途中では自動修正も整形もしない。違反をそのままエージェントに返し、直すかどうかは任せる。
+ * suppression は違反の判定ではなくコメントの規約検査のため、最終検査だけが実行する。
+ */
+export async function runEarlyChecks(
+  pi: ExecPort,
+  ctx: Workdir,
+  targets: readonly string[],
+): Promise<CheckRun> {
+  return runSpecs(
+    pi,
+    ctx,
+    targets,
+    CHECK_SPECS.filter((spec) => spec.early),
+  );
 }

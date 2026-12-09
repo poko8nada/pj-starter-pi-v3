@@ -20,6 +20,10 @@ interface ScriptResult {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
+  /** 中断されたかどうかである。省略すると中断されていないものとする。 */
+  readonly killed?: boolean;
+  /** 出力が上限を超えて切り詰められたかどうかである。省略すると切り詰められていないものとする。 */
+  readonly truncated?: boolean;
 }
 
 interface FakePi {
@@ -56,7 +60,11 @@ function fakePi(): FakePi {
       }
       const script = args[1] ?? '';
       const result = overrides.get(script) ?? defaultPnpm;
-      return Promise.resolve({ ...result, killed: false, truncated: false });
+      return Promise.resolve({
+        ...result,
+        killed: result.killed ?? false,
+        truncated: result.truncated ?? false,
+      });
     },
   };
   return {

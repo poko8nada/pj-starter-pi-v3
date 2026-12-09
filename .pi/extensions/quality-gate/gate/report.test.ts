@@ -7,11 +7,17 @@
 
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from '@earendil-works/pi-coding-agent';
 import { describe, expect, it } from 'vitest';
-import { buildGateMessage, type CheckOutcome, type GateFailureReport } from './report.ts';
+import {
+  buildEarlyMessage,
+  buildGateMessage,
+  type CheckOutcome,
+  type EarlyReport,
+  type GateFailureReport,
+} from './report.ts';
 
 /** 1 つの検査結果を作る。 */
 function outcome(overrides: Partial<CheckOutcome> = {}): CheckOutcome {
-  return { label: 'lint', failed: true, output: 'boom', ...overrides };
+  return { label: 'lint', status: 'violated', output: 'boom', ...overrides };
 }
 
 /** 失敗レポートの入力を作る。 */
@@ -23,6 +29,16 @@ function report(overrides: Partial<GateFailureReport> = {}): GateFailureReport {
     relativePaths: ['a.ts'],
     skippedPaths: [],
     isFinalAttempt: false,
+    ...overrides,
+  };
+}
+
+/** 早期検査の通知の入力を作る。 */
+function earlyReport(overrides: Partial<EarlyReport> = {}): EarlyReport {
+  return {
+    outcomes: [outcome()],
+    relativePaths: ['a.ts'],
+    skippedPaths: [],
     ...overrides,
   };
 }
@@ -41,7 +57,7 @@ describe('buildGateMessage', () => {
   it('(happy) 失敗した検査と試行回数 → 1 行目に並び、成功した検査は出ない', () => {
     const first = outcome({ label: 'lint-fail' });
     const second = outcome({ label: 'format-fail' });
-    const passed = outcome({ label: 'typecheck-pass', failed: false, output: '' });
+    const passed = outcome({ label: 'typecheck-pass', status: 'passed', output: '' });
     const attempt = 1;
     const maxAttempts = 3;
 
@@ -62,8 +78,8 @@ describe('buildGateMessage', () => {
     const text = buildGateMessage(
       report({
         outcomes: [
-          outcome({ label: 'lint-pass', failed: false, output: hidden }),
-          outcome({ label: 'typecheck-fail', failed: true, output: shown }),
+          outcome({ label: 'lint-pass', status: 'passed', output: hidden }),
+          outcome({ label: 'typecheck-fail', status: 'violated', output: shown }),
         ],
       }),
     );
@@ -128,5 +144,31 @@ describe('buildGateMessage', () => {
 
     expect(firstLine(text)).toContain('Final attempt');
     expect(text).toContain('This is the last automatic retry');
+  });
+});
+
+describe('buildEarlyMessage', () => {
+  it('(empty) 早期検査の lint と型チェックがともに成功 → 通知を作らない', () => {
+    const early = earlyReport({
+      outcomes: [
+        outcome({ label: 'lint', status: 'passed', output: '' }),
+        outcome({ label: 'typecheck', status: 'passed', output: '' }),
+      ],
+    });
+
+    expect(buildEarlyMessage(early)).toBeUndefined();
+  });
+
+  it('(error) 早期検査に違反がある → 違反した検査の名前を 1 行目に出す', () => {
+    const early = earlyReport({
+      outcomes: [
+        outcome({ label: 'lint', status: 'violated', output: 'boom' }),
+        outcome({ label: 'typecheck', status: 'passed', output: '' }),
+      ],
+    });
+
+    const text = buildEarlyMessage(early) ?? '';
+
+    expect(firstLine(text)).toContain('lint');
   });
 });
