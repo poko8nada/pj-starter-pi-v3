@@ -133,7 +133,7 @@ export function turnTargets(
  * （サブディレクトリから実行してもルートからの相対で返る）。
  */
 export async function snapshot(
-  pi: ExtensionAPI,
+  pi: Pick<ExtensionAPI, 'exec'>,
   cwd: string,
 ): Promise<Map<string, string> | undefined> {
   // --no-optional-locks: インデックスの更新でロックを取らないようにする（エージェントの git と衝突させない）。

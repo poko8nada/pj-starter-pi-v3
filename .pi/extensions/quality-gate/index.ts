@@ -1,12 +1,15 @@
 import { resolve } from 'node:path';
 import type {
-  AgentEndEvent,
+  AgentActivityOutcome,
+  BoundaryResult,
   ExtensionAPI,
   ExtensionContext,
+  InputSource,
+  SessionBoundaryDraft,
 } from '@earendil-works/pi-coding-agent';
-import { runChecks, toRelative } from './gate/checks.ts';
+import { runChecks, runEarlyChecks, toRelative } from './gate/checks.ts';
 import type { CheckRun } from './gate/report.ts';
-import { buildGateMessage } from './gate/report.ts';
+import { buildEarlyMessage, buildGateMessage } from './gate/report.ts';
 import { snapshot, turnTargets } from './gate/targets.ts';
 
 /**
@@ -21,12 +24,58 @@ const GATE_CUSTOM_TYPE = 'quality-gate';
 /** チェック対象にする編集系ツールである。 */
 const MUTATING_TOOLS = new Set(['edit', 'write']);
 
+/** 検査と報告に使う Pi の窓口である。配線が使うものだけで足りる。 */
+export interface GatePort {
+  exec: ExtensionAPI['exec'];
+  sendMessage: ExtensionAPI['sendMessage'];
+}
+
+/** 作業の場所と通知に使う context である。配線が使うものだけで足りる。 */
+export interface GateCtx {
+  readonly cwd: string;
+  readonly hasUI: boolean;
+  readonly ui: { readonly notify: ExtensionContext['ui']['notify'] };
+}
+
+/** `turn_end` が早期検査に渡す材料である。 */
+export interface TurnEndInput {
+  readonly outcome: AgentActivityOutcome;
+  readonly entries: readonly SessionBoundaryDraft[];
+}
+
+/** `agent_end` から、中断されたかを判断する材料である。 */
+export interface AgentEndInput {
+  readonly messages: readonly unknown[];
+}
+
+/** `tool_result` から変更パスを拾う材料である。 */
+export interface ToolResultInput {
+  readonly toolName: string;
+  readonly isError: boolean;
+  readonly input: Record<string, unknown>;
+}
+
+/** イベントごとの処理である。テストはこれを直接呼ぶ。 */
+export interface GateWiring {
+  readonly onSessionStart: () => void;
+  readonly onInput: (source: InputSource) => void;
+  readonly onAgentStart: (ctx: GateCtx) => Promise<void>;
+  readonly onToolResult: (event: ToolResultInput, ctx: GateCtx) => void;
+  readonly onTurnEnd: (event: TurnEndInput, ctx: GateCtx) => Promise<BoundaryResult | undefined>;
+  readonly onAgentEnd: (event: AgentEndInput, ctx: GateCtx) => Promise<void>;
+  readonly onAgentSettled: (ctx: GateCtx) => void;
+}
+
 /** ターンをまたいで持ち越す状態である。 */
 interface GateState {
   /** このランで edit と write が変更したファイルである（絶対パス）。git が使えないときの代替である。 */
   touched: Set<string>;
+  /** このターンで edit と write が変更したファイルである（絶対パス）。早期検査の代替である。 */
+  turnTouched: Set<string>;
   /** ラン開始時点のフィンガープリントである。git が答えられない場合は undefined である。 */
   baseline: Map<string, string> | undefined;
+  /** ターン開始時点のフィンガープリントである。git が答えられない場合は undefined である。 */
+  turnBaseline: Map<string, string> | undefined;
   /** 自動チェックの連続失敗回数である。 */
   attempts: number;
   /** 直近で失敗したチェックの名前である。変更のないターンで警告するときに使う。 */
@@ -35,16 +84,24 @@ interface GateState {
   gaveUp: boolean;
   /** 実行中のガードである（agent_end の多重実行を防ぐ）。 */
   running: boolean;
+  /** この作業で git が変更を答えられなかったかどうかである。 */
+  gitDegraded: boolean;
+  /** 検出範囲の制約をすでに知らせたかどうかである。 */
+  degradedNotified: boolean;
 }
 
 function createState(): GateState {
   return {
     touched: new Set(),
+    turnTouched: new Set(),
     baseline: undefined,
+    turnBaseline: undefined,
     attempts: 0,
     lastFailed: [],
     gaveUp: false,
     running: false,
+    gitDegraded: false,
+    degradedNotified: false,
   };
 }
 
@@ -58,6 +115,9 @@ function clearFailures(state: GateState): void {
 function rearm(state: GateState): void {
   clearFailures(state);
   state.gaveUp = false;
+  // 新しい用件は新しい作業である。制約の通知もやり直す。
+  state.gitDegraded = false;
+  state.degradedNotified = false;
 }
 
 /** ツール呼び出しから対象ファイルパスを取り出す（edit と write はいずれも path を持つ）。 */
@@ -72,7 +132,7 @@ function errorMessage(error: unknown): string {
 }
 
 /** event.messages の最後の assistant メッセージから stopReason を取り出す。 */
-function lastStopReason(event: AgentEndEvent): string | undefined {
+function lastStopReason(event: AgentEndInput): string | undefined {
   for (let index = event.messages.length - 1; index >= 0; index -= 1) {
     const message = event.messages[index];
     if (
@@ -94,15 +154,15 @@ function lastStopReason(event: AgentEndEvent): string | undefined {
  * stopReason の error と aborted はモデル側の失敗とユーザーの中断であり、
  * 修正指示を積んでも解決せず、エラーを繰り返すだけになる。
  */
-function isInterrupted(event: AgentEndEvent): boolean {
+function isInterrupted(event: AgentEndInput): boolean {
   const stopReason = lastStopReason(event);
   return stopReason === 'error' || stopReason === 'aborted';
 }
 
 /** 失敗通知に必要な情報をまとめた入力である。 */
 interface FailureInput {
-  readonly pi: ExtensionAPI;
-  readonly ctx: ExtensionContext;
+  readonly pi: GatePort;
+  readonly ctx: GateCtx;
   readonly state: GateState;
   readonly files: readonly string[];
   readonly run: CheckRun;
@@ -155,8 +215,8 @@ function reportFailure({ pi, ctx, state, files, run }: FailureInput): void {
 
 /** チェックを実行し、必要なら修正指示を送る。 */
 async function runGate(
-  pi: ExtensionAPI,
-  ctx: ExtensionContext,
+  pi: GatePort,
+  ctx: GateCtx,
   state: GateState,
   files: readonly string[],
 ): Promise<void> {
@@ -178,7 +238,7 @@ async function runGate(
  * git のフィンガープリントが取れればそれを使い、取れなければ edit と write の記録に切り替わる。
  */
 async function resolveTargets(
-  pi: ExtensionAPI,
+  pi: GatePort,
   cwd: string,
   state: GateState,
   edited: readonly string[],
@@ -190,12 +250,15 @@ async function resolveTargets(
   if (state.baseline === before) {
     state.baseline = after;
   }
+  if (after === undefined) {
+    state.gitDegraded = true;
+  }
 
   return turnTargets(before, after, edited);
 }
 
 /** 失敗が残ったまま変更のないターンが終わったとき、一度だけ告げてループを閉じる。 */
-function reportUnresolved(ctx: ExtensionContext, state: GateState): void {
+function reportUnresolved(ctx: GateCtx, state: GateState): void {
   if (state.attempts === 0) {
     return;
   }
@@ -210,10 +273,10 @@ function reportUnresolved(ctx: ExtensionContext, state: GateState): void {
 
 /** agent_end での 1 回分の処理である。 */
 async function handleAgentEnd(
-  pi: ExtensionAPI,
-  ctx: ExtensionContext,
+  pi: GatePort,
+  ctx: GateCtx,
   state: GateState,
-  event: AgentEndEvent,
+  event: AgentEndInput,
 ): Promise<void> {
   if (state.running) {
     return;
@@ -257,49 +320,183 @@ async function handleAgentEnd(
   }
 }
 
-export default function (pi: ExtensionAPI) {
+/**
+ * turn_end での 1 回分の処理である。
+ *
+ * そのターンに変わったファイルだけを、自動修正なしの lint と型チェックで見る。
+ * 違反があれば次のモデル呼び出しに差し込む entries を返し、そのためだけの追加呼び出しは要求しない。
+ */
+async function handleTurnEnd(
+  pi: GatePort,
+  ctx: GateCtx,
+  state: GateState,
+  event: TurnEndInput,
+): Promise<BoundaryResult | undefined> {
+  const edited = [...state.turnTouched];
+  state.turnTouched = new Set();
+
+  // 中断したターンは検査しない。モデルやユーザーが止めたターンの違反を積んでも直せない。
+  if (event.outcome !== 'completed') {
+    return undefined;
+  }
+
+  try {
+    // await の前に控える。待っている間に次のターンが始まっても取り違えない。
+    const before = state.turnBaseline;
+    const after = await snapshot(pi, ctx.cwd);
+    if (state.turnBaseline === before) {
+      state.turnBaseline = after;
+    }
+    if (after === undefined) {
+      state.gitDegraded = true;
+    }
+
+    const files = turnTargets(before, after, edited);
+    if (files.length === 0) {
+      // 検査対象の変更がないターンでは、検査を起こさない。
+      return undefined;
+    }
+
+    const run = await runEarlyChecks(pi, ctx, files);
+    const toRel = (file: string) => toRelative(ctx.cwd, file);
+    const message = buildEarlyMessage({
+      outcomes: run.outcomes,
+      relativePaths: files.map(toRel),
+      skippedPaths: run.skipped.map(toRel),
+    });
+    if (message === undefined) {
+      return undefined;
+    }
+
+    // continue は返さない。ツール結果で自然に続く次のモデル呼び出しが、この entries を受け取る。
+    return {
+      entries: [
+        ...event.entries,
+        {
+          type: 'custom_message',
+          customType: GATE_CUSTOM_TYPE,
+          content: message,
+          display: true,
+        },
+      ],
+    };
+  } catch (error) {
+    if (ctx.hasUI) {
+      ctx.ui.notify(`quality-gate: early check failed: ${errorMessage(error)}`, 'error');
+    }
+    return undefined;
+  }
+}
+
+/**
+ * 作業全体の終了時に、検出範囲の制約を一度だけ知らせる。
+ *
+ * 検査が無効になったのではなく、git が答えないあいだは edit と write 以外の変更を
+ * 見られない、と伝える。最終検査も commit 時のフックも動く。
+ */
+function handleAgentSettled(ctx: GateCtx, state: GateState): void {
+  if (!state.gitDegraded || state.degradedNotified) {
+    return;
+  }
+  state.degradedNotified = true;
+  if (ctx.hasUI) {
+    ctx.ui.notify(
+      'quality-gate: git could not list changes in this work, so early checks only see files changed through edit and write. The final check and the commit hook still run.',
+      'warning',
+    );
+  }
+}
+
+/** 配線を組み立てる。状態はこの呼び出しの中だけで持つ。 */
+export function createQualityGateWiring(pi: GatePort): GateWiring {
   const state = createState();
 
   // agent_start が重なったとき、古い snapshot が新しい基準を上書きしないようにする。
   let baselineEpoch = 0;
 
-  pi.on('session_start', async () => {
-    Object.assign(state, createState());
-  });
+  return {
+    onSessionStart: () => {
+      Object.assign(state, createState());
+    },
 
-  // ユーザーが新しく入力した時点でリセットする（打ち切りも解く）。
-  // 拡張自身の sendMessage は source が extension のためここには来ない。
-  pi.on('input', async (event) => {
-    if (event.source !== 'extension') {
-      rearm(state);
-    }
-  });
+    // ユーザーが新しく入力した時点でリセットする（打ち切りも解く）。
+    // 拡張自身の sendMessage は source が extension のためここには来ない。
+    onInput: (source) => {
+      if (source !== 'extension') {
+        rearm(state);
+      }
+    },
 
-  // 変更の検出は git のフィンガープリントで行う。ランの開始時点を記録しておく。
-  pi.on('agent_start', async (_event, ctx) => {
-    baselineEpoch += 1;
-    const epoch = baselineEpoch;
-    const current = await snapshot(pi, ctx.cwd);
-    if (epoch === baselineEpoch) {
+    // 変更の検出は git のフィンガープリントで行う。ランとターンの開始時点を記録しておく。
+    onAgentStart: async (ctx) => {
+      baselineEpoch += 1;
+      const epoch = baselineEpoch;
+      const current = await snapshot(pi, ctx.cwd);
+      if (epoch !== baselineEpoch) {
+        return;
+      }
       state.baseline = current;
-    }
+      state.turnBaseline = current;
+      if (current === undefined) {
+        state.gitDegraded = true;
+      }
+    },
+
+    // git が答えられないときの代替である。agent_end の messages にはツール入力がないためここで集める。
+    // 相対パスで来るため cwd 基準の絶対パスに直す（existsSync と git は process.cwd() で解決するため）。
+    onToolResult: (event, ctx) => {
+      if (!MUTATING_TOOLS.has(event.toolName) || event.isError) {
+        return;
+      }
+      const path = extractPath(event.input);
+      if (path === undefined) {
+        return;
+      }
+      const absolute = resolve(ctx.cwd, path);
+      state.touched.add(absolute);
+      state.turnTouched.add(absolute);
+    },
+
+    onTurnEnd: (event, ctx) => handleTurnEnd(pi, ctx, state, event),
+
+    // agent_settled から送ると 2 周目で extension の ctx が stale になるため agent_end を使う。
+    // この時点の isIdle() は false であり、followUp として積むのが正しい振る舞いである。
+    onAgentEnd: (event, ctx) => handleAgentEnd(pi, ctx, state, event),
+
+    onAgentSettled: (ctx) => {
+      handleAgentSettled(ctx, state);
+    },
+  };
+}
+
+export default function (pi: ExtensionAPI) {
+  const wiring = createQualityGateWiring(pi);
+
+  pi.on('session_start', async () => {
+    wiring.onSessionStart();
   });
 
-  // git が答えられないときの代替である。agent_end の messages にはツール入力がないためここで集める。
-  // 相対パスで来るため cwd 基準の絶対パスに直す（existsSync と git は process.cwd() で解決するため）。
+  pi.on('input', async (event) => {
+    wiring.onInput(event.source);
+  });
+
+  pi.on('agent_start', async (_event, ctx) => {
+    await wiring.onAgentStart(ctx);
+  });
+
   pi.on('tool_result', async (event, ctx) => {
-    if (!MUTATING_TOOLS.has(event.toolName) || event.isError) {
-      return;
-    }
-    const path = extractPath(event.input);
-    if (path !== undefined) {
-      state.touched.add(resolve(ctx.cwd, path));
-    }
+    wiring.onToolResult(event, ctx);
   });
 
-  // agent_settled から送ると 2 周目で extension の ctx が stale になるため agent_end を使う。
-  // この時点の isIdle() は false であり、followUp として積むのが正しい振る舞いである。
+  // ターンの変更分を早期に検査し、違反だけを次のモデル呼び出しに渡す。
+  pi.on('turn_end', async (event, ctx) => wiring.onTurnEnd(event, ctx));
+
   pi.on('agent_end', async (event, ctx) => {
-    await handleAgentEnd(pi, ctx, state, event);
+    await wiring.onAgentEnd(event, ctx);
+  });
+
+  // 自動継続まで終わったことを知らせる唯一の点である。検出範囲の制約をここで 1 回だけ伝える。
+  pi.on('agent_settled', async (_event, ctx) => {
+    wiring.onAgentSettled(ctx);
   });
 }
