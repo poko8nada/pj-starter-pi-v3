@@ -116,14 +116,14 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
 
 ## Feature Acceptance
 
-1. <Add|Update|Keep>: <テストの説明。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定パス)\`
+1. <Add|Update|Keep>: <単体|結合> <1テストケース。Then は1つの結果。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定パス)\`
    - Given: <前提条件>
    - When: <何をしたら>
-   - Then: <どうなるか>
-2. <Add|Update|Keep>: <テストの説明。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定パス)\`
+   - Then: <1つの結果>
+2. <Add|Update|Keep>: <単体|結合> <1テストケース。Then は1つの結果。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定パス)\`
    - Given: <前提条件>
    - When: <何をしたら>
-   - Then: <どうなるか>
+   - Then: <1つの結果>
 
 ## Definition
 

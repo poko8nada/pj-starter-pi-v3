@@ -96,6 +96,7 @@ Notes:
 ### Unit test
 
 1. Test case
+   - **One case tests one risk or one concern.** Split a case that can fail for two independent reasons.
    - Pure logic, values that have behaviors. Happy and common error paths.
      - Calculation errors, missed conditional branches, and flawed exception handling
      - Especially, right around the boundary values for the types or logic.
@@ -112,6 +113,7 @@ Notes:
 1. Test case
    - Only data transfer and sequencing (including I/O).
    - Data type mismatches, discrepancies in field names, and issues with invocation order or integration.
+   - **A case that walks several states asserts the hand-off and that what it carries survives.** The detail of each part, and the branch that decides it, belongs to the test of that part.
    - **Test I/O within a single feature through its entry point, in a test file at the feature root (`index.test.ts`, etc.).**
    - Place tests that span multiple features in their nearest common parent dir, which may be the project root.
 2. Not to test

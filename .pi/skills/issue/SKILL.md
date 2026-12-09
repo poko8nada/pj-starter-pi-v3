@@ -136,9 +136,15 @@ Steps:
    - The absence of any guarantee regarding functionality is, above all else, a major problem.
 
 3. Write each line in the shape the template gives.
+   - One line names one test case and one result.
+   - **Say whether the case is a unit test or an integration test.**
+   - **A branch belongs to the unit test of the function that decides it.** Do not reach a branch through a flow.
    - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
-4. Let the owner correct the list.
-5. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+4. When a `Then` holds two results, the test is poorly designed.
+   - Do not split only the line. Mark the test `Update` or `Add`, so its design follows
+     `work.rules.md` when it is written.
+5. Let the owner correct the list.
+6. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
