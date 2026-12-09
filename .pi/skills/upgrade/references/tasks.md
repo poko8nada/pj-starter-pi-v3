@@ -30,8 +30,28 @@ Give it the installed and candidate versions, manifests, lockfile, workspace pol
 7. List unknowns and which a trial could answer. Do not apply the update.
 ```
 
-- Use the normal pre-research task for `Outside` and `Inside`. Link the findings or explicit unknowns to the agreed outcomes.
+- Use the task in `## Look outside and inside` for `Outside` and `Inside`. Link the findings or explicit unknowns to the agreed outcomes.
 - Keep candidate details in `Update Candidates`. Do not classify missing evidence as no effect.
+
+## Look outside and inside
+
+When `Purpose & Description` has the agreed outcomes and exclusions.
+
+```text
+Read `Purpose & Description` in the named issue. Research each numbered item under `Outcomes`.
+
+Edit only `Outside` and `Inside` under `### Research & Trial`. Leave `Trial` unchanged.
+
+1. For each outcome, find how the product works now. If the outcome names a reference, also find how the reference works on the points that must match or may differ. Report the matches and differences that the sources support.
+2. Write facts about this repository in `Inside`. Write facts about the world outside it in `Outside`, using official sources where available. If there is no outside fact needed, say so rather than inventing one.
+3. Write one fact per bullet. End it with the relevant outcome IDs (for example, `[O1, O2]`), then put its source in a child bullet. Record a shared fact once.
+4. If an outcome or a comparison point cannot be established, state what could not be confirmed, what was checked, and what question remains. Include its outcome ID. Do not treat an unknown as a match or a difference.
+5. If a fact shows that an exclusion may prevent an outcome, quote the relevant `Out of scope` text in the finding and include the affected outcome ID. Do not turn the exclusion into a new outcome.
+6. Do not propose scope or change any other part of the issue.
+```
+
+- The agent gives the subagent the issue path. The issue file is the source of the agreed outcomes and references.
+- The subagent writes into the issue. The agent checks that each outcome ID has a finding or an explicit unknown.
 
 ## Try the update in a worktree
 
@@ -51,25 +71,58 @@ Give it the verified baseline, the unit approved for trial, the proposed declara
 
 ## Review the plan
 
-Use the plan review task named by the [work skill](../../work/SKILL.md). Add these viewpoints:
+When the issue's `Files` and `Todos` are written, before the work starts.
 
-- Do the versions, declarations, unit order, and paths match the approvals and trial evidence?
-- Does each Todo name its stop conditions and the baseline to restore?
-- Do the checks cover the affected behavior?
+```text
+Answer one question over one issue, and nothing else: does this plan carry everything the issue promises?
 
-Report only. The parent records the accepted decisions.
+1. Read the issue in full: `Purpose & Description`, `Scope`, `Feature Acceptance`, `Definition`, `Affected`, `## Files` and `## Todos`.
+2. Answer these viewpoints, one finding per line, with the line each one points at:
+   - the scope — is every `In` item carried by a Todo? An `In` no Todo carries is a finding.
+   - the scope, the other way — does a Todo build something the scope puts in `Out`? That is a finding.
+   - the files — does every path a Todo touches sit in `## Files` with a badge? A path without a badge is a finding.
+   - the files, the other way — does every badged path sit in a Todo? A badge no Todo uses is a finding.
+   - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?
+   - the acceptance — does every `Add` and `Update` line name the Todo whose implementation moves the test, and does that Todo's title or description name the test? A line with no timing is a finding.
+   - the versions — do the versions, declarations, unit order, and paths match the approvals and the trial evidence?
+   - the stop — does each Todo name its stop conditions and the baseline to restore?
+   - the checks — do the checks cover the affected behavior?
+3. Report the findings only. `なし` when a viewpoint finds nothing.
+4. Do not change the issue. Do not write code.
+```
+
+- The agent puts the issue's path in the task.
+- The reviewer reports; it writes nothing. The agent takes each finding to the owner.
 
 ## Review one round
 
-Use the round task named by the [review skill](../../review/SKILL.md).
+When a round of one review type starts.
 
-Name the issue, worktree, type, round, exact diff, base, and excluded paths in the request.
+```text
+Answer one type for one round, and nothing else. Does this change hold?
 
-- Include approved audit changes. Exclude the issue record from the implementation diff.
-- Include dependency paths and workspace policy in Structure even when no source changes.
-- Supply the relevant upstream contracts and trial limitations.
-- Separate checks run by the reviewer from results read in the issue and checks not performed.
-- To continue incomplete work, keep its type, round, and base. Name what remains.
+Read `git diff <the commit the diff starts from>` against the shared working tree. Include the named untracked issue paths and exclude the named unrelated changes and the issue record.
+
+1. Read the issue in full: `Purpose & Description`, `Scope`, `Feature Acceptance`, `Definition`, `Affected`, `Files` and `Todos`.
+2. Read `rules/work.rules.md`.
+3. Answer the viewpoints of the type the task names:
+   - `A. Structure` — how the change divides, orders, nests and places: the paths, the modules, the dirs, the names, the schema. Include the dependency paths and the workspace policy even when no source changes.
+   - `B. Coding and code comments` — the rules under `## Coding`, and what the code comments say against the code they sit beside.
+   - `C. Test and test comments` — the rules under `## Test`, and what the test descriptions say against the tests they name.
+   - `D. Docs` — the rules under `## Docs`, and what the documents say against the implementation.
+4. Return the type, round, and findings in your reply. Use one line per finding, with its viewpoint, path, line, and reason. Report `なし` for a viewpoint with no findings.
+5. Do not assign a verdict. The parent agent records the findings and the owner's decisions.
+6. Do not edit any file, including the issue.
+
+In the second round:
+- Read the first round and check only the findings marked `Fixed`.
+- Report any remaining problem with those fixes. Do not open new topics.
+```
+
+- The agent supplies the issue path, type, round, diff base, and the paths to include or exclude, with the approved audit changes included.
+- The agent supplies the relevant upstream contracts and the trial's limits.
+- The reviewer separates the checks it ran from the results it read in the issue and the checks it did not run.
+- Only the parent agent writes the report into the matching review block.
+- Each type and round uses its own conversation. A later round reads the issue, not the earlier conversation.
+- To continue incomplete work, keep its type, round, and base, and name what remains.
 - For round two, send only the accepted fixes for that type.
-
-Report only. The parent copies the report into the issue.
