@@ -169,15 +169,55 @@ Notes:
 - A stopped issue leaves nothing uncommitted behind, and its commit carries only the move.
 - A change the Todo needed inside the scope is not this. It goes in `Unplanned`.
 
+## Pre-review confirmation
+
+This part runs once, after the last Todo is closed and before `in_review`.
+
+Steps:
+
+1. Verify the actual feature the change introduced, one feature at a time.
+   - **A feature means the whole actual functionality the change introduced, not the outcome of the issue's intent.**
+   - **A passing test is not a substitute for the confirmation.**
+   - Explain the method before you run it, and record what it showed.
+2. When the actual feature cannot be confirmed as it is, explain why and which alternative you take.
+   - The feature cannot be confirmed as it is when:
+     1. It is not possible to arrange the conditions on the spot.
+     2. There is an impact on the production environment.
+     3. The expected monetary or time costs are large.
+     4. There is a reasonable reason other than the above.
+   - Take the alternative in this order:
+     1. Start the dev environment and inspect it.
+     2. Prepare mocks and data that simulate the real thing, run them, and check the result.
+     3. Write a one-time script and check the result.
+     4. Read the changed part, and explain why it does not keep the feature from working.
+3. Judge every result yourself. Do not ask the owner for a verdict.
+   - Fix a problem inside the change, and verify it again.
+   - Do not move to `in_review` while a problem is left open.
+4. Write the result in `## Pre-review Confirmation`, on the numbered `Verification` and `Findings` of `review`'s `### Confirmation`.
+   - `Verification`: the method and result per feature, and the reason for an alternative.
+   - `Findings`: each finding with `Fixed` or `Rejected`, and the fix and the re-verification, or the reason for rejecting. Write `なし` when nothing was found.
+   - Append the section when the issue does not have it yet.
+5. Show the result to the owner, and take their approval before the commit of this part and the move to `in_review`.
+   - Take the approval whether or not a finding was fixed.
+6. Commit the record and any fix in one commit:
+
+```bash
+git commit -F- <<'EOF'
+YYMMDD_VOO_NN pre-review confirmed: <one liner description in English>
+EOF
+```
+
+Notes: Keep a demo file inside the repository, do not stage it, and remove it when this part ends.
+
 ## After the Todos
 
-This part runs once, after the last Todo is closed.
+This part runs once, after the pre-review confirmation.
 
 Steps:
 
 1. Repeat until no point is left in dispute. The owner has the only right to finish them.
 2. Run `--set in_review <YYMMDD_VOO_NN>`.
-3. Commit the issue:
+3. Commit the move:
 
 ```bash
 git commit -F- <<'EOF'

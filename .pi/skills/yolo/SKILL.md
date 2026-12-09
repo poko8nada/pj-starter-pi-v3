@@ -17,6 +17,8 @@ yolo ends at either of two points.
 - At a `_w/owner_` Todo in the work stage: stop there and hand that Todo to the owner.
 - Before the `Confirmation with the owner` of the review skill.
 
+Note: **The pre-review confirmation of the work stage is neither point.** Run it, and skip only the owner's approval.
+
 Steps:
 
 1. Explicitly end the yolo role here and let the owner know which point it reached.
