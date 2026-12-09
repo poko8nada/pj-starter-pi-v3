@@ -39,9 +39,12 @@ Steps:
 1. Read the value from the message that starts yolo alone. A value sent in a later message does not name the stage.
 2. Read the stage the issue sits in, from the folder that holds it, before any work.
 3. When the named stage comes before it, stop and report it as a trouble. Do not rewind, do not continue, and do not move the issue.
-4. Walk to the end of the named stage. End the yolo role there, and tell the owner which point it reached.
-5. End the yolo role the same way when a `_w/owner_` Todo, or a decision the stage leaves to the owner, comes up first, and hand that point to the owner.
-6. From then on, follow the steps for the skill.
+4. **Tell the owner where it will stop**, before the first work:
+   - The end of the named stage, and each decision the stage leaves to the owner that comes before it.
+   - This is a report, not a question. Go on after it.
+5. Walk to the end of the named stage. End the yolo role there, and tell the owner which point it reached.
+6. End the yolo role the same way when a `_w/owner_` Todo, or a decision the stage leaves to the owner, comes up first, and hand that point to the owner.
+7. From then on, follow the steps for the skill.
 
 ## Criteria for judgment
 
