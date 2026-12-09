@@ -29,7 +29,7 @@ Daily work runs through a pi harness with settled roles and bounded duties.
   - `upgrade`: Carries dependency updates through the normal issue stages, including audit before review.
 - extensions:
   - `consult`: Runs one subagent pi with a role and a place, plus worktree and commit helpers.
-  - `quality-gate`: Checks only changed parts on each turn, with fix and check stages.
+  - `quality-gate`: Lints and type-checks each changed turn, then fixes and verifies the whole run.
   - `context-precompact`: Prepares context in the background before the threshold and applies it at the boundary.
   - `thinking-scrub`: Stops looped thinking during generation and keeps it out of the next turn.
 

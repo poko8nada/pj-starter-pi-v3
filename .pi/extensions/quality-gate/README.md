@@ -1,6 +1,6 @@
 # quality-gate
 
-Runs format, lint, suppression and typecheck on the files the agent changed in a run, and hands the failures back as a follow-up so the same session fixes them.
+Checks the files the agent changed twice: lint and typecheck at the end of every turn that changed something, and the full suite — fix, format, lint, suppression, typecheck — when the run ends. Failures go back to the same session, so the agent fixes its own mistakes.
 
 ## Install
 
@@ -8,11 +8,22 @@ Auto-discovered from this directory. Nothing to copy.
 
 After adding or editing, run `/reload` in pi.
 
-## What it does
+## Two moments
 
-When a run ends, it works out what that run changed, checks it and, on failure, queues a message telling the agent to fix it. The suite runs again after the turn that follows, up to three times; then it stops and reports what is still failing.
+| When        | Suite                                                    | On failure                                                      |
+| ----------- | -------------------------------------------------------- | --------------------------------------------------------------- |
+| `turn_end`  | `lint`, `typecheck`                                      | added to the next model call; no call is requested for it alone |
+| `agent_end` | `lint:fix`, `format`, `lint`, `suppression`, `typecheck` | queued as a follow-up, which starts a fixing turn               |
 
-Targets come from git. The working tree is fingerprinted when a run starts and again when it ends, and what differs is checked — so a file written by a script or a formatter counts, not just one written through `edit` or `write`. Paths those tools reported are added on top, so a mid-run `git commit` cannot hide them. Git-ignored paths never appear in the list, and deleted files are not handed to the tools.
+At `turn_end` only that turn's changes are checked, and nothing is fixed or formatted: the violations reach the agent as they are and it decides. A turn whose targets did not change runs nothing, and a clean result adds no message.
+
+At `agent_end` the changes of the whole run are checked, and the suite runs again after the turn that follows — up to three times. Then it stops and reports what is still failing. A file the early check passed is checked again here: the fix and format phase can still change it.
+
+`suppression` runs only at the end: it inspects the comments, not the code.
+
+A check that could not run — killed, or its output cut off — is reported as `COULD NOT RUN`, not as a violation. The early check stays quiet about it, since the agent cannot fix a check that did not run; the final report says so.
+
+Targets come from git. The working tree is fingerprinted when a run starts, at every turn, and when the run ends, so what differs is checked — a file written by a script or a formatter counts, not just one written through `edit` or `write`. Paths those tools reported are added on top, so a mid-run `git commit` cannot hide them. Git-ignored paths never appear in the list, and deleted files are not handed to the tools.
 
 | Phase  | Check         | Script                       | On failure                                     |
 | ------ | ------------- | ---------------------------- | ---------------------------------------------- |
@@ -24,23 +35,25 @@ Targets come from git. The working tree is fingerprinted when a run starts and a
 
 The fix phase only applies changes that cannot alter meaning. `oxlint --fix` can leave braces in a shape the formatter disagrees with, which is why `format` runs after it. Anything needing a judgement call (`eqeqeq`, `no-unused-vars`) is left for the agent.
 
-A run that changed nothing is left alone: there is nothing to check. If a check failure is still unresolved at that point, the user is told once and the gate goes quiet until the next prompt. An agent that says it fixed something without touching a file lands here.
+A run that changed nothing is left alone at the end: there is nothing to check. If a check failure is still unresolved at that point, the user is told once and the gate goes quiet until the next prompt. An agent that says it fixed something without touching a file lands here.
 
-The notices to the user — unresolved after a change-free run, and giving up at the limit — are `ctx.ui.notify`, so they are silent in print and JSON mode. The messages to the agent are not: those are session messages and appear in the event stream.
+The notices to the user — unresolved after a change-free run, giving up at the limit, and the git fallback below — are `ctx.ui.notify`, so they are silent in print and JSON mode. The messages to the agent are not: those are session messages and appear in the event stream.
 
 ## Hooks
 
-| Event           | Purpose                                                                                                        |
-| --------------- | -------------------------------------------------------------------------------------------------------------- |
-| `agent_start`   | Fingerprints the working tree, to compare against at the end                                                   |
-| `agent_end`     | Runs the suite. Not `agent_settled`: sending from settled leaves a stale extension context on the second round |
-| `tool_result`   | Records the path of each `edit` / `write`. Used only when git cannot answer                                    |
-| `input`         | Clears the retry count when the user types something new                                                       |
-| `session_start` | Resets state                                                                                                   |
+| Event           | Purpose                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `agent_start`   | Fingerprints the working tree and the turn, to compare against later                                                |
+| `turn_end`      | Runs lint and typecheck on that turn's changes and returns the failures as entries for the next call                |
+| `agent_end`     | Runs the full suite. Not `agent_settled`: sending from settled leaves a stale extension context on the second round |
+| `agent_settled` | Says once, when git could not list changes, what the early check can and cannot see                                 |
+| `tool_result`   | Records the path of each `edit` / `write`. Used only when git cannot answer                                         |
+| `input`         | Clears the retry count and the git notice when the user types something new                                         |
+| `session_start` | Resets state                                                                                                        |
 
-A run that ended in `error` or `aborted` is skipped: the model or the user stopped it, so queueing more work would only repeat the failure.
+A turn or run that ended in `error` or `aborted` is skipped: the model or the user stopped it, so queueing more work would only repeat the failure.
 
-Without git — no repository, or no `git` command — there is no fingerprint to compare, so the gate falls back to the paths `edit` and `write` reported. Deleted and git-ignored files are filtered out on that path, since the tools fail on a path that is not there.
+Without git — no repository, or no `git` command — there is no fingerprint to compare, so the gate falls back to the paths `edit` and `write` reported. Deleted and git-ignored files are filtered out on that path, since the tools fail on a path that is not there. That fallback cannot see a change another tool made, so once the work has settled the user is told once that the early check only sees `edit` and `write`; the final check and the commit hook still run.
 
 ## Limits
 
@@ -48,7 +61,7 @@ Three consecutive failures. Beyond that the agent is told to stop and report wha
 
 ## Relation to lefthook
 
-lefthook.yaml runs format, lint, typecheck and test at commit time. This extension runs format, lint, suppression and typecheck earlier, while the agent still has the turn open, so the agent fixes its own mistakes instead of the user finding them at commit.
+lefthook.yaml runs format, lint, typecheck and test at commit time. This extension runs lint, typecheck, format and suppression earlier, while the agent still has the turn open, so the agent fixes its own mistakes instead of the user finding them at commit.
 
 `pnpm test` is not in the list, and nothing in the code says why. It runs at commit time through `lefthook`, so a broken test is caught before the change lands, but the agent does not see the failure while it still has the turn open.
 
@@ -58,4 +71,4 @@ lefthook.yaml runs format, lint, typecheck and test at commit time. This extensi
 pnpm test:run .pi/extensions/quality-gate
 ```
 
-`gate/targets.test.ts` covers the porcelain parsing — including renames, where git appends the original path — and the extension filter. `gate/report.test.ts` covers the failure message. `index.test.ts` covers the checks and the fingerprint with a fake `exec` and a temporary directory. The event wiring needs a real pi session to exercise.
+`gate/targets.test.ts` covers the porcelain parsing — including renames, where git appends the original path — the extension filter, and the turn targets. `gate/report.test.ts` covers both messages. `gate/checks.test.ts` covers how a run result is classified and which checks the early pass runs. `index.test.ts` covers the checks and the fingerprint with a fake `exec` and a temporary directory, and the wiring through `createQualityGateWiring`.
