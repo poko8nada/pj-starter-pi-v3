@@ -105,15 +105,18 @@ This part runs once, after the last round of every type.
 5. Write the confirmation into `### Confirmation`.
    - Decide and fix each finding. Update `## Files` for any further changes.
    - When this review fixed something, commit it once:
-   ```bash
-   git commit -F- <<'EOF'
-   YYMMDD_VOO_NN review and fixed: <one liner description in English>
-   <Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
-   <Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
-   ...
-   Confirmation: <what the confirmation found and fixed, in Japanese>
-   EOF
-   ```
+
+```bash
+git commit -F- <<'EOF'
+YYMMDD_VOO_NN review and fixed: <one liner description in English>
+
+<Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
+<Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
+...
+Confirmation: <what the confirmation found and fixed, in Japanese>
+EOF
+```
+
 6. Remove the demo files after confirmation. Do not stage or commit them.
 7. When nothing is left open, run `--set done <YYMMDD_VOO_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted:
 
@@ -141,6 +144,7 @@ Steps:
 ```bash
 git commit -F- <<'EOF'
 issue updated: <one liner description in English>
+
 <YYMMDD_VOO_NN> <日本語タイトル>
 ...
 EOF

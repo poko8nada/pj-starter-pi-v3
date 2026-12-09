@@ -92,6 +92,8 @@ Steps:
 
 1. Classify the scopes based on **the table below** for the agreed `Purpose & Description`.
    - Base each answer on the findings in `Research & Trial`.
+   - **Mark a kind `In` only if the issue changes something of that kind.**
+     - Usually subagent record relevant items that do not change in `Affected`.
    - If the agreed purpose or description changes, update `Purpose & Description`.
 2. Show one row per kind in chat: `Kind | In or Out | Reason`.
 3. Get the owner's approval of the `In` and `Out` decisions.
@@ -211,6 +213,7 @@ Steps:
 ```bash
 git commit -F- <<'EOF'
 issue created: <one liner description in English>
+
 <YYMMDD_VOO_NN> <日本語タイトル>
 <YYMMDD_VOO_NN> <日本語タイトル>
 ...
