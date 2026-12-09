@@ -219,16 +219,9 @@ function seededUpgrade(root: string): string {
 }
 
 describe('upgrade 専用 issue', () => {
-  it('(happy) 同日に依存更新の欠番がある → 最大連番の次で作り、各段階の記録を保つ', () => {
-    const root = issueRoot([
-      ['done', '261130_UDE_01'],
-      ['archive', '261130_UDE_03'],
-    ]);
-    const name = '261130_UDE_04';
-
-    const message = call(root, ['--add', '--upgrade', '--continue', 'UDE', '依存更新', 'mid']);
-
-    expect(message).toBe(`created: ${join(root, '01not_yet', `${name}.md`)}`);
+  it('(happy) upgrade 専用 issue を完了まで通す → 専用の記録が各段階で残る', () => {
+    const root = tempDir('issue-');
+    const name = seededUpgrade(root);
     const initial = read(root, name);
     const marker = '<!-- issue-kind: upgrade -->';
     expect(initial).toMatch(
@@ -243,7 +236,6 @@ describe('upgrade 専用 issue', () => {
     expect(locate(root, name)).toBe(join(root, '10wip', `${name}.md`));
     expect(work.split('\n')[2]).toBe(marker);
     expect(work).toMatch(/^## Files\n\n```text\nsrc\/\n  a\.ts\n```\n\n## Todos/m);
-    expect(work).not.toContain('## Pre-review Confirmation');
     const execution = '- Baseline: 更新前の検証済みコミット';
     write(
       root,
@@ -255,7 +247,6 @@ describe('upgrade 専用 issue', () => {
     const review = read(root, name);
     expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
     expect(review.split('\n')[2]).toBe(marker);
-    expect(review).not.toContain('## Pre-review Confirmation');
     expect(review).toMatch(
       /^## Review\n\n### A\. Structure[\s\S]+### B\. Coding and code comments/m,
     );

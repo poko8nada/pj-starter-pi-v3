@@ -115,6 +115,15 @@ describe('addWip', () => {
     const once = addWip(body);
     expect(addWip(once)).toBe(once);
   });
+
+  it('(happy) upgrade 専用の本文 → Pre-review Confirmation を付けない', () => {
+    const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']).replace(
+      '# 題名:mid\n',
+      '# 題名:mid\n\n<!-- issue-kind: upgrade -->\n',
+    );
+
+    expect(addWip(body)).not.toContain('## Pre-review Confirmation');
+  });
 });
 
 describe('reviewTypes', () => {

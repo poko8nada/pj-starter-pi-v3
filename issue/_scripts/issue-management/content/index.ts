@@ -247,15 +247,32 @@ function splitPath(path: string): readonly string[] {
   return path.split('/').filter((part) => part !== '');
 }
 
-/** `--set wip` が通常 issue に差し込む、レビュー前の確認欄。 */
-const PRE_REVIEW = `## Pre-review Confirmation
+/**
+ * 確認の 2 観点を作る。review の Confirmation と work の Pre-review Confirmation で同じ書式を使う。
+ * @param verification 確認した機能の書き方
+ * @param finding 見つかった不具合の書き方
+ * @returns 番号付きの観点
+ */
+function confirmationViewpoints(verification: string, finding: string): readonly string[] {
+  return [
+    '1. Verification:',
+    `   - ${verification}`,
+    `   - ${verification}`,
+    '2. Findings:',
+    `   - ${finding}`,
+    `   - ${finding}`,
+  ];
+}
 
-1. Verification:
-   - <確認した機能>: <動かした方法と結果。代替手段なら、その理由も>
-   - <確認した機能>: <動かした方法と結果。代替手段なら、その理由も>
-2. Findings:
-   - <見つかった不具合、またはなし>: <Fixed|Rejected> <修正と再確認の結果、または却下理由>
-   - <見つかった不具合、またはなし>: <Fixed|Rejected> <修正と再確認の結果、または却下理由>`;
+/** `--set wip` が通常 issue に差し込む、レビュー前の確認欄。 */
+const PRE_REVIEW = [
+  '## Pre-review Confirmation',
+  '',
+  ...confirmationViewpoints(
+    '<確認した機能>: <動かした方法と結果。代替手段なら、その理由も>',
+    '<見つかった不具合、またはなし>: <Fixed|Rejected> <修正と再確認の結果、または却下理由>',
+  ),
+].join('\n');
 
 /**
  * `--set wip` が差し込む塊（Files と Todos、通常 issue は Pre-review Confirmation）を入れる。
@@ -378,12 +395,10 @@ function confirmationBlock(upgrade: boolean): string {
   const lines = [
     '### Confirmation',
     '',
-    '1. Verification:',
-    '   - <確認した機能>: <どう見せたか、何が見えたか>',
-    '   - <確認した機能>: <どう見せたか、何が見えたか>',
-    '2. Findings:',
-    '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
-    '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
+    ...confirmationViewpoints(
+      '<確認した機能>: <どう見せたか、何が見えたか>',
+      '<見つかった不具合、またはなし>: <Fixed|Rejected>',
+    ),
   ];
   if (upgrade) {
     lines.push(...UPGRADE_CONFIRMATION);
