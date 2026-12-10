@@ -1,0 +1,57 @@
+# assistant
+
+Runs subagents in the foreground. One tool call carries one or more tasks, each with a role, and holds the turn until every child has ended.
+
+The agent calls it directly: there is no script and no CLI. The results come back in one tool result, in input order, and one child's failure does not take the others away.
+
+## Tool
+
+| input                | meaning                                                              |
+| -------------------- | -------------------------------------------------------------------- |
+| `{ role, task }`     | Starts a new subagent under that role, named `<role>-NN`.            |
+| `{ continue, task }` | Reopens the named subagent with its role, conversation and worktree. |
+
+```json
+{
+  "tasks": [
+    { "role": "review", "task": "Review the API change" },
+    { "continue": "review-01", "task": "Check that the last findings are fixed" }
+  ]
+}
+```
+
+The whole input is rejected before anything starts when a task names both or neither of `role` and `continue`, or continues an unknown, running or twice-named subagent.
+
+## Roles
+
+The roles live in [types.json](types.json). A role carries its model candidates, its tools, whether it runs in a worktree, the paths it may write, the commands it may run, its limits and its words.
+
+A child starts with `--no-extensions --no-skills --no-mcp` and the role's tools only. It reads [policy/guard.ts](policy/guard.ts), which stops writes outside the role's paths, commands outside its prefixes and any access to secret files (`.env`, `.envrc`, `*.pem`, `*.key`), and refuses a child's call to `assistant` itself. A role that runs in a worktree also gets the project's `quality-gate`.
+
+## Worktrees and conversations
+
+`worktree: true` gets a worktree from the parent's `HEAD`, without the parent's uncommitted changes, and `pnpm install` runs before the child starts. `continue` reuses the same worktree and skips the install.
+
+A parent session keeps its own place under `/tmp/pi-assistant-<uid>/<project>-<id>/<session>/`:
+
+```text
+worktrees/<name>/           the child's worktree
+conversations/<name>.jsonl  the child's pi session
+lock.json                   which parent holds this place
+```
+
+Conversations stay out of `/resume`. A session start removes the places of this repository that no live parent holds; a session end stops its children and removes its own place. `/reload` keeps it.
+
+## Limits and models
+
+A child stops at the role's `turns` and `output` limits, and the result says which limit it hit and what it had produced so far. With one turn left, the child is asked once to report and finish.
+
+Model candidates are tried in order. The next candidate is tried only when the child failed before it used a tool; a failure after it started comes back as it is, and a limit is never retried on another model.
+
+## Abort
+
+`Esc` reaches the running children and a `pnpm install` in progress. The whole call stops, and tasks that had not started stay unstarted.
+
+## In this repository
+
+ROADMAP 012 builds `assistant` next to `consult`. `consult` is not changed here; it is removed in ROADMAP 013, and the skills follow it then.
