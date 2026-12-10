@@ -4,8 +4,8 @@
  * 道具を 1 つ登録する。役割（ロール）は毎回 `types.json` から読み、pi が公開しているツール名と
  * 突き合わせる。子の起動・停止・git・依存の導入は、この入口で本物の実装を配線する。
  *
- * 親セッションの開始時は、このリポジトリの一時データのうち、生きている親が持っていないものを
- * 片付けてから、自分の場所のロックを取る。終了時は子を止めてから、自分の場所を消す。
+ * 親セッションの開始時は、自分の場所のロックを取ってから、このリポジトリの一時データのうち、
+ * 生きている親が持っていないものを片付ける。終了時は子を止めてから、自分の場所を消す。
  * `/reload` では、同じ親セッションが続くので消さない。
  */
 
@@ -70,7 +70,9 @@ interface SessionState {
 }
 
 /** 道具の定義。1 か所で組み立てる */
-function assistantTool(run: AssistantTool) {
+function assistantTool(
+  run: AssistantTool,
+): ToolDefinition<typeof PARAMETERS, AssistantDetails, AssistantRenderState> {
   return {
     name: 'assistant',
     label: 'Assistant',
@@ -87,7 +89,7 @@ function assistantTool(run: AssistantTool) {
     execute: run,
     renderCall,
     renderResult,
-  } satisfies ToolDefinition<typeof PARAMETERS, AssistantDetails, AssistantRenderState>;
+  };
 }
 
 /**
@@ -167,7 +169,7 @@ export function wire(port: PiPort, input: WireInput): void {
 /** 本物の git。`GIT_*` を落とした環境で走らせる */
 const git: Git = (cwd, args) => runGit(cwd, args, process.env);
 
-export default function (pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI): void {
   wire(
     {
       onSessionStart: (handler) => {

@@ -81,11 +81,9 @@ function headOf(row: TaskRow, frame: number, theme: Theme): string {
   return `${iconOf(row, frame, theme)} ${name}  ${theme.fg('muted', detail)}`;
 }
 
-/** 呼び出しの行。何件をどのロールに渡したかだけを出す */
+/** 呼び出しの行。どのロールに渡したか（名前）だけを出す */
 export function renderCall(args: Static<typeof PARAMETERS>, theme: Theme): Component {
-  const roles = args.tasks
-    .map((task) => task.role ?? task.continue ?? '')
-    .filter((role) => role !== '');
+  const roles = args.tasks.map((task) => ('role' in task ? task.role : task.continue));
   const summary = roles.length === 0 ? `${args.tasks.length} task(s)` : roles.join(', ');
   return new Text(
     `${theme.fg('toolTitle', theme.bold('assistant '))}${theme.fg('muted', summary)}`,
@@ -109,9 +107,12 @@ export function renderResult(
   container.addChild(new Text(theme.fg('muted', `${done}/${rows.length} done`), 0, 0));
   for (const row of rows) {
     container.addChild(new Text(headOf(row, frame, theme), 0, 0));
-    if (options.expanded && !isRunning(row) && row.text !== '') {
-      // 展開したときの本文は Markdown として描く（コードブロックや箇条書きをそのまま読めるように）
-      container.addChild(new Markdown(row.text, 1, 0, markdownTheme));
+    if (options.expanded && !isRunning(row)) {
+      // 展開したときは、子に渡した指示と、結果をそのまま見せる
+      container.addChild(new Text(theme.fg('dim', row.task), 1, 0));
+      if (row.text !== '') {
+        container.addChild(new Markdown(row.text, 1, 0, markdownTheme));
+      }
     }
   }
   return container;

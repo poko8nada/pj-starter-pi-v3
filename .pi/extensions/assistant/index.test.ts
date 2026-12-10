@@ -62,16 +62,21 @@ function messageEnd(text: string, stopReason = 'end'): unknown {
 const realGit: Git = (cwd, args) => runGit(cwd, args, process.env);
 
 /** 中断されるまで終わらないインストール。準備中の中断を見る */
-const pendingInstall: InstallRunner = (_cwd, signal) =>
-  new Promise((resolve) => {
-    if (signal?.aborted === true) {
+const pendingInstall: InstallRunner = (_cwd, signal) => {
+  if (signal === undefined) {
+    // テストの外から呼ばれてもハングせず、拒否する
+    return Promise.reject(new Error('the install needs an abort signal'));
+  }
+  return new Promise((resolve) => {
+    if (signal.aborted) {
       resolve({ kind: 'aborted' });
       return;
     }
-    signal?.addEventListener('abort', () => {
+    signal.addEventListener('abort', () => {
       resolve({ kind: 'aborted' });
     });
   });
+};
 
 /** 実行に渡す一式 */
 interface Rig {
@@ -167,30 +172,53 @@ function aRig(
   };
 }
 
+/** 1 件走らせて、子に渡った引数を返す */
+async function launched(rig: Rig): Promise<readonly string[]> {
+  const done = rig.run('call-1', { tasks: [{ role: 'review', task: 'x' }] }, undefined, undefined, {
+    cwd: rig.repo,
+  });
+  await vi.waitFor(() => {
+    expect(rig.children.length).toBe(1);
+  });
+  close(first(rig.children), 0);
+  await done;
+  return rig.calls[0] ?? [];
+}
+
 describe('子の起動引数', () => {
-  it('(error) 子は assistant を読み込まず、ガードだけを自分で読む', async () => {
-    const rig = aRig();
-    const done = rig.run(
-      'call-1',
-      { tasks: [{ role: 'review', task: 'x' }] },
-      undefined,
-      undefined,
-      { cwd: rig.repo },
-    );
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(1);
-    });
-    const args = rig.calls[0] ?? [];
+  it('(error) 子はプロジェクトの拡張を読み込まない', async () => {
+    const args = await launched(aRig());
     expect(args).toContain('--no-extensions');
-    expect(args).toContain('--no-skills');
-    expect(args).toContain('--no-mcp');
-    for (const flag of ['--session', '--tools', '--extension']) {
-      expect(args).toContain(flag);
-    }
-    expect(args.some((arg) => arg.endsWith('policy/guard.ts'))).toBe(true);
     expect(args.some((arg) => arg.endsWith('assistant/index.ts'))).toBe(false);
-    close(first(rig.children), 0);
-    await done;
+  });
+
+  it('(error) 子はプロジェクトのスキルを読み込まない', async () => {
+    expect(await launched(aRig())).toContain('--no-skills');
+  });
+
+  it('(error) 子は MCP を読み込まない', async () => {
+    expect(await launched(aRig())).toContain('--no-mcp');
+  });
+
+  it('(happy) 子の会話はその子のファイルを指す', async () => {
+    const rig = aRig();
+    const args = await launched(rig);
+    expect(args[args.indexOf('--session') + 1]).toBe(conversationFile(rig.place, 'review-01'));
+  });
+
+  it('(happy) 子に公開するツールはロールのツールだけ', async () => {
+    const rig = aRig();
+    const [role] = rig.roles;
+    if (role === undefined) {
+      throw new Error('the rig has no role');
+    }
+    const args = await launched(rig);
+    expect(args[args.indexOf('--tools') + 1]).toBe(role.tools.join(','));
+  });
+
+  it('(happy) 子はガードを自分で読む', async () => {
+    const args = await launched(aRig());
+    expect(args[args.indexOf('--extension') + 1].endsWith('policy/guard.ts')).toBe(true);
   });
 });
 
@@ -289,8 +317,12 @@ describe('結果の返却', () => {
     close(two, 0);
     send(one, messageEnd('the first answer', 'error'));
     close(one, 1);
-    const text = textOf(await done);
-    expect(text.indexOf('[review-01]')).toBeLessThan(text.indexOf('[review-02]'));
+    const result = await done;
+    expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
+      ['review-01', 'failed'],
+      ['review-02', 'done'],
+    ]);
+    const text = textOf(result);
     expect(text).toContain('the first answer');
     expect(text).toContain('the second answer');
   });
@@ -407,7 +439,6 @@ describe('親セッションの一時データ', () => {
     close(first(rig.children), 0);
     await called;
     const args = rig.calls[0] ?? [];
-    expect(args).toContain('--session');
-    expect(args).toContain(conversation);
+    expect(args[args.indexOf('--session') + 1]).toBe(conversation);
   });
 });

@@ -11,6 +11,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import type { Limits } from '../policy/types.ts';
 import { applyEvent, assistantText, START, type Progress, type StopReason } from './control.ts';
+import { errorCode } from '../error.ts';
 
 /** 子プロセスのうち、ここが使う形だけ */
 export interface SpawnedChild {
@@ -70,8 +71,8 @@ export interface ProcPorts {
   readonly killGroup: KillGroup;
 }
 
-/** 止めたあと、強制終了まで待つ時間 */
-const KILL_GRACE_MS = 5000;
+/** 止めたあと、強制終了まで待つ時間。インストールの停止も同じ値を使う */
+export const KILL_GRACE_MS = 5000;
 
 /** 本物の起動。子は自分のプロセス群を持つ */
 export const spawnChild: Spawn = (command, args, options) =>
@@ -89,8 +90,12 @@ export const killProcessGroup: KillGroup = (pid, signal) => {
   }
   try {
     process.kill(-pid, signal);
-  } catch {
-    // すでに終わっている
+  } catch (error) {
+    const code = errorCode(error);
+    // すでに終わっている（ESRCH）か、自分のものでない（EPERM）ときだけ黙る
+    if (code !== 'ESRCH' && code !== 'EPERM') {
+      throw error;
+    }
   }
 };
 

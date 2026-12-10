@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Type, type Static } from 'typebox';
 import { Check, Errors } from 'typebox/value';
+import { messageOf } from '../error.ts';
 
 export const CONFIG_FILE = 'types.json';
 
@@ -50,7 +51,6 @@ export type TypesFailure =
   | 'bad-shape'
   | 'duplicate-name'
   | 'unknown-tool'
-  | 'unknown-role'
   | 'unreadable-config';
 
 /** 設定の誤り。文面は人が直すためのもの、種類はテストと分岐のため */
@@ -73,8 +73,7 @@ export function parseRoles(text: string, available: ReadonlySet<string>): readon
   try {
     document = JSON.parse(text);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new TypesError('invalid-json', `the config is not valid JSON (${detail})`);
+    throw new TypesError('invalid-json', `the config is not valid JSON (${messageOf(error)})`);
   }
   if (!Check(RolesSchema, document)) {
     const first = Errors(RolesSchema, document)[0];
@@ -112,20 +111,14 @@ export function loadRoles(dir: string, available: ReadonlySet<string>): readonly
   try {
     text = readFileSync(file, 'utf8');
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new TypesError('unreadable-config', `could not read ${file} (${detail})`, {
+    throw new TypesError('unreadable-config', `could not read ${file} (${messageOf(error)})`, {
       cause: error,
     });
   }
   return parseRoles(text, available);
 }
 
-/** 名前からロールを引く。知らない名前は例外を投げる */
-export function resolveRole(roles: readonly Role[], name: string): Role {
-  const found = roles.find((role) => role.name === name);
-  if (found === undefined) {
-    const known = roles.map((role) => role.name).join(', ');
-    throw new TypesError('unknown-role', `unknown role: ${name} (known: ${known})`);
-  }
-  return found;
+/** 名前からロールを引く。知らなければ undefined */
+export function findRole(roles: readonly Role[], name: string): Role | undefined {
+  return roles.find((role) => role.name === name);
 }

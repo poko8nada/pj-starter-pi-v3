@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createFakeGit } from '../../../../test/fake-git.fixture.ts';
@@ -95,6 +95,7 @@ describe('removeWorktree', () => {
     });
     removeWorktree(fake.git, '/repo', tree.first);
     expect(calls).toEqual([['worktree', 'remove', '--force', tree.first]]);
+    expect(existsSync(tree.first)).toBe(false);
   });
 
   it('(error) git が失敗 → 例外', () => {

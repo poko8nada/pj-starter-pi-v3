@@ -28,7 +28,7 @@ Daily work runs through a pi harness with settled roles and bounded duties.
   - `yolo`: Walks a normal issue or a dependency update through the stages without owner confirmations, stopping where the start names (`issue`, `work` or `all`; `all` or none stops before done) or earlier where the owner must decide.
   - `upgrade`: Carries a dependency update through the issue stages, including audit before review.
 - extensions:
-  - `assistant`: Runs subagents in the foreground with a role, a worktree and per-child progress.
+  - `assistant`: Runs subagents in the foreground with a role, a worktree when the role needs one, and per-child progress.
   - `consult`: Runs one subagent pi with a role and a place, plus worktree and commit helpers.
   - `quality-gate`: Lints and type-checks each changed turn, then fixes and verifies the whole run.
   - `context-precompact`: Prepares context in the background before the threshold and applies it at the boundary.

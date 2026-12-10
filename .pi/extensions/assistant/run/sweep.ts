@@ -4,13 +4,14 @@
  * 保存先は `<root>/<project>/<session>/`。開始時は、このリポジトリの場所のうち、
  * 生きている親が持っていないものを消す。終了時は、自分の場所を消す。
  *
- * 使用中かは、場所の `lock.json` を持つプロセスの生死で決める。判断できないときは残す。
+ * 使用中かは、場所の `lock.json` を持つプロセスの生死で決める。ロックがなければ使用中でない。
+ * 生死を確かめられないときは、使用中として残す。
  * ワークツリーは、git に登録されていて、その場所の `worktrees/` の下にあるものだけを外す。
  */
 
-import { readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { lockHeld, readLock } from './lock.ts';
+import { lockFile, lockHeld, readLock } from './lock.ts';
 import { removeWorktreesUnder, type Git } from './worktree.ts';
 
 /** 片付けに要る材料 */
@@ -58,6 +59,10 @@ export function sweepPlaces(input: SweepInput & { readonly keep: readonly string
     }
     const dir = join(input.root, input.project, session);
     if (lockHeld(readLock(dir), input.alive)) {
+      continue;
+    }
+    // ロックがあるのに読めないなら、使用中かを判断できない。残す
+    if (existsSync(lockFile(dir)) && readLock(dir) === undefined) {
       continue;
     }
     removePlace({ ...input, session });

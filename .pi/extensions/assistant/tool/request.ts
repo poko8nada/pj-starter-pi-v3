@@ -10,16 +10,28 @@
 
 import { Type, type Static } from 'typebox';
 import { Check } from 'typebox/value';
-import type { Role } from '../policy/types.ts';
+import { findRole, type Role } from '../policy/types.ts';
 import { roleOf } from '../run/place.ts';
 
-const TaskSchema = Type.Object({
-  /** 新規のときのロール名 */
-  role: Type.Optional(Type.String({ minLength: 1 })),
-  /** 継続のときの子の名前（`<ロール名>-NN`） */
-  continue: Type.Optional(Type.String({ minLength: 1 })),
-  task: Type.String({ minLength: 1 }),
-});
+/** 新規のタスク。ロール名と指示 */
+const NewTask = Type.Object(
+  {
+    role: Type.String({ minLength: 1 }),
+    task: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+
+/** 継続のタスク。子の名前（`<ロール名>-NN`）と指示 */
+const ContinueTask = Type.Object(
+  {
+    continue: Type.String({ minLength: 1 }),
+    task: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+
+const TaskSchema = Type.Union([NewTask, ContinueTask]);
 
 /** ツールの引数。これをそのまま `registerTool` に渡す */
 export const PARAMETERS = Type.Object({
@@ -39,8 +51,6 @@ export type TaskRequest =
 /** 拒否の種類 */
 export type RequestFailure =
   | 'bad-shape'
-  | 'both'
-  | 'neither'
   | 'unknown-role'
   | 'bad-name'
   | 'unknown-role-in-name'
@@ -62,8 +72,6 @@ export type ParsedRequest =
 /** 拒否の文（英語）。表示の契約はここだけ */
 const FAILURE_MESSAGES: Record<RequestFailure, (detail: string) => string> = {
   'bad-shape': () => 'tasks must be a non-empty array of {role|continue, task}',
-  both: (detail) => `one task takes role or continue, not both (${detail})`,
-  neither: () => 'one task needs role (new) or continue (existing)',
   'unknown-role': (detail) => `unknown role: ${detail}`,
   'bad-name': (detail) => `not a subagent name: ${detail} (expected <role>-<number>)`,
   'unknown-role-in-name': (detail) => `unknown role in the name: ${detail}`,
@@ -86,14 +94,9 @@ export interface RequestContext {
   readonly running: (name: string) => boolean;
 }
 
-/** ロール名から設定を引く。知らなければ undefined */
-function roleNamed(context: RequestContext, name: string): Role | undefined {
-  return context.roles.find((role) => role.name === name);
-}
-
 /** 新規の 1 件。ロールがなければ拒否を返す */
 function newTask(context: RequestContext, role: string, task: string): TaskRequest | Rejection {
-  const found = roleNamed(context, role);
+  const found = findRole(context.roles, role);
   if (found === undefined) {
     return { failure: 'unknown-role', detail: role };
   }
@@ -110,7 +113,7 @@ function continueTask(
   if (role === undefined) {
     return { failure: 'bad-name', detail: name };
   }
-  const found = roleNamed(context, role);
+  const found = findRole(context.roles, role);
   if (found === undefined) {
     return { failure: 'unknown-role-in-name', detail: name };
   }
@@ -123,21 +126,14 @@ function continueTask(
   return { kind: 'continue', name, role: found, task };
 }
 
-/** 1 件を読む。形が違えば拒否を返す */
+/** 1 件を読む。形はスキーマが保証するので、新規か継続かだけを見る */
 function oneTask(
   context: RequestContext,
   input: Static<typeof TaskSchema>,
 ): TaskRequest | Rejection {
-  const { role, continue: name, task } = input;
-  if (role !== undefined && name !== undefined) {
-    return { failure: 'both', detail: `${role}, ${name}` };
-  }
-  if (role === undefined && name === undefined) {
-    return { failure: 'neither', detail: '' };
-  }
-  return name === undefined
-    ? newTask(context, role ?? '', task)
-    : continueTask(context, name, task);
+  return 'role' in input
+    ? newTask(context, input.role, input.task)
+    : continueTask(context, input.continue, input.task);
 }
 
 /** 拒否か、実行できる 1 件か */

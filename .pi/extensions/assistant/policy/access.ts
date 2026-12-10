@@ -9,7 +9,7 @@
  * `$(`、backtick、`${` を含むコマンドは、値が決まらないので通さない。
  *
  * 判定できないものは通さない（fail-closed）。コマンドやパスが文字列でない、パスを解決できない、
- * 台帳（環境変数）を読めない、のいずれも拒否にする。
+ * のいずれも拒否にする。台帳（環境変数）を読めないときは、書く道具と bash を拒否し、読みは通す。
  */
 
 import { basename, dirname, isAbsolute, join, matchesGlob, relative, resolve } from 'node:path';

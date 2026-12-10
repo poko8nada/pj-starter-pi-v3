@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { errorCode } from '../error.ts';
 
 /** 保存先のルート。ユーザーごとに分ける */
 export function rootFor(uid: number | undefined): string {
@@ -89,13 +90,7 @@ export function roleOf(name: string): string | undefined {
 }
 
 /** 残っている会話から、最後に使った番号を読む。なければ 0 */
-export function highestNumber(place: Place): number {
-  let names: string[];
-  try {
-    names = readdirSync(place.conversations);
-  } catch {
-    return 0;
-  }
+export function highestInNames(names: readonly string[]): number {
   let highest = 0;
   for (const name of names) {
     const found = /-(\d+)\.jsonl$/.exec(name);
@@ -108,4 +103,17 @@ export function highestNumber(place: Place): number {
     }
   }
   return highest;
+}
+
+/** 残っている会話から、最後に使った番号を読む。場所がまだないだけなら 0 */
+export function highestNumber(place: Place): number {
+  try {
+    return highestInNames(readdirSync(place.conversations));
+  } catch (error) {
+    // 読めないなら、名前の取り違えを避けるため投げる
+    if (errorCode(error) === 'ENOENT') {
+      return 0;
+    }
+    throw error;
+  }
 }

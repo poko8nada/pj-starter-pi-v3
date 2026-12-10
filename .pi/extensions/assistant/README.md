@@ -6,10 +6,10 @@ The agent calls it directly: there is no script and no CLI. The results come bac
 
 ## Tool
 
-| input                | meaning                                                              |
-| -------------------- | -------------------------------------------------------------------- |
-| `{ role, task }`     | Starts a new subagent under that role, named `<role>-NN`.            |
-| `{ continue, task }` | Reopens the named subagent with its role, conversation and worktree. |
+| input                | meaning                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `{ role, task }`     | Starts a new subagent under that role, named `<role>-NN`.                                             |
+| `{ continue, task }` | Reopens the named subagent with its role, its conversation and, when the role uses one, its worktree. |
 
 ```json
 {

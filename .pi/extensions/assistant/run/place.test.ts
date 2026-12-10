@@ -35,9 +35,9 @@ describe('保存先の名前', () => {
 describe('placeFor', () => {
   it('(happy) ルート・プロジェクト・セッションの下に worktrees と conversations を置く', () => {
     const place = placeFor('/root', 'repo-1234abcd', 'session-1');
-    expect(place.dir).toBe(join('/root', 'repo-1234abcd', 'session-1'));
-    expect(place.worktrees).toBe(join(place.dir, 'worktrees'));
-    expect(place.conversations).toBe(join(place.dir, 'conversations'));
+    expect(place.dir).toBe('/root/repo-1234abcd/session-1');
+    expect(place.worktrees).toBe('/root/repo-1234abcd/session-1/worktrees');
+    expect(place.conversations).toBe('/root/repo-1234abcd/session-1/conversations');
   });
 });
 
@@ -104,7 +104,7 @@ describe('highestNumber', () => {
 describe('子のファイルの場所', () => {
   it('(happy) 会話とワークツリーは別のディレクトリに置く', () => {
     const place = placeFor('/root', 'repo-1234abcd', 'session-1');
-    expect(conversationFile(place, 'review-01')).toBe(join(place.conversations, 'review-01.jsonl'));
-    expect(worktreePath(place, 'review-01')).toBe(join(place.worktrees, 'review-01'));
+    expect(conversationFile(place, 'review-01')).toBe(`${place.conversations}/review-01.jsonl`);
+    expect(worktreePath(place, 'review-01')).toBe(`${place.worktrees}/review-01`);
   });
 });

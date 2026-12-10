@@ -1,5 +1,4 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.ts';
 import { aliveByKill, lockFile, lockHeld, readLock, removeLock, writeLock } from './lock.ts';
@@ -70,6 +69,6 @@ describe('使用中の判定', () => {
 
 describe('ロックの場所', () => {
   it('(happy) セッションのディレクトリの直下', () => {
-    expect(lockFile(join('/tmp', 'session-1'))).toBe(join('/tmp', 'session-1', 'lock.json'));
+    expect(lockFile('/tmp/session-1')).toBe('/tmp/session-1/lock.json');
   });
 });

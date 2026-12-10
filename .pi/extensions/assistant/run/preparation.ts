@@ -10,6 +10,7 @@
 
 import { spawn } from 'node:child_process';
 import { messageOf } from '../error.ts';
+import { KILL_GRACE_MS, killProcessGroup } from './proc.ts';
 import { existsSync } from 'node:fs';
 import type { Role } from '../policy/types.ts';
 import { ensurePlace, worktreePath, type Place } from './place.ts';
@@ -77,7 +78,7 @@ export async function prepare(
     return { kind: 'aborted' };
   }
   if (continued) {
-    // 同じワークツリーを使い回す。消えていれば、新規で起こし直させる。
+    // 同じワークツリーを使い回す。消えていれば起動不可として返す。
     if (!existsSync(path)) {
       return { kind: 'failed', cause: 'gone', reason: `the worktree of ${name} is gone` };
     }
@@ -97,28 +98,6 @@ export async function prepare(
     return { kind: 'aborted' };
   }
   return { kind: 'ready', cwd: path, worktree: path };
-}
-
-/** 止めたあと、強制終了まで待つ時間 */
-const KILL_GRACE_MS = 2000;
-
-/** プロセス群ごと止める。`pnpm install` は子プロセスを連れる */
-function killGroup(pid: number | undefined): void {
-  if (pid === undefined) {
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGTERM');
-  } catch {
-    // すでに終わっている
-  }
-  setTimeout(() => {
-    try {
-      process.kill(-pid, 'SIGKILL');
-    } catch {
-      // すでに終わっている
-    }
-  }, KILL_GRACE_MS).unref();
 }
 
 /** 失敗の理由に使う、最初の 1 行 */
@@ -163,7 +142,10 @@ export function runInstall(cwd: string, signal: AbortSignal | undefined): Promis
     };
     const onAbort = (): void => {
       aborted = true;
-      killGroup(child.pid);
+      killProcessGroup(child.pid, 'SIGTERM');
+      setTimeout(() => {
+        killProcessGroup(child.pid, 'SIGKILL');
+      }, KILL_GRACE_MS).unref();
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     // 読まないとパイプが詰まる。中身は理由にしか使わない。

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { errorCode } from '../error.ts';
-import { loadRoles, parseRoles, resolveRole } from './types.ts';
+import { loadRoles, parseRoles } from './types.ts';
 
 /** このプロジェクトのロールが使うツール。pi が公開している名前として渡す */
 const AVAILABLE: ReadonlySet<string> = new Set([
@@ -73,29 +73,14 @@ describe('parseRoles', () => {
   });
 
   it('(error) 上限が 0 → エラー', () => {
-    expect(() => parseRoles(textOf(aRole({ limits: { turns: 0, output: 1 } })), AVAILABLE)).toThrow(
-      /turns/,
-    );
+    expect(
+      codeOf(() => parseRoles(textOf(aRole({ limits: { turns: 0, output: 1 } })), AVAILABLE)),
+    ).toBe('bad-shape');
   });
 
   it('(happy) リポジトリの types.json → 4 つのロール', () => {
     const dir = fileURLToPath(new URL('..', import.meta.url));
     const names = loadRoles(dir, AVAILABLE).map((role) => role.name);
     expect(names).toEqual(['research', 'review', 'proofreader', 'trial']);
-  });
-});
-
-describe('resolveRole', () => {
-  it('(happy) 名前 → そのロール', () => {
-    const roles = parseRoles(
-      textOf(aRole({ name: 'review' }), aRole({ name: 'trial' })),
-      AVAILABLE,
-    );
-    expect(resolveRole(roles, 'trial').name).toBe('trial');
-  });
-
-  it('(error) 知らない名前 → エラー', () => {
-    const roles = parseRoles(textOf(aRole({ name: 'review' })), AVAILABLE);
-    expect(codeOf(() => resolveRole(roles, 'code'))).toBe('unknown-role');
   });
 });

@@ -35,6 +35,8 @@ export type TaskState = 'pending' | 'preparing' | 'running' | 'done' | 'failed' 
 export interface TaskRow {
   readonly name: string;
   readonly role: string;
+  /** 子に渡した指示。展開したときに見せる */
+  readonly task: string;
   readonly state: TaskState;
   /** 直近の作業。`read src/auth.ts` のように短くする */
   readonly activity: string;
@@ -113,6 +115,7 @@ interface Job {
 interface MutableRow {
   name: string;
   role: string;
+  task: string;
   state: TaskState;
   activity: string;
   text: string;
@@ -202,6 +205,7 @@ export function createAssistant(input: AssistantInput): AssistantTool {
         const row: MutableRow = {
           name: task.name,
           role: task.role.name,
+          task: task.task,
           state: 'pending',
           activity: '',
           text: '',
@@ -213,6 +217,7 @@ export function createAssistant(input: AssistantInput): AssistantTool {
       const row: MutableRow = {
         name,
         role: task.role.name,
+        task: task.task,
         state: 'pending',
         activity: '',
         text: '',
@@ -257,6 +262,7 @@ function copyOf(row: MutableRow): TaskRow {
   return {
     name: row.name,
     role: row.role,
+    task: row.task,
     state: row.state,
     activity: row.activity,
     text: row.text,
@@ -269,7 +275,7 @@ function summarize(rows: readonly MutableRow[]): string {
   return `Assistant  ${done}/${rows.length} done`;
 }
 
-/** 1 件を準備して走らせる。理由も含めて、必ず結果の塊を返す */
+/** 1 件を準備して走らせる。行を終わらせて公開する */
 async function runOne(step: {
   readonly job: Job;
   readonly place: Place;
@@ -339,7 +345,7 @@ async function runOne(step: {
   }
 }
 
-/** 行を終わらせて、結果の塊を返す */
+/** 行を終わらせて公開する */
 function finish(
   row: MutableRow,
   end: { readonly state: TaskState; readonly text: string; readonly reason: string },

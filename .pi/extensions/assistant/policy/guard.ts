@@ -61,7 +61,7 @@ export function nudge(
   };
 }
 
-export default function (pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI): void {
   const limits = parseLimits(process.env.ASSISTANT_POLICY);
   const limit = lastTurn(turnsFrom(process.env.ASSISTANT_TURNS));
   let sent = false;

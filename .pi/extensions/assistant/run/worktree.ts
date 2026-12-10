@@ -7,7 +7,8 @@
  */
 
 import { realpathSync, rmSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { errorCode } from '../error.ts';
 
 /** git 1 回分の出力 */
 export interface GitOutput {
@@ -19,12 +20,30 @@ export interface GitOutput {
 /** git を 1 回走らせる形。テストは偽の git を渡す */
 export type Git = (cwd: string, args: readonly string[]) => GitOutput;
 
-/** 実体のパスに揃える。存在しなければ解決したパスを返す */
-function real(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
+/**
+ * 実体のパスに揃える。存在しない（ENOENT / ENOTDIR）ときは、存在する最も近い親を解決して継ぐ。
+ *
+ * 権限やループの失敗は、その場所を判定できないので undefined を返す（触らない）。
+ */
+function tryReal(path: string): string | undefined {
+  let current = resolve(path);
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      const found = realpathSync(current);
+      return rest.length === 0 ? found : join(found, ...rest.toReversed());
+    } catch (error) {
+      const code = errorCode(error);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        return undefined;
+      }
+      const parent = dirname(current);
+      if (parent === current) {
+        return resolve(path);
+      }
+      rest.push(basename(current));
+      current = parent;
+    }
   }
 }
 
@@ -54,7 +73,10 @@ export function createWorktree(git: Git, repo: string, path: string): void {
  * 返すことがあるため。
  */
 export function worktreesUnder(output: string, worktreesDir: string): string[] {
-  const base = real(worktreesDir);
+  const base = tryReal(worktreesDir);
+  if (base === undefined) {
+    return [];
+  }
   const paths: string[] = [];
   for (const block of output.split('\n\n')) {
     const line = block.split('\n').find((entry) => entry.startsWith('worktree '));
@@ -62,7 +84,12 @@ export function worktreesUnder(output: string, worktreesDir: string): string[] {
       continue;
     }
     const path = line.slice('worktree '.length);
-    const under = relative(base, real(path));
+    const resolved = tryReal(path);
+    if (resolved === undefined) {
+      // 判定できないものは触らない
+      continue;
+    }
+    const under = relative(base, resolved);
     if (under === '' || under.startsWith('..') || isAbsolute(under)) {
       continue;
     }

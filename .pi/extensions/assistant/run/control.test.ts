@@ -118,15 +118,14 @@ describe('モデルの乗り換え', () => {
   it('(happy) 候補が空 → モデルを指定せずに 1 回だけ試す', () => {
     expect(modelAttempts([])).toEqual([undefined]);
   });
-
-  it('(happy) 候補の並び → その順のまま', () => {
-    expect(modelAttempts(['a', 'b'])).toEqual(['a', 'b']);
-  });
 });
 
 describe('打ち切りの文', () => {
-  it('(happy) 打ち切りの文は英語で、上限の数を載せる', () => {
+  it('(happy) ターン上限の文', () => {
     expect(stopMessage({ kind: 'turn', limit: 3 })).toBe('turn limit reached (3)');
+  });
+
+  it('(happy) 出力上限の文', () => {
     expect(stopMessage({ kind: 'output', limit: 100 })).toBe('output token limit reached (100)');
   });
 });

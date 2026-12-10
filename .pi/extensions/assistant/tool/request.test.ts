@@ -35,17 +35,17 @@ describe('新規のタスク', () => {
     });
   });
 
-  it('(error) role も continue もない → 実行前に拒む', () => {
+  it('(error) role も continue もない → スキーマで拒む', () => {
     expect(parseRequest({ tasks: [{ task: 'x' }] }, aContext())).toMatchObject({
       ok: false,
-      failure: 'neither',
+      failure: 'bad-shape',
     });
   });
 
-  it('(error) role と continue の両方 → 実行前に拒む', () => {
+  it('(error) role と continue の両方 → スキーマで拒む', () => {
     expect(
       parseRequest({ tasks: [{ role: 'review', continue: 'review-01', task: 'x' }] }, aContext()),
-    ).toMatchObject({ ok: false, failure: 'both' });
+    ).toMatchObject({ ok: false, failure: 'bad-shape' });
   });
 });
 
