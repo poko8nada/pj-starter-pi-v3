@@ -21,11 +21,12 @@ import {
   projectKey,
   type Place,
 } from '../run/place.ts';
+import { stopMessage } from '../run/control.ts';
 import { prepare, type InstallRunner } from '../run/preparation.ts';
 import type { KillGroup, ProcResult, Spawn } from '../run/proc.ts';
 import { runSubagent } from '../run/subagent.ts';
 import { topLevel, type Git } from '../run/worktree.ts';
-import { type PARAMETERS, parseRequest } from './request.ts';
+import { failureMessage, type PARAMETERS, parseRequest } from './request.ts';
 
 /** 子 1 体の状態。英語のラベルで表示する */
 export type TaskState = 'pending' | 'preparing' | 'running' | 'done' | 'failed' | 'aborted';
@@ -144,7 +145,7 @@ function reasonOf(result: ProcResult): string {
     return 'stopped by the owner';
   }
   if (result.stopped !== undefined) {
-    return result.stopped;
+    return stopMessage(result.stopped);
   }
   return (
     result.stderr
@@ -190,7 +191,7 @@ export function createAssistant(input: AssistantInput): AssistantTool {
     });
     if (!parsed.ok) {
       return {
-        content: [{ type: 'text', text: parsed.reason }],
+        content: [{ type: 'text', text: failureMessage(parsed) }],
         details: { tasks: [] },
         isError: true,
       };

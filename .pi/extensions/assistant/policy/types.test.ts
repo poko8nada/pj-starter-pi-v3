@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { errorCode } from '../error.ts';
 import { loadRoles, parseRoles, resolveRole } from './types.ts';
 
 /** このプロジェクトのロールが使うツール。pi が公開している名前として渡す */
@@ -33,6 +34,16 @@ function textOf(...roles: readonly Record<string, unknown>[]): string {
   return JSON.stringify({ types: roles });
 }
 
+/** 例外の種類を読む。投げなければ undefined */
+function codeOf(run: () => unknown): string | undefined {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return errorCode(error);
+  }
+}
+
 describe('parseRoles', () => {
   it('(happy) 正しい本文 → その名前のロール', () => {
     const names = parseRoles(
@@ -43,22 +54,22 @@ describe('parseRoles', () => {
   });
 
   it('(error) JSON が壊れている → エラー', () => {
-    expect(() => parseRoles('{', AVAILABLE)).toThrow(/not valid JSON/);
+    expect(codeOf(() => parseRoles('{', AVAILABLE))).toBe('invalid-json');
   });
 
   it('(error) pi が公開していないツール名 → エラー', () => {
-    expect(() => parseRoles(textOf(aRole({ tools: ['read', 'no_such_tool'] })), AVAILABLE)).toThrow(
-      /no_such_tool/,
-    );
+    expect(
+      codeOf(() => parseRoles(textOf(aRole({ tools: ['read', 'no_such_tool'] })), AVAILABLE)),
+    ).toBe('unknown-tool');
   });
 
   it('(error) 名前が重複 → エラー', () => {
     const twice = aRole({ name: 'alpha' });
-    expect(() => parseRoles(textOf(twice, twice), AVAILABLE)).toThrow(/duplicated/);
+    expect(codeOf(() => parseRoles(textOf(twice, twice), AVAILABLE))).toBe('duplicate-name');
   });
 
   it('(empty) types が空 → エラー', () => {
-    expect(() => parseRoles('{"types": []}', AVAILABLE)).toThrow(/types/);
+    expect(codeOf(() => parseRoles('{"types": []}', AVAILABLE))).toBe('bad-shape');
   });
 
   it('(error) 上限が 0 → エラー', () => {
@@ -85,6 +96,6 @@ describe('resolveRole', () => {
 
   it('(error) 知らない名前 → エラー', () => {
     const roles = parseRoles(textOf(aRole({ name: 'review' })), AVAILABLE);
-    expect(() => resolveRole(roles, 'code')).toThrow(/unknown role: code/);
+    expect(codeOf(() => resolveRole(roles, 'code'))).toBe('unknown-role');
   });
 });

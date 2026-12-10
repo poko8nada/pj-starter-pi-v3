@@ -11,7 +11,7 @@
  */
 
 import type { ExtensionAPI, TurnEndEventResult } from '@earendil-works/pi-coding-agent';
-import { judgeToolCall, parseLimits, realPath } from './access.ts';
+import { judgeToolCall, parseLimits, realPath, verdictMessage } from './access.ts';
 
 /** 残り 1 ターンで子に送る文 */
 export const LAST_TURN_MESSAGE =
@@ -68,11 +68,12 @@ export default function (pi: ExtensionAPI) {
 
   pi.on('tool_call', (event, ctx) => {
     try {
-      const reason = judgeToolCall(event.toolName, event.input, {
+      const verdict = judgeToolCall(event.toolName, event.input, {
         cwd: ctx.cwd,
         limits,
         realpath: realPath,
       });
+      const reason = verdictMessage(verdict);
       return reason === undefined ? undefined : { block: true, reason };
     } catch {
       // pi は投げた handler を捕まえない。判定できないときは止める側に倒す。

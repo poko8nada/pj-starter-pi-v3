@@ -248,66 +248,113 @@ function isSecretAt(path: string, access: Access): boolean {
   return isSecretPath(access.realpath(absolute(path, access.cwd)));
 }
 
+/** 拒否の理由の種類 */
+export type BlockCause =
+  | 'assistant'
+  | 'unreadable-path'
+  | 'secret'
+  | 'unreadable-command'
+  | 'policy-unreadable'
+  | 'command-not-allowed'
+  | 'no-path'
+  | 'path-not-allowed'
+  | 'unresolvable';
+
+/** 1 つの呼び出しの判定 */
+export type Verdict =
+  | { readonly kind: 'allow' }
+  | { readonly kind: 'block'; readonly cause: BlockCause; readonly detail: string };
+
+/** 通す */
+const ALLOW: Verdict = { kind: 'allow' };
+
+/** 拒む */
+function block(cause: BlockCause, detail = ''): Verdict {
+  return { kind: 'block', cause, detail };
+}
+
+/** 拒否の文（英語）。表示の契約はここだけ */
+const BLOCK_MESSAGES: Record<BlockCause, (detail: string) => string> = {
+  assistant: () => 'blocked: a child cannot call assistant (assistant-guard)',
+  'unreadable-path': () => 'blocked: the path is not a string (assistant-guard)',
+  secret: (detail) => `blocked: ${detail} is a secret (assistant-guard)`,
+  'unreadable-command': () => 'blocked: the command is not a string (assistant-guard)',
+  'policy-unreadable': () => 'blocked: the role policy could not be read (assistant-guard)',
+  'command-not-allowed': (detail) =>
+    `blocked: the command is not allowed: ${detail} (assistant-guard)`,
+  'no-path': () => 'blocked: the tool takes a path, but none was given (assistant-guard)',
+  'path-not-allowed': (detail) => `blocked: the path is not allowed: ${detail} (assistant-guard)`,
+  unresolvable: () => 'blocked: the path could not be resolved (assistant-guard)',
+};
+
+/** 拒否の文（英語）。通す場合は undefined */
+export function verdictMessage(verdict: Verdict): string | undefined {
+  if (verdict.kind === 'allow') {
+    return undefined;
+  }
+  return BLOCK_MESSAGES[verdict.cause](verdict.detail);
+}
+
 /** 1 つの道具呼び出しを判定する。解決に失敗したら投げる */
-function judgeAccess(tool: string, input: ToolInput, access: Access): string | undefined {
+function judgeAccess(tool: string, input: ToolInput, access: Access): Verdict {
   const path = pathOf(input);
   if (path.kind === 'bad') {
-    return 'blocked: the path is not a string (assistant-guard)';
+    return block('unreadable-path');
   }
   if (path.kind === 'ok' && isSecretAt(path.value, access)) {
-    return `blocked: ${path.value} is a secret (assistant-guard)`;
+    return block('secret', path.value);
   }
   if (tool === 'bash') {
     const command = input.command;
     if (typeof command !== 'string' || command.trim() === '') {
-      return 'blocked: the command is not a string (assistant-guard)';
+      return block('unreadable-command');
     }
     for (const token of commandTokens(command)) {
       if (isSecretAt(token, access)) {
-        return `blocked: ${token} is a secret (assistant-guard)`;
+        return block('secret', token);
       }
     }
     if (access.limits.state === 'open') {
-      return undefined;
+      return ALLOW;
     }
     if (access.limits.state === 'broken') {
-      return 'blocked: the role policy could not be read (assistant-guard)';
+      return block('policy-unreadable');
     }
     return commandAllowed(command, access.limits.bash)
-      ? undefined
-      : `blocked: the command is not allowed: ${command} (assistant-guard)`;
+      ? ALLOW
+      : block('command-not-allowed', command);
   }
   if (READ_ONLY.has(tool)) {
-    return undefined;
+    return ALLOW;
   }
   if (path.kind !== 'ok') {
-    return 'blocked: the tool takes a path, but none was given (assistant-guard)';
+    return block('no-path');
   }
   if (access.limits.state === 'open') {
-    return undefined;
+    return ALLOW;
   }
   if (access.limits.state === 'broken') {
-    return 'blocked: the role policy could not be read (assistant-guard)';
+    return block('policy-unreadable');
   }
   const cwd = access.realpath(access.cwd);
   return pathAllowed(access.realpath(absolute(path.value, access.cwd)), cwd, access.limits.paths)
-    ? undefined
-    : `blocked: the path is not allowed: ${path.value} (assistant-guard)`;
+    ? ALLOW
+    : block('path-not-allowed', path.value);
 }
 
 /**
- * 1 つの道具呼び出しを通すか拒むか。拒むときは理由の文を返す。
+ * 1 つの道具呼び出しを通すか拒むか。
  *
  * 子は `assistant` を呼べない。子に渡す道具から外すのに加え、名前でも止める。
- * パスの解決に失敗した場合も、通さずに理由を返す。
+ * パスの解決に失敗した場合も、通さずに拒む。
  */
-export function judgeToolCall(tool: string, input: ToolInput, access: Access): string | undefined {
+export function judgeToolCall(tool: string, input: ToolInput, access: Access): Verdict {
   if (tool === 'assistant' || tool.startsWith('assistant_')) {
-    return 'blocked: a child cannot call assistant (assistant-guard)';
+    return block('assistant');
   }
   try {
     return judgeAccess(tool, input, access);
   } catch {
-    return 'blocked: the path could not be resolved (assistant-guard)';
+    return block('unresolvable');
   }
 }

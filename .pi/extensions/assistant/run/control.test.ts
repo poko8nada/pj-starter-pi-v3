@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, modelAttempts, shouldFallback, START, type Progress } from './control.ts';
+import {
+  applyEvent,
+  modelAttempts,
+  shouldFallback,
+  START,
+  stopMessage,
+  type Progress,
+} from './control.ts';
 
 const LIMITS = { turns: 3, output: 100 };
 
@@ -22,7 +29,7 @@ describe('ターン数の上限', () => {
       progress = step.progress;
     }
     const step = applyEvent(progress, aTurn(1), LIMITS);
-    expect(step).toMatchObject({ kind: 'stop', reason: expect.stringContaining('turn limit') });
+    expect(step).toMatchObject({ kind: 'stop', reason: { kind: 'turn', limit: LIMITS.turns } });
   });
 
   it('(happy) 最後のターンでツールを使わずに終えた → 打ち切らない', () => {
@@ -36,7 +43,7 @@ describe('ターン数の上限', () => {
   it('(error) 上限を超えて数えた → 打ち切る', () => {
     const progress: Progress = { turns: LIMITS.turns, output: 0, worked: false, failed: false };
     const step = applyEvent(progress, aMessage(1), LIMITS);
-    expect(step).toMatchObject({ kind: 'stop', reason: expect.stringContaining('turn limit') });
+    expect(step).toMatchObject({ kind: 'stop', reason: { kind: 'turn', limit: LIMITS.turns } });
   });
 });
 
@@ -46,7 +53,7 @@ describe('出力トークンの上限', () => {
     const step = applyEvent(progress, aMessage(200), LIMITS);
     expect(step).toMatchObject({
       kind: 'stop',
-      reason: expect.stringContaining('output token limit'),
+      reason: { kind: 'output', limit: LIMITS.output },
     });
   });
 
@@ -94,7 +101,12 @@ describe('モデルの乗り換え', () => {
   });
 
   it('(error) 上限で止まった → 切り替えない', () => {
-    const outcome = { worked: false, failed: true, aborted: false, stopped: 'turn limit' };
+    const outcome = {
+      worked: false,
+      failed: true,
+      aborted: false,
+      stopped: { kind: 'turn' as const, limit: 3 },
+    };
     expect(shouldFallback(outcome, true)).toBe(false);
   });
 
@@ -109,5 +121,12 @@ describe('モデルの乗り換え', () => {
 
   it('(happy) 候補の並び → その順のまま', () => {
     expect(modelAttempts(['a', 'b'])).toEqual(['a', 'b']);
+  });
+});
+
+describe('打ち切りの文', () => {
+  it('(happy) 打ち切りの文は英語で、上限の数を載せる', () => {
+    expect(stopMessage({ kind: 'turn', limit: 3 })).toBe('turn limit reached (3)');
+    expect(stopMessage({ kind: 'output', limit: 100 })).toBe('output token limit reached (100)');
   });
 });

@@ -44,8 +44,23 @@ const RolesSchema = Type.Object({ types: Type.Array(RoleSchema, { minItems: 1 })
 export type Limits = Static<typeof LimitsSchema>;
 export type Role = Static<typeof RoleSchema>;
 
-function fail(message: string): never {
-  throw new Error(`assistant types: ${message}`);
+/** 設定の誤りの種類 */
+export type TypesFailure =
+  | 'invalid-json'
+  | 'bad-shape'
+  | 'duplicate-name'
+  | 'unknown-tool'
+  | 'unknown-role'
+  | 'unreadable-config';
+
+/** 設定の誤り。文面は人が直すためのもの、種類はテストと分岐のため */
+export class TypesError extends Error {
+  readonly code: TypesFailure;
+
+  constructor(code: TypesFailure, message: string, options?: { readonly cause?: unknown }) {
+    super(`assistant types: ${message}`, options);
+    this.code = code;
+  }
 }
 
 /**
@@ -59,7 +74,7 @@ export function parseRoles(text: string, available: ReadonlySet<string>): readon
     document = JSON.parse(text);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    fail(`the config is not valid JSON (${detail})`);
+    throw new TypesError('invalid-json', `the config is not valid JSON (${detail})`);
   }
   if (!Check(RolesSchema, document)) {
     const first = Errors(RolesSchema, document)[0];
@@ -67,19 +82,21 @@ export function parseRoles(text: string, available: ReadonlySet<string>): readon
       first === undefined
         ? 'types'
         : `types.${first.instancePath.replace(/^\//, '').replaceAll('/', '.')}`;
-    fail(
+    throw new TypesError(
+      'bad-shape',
       `${at} ${first?.message ?? 'does not match the schema'} (got ${JSON.stringify(document)})`,
     );
   }
   const seen = new Set<string>();
   for (const role of document.types) {
     if (seen.has(role.name)) {
-      fail(`the role name is duplicated: ${role.name}`);
+      throw new TypesError('duplicate-name', `the role name is duplicated: ${role.name}`);
     }
     seen.add(role.name);
     for (const tool of role.tools) {
       if (!available.has(tool)) {
-        fail(
+        throw new TypesError(
+          'unknown-tool',
           `types.${role.name}.tools has a tool this pi does not offer: ${tool} (offered: ${[...available].join(', ')})`,
         );
       }
@@ -96,7 +113,9 @@ export function loadRoles(dir: string, available: ReadonlySet<string>): readonly
     text = readFileSync(file, 'utf8');
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`assistant types: could not read ${file} (${detail})`, { cause: error });
+    throw new TypesError('unreadable-config', `could not read ${file} (${detail})`, {
+      cause: error,
+    });
   }
   return parseRoles(text, available);
 }
@@ -106,7 +125,7 @@ export function resolveRole(roles: readonly Role[], name: string): Role {
   const found = roles.find((role) => role.name === name);
   if (found === undefined) {
     const known = roles.map((role) => role.name).join(', ');
-    fail(`unknown role: ${name} (known: ${known})`);
+    throw new TypesError('unknown-role', `unknown role: ${name} (known: ${known})`);
   }
   return found;
 }

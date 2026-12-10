@@ -18,7 +18,12 @@ import { createWorktree, type Git } from './worktree.ts';
 /** 子を起こせるか、どこで起こすか */
 export type Preparation =
   | { readonly kind: 'ready'; readonly cwd: string; readonly worktree?: string }
-  | { readonly kind: 'failed'; readonly reason: string }
+  | {
+      readonly kind: 'failed';
+      /** どこで失敗したか。ワークツリー・依存の導入・継続先が消えた、のどれか */
+      readonly cause: 'worktree' | 'install' | 'gone';
+      readonly reason: string;
+    }
   | { readonly kind: 'aborted' };
 
 /** 依存の導入の結果 */
@@ -74,7 +79,7 @@ export async function prepare(
   if (continued) {
     // 同じワークツリーを使い回す。消えていれば、新規で起こし直させる。
     if (!existsSync(path)) {
-      return { kind: 'failed', reason: `the worktree of ${name} is gone` };
+      return { kind: 'failed', cause: 'gone', reason: `the worktree of ${name} is gone` };
     }
     return { kind: 'ready', cwd: path, worktree: path };
   }
@@ -82,11 +87,14 @@ export async function prepare(
   try {
     createWorktree(ports.git, repo, path);
   } catch (error) {
-    return { kind: 'failed', reason: messageOf(error) };
+    return { kind: 'failed', cause: 'worktree', reason: messageOf(error) };
   }
   const installed = await ports.install(path, signal);
-  if (installed.kind !== 'ok') {
-    return installed;
+  if (installed.kind === 'failed') {
+    return { kind: 'failed', cause: 'install', reason: installed.reason };
+  }
+  if (installed.kind === 'aborted') {
+    return { kind: 'aborted' };
   }
   return { kind: 'ready', cwd: path, worktree: path };
 }

@@ -284,8 +284,8 @@ describe('中断', () => {
       expect(first(rig.children).killed).toBe(true);
     });
     close(first(rig.children), null);
-    const text = textOf(await done);
-    expect(text).toContain('Aborted');
+    const result = await done;
+    expect(result.details.tasks.map((row) => row.state)).toEqual(['aborted', 'aborted']);
     // インストール中だった試作の子は、最後まで起動しない
     expect(rig.children.length).toBe(1);
   });

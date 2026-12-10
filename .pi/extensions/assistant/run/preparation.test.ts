@@ -79,7 +79,7 @@ describe('準備', () => {
       git: aGit().git,
       install: anInstall({ kind: 'failed', reason: 'ERR_PNPM' }),
     });
-    expect(result).toEqual({ kind: 'failed', reason: 'ERR_PNPM' });
+    expect(result).toEqual({ kind: 'failed', cause: 'install', reason: 'ERR_PNPM' });
   });
 
   it('(error) 依存の導入が中断された → 起動不可', async () => {
@@ -110,7 +110,7 @@ describe('準備', () => {
       git: aGit().git,
       install: anInstall({ kind: 'ok' }),
     });
-    expect(result).toMatchObject({ kind: 'failed', reason: expect.stringContaining('gone') });
+    expect(result).toMatchObject({ kind: 'failed', cause: 'gone' });
   });
 
   it('(error) 中断済み → ワークツリーも作らない', async () => {
@@ -131,6 +131,6 @@ describe('準備', () => {
       git: git.git,
       install: anInstall({ kind: 'ok' }),
     });
-    expect(result).toMatchObject({ kind: 'failed', reason: expect.stringContaining('fatal') });
+    expect(result).toMatchObject({ kind: 'failed', cause: 'worktree' });
   });
 });

@@ -24,10 +24,22 @@ export interface Progress {
 /** 走り始めの状態 */
 export const START: Progress = { turns: 0, output: 0, worked: false, failed: false };
 
+/** 打ち切りの理由。種類と、その上限 */
+export type StopReason =
+  | { readonly kind: 'turn'; readonly limit: number }
+  | { readonly kind: 'output'; readonly limit: number };
+
 /** 1 イベントを当てた結果 */
 export type Step =
   | { readonly kind: 'keep'; readonly progress: Progress }
-  | { readonly kind: 'stop'; readonly progress: Progress; readonly reason: string };
+  | { readonly kind: 'stop'; readonly progress: Progress; readonly reason: StopReason };
+
+/** 打ち切りの文（英語）。表示の契約はここだけ */
+export function stopMessage(reason: StopReason): string {
+  return reason.kind === 'turn'
+    ? `turn limit reached (${reason.limit})`
+    : `output token limit reached (${reason.limit})`;
+}
 
 /** オブジェクトか */
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,7 +92,7 @@ export function assistantText(event: unknown): string | undefined {
 }
 
 /** 止める */
-function stop(progress: Progress, reason: string): Step {
+function stop(progress: Progress, reason: StopReason): Step {
   return { kind: 'stop', progress, reason };
 }
 
@@ -99,7 +111,7 @@ export function applyEvent(progress: Progress, event: unknown, limits: Limits): 
     const results = at(event, 'toolResults');
     const continues = Array.isArray(results) && results.length > 0;
     if (continues && progress.turns >= limits.turns) {
-      return stop(progress, `turn limit reached (${limits.turns})`);
+      return stop(progress, { kind: 'turn', limit: limits.turns });
     }
     return { kind: 'keep', progress };
   }
@@ -117,10 +129,10 @@ export function applyEvent(progress: Progress, event: unknown, limits: Limits): 
     failed: at(message, 'stopReason') === 'error',
   };
   if (next.output > limits.output) {
-    return stop(next, `output token limit reached (${limits.output})`);
+    return stop(next, { kind: 'output', limit: limits.output });
   }
   if (next.turns > limits.turns) {
-    return stop(next, `turn limit reached (${limits.turns})`);
+    return stop(next, { kind: 'turn', limit: limits.turns });
   }
   return { kind: 'keep', progress: next };
 }
@@ -135,7 +147,7 @@ export interface AttemptOutcome {
   readonly worked: boolean;
   readonly failed: boolean;
   readonly aborted: boolean;
-  readonly stopped: string | undefined;
+  readonly stopped: StopReason | undefined;
 }
 
 /**

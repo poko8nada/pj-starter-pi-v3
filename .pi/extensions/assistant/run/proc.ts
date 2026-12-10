@@ -10,7 +10,7 @@
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import type { Limits } from '../policy/types.ts';
-import { applyEvent, assistantText, START, type Progress } from './control.ts';
+import { applyEvent, assistantText, START, type Progress, type StopReason } from './control.ts';
 
 /** 子プロセスのうち、ここが使う形だけ */
 export interface SpawnedChild {
@@ -60,7 +60,7 @@ export interface ProcResult {
   /** 最後に届いた assistant の本文 */
   readonly text: string;
   readonly aborted: boolean;
-  readonly stopped: string | undefined;
+  readonly stopped: StopReason | undefined;
   readonly progress: Progress;
 }
 
@@ -98,7 +98,7 @@ export const killProcessGroup: KillGroup = (pid, signal) => {
 interface LiveRun {
   progress: Progress;
   text: string;
-  stopped: string | undefined;
+  stopped: StopReason | undefined;
   readonly limits: Limits;
   readonly onEvent: ((event: unknown) => void) | undefined;
 }
