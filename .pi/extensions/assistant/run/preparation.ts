@@ -9,6 +9,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { messageOf } from '../error.ts';
 import { existsSync } from 'node:fs';
 import type { Role } from '../policy/types.ts';
 import { ensurePlace, worktreePath, type Place } from './place.ts';
@@ -51,11 +52,6 @@ export interface PreparationInput {
 export interface PreparationPorts {
   readonly git: Git;
   readonly install: InstallRunner;
-}
-
-/** 例外を文にする */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

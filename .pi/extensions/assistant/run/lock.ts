@@ -12,6 +12,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Type } from 'typebox';
 import { Check } from 'typebox/value';
+import { errorCode } from '../error.ts';
 
 /** ロックに書くもの。誰がいつ取ったか */
 export interface LockRecord {
@@ -56,15 +57,6 @@ export function readLock(dir: string): LockRecord | undefined {
 /** ロックを消す。セッションの終了時に 1 回 */
 export function removeLock(dir: string): void {
   rmSync(lockFile(dir), { force: true });
-}
-
-/** 失敗の種類を表す */
-function errorCode(error: unknown): string | undefined {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    const code = (error as { code?: unknown }).code;
-    return typeof code === 'string' ? code : undefined;
-  }
-  return undefined;
 }
 
 /**

@@ -5,29 +5,38 @@
  * 秘密のファイル（`.env`、`.envrc`、`*.pem`、`*.key`）は読ませない。
  *
  * 判定は**解決後のパス**で行う。`../` や symlink で許可の外に出る書き込みを通さない。
- * bash は `;`、`&&`、`||`、`|`、改行で単純なコマンドに割り、**1 つでも許可外なら全体を拒む**。
+ * bash は `;`、`&`、`|`、改行で単純なコマンドに割り、**1 つでも許可外なら全体を拒む**。
  * `$(`、backtick、`${` を含むコマンドは、値が決まらないので通さない。
  *
- * 書く側の判定は、読むだけと分かっている道具（`read`、`ls`、`find`、`grep`）以外に当てる。
- * 知らない道具を読む側と決めつけないため。
+ * 判定できないものは通さない（fail-closed）。コマンドやパスが文字列でない、パスを解決できない、
+ * 台帳（環境変数）を読めない、のいずれも拒否にする。
  */
 
-import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, matchesGlob, relative, resolve } from 'node:path';
-import { Type } from 'typebox';
+import { realpathSync } from 'node:fs';
+import { Type, type Static } from 'typebox';
 import { Check } from 'typebox/value';
+import { errorCode } from '../error.ts';
 
 /** 秘密とみなす名前 */
 export const SECRET_NAMES = ['.env', '.envrc', '*.pem', '*.key'] as const;
 
-/** 読むだけの道具。これ以外でパスを受ける道具は、書くものとして許可を見る */
+/** 読むだけの道具。これ以外はパスを受けるものとして扱い、パスがなければ拒む */
 const READ_ONLY: ReadonlySet<string> = new Set(['read', 'ls', 'find', 'grep']);
+
+const SetLimitsSchema = Type.Object({
+  paths: Type.Array(Type.String({ minLength: 1 })),
+  bash: Type.Array(Type.String({ minLength: 1 })),
+});
+
+/** 許可の中身。形は 1 つのスキーマから導く */
+type SetLimits = Static<typeof SetLimitsSchema>;
 
 /** 親が渡す許可。何も渡されていない場合は `open` */
 export type Limits =
   | { readonly state: 'open' }
   | { readonly state: 'broken' }
-  | { readonly state: 'set'; readonly paths: readonly string[]; readonly bash: readonly string[] };
+  | ({ readonly state: 'set' } & SetLimits);
 
 /** 何も渡されていない（assistant 以外から起動された） */
 export const OPEN: Limits = { state: 'open' };
@@ -38,10 +47,15 @@ export interface ToolInput {
   readonly command?: unknown;
 }
 
-const LimitsSchema = Type.Object({
-  paths: Type.Array(Type.String({ minLength: 1 })),
-  bash: Type.Array(Type.String({ minLength: 1 })),
-});
+/** 実体のパスを返す窓口。解決できなければ投げる */
+export type RealPath = (path: string) => string;
+
+/** 判定に要る材料。`realpath` を差し替えられるので、判定は I/O を持たない */
+export interface Access {
+  readonly cwd: string;
+  readonly limits: Limits;
+  readonly realpath: RealPath;
+}
 
 /**
  * 親が渡した許可を読む。読めなければ `broken`（親のバグ）。
@@ -58,7 +72,7 @@ export function parseLimits(text: string | undefined): Limits {
   } catch {
     return { state: 'broken' };
   }
-  if (!Check(LimitsSchema, document)) {
+  if (!Check(SetLimitsSchema, document)) {
     return { state: 'broken' };
   }
   return { state: 'set', paths: document.paths, bash: document.bash };
@@ -72,36 +86,29 @@ function matchesName(name: string, pattern: string): boolean {
   return name === pattern;
 }
 
-/**
- * パスが秘密を指すか。**解決後の絶対パス**で見る。
- *
- * 解決できない場合（存在しない）は、解決前のベース名で見る。bash の語は `cat` のように
- * 存在しないものも含むので、実体がないことを理由に止めはしない。名前が秘密なら止める。
- */
-export function isSecretPath(path: string, cwd: string): boolean {
-  const absolute = isAbsolute(path) ? path : resolve(cwd, path);
-  let name: string;
-  try {
-    name = basename(realpathSync(absolute));
-  } catch {
-    name = basename(absolute);
-  }
-  return SECRET_NAMES.some((pattern) => matchesName(name, pattern));
+/** 解決後のパスが秘密のファイルを指すか */
+export function isSecretPath(resolved: string): boolean {
+  return SECRET_NAMES.some((pattern) => matchesName(basename(resolved), pattern));
 }
 
 /**
  * 実体のパスに揃える。存在しないパスは、存在する最も近い親を解決して残りを継ぐ。
  *
- * 許可の内側にある symlink が外を指していても、行き先で判定できる。
+ * 「存在しない」（`ENOENT`）と「ディレクトリでない」（`ENOTDIR`）だけを継ぐ。
+ * 権限やループの失敗は、判定できないので投げる（呼び出し側が拒否にする）。
  */
-export function realTarget(path: string): string {
+export function realPath(path: string): string {
   let current = resolve(path);
   const rest: string[] = [];
   for (;;) {
     try {
       const real = realpathSync(current);
       return rest.length === 0 ? real : join(real, ...rest.toReversed());
-    } catch {
+    } catch (error) {
+      const code = errorCode(error);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        throw error;
+      }
       const parent = dirname(current);
       if (parent === current) {
         return resolve(path);
@@ -113,16 +120,15 @@ export function realTarget(path: string): string {
 }
 
 /**
- * 書ける所か。パターンは cwd からの相対で、ファイル・ディレクトリ・glob。
+ * 書ける所か。`resolved` と `cwd` はどちらも解決済みのパス。
  *
- * 解決してから相対に直すので、`../` や外を指す symlink はどのパターンにも合わない。
+ * パターンは cwd からの相対で、ファイル・ディレクトリ・glob。
  */
-export function pathAllowed(target: string, cwd: string, patterns: readonly string[]): boolean {
+export function pathAllowed(resolved: string, cwd: string, patterns: readonly string[]): boolean {
   if (patterns.length === 0) {
     return true;
   }
-  const absolute = realTarget(isAbsolute(target) ? target : resolve(cwd, target));
-  const under = relative(realTarget(cwd), absolute);
+  const under = relative(cwd, resolved);
   if (under === '') {
     return true;
   }
@@ -217,68 +223,91 @@ function commandTokens(command: string): string[] {
     .filter((token) => token !== '' && token !== '--');
 }
 
-/** 道具の入力から、パスとして見る語を取り出す */
-function pathsOf(tool: string, input: ToolInput): string[] {
-  if (tool === 'bash') {
-    return typeof input.command === 'string' ? commandTokens(input.command) : [];
+/** 入力のパス。無い・読めない・読める、のどれか */
+type PathInput =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'bad' }
+  | { readonly kind: 'ok'; readonly value: string };
+
+/** 入力をパスの種類に分ける */
+function pathOf(input: ToolInput): PathInput {
+  const value = input.path;
+  if (value === undefined) {
+    return { kind: 'none' };
   }
-  return typeof input.path === 'string' && input.path !== '' ? [input.path] : [];
+  return typeof value === 'string' && value !== '' ? { kind: 'ok', value } : { kind: 'bad' };
 }
 
-/** 書く道具と bash に、親の許可を当てる */
-function judgeLimits(
-  tool: string,
-  input: ToolInput,
-  cwd: string,
-  limits: Limits,
-): string | undefined {
-  const runs = tool === 'bash';
-  const writes = !READ_ONLY.has(tool);
-  if (!writes && !runs) {
-    return undefined;
+/** cwd からの相対を絶対にする */
+function absolute(path: string, cwd: string): string {
+  return isAbsolute(path) ? path : resolve(cwd, path);
+}
+
+/** パスを解決して、秘密かどうかを見る。解決できなければ投げる */
+function isSecretAt(path: string, access: Access): boolean {
+  return isSecretPath(access.realpath(absolute(path, access.cwd)));
+}
+
+/** 1 つの道具呼び出しを判定する。解決に失敗したら投げる */
+function judgeAccess(tool: string, input: ToolInput, access: Access): string | undefined {
+  const path = pathOf(input);
+  if (path.kind === 'bad') {
+    return 'blocked: the path is not a string (assistant-guard)';
   }
-  if (limits.state === 'open') {
-    return undefined;
+  if (path.kind === 'ok' && isSecretAt(path.value, access)) {
+    return `blocked: ${path.value} is a secret (assistant-guard)`;
   }
-  if (limits.state === 'broken') {
-    return '実行できない: 親の許可を読めなかった（assistant-guard）';
-  }
-  if (runs) {
-    const command = typeof input.command === 'string' ? input.command : undefined;
-    if (command === undefined) {
+  if (tool === 'bash') {
+    const command = input.command;
+    if (typeof command !== 'string' || command.trim() === '') {
+      return 'blocked: the command is not a string (assistant-guard)';
+    }
+    for (const token of commandTokens(command)) {
+      if (isSecretAt(token, access)) {
+        return `blocked: ${token} is a secret (assistant-guard)`;
+      }
+    }
+    if (access.limits.state === 'open') {
       return undefined;
     }
-    if (!commandAllowed(command, limits.bash)) {
-      return `打てない: ${command} は許可されていない（assistant-guard）`;
+    if (access.limits.state === 'broken') {
+      return 'blocked: the role policy could not be read (assistant-guard)';
     }
+    return commandAllowed(command, access.limits.bash)
+      ? undefined
+      : `blocked: the command is not allowed: ${command} (assistant-guard)`;
+  }
+  if (READ_ONLY.has(tool)) {
     return undefined;
   }
-  for (const path of pathsOf(tool, input)) {
-    if (!pathAllowed(path, cwd, limits.paths)) {
-      return `書けない: ${path} は許可されていない（assistant-guard）`;
-    }
+  if (path.kind !== 'ok') {
+    return 'blocked: the tool takes a path, but none was given (assistant-guard)';
   }
-  return undefined;
+  if (access.limits.state === 'open') {
+    return undefined;
+  }
+  if (access.limits.state === 'broken') {
+    return 'blocked: the role policy could not be read (assistant-guard)';
+  }
+  const cwd = access.realpath(access.cwd);
+  return pathAllowed(access.realpath(absolute(path.value, access.cwd)), cwd, access.limits.paths)
+    ? undefined
+    : `blocked: the path is not allowed: ${path.value} (assistant-guard)`;
 }
 
 /**
  * 1 つの道具呼び出しを通すか拒むか。拒むときは理由の文を返す。
  *
  * 子は `assistant` を呼べない。子に渡す道具から外すのに加え、名前でも止める。
+ * パスの解決に失敗した場合も、通さずに理由を返す。
  */
-export function judgeToolCall(
-  tool: string,
-  input: ToolInput,
-  cwd: string,
-  limits: Limits = OPEN,
-): string | undefined {
+export function judgeToolCall(tool: string, input: ToolInput, access: Access): string | undefined {
   if (tool === 'assistant' || tool.startsWith('assistant_')) {
-    return '呼べない: 子は assistant を呼べない（assistant-guard）';
+    return 'blocked: a child cannot call assistant (assistant-guard)';
   }
-  for (const path of pathsOf(tool, input)) {
-    if (isSecretPath(path, cwd)) {
-      return `読めない: ${path} は秘密として扱う（assistant-guard）`;
-    }
+  try {
+    return judgeAccess(tool, input, access);
+  } catch {
+    return 'blocked: the path could not be resolved (assistant-guard)';
   }
-  return judgeLimits(tool, input, cwd, limits);
 }
