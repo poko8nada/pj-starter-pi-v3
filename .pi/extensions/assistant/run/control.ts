@@ -45,6 +45,40 @@ function outputOf(message: unknown): number {
   return typeof output === 'number' ? output : 0;
 }
 
+/** メッセージの本文。text の部分だけを繋ぐ */
+export function textOf(message: unknown): string {
+  const content = at(message, 'content');
+  if (!Array.isArray(content)) {
+    return '';
+  }
+  const parts: string[] = [];
+  for (const part of content) {
+    if (at(part, 'type') === 'text') {
+      const text = at(part, 'text');
+      if (typeof text === 'string') {
+        parts.push(text);
+      }
+    }
+  }
+  return parts.join('');
+}
+
+/**
+ * `message_end` の assistant メッセージから本文を取り出す。ほかのイベントは undefined。
+ *
+ * 最後に届いた本文が、その子の結果になる。
+ */
+export function assistantText(event: unknown): string | undefined {
+  if (at(event, 'type') !== 'message_end') {
+    return undefined;
+  }
+  const message = at(event, 'message');
+  if (at(message, 'role') !== 'assistant') {
+    return undefined;
+  }
+  return textOf(message);
+}
+
 /** 止める */
 function stop(progress: Progress, reason: string): Step {
   return { kind: 'stop', progress, reason };

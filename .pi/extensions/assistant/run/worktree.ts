@@ -28,6 +28,15 @@ function real(path: string): string {
   }
 }
 
+/**
+ * リポジトリの頂点。取れなければ cwd をそのまま使う（git の外でも動かす）
+ */
+export function topLevel(git: Git, cwd: string): string {
+  const result = git(cwd, ['rev-parse', '--show-toplevel']);
+  const found = result.status === 0 ? result.stdout.trim() : '';
+  return found === '' ? cwd : found;
+}
+
 /** ワークツリーを作る。失敗したら例外にする */
 export function createWorktree(git: Git, repo: string, path: string): void {
   const result = git(repo, ['worktree', 'add', '--detach', path, 'HEAD']);

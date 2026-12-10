@@ -10,7 +10,7 @@
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import type { Limits } from '../policy/types.ts';
-import { applyEvent, START, type Progress } from './control.ts';
+import { applyEvent, assistantText, START, type Progress } from './control.ts';
 
 /** 子プロセスのうち、ここが使う形だけ */
 export interface SpawnedChild {
@@ -57,6 +57,8 @@ export interface ProcResult {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
+  /** 最後に届いた assistant の本文 */
+  readonly text: string;
   readonly aborted: boolean;
   readonly stopped: string | undefined;
   readonly progress: Progress;
@@ -95,6 +97,7 @@ export const killProcessGroup: KillGroup = (pid, signal) => {
 /** 走っている子の状態。届いた行を当てる */
 interface LiveRun {
   progress: Progress;
+  text: string;
   stopped: string | undefined;
   readonly limits: Limits;
   readonly onEvent: ((event: unknown) => void) | undefined;
@@ -112,6 +115,10 @@ function consumeLine(line: string, live: LiveRun): void {
     return;
   }
   live.onEvent?.(event);
+  const text = assistantText(event);
+  if (text !== undefined && text !== '') {
+    live.text = text;
+  }
   if (live.stopped !== undefined) {
     return;
   }
@@ -147,7 +154,15 @@ function stopper(
 
 /** 中断済みで何も走らせなかった結果 */
 function nothingRun(): ProcResult {
-  return { code: 0, stdout: '', stderr: '', aborted: true, stopped: undefined, progress: START };
+  return {
+    code: 0,
+    stdout: '',
+    stderr: '',
+    text: '',
+    aborted: true,
+    stopped: undefined,
+    progress: START,
+  };
 }
 
 /**
@@ -167,6 +182,7 @@ export function runChild(input: ProcInput, ports: ProcPorts): Promise<ProcResult
     }
     const live: LiveRun = {
       progress: START,
+      text: '',
       stopped: undefined,
       limits,
       onEvent,
@@ -192,6 +208,7 @@ export function runChild(input: ProcInput, ports: ProcPorts): Promise<ProcResult
         code: code ?? 0,
         stdout,
         stderr,
+        text: live.text,
         aborted,
         stopped: live.stopped,
         progress: live.progress,
