@@ -50,6 +50,10 @@
   - subagent-consult_status: オーナーまたはエージェントが、走っているサブエージェントとその進み具合を見られる
   - subagent-consult_cancel: オーナーまたはエージェントが、走っているサブエージェントを 1 つ止められる
   - subagent-consult_notify: オーナーが、コンサルの稼働と終了を音で気づける
+- subagent-assistant: エージェントが、役割を選んで 1 体または複数のサブエージェントに作業を任せ、結果を受け取れる
+  - subagent-assistant_continue: エージェントが、サブエージェントとの会話を続けられる
+  - subagent-assistant_status: オーナーが、サブエージェントごとの進捗を確認できる
+  - subagent-assistant_cancel: オーナーが、並列で動いているサブエージェントをまとめて中断できる
 - thinking-scrub: エージェントが、ループした thinking を取り除き、次のターンに持ち越さない
   - thinking-scrub_switch: オーナーが、ループした thinking を取り除く動作を止めたり戻したりできる
   - thinking-scrub_status: オーナーが、いまの状態と、取り除いた量を確かめられる
