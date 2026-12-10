@@ -279,7 +279,6 @@ function registerRunTool(pi: ExtensionAPI, consult: ConsultRuntime, place: Place
     promptGuidelines: [
       'Use consult_run when a question or a piece of work is better done without this conversation in view: a review, a second opinion, or a role you were not given.',
       'One call is one subagent. For several, call it several times; it is background work, so do not wait.',
-      'Pass the unit id in worktree for a role that writes; make the worktree first with consult_worktree.',
       'The policy (models, tools, isolated, paths, bash, continueByDefault, limits, role) lives in .pi/extensions/consult/types.json; the caller cannot override it.',
     ],
     parameters: RUN_PARAMETERS,
