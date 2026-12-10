@@ -51,7 +51,3 @@ Model candidates are tried in order. The next candidate is tried only when the c
 ## Abort
 
 `Esc` reaches the running children and a `pnpm install` in progress. The whole call stops, and tasks that had not started stay unstarted.
-
-## In this repository
-
-ROADMAP 012 builds `assistant` next to `consult`. `consult` is not changed here; it is removed in ROADMAP 013, and the skills follow it then.

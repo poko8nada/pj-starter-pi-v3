@@ -43,12 +43,14 @@ For fixture and double placement, see **Test → Fixture or double**.
 ### Basic rules
 
 1. Define the types **beforehand**. Also, specify the return types for functions.
-2. **Avoid storing values that can be derived;** keep the use of hardcoded values to a minimum.
-3. Do not mix pure calculation with side effects in the same function.
-4. Prefer **dependency injection (DI)** or a thin adapter that can be faked.
-5. Follow **Structure → Reuse and placement** when adding or reusing parts.
-6. **Keep existing tests consistent with the implementation:** update or remove them as part of the same change. Follow the Test rules when adding new tests.
-7. Docs and comments should follow the implementation.
+2. When function's return value is a state or occurs at an I/O boundary:
+   - Represent them as an object (such as `Result`) to facilitate testing.
+3. **Avoid storing values that can be derived;** keep the use of hardcoded values to a minimum.
+4. Do not mix pure calculation with side effects in the same function.
+5. Prefer **dependency injection (DI)** or a thin adapter that can be faked.
+6. Follow **Structure → Reuse and placement** when adding or reusing parts.
+7. **Keep existing tests consistent with the implementation:** update or remove them as part of the same change. Follow the Test rules when adding new tests.
+8. Docs and comments should follow the implementation.
 
 ### Type
 
@@ -104,6 +106,8 @@ Notes:
 2. Not to test
    - Simple primitive, bool, order, or presence/absence.
      - Especially, proof of what has been added, changed, and what no longer exists.
+   - Determine the correctness of a state or process—or whether an error has occurred—by inspecting a returned string.
+     - **Inspecting a string is fundamentally different from checking the actual state.**
    - Premise the types, the spec, the schema or a DB constraint already guarantees is not reproduced in a test.
    - Items already verified by existing tests (and thus redundant)
    - Behaviors that is unlikely to happen, and whose breakage nobody would notice
