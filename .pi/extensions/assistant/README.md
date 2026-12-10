@@ -32,7 +32,7 @@ A child starts with `--no-extensions --no-skills --no-mcp` and the role's tools 
 
 `worktree: true` gets a worktree from the parent's `HEAD`, without the parent's uncommitted changes, and `pnpm install` runs before the child starts. `continue` reuses the same worktree and skips the install.
 
-A parent session keeps its own place under `/tmp/pi-assistant-<uid>/<project>-<id>/<session>/`:
+A parent session keeps its own place in the user's temporary area (`os.tmpdir()`): `pi-assistant-<uid>/<project>-<id>/<session>/`.
 
 ```text
 worktrees/<name>/           the child's worktree
