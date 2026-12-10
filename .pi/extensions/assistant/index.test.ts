@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import { createFakeSpawn, type FakeChild } from '../../../test/child-process.fixture.ts';
 import { createFakeGit } from '../../../test/fake-git.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.ts';
-import { createAssistant } from './index.ts';
+import { createAssistant, wire, type PiPort, type SessionContext } from './index.ts';
 import { aRole } from './assistant.fixture.ts';
-import { placeFor, projectKey, worktreePath } from './run/place.ts';
+import { conversationFile, ensurePlace, placeFor, projectKey, worktreePath } from './run/place.ts';
+import { writeLock } from './run/lock.ts';
 import type { Spawn } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { Git } from './run/worktree.ts';
@@ -78,7 +79,40 @@ interface Rig {
   readonly children: FakeChild[];
   readonly calls: string[][];
   readonly repo: string;
+  readonly root: string;
+  readonly roles: readonly Role[];
+  readonly ports: Parameters<typeof wire>[1]['ports'];
   readonly place: ReturnType<typeof placeFor>;
+}
+
+/** 偽の pi。セッションのイベントを覚える */
+function aPort(): {
+  readonly port: PiPort;
+  readonly starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[];
+  readonly shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[];
+} {
+  const starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[] = [];
+  const shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[] = [];
+  return {
+    port: {
+      onSessionStart: (handler) => {
+        starts.push(handler);
+      },
+      onSessionShutdown: (handler) => {
+        shutdowns.push(handler);
+      },
+      registerTool: () => {
+        // 登録そのものは、ここでは見ない
+      },
+    },
+    starts,
+    shutdowns,
+  };
+}
+
+/** 親セッションの文脈 */
+function aContext(cwd: string, id: string): SessionContext {
+  return { cwd, sessionManager: { getSessionId: () => id } };
 }
 
 /** 偽の起動・git・インストールで、ツールを 1 つ組み立てる */
@@ -105,25 +139,30 @@ function aRig(
         ? { status: 0, stdout: `${repo}\n`, stderr: '' }
         : { status: 0, stdout: '', stderr: '' },
     ).git;
+  const roles = options.roles ?? [aRole({ name: 'review', worktree: false })];
+  const ports = {
+    spawn,
+    killGroup: () => {
+      // 記録は要らない。止めたことは子の killed で見る
+    },
+    git,
+    install: options.install ?? (() => Promise.resolve({ kind: 'ok' })),
+  };
   const run = createAssistant({
-    roles: () => options.roles ?? [aRole({ name: 'review', worktree: false })],
+    roles: () => roles,
     session: () => 'session-1',
     root: () => root,
     env: {},
-    ports: {
-      spawn,
-      killGroup: () => {
-        // 記録は要らない。止めたことは子の killed で見る
-      },
-      git,
-      install: options.install ?? (() => Promise.resolve({ kind: 'ok' })),
-    },
+    ports,
   });
   return {
     run,
     children: fake.children,
     calls,
     repo,
+    root,
+    roles,
+    ports,
     place: placeFor(root, projectKey(repo), 'session-1'),
   };
 }
@@ -288,5 +327,87 @@ describe('中断', () => {
     expect(result.details.tasks.map((row) => row.state)).toEqual(['aborted', 'aborted']);
     // インストール中だった試作の子は、最後まで起動しない
     expect(rig.children.length).toBe(1);
+  });
+});
+
+describe('親セッションの一時データ', () => {
+  it('(error) 親セッションの終了 → そのセッションの一時データが残らない', async () => {
+    const rig = aRig();
+    const fake = aPort();
+    wire(fake.port, {
+      roles: () => rig.roles,
+      root: () => rig.root,
+      env: {},
+      ports: rig.ports,
+      pid: process.pid,
+      now: () => 1,
+      alive: () => true,
+    });
+    const ctx = aContext(rig.repo, 'session-1');
+    fake.starts[0]?.({ reason: 'startup' }, ctx);
+    writeFileSync(conversationFile(rig.place, 'review-01'), '');
+    ensurePlace(rig.place);
+    await fake.shutdowns[0]?.({ reason: 'quit' });
+    expect(existsSync(rig.place.dir)).toBe(false);
+  });
+
+  it('(happy) 使用中の別セッションの一時データは残し、使っていないものは消す', () => {
+    const rig = aRig();
+    const live = placeFor(rig.root, projectKey(rig.repo), 'session-live');
+    const dead = placeFor(rig.root, projectKey(rig.repo), 'session-dead');
+    ensurePlace(live);
+    ensurePlace(dead);
+    writeLock(live.dir, { pid: 111, session: 'session-live', at: 1 });
+    writeLock(dead.dir, { pid: 222, session: 'session-dead', at: 1 });
+    const fake = aPort();
+    wire(fake.port, {
+      roles: () => rig.roles,
+      root: () => rig.root,
+      env: {},
+      ports: rig.ports,
+      pid: process.pid,
+      now: () => 1,
+      alive: (pid) => pid === 111,
+    });
+    fake.starts[0]?.({ reason: 'startup' }, aContext(rig.repo, 'session-1'));
+    expect(existsSync(live.dir)).toBe(true);
+    expect(existsSync(dead.dir)).toBe(false);
+  });
+
+  it('(happy) /reload を挟んでも会話が残り、continue が同じファイルを使う', async () => {
+    const rig = aRig();
+    const fake = aPort();
+    wire(fake.port, {
+      roles: () => rig.roles,
+      root: () => rig.root,
+      env: {},
+      ports: rig.ports,
+      pid: process.pid,
+      now: () => 1,
+      alive: () => true,
+    });
+    const ctx = aContext(rig.repo, 'session-1');
+    fake.starts[0]?.({ reason: 'startup' }, ctx);
+    const conversation = conversationFile(rig.place, 'review-01');
+    writeFileSync(conversation, '');
+    await fake.shutdowns[0]?.({ reason: 'reload' });
+    fake.starts[0]?.({ reason: 'reload' }, ctx);
+    expect(existsSync(conversation)).toBe(true);
+
+    const called = rig.run(
+      'call-1',
+      { tasks: [{ continue: 'review-01', task: '続きを' }] },
+      undefined,
+      undefined,
+      { cwd: rig.repo },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(1);
+    });
+    close(first(rig.children), 0);
+    await called;
+    const args = rig.calls[0] ?? [];
+    expect(args).toContain('--session');
+    expect(args).toContain(conversation);
   });
 });

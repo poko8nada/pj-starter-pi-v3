@@ -1,0 +1,67 @@
+/**
+ * 親セッションの開始と終了で、一時データを片付ける。
+ *
+ * 保存先は `<root>/<project>/<session>/`。開始時は、このリポジトリの場所のうち、
+ * 生きている親が持っていないものを消す。終了時は、自分の場所を消す。
+ *
+ * 使用中かは、場所の `lock.json` を持つプロセスの生死で決める。判断できないときは残す。
+ * ワークツリーは、git に登録されていて、その場所の `worktrees/` の下にあるものだけを外す。
+ */
+
+import { readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { lockHeld, readLock } from './lock.ts';
+import { removeWorktreesUnder, type Git } from './worktree.ts';
+
+/** 片付けに要る材料 */
+export interface SweepInput {
+  /** 保存先のルート */
+  readonly root: string;
+  /** リポジトリごとの名前 */
+  readonly project: string;
+  /** リポジトリの頂点。ワークツリーの登録を外すのに使う */
+  readonly repo: string;
+  readonly git: Git;
+  /** pid のプロセスが生きているか */
+  readonly alive: (pid: number) => boolean;
+}
+
+/** このリポジトリの場所（セッションのディレクトリ名）の一覧。なければ空 */
+export function placesUnder(input: SweepInput): string[] {
+  try {
+    return readdirSync(join(input.root, input.project), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .toSorted();
+  } catch {
+    return [];
+  }
+}
+
+/** 1 つの場所を消す。ワークツリーの登録を外してから、ディレクトリを消す */
+export function removePlace(input: SweepInput & { readonly session: string }): void {
+  const dir = join(input.root, input.project, input.session);
+  removeWorktreesUnder(input.git, input.repo, join(dir, 'worktrees'));
+  rmSync(dir, { recursive: true, force: true });
+}
+
+/**
+ * 使用中でない場所を消す。消したセッションの id を返す。
+ *
+ * `keep` は、使用中でなくても残す（`/reload` の自分の場所）。
+ */
+export function sweepPlaces(input: SweepInput & { readonly keep: readonly string[] }): string[] {
+  const removed: string[] = [];
+  for (const session of placesUnder(input)) {
+    if (input.keep.includes(session)) {
+      continue;
+    }
+    const dir = join(input.root, input.project, session);
+    if (lockHeld(readLock(dir), input.alive)) {
+      continue;
+    }
+    removePlace({ ...input, session });
+    removed.push(session);
+  }
+  return removed;
+}

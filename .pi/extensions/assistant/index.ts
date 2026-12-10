@@ -3,49 +3,75 @@
  *
  * 道具を 1 つ登録する。役割（ロール）は毎回 `types.json` から読み、pi が公開しているツール名と
  * 突き合わせる。子の起動・停止・git・依存の導入は、この入口で本物の実装を配線する。
+ *
+ * 親セッションの開始時は、このリポジトリの一時データのうち、生きている親が持っていないものを
+ * 片付けてから、自分の場所のロックを取る。終了時は子を止めてから、自分の場所を消す。
+ * `/reload` では、同じ親セッションが続くので消さない。
  */
 
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { TSchema } from 'typebox';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import { loadRoles } from './policy/types.ts';
-import { rootFor } from './run/place.ts';
+import { aliveByKill, writeLock } from './run/lock.ts';
+import { ensurePlace, placeFor, projectKey, rootFor, type Place } from './run/place.ts';
 import { killProcessGroup, spawnChild } from './run/proc.ts';
 import { runInstall } from './run/preparation.ts';
-import type { Git } from './run/worktree.ts';
-import { createAssistant } from './tool/assistant.ts';
+import { removePlace, sweepPlaces } from './run/sweep.ts';
+import { topLevel, type Git } from './run/worktree.ts';
+import {
+  createAssistant,
+  type AssistantDetails,
+  type AssistantInput,
+  type AssistantTool,
+} from './tool/assistant.ts';
 import { PARAMETERS } from './tool/request.ts';
-import { renderCall, renderResult } from './view/render.ts';
+import { renderCall, renderResult, type AssistantRenderState } from './view/render.ts';
 
 export { createAssistant } from './tool/assistant.ts';
 
 /** 拡張のルート。`types.json` はここに置く */
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 
-/** いまの親セッションの id。`session_start` で読み直す */
-let session = '';
+/** `session_start` が渡す文脈のうち、ここが見る所 */
+export interface SessionContext {
+  readonly cwd: string;
+  readonly sessionManager: { readonly getSessionId: () => string };
+}
 
-/** 本物の git。`GIT_*` を落とした環境で走らせる */
-const git: Git = (cwd, args) => runGit(cwd, args, process.env);
+/** 拡張が pi に求めるもの。テストは偽物を渡す */
+export interface PiPort {
+  readonly onSessionStart: (
+    handler: (event: { readonly reason: string }, ctx: SessionContext) => void,
+  ) => void;
+  readonly onSessionShutdown: (
+    handler: (event: { readonly reason: string }) => Promise<void> | void,
+  ) => void;
+  readonly registerTool: <TParams extends TSchema, TDetails, TState>(
+    tool: ToolDefinition<TParams, TDetails, TState>,
+  ) => void;
+}
 
-export default function (pi: ExtensionAPI) {
-  pi.on('session_start', (_event, ctx) => {
-    session = ctx.sessionManager.getSessionId();
-  });
-  const run = createAssistant({
-    roles: () => loadRoles(EXTENSION_DIR, new Set(pi.getAllTools().map((tool) => tool.name))),
-    session: () => session,
-    root: () => rootFor(process.getuid?.()),
-    env: process.env,
-    ports: {
-      spawn: spawnChild,
-      killGroup: killProcessGroup,
-      git,
-      install: runInstall,
-    },
-  });
-  pi.registerTool({
+/** 配線に要る材料。セッションの id は開始が決めるので、`session` は持たない */
+export interface WireInput extends Omit<AssistantInput, 'session'> {
+  readonly pid: number;
+  readonly now: () => number;
+  /** pid のプロセスが生きているか */
+  readonly alive: (pid: number) => boolean;
+}
+
+/** 覚えておくセッションの場所 */
+interface SessionState {
+  session: string;
+  place: Place | undefined;
+  repo: string;
+}
+
+/** 道具の定義。1 か所で組み立てる */
+function assistantTool(run: AssistantTool) {
+  return {
     name: 'assistant',
     label: 'Assistant',
     description:
@@ -61,5 +87,114 @@ export default function (pi: ExtensionAPI) {
     execute: run,
     renderCall,
     renderResult,
+  } satisfies ToolDefinition<typeof PARAMETERS, AssistantDetails, AssistantRenderState>;
+}
+
+/**
+ * 拡張を配線する。
+ *
+ * 道具の実行は、セッションの中断（終了）とツールの中断（`Esc`）の両方に従う。
+ * 終了時は、走っている子が止まるのを待ってから場所を消す。
+ */
+export function wire(port: PiPort, input: WireInput): void {
+  const state: SessionState = { session: '', place: undefined, repo: '' };
+  const inflight = new Set<Promise<unknown>>();
+  let controller: AbortController | undefined;
+
+  /** 片付けの材料。`project` は場所から決まる */
+  const sweeping = (repo: string, project: string) => ({
+    root: input.root(),
+    project,
+    repo,
+    git: input.ports.git,
+    alive: input.alive,
   });
+
+  port.onSessionStart((event, ctx) => {
+    const repo = topLevel(input.ports.git, ctx.cwd);
+    const place = placeFor(input.root(), projectKey(repo), ctx.sessionManager.getSessionId());
+    ensurePlace(place);
+    writeLock(place.dir, { pid: input.pid, session: place.session, at: input.now() });
+    // `/reload` では同じ親が続くので、自分の場所は消さない
+    sweepPlaces({
+      ...sweeping(repo, place.project),
+      keep: event.reason === 'reload' ? [place.session] : [],
+    });
+    state.session = place.session;
+    state.place = place;
+    state.repo = repo;
+    controller = new AbortController();
+  });
+
+  port.onSessionShutdown(async (event) => {
+    if (event.reason === 'reload' || state.place === undefined) {
+      return;
+    }
+    controller?.abort();
+    await Promise.allSettled(inflight);
+    removePlace({ ...sweeping(state.repo, state.place.project), session: state.session });
+    state.place = undefined;
+    controller = undefined;
+  });
+
+  const run = createAssistant({ ...input, session: () => state.session });
+
+  /** 走っている道具の実行を覚えておく。終了時に待つ */
+  const track = <T>(promise: Promise<T>): Promise<T> => {
+    inflight.add(promise);
+    void promise.then(
+      () => inflight.delete(promise),
+      () => inflight.delete(promise),
+    );
+    return promise;
+  };
+
+  const execute: AssistantTool = (...args) => {
+    const [toolCallId, params, signal, onUpdate, ctx] = args;
+    const sessionSignal = controller?.signal;
+    const combined =
+      sessionSignal === undefined
+        ? signal
+        : signal === undefined
+          ? sessionSignal
+          : AbortSignal.any([signal, sessionSignal]);
+    return track(run(toolCallId, params, combined, onUpdate, ctx));
+  };
+
+  port.registerTool(assistantTool(execute));
+}
+
+/** 本物の git。`GIT_*` を落とした環境で走らせる */
+const git: Git = (cwd, args) => runGit(cwd, args, process.env);
+
+export default function (pi: ExtensionAPI) {
+  wire(
+    {
+      onSessionStart: (handler) => {
+        pi.on('session_start', (event, ctx) => {
+          handler({ reason: event.reason }, ctx);
+        });
+      },
+      onSessionShutdown: (handler) => {
+        pi.on('session_shutdown', (event) => handler({ reason: event.reason }));
+      },
+      registerTool: (tool) => {
+        pi.registerTool(tool);
+      },
+    },
+    {
+      roles: () => loadRoles(EXTENSION_DIR, new Set(pi.getAllTools().map((tool) => tool.name))),
+      root: () => rootFor(process.getuid?.()),
+      env: process.env,
+      pid: process.pid,
+      now: Date.now,
+      alive: aliveByKill,
+      ports: {
+        spawn: spawnChild,
+        killGroup: killProcessGroup,
+        git,
+        install: runInstall,
+      },
+    },
+  );
 }
