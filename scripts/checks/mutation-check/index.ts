@@ -298,11 +298,11 @@ function messageOf(error: unknown): string {
 }
 
 /**
- * 実物の実行の受け皿を作る。
+ * 実物の実行の受け皿を作る。手動実行と issue 用ラッパーの両方がこれを使う。
  * @param root リポジトリのルート
  * @returns mutator の有無と、その起動
  */
-function realIo(root: string): CheckIo {
+export function createIo(root: string): CheckIo {
   const bin = join(root, 'node_modules', '.bin', 'mutator');
   return {
     dependency: existsSync(bin) ? { kind: 'present' } : { kind: 'missing' },
@@ -348,7 +348,7 @@ function execute(bin: string, root: string, args: readonly string[]): Promise<Mu
 const isMain =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
-  const outcome = await run(process.argv.slice(2), realIo(process.cwd()));
+  const outcome = await run(process.argv.slice(2), createIo(process.cwd()));
   for (const line of outcome.lines) {
     console.log(line);
   }

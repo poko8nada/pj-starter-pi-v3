@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { anIssueBody } from './issue.fixture.ts';
+import { judgeRange, recordedCommits, todosOf } from './range.ts';
+
+/** この issue のファイル。作業ツリーの変更から除く対象 */
+const ISSUE_FILE = 'issue/10wip/261130_AAA_01.md';
+
+describe('recordedCommits', () => {
+  it('(error) 最後の Todo にコミットの記録がない → 未完了を理由に未実行', () => {
+    const recorded = recordedCommits(todosOf(anIssueBody(['aaaaaaa', 'bbbbbbb', null])));
+    expect(recorded).toEqual({ kind: 'notRun', reason: 'todo 3 has no commit' });
+  });
+});
+
+describe('judgeRange', () => {
+  it('(error) 履歴に別作業のコミットが混ざる → 混在を理由に未実行', () => {
+    const range = judgeRange({
+      recorded: ['aaaaaaa', 'bbbbbbb'],
+      parent: 'ppppppp',
+      history: ['bbbbbbb', 'ccccccc', 'aaaaaaa'],
+      changes: [ISSUE_FILE],
+      issueFile: ISSUE_FILE,
+    });
+    expect(range).toEqual({
+      kind: 'notRun',
+      reason: 'the history has a commit that is not recorded: ccccccc',
+    });
+  });
+
+  it('(error) issue の記録以外に未追跡ファイルがある → 作業ツリーを理由に未実行', () => {
+    const range = judgeRange({
+      recorded: ['aaaaaaa'],
+      parent: 'ppppppp',
+      history: ['aaaaaaa'],
+      changes: [ISSUE_FILE, 'memo.txt'],
+      issueFile: ISSUE_FILE,
+    });
+    expect(range).toEqual({
+      kind: 'notRun',
+      reason: 'the working tree has changes: memo.txt',
+    });
+  });
+});

@@ -1,0 +1,114 @@
+/**
+ * issue の記録から、今回の変更の範囲を決める。
+ *
+ * `## Todos` の `Commit:` を読み、最初の Todo コミットの親を比較起点にする。
+ * 記録が欠けている、履歴に別作業のコミットが混ざる、issue の記録以外の変更がある、の
+ * いずれかなら実行しない理由を返す。部分的な差分にすり替えて実行しない。
+ */
+
+/** Todos の 1 件 */
+export interface Todo {
+  readonly index: number;
+  /** `Commit:` の値。まだ記録されていなければ null */
+  readonly commit: string | null;
+}
+
+/** 記録されたコミットの取り出し結果 */
+export type Recorded =
+  | { readonly kind: 'ready'; readonly commits: readonly string[] }
+  | { readonly kind: 'notRun'; readonly reason: string };
+
+/** 範囲を確かめる材料 */
+export interface JudgeInput {
+  /** 記録された Todo コミット。古い順 */
+  readonly recorded: readonly string[];
+  /** 最初の Todo コミットの親 */
+  readonly parent: string;
+  /** 親から HEAD までのコミット。新しい順 */
+  readonly history: readonly string[];
+  /** 作業ツリーの変更。ルートからのパス */
+  readonly changes: readonly string[];
+  /** この issue のファイル。ルートからのパス */
+  readonly issueFile: string;
+}
+
+/** 実行してよいかの判定 */
+export type Range =
+  | { readonly kind: 'ready'; readonly since: string }
+  | { readonly kind: 'notRun'; readonly reason: string };
+
+/** Todo の行の形。`Commit:` の値はプレースホルダなら空白を含む */
+const TODO_LINE = /^(\d+)\.\s+.*\s+Commit:\s*(.+?)\s*$/;
+
+/** 記録がまだ無いことを表す値の始まり */
+const PLACEHOLDER = '<';
+
+/**
+ * issue の本文から Todos を読む。
+ * @param body issue の本文
+ * @returns Todos。`Commit:` がまだプレースホルダなら commit は null
+ */
+export function todosOf(body: string): readonly Todo[] {
+  const lines = body.split('\n');
+  const start = lines.findIndex((line) => line.trimEnd() === '## Todos');
+  if (start === -1) {
+    throw new Error('the issue has no ## Todos');
+  }
+  const todos: Todo[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.startsWith('## ')) {
+      break;
+    }
+    const found = TODO_LINE.exec(line);
+    if (found === null) {
+      continue;
+    }
+    const value = found[2];
+    todos.push({ index: Number(found[1]), commit: value.startsWith(PLACEHOLDER) ? null : value });
+  }
+  return todos;
+}
+
+/**
+ * 記録された Todo コミットを取り出す。
+ * @param todos Todos
+ * @returns 古い順のコミット。欠けていれば理由
+ */
+export function recordedCommits(todos: readonly Todo[]): Recorded {
+  if (todos.length === 0) {
+    return { kind: 'notRun', reason: 'the issue has no todo' };
+  }
+  const commits: string[] = [];
+  for (const todo of todos) {
+    if (todo.commit === null) {
+      return { kind: 'notRun', reason: `todo ${todo.index} has no commit` };
+    }
+    commits.push(todo.commit);
+  }
+  return { kind: 'ready', commits };
+}
+
+/**
+ * 記録と履歴と作業ツリーから、実行してよいか決める。
+ * @param input 確かめる材料
+ * @returns 比較起点、または実行しない理由
+ */
+export function judgeRange(input: JudgeInput): Range {
+  const history = input.history.toReversed();
+  const extra = history.find((commit) => !input.recorded.includes(commit));
+  if (extra !== undefined) {
+    return { kind: 'notRun', reason: `the history has a commit that is not recorded: ${extra}` };
+  }
+  const missing = input.recorded.find((commit) => !history.includes(commit));
+  if (missing !== undefined) {
+    return { kind: 'notRun', reason: `the recorded commit is not in the history: ${missing}` };
+  }
+  if (input.recorded.some((commit, at) => history[at] !== commit)) {
+    return { kind: 'notRun', reason: 'the recorded commits are in a different order' };
+  }
+  const others = input.changes.filter((path) => path !== input.issueFile);
+  if (others.length > 0) {
+    return { kind: 'notRun', reason: `the working tree has changes: ${others.join(', ')}` };
+  }
+  return { kind: 'ready', since: input.parent };
+}
