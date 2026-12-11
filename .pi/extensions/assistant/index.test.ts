@@ -370,7 +370,10 @@ describe('結果の返却', () => {
     close(two, 0);
     close(one, 0);
     const result = await done;
-    expect(result.details.tasks.map((row) => row.name)).toEqual(['review-01', 'review-02']);
+    expect(result.details.tasks.map((row) => [row.name, row.text.trim()])).toEqual([
+      ['review-01', 'the first answer'],
+      ['review-02', 'the second answer'],
+    ]);
   });
 
   it('(error) 並列実行の一方が失敗しても、完了した子の報告を保つ', async () => {

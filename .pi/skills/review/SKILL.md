@@ -49,6 +49,8 @@ View:
 Steps:
 
 1. Run one `assistant` call with one `review` task per type, so the types run in parallel. Give them the same diff base and working tree.
+   - In round 2, `continue` the same reviewer with only the findings marked `Fixed` in round 1.
+   - When the parent session is gone, give a new reviewer of the same type the record and the findings to check.
 2. Wait for every report. Do not change the issue or implementation while the reviewers run.
    - A child that stopped at its turn or output limit is incomplete. Continue it with `continue` and read the rest before recording. An unfinished report is not `なし`.
 3. Copy each report into its type and round in `## Review`. Do not reword the findings.
@@ -58,7 +60,6 @@ Notes:
 - Use the `Review one round` task in `references/tasks.md`.
 - Reviewers report only. **Only the parent agent writes into the issue.**
 - Name any untracked issue paths to include and any unrelated changes to exclude.
-- When the parent session is gone, give a new reviewer of the same type the record and the findings to check.
 
 ### 2. Verdict
 

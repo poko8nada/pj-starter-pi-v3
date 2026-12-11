@@ -77,6 +77,18 @@ describe('書き込み先の判定', () => {
     });
   });
 
+  it('(empty) 許可の一覧が空 → パスを制限せず通す', () => {
+    const limits: Limits = {
+      state: 'set',
+      paths: [],
+      bash: ['git grep'],
+      pathless: ['web_search'],
+    };
+    expect(judgeToolCall('write', { path: 'outside/secret.md' }, anAccess(limits))).toEqual({
+      kind: 'allow',
+    });
+  });
+
   it('(happy) 読むだけの道具は許可の外のパスでも通す', () => {
     expect(judgeToolCall('read', { path: '../outside/secret.md' }, anAccess())).toEqual({
       kind: 'allow',

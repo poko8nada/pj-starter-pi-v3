@@ -59,12 +59,12 @@ Steps:
 
 View:
 
-| the case                                                                        |
-| ------------------------------------------------------------------------------- |
-| significantly outside the scope of the issue                                    |
-| you have solutions, but they cost a lot of time or money                        |
-| an `Out of scope` case comes up                                                 |
-| unable to resolve bugs that occurred during implementation                      |
-| when decisions cannot be made based on principles                               |
-| a subagents stopped with its work unfinished, and the next step needs that work |
-| the stage the owner names comes before the one the issue sits in                |
+| the case                                                                       |
+| ------------------------------------------------------------------------------ |
+| significantly outside the scope of the issue                                   |
+| you have solutions, but they cost a lot of time or money                       |
+| an `Out of scope` case comes up                                                |
+| unable to resolve bugs that occurred during implementation                     |
+| when decisions cannot be made based on principles                              |
+| a subagent stopped with its work unfinished, and the next step needs that work |
+| the stage the owner names comes before the one the issue sits in               |

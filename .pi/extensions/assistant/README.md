@@ -28,7 +28,9 @@ The roles live in [types.json](types.json), one entry per role. An entry carries
 
 `tools` decides what a child may use. `research` lists `web_search`, `fetch_content` and `get_search_content`, which the globally installed `pi-web-access` registers. To let another role use one, add its name to that role's `tools`: the launch code does not change. A name this Pi does not offer is rejected when the roles are read.
 
-A child starts with `--no-approve --no-skills --no-mcp` and the role's tools only. `--no-approve` keeps this project's `.pi` unread, so a child discovers the user's (global) extensions, `pi-web-access` among them, and none of the project's discovered extensions. Every child is also given `--extension <policy/guard.ts>`, which stops writes outside the role's paths, commands outside its prefixes and any access to secret files (`.env`, `.envrc`, `*.pem`, `*.key`), and refuses a child's call to `assistant` itself. A role that runs in a worktree is given `--extension <quality-gate/index.ts>` too.
+A child starts with `--no-approve --no-skills --no-mcp` and the role's tools only. `--no-approve` keeps this project's `.pi` unread, so a child discovers the user's (global) extensions, `pi-web-access` among them, and none of the project's discovered extensions.
+
+Every child is also given `--extension <policy/guard.ts>`, which stops writes outside the role's paths, commands outside its prefixes and any access to secret files (`.env`, `.envrc`, `*.pem`, `*.key`), and refuses a child's call to `assistant` itself. A role with an empty `paths` or `bash` list is not restricted on that side. A role that runs in a worktree is given `--extension <quality-gate/index.ts>` too.
 
 ## Worktrees and conversations
 

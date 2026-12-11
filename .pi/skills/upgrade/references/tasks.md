@@ -88,7 +88,7 @@ Answer one question over one issue, and nothing else: does this plan carry every
    - the stop — does each Todo name its stop conditions and the baseline to restore?
    - the checks — do the checks cover the affected behavior?
 3. Report the findings only. `なし` when a viewpoint finds nothing.
-4. Do not change the issue. Do not write code.
+4. Do not change the issue. Do not write code or a file, `bash` redirection included.
 ```
 
 - The agent puts the issue's path in the task.
