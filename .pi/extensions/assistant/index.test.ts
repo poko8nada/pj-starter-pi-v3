@@ -212,8 +212,10 @@ describe('子の起動引数', () => {
     expect(args[args.indexOf('--session') + 1]).toBe(conversationFile(rig.place, 'review-01'));
   });
 
-  it('(happy) 子に公開するツールはロールのツールだけ', async () => {
-    const rig = aRig();
+  it('(happy) JSON で許可した Web ツールが子のツール一覧に載る', async () => {
+    const rig = aRig({
+      roles: [aRole({ name: 'review', worktree: false, tools: ['read', 'web_search'] })],
+    });
     const [role] = rig.roles;
     if (role === undefined) {
       throw new Error('the rig has no role');

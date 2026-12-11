@@ -12,6 +12,9 @@ const AVAILABLE: ReadonlySet<string> = new Set([
   'edit',
   'write',
   'bash',
+  'web_search',
+  'fetch_content',
+  'get_search_content',
 ]);
 
 /** スキーマに合う 1 つのロール。変えたい所だけ渡す */
