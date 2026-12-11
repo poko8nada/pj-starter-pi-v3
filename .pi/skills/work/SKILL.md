@@ -30,13 +30,17 @@ Notes:
 - An issue already under way keeps its `## Files` and `## Todos`. A move never removes a part.
 - `--set wip` writes `## Files` from the affected. The branches come from the paths the affected names.
 
-### 2. Read the issue
+### 2. Read the related and the issue
 
 Steps:
 
-1. Read the issue in full.
-2. Read every path the affected names, so that the change rests on the code as it is.
-3. When the issue is already under way, ask the owner for the next Todo after reading.
+1. Search the table of `ROADMAP.md` to confirm this issue is in the roadmap.
+   - When it is, search and read roadmap's description and ideas.
+2. If this issue has the related such as sequential numbers is assigned:
+   - Read them, and grasp the overall outline and the purpose.
+3. Then, read the issue in full.
+4. Read every path the affected names, so that the change rests on the code as it is.
+5. When the issue is already under way, ask the owner for the next Todo after reading.
 
 Notes:
 

@@ -6,12 +6,11 @@
 
 | No  | Ver   | Issue            | Priority | Title                              |
 | --- | ----- | ---------------- | -------- | ---------------------------------- |
-|     | 0.1.x |                  | mid      | tmpファイルの即時削除拡張機能      |
-|     | 0.1.x |                  | mid      | jev-linterの検討                   |
-|     | 0.1.x |                  | high     | github workflowの整備              |
 |     | 0.1.x |                  | high     | e2e追加                            |
+|     | 0.1.x |                  | high     | github workflowの整備              |
+|     | 0.1.x |                  | mid      | jev-linterの検討                   |
 |     | 0.1.x |                  | high     | プロパティベーステストfast-check   |
-|     | 0.1.x |                  | high     | ミューテーションテストライブリ追加 |
+| 014 | 0.1.2 |                  | mid      | ミューテーションテストライブリ追加 |
 | 013 | 0.1.2 | 261211_RCS_01-03 | high     | consult削除とスキルの追従          |
 | 012 | 0.1.2 | 261210_AAS_01    | high     | assistant追加                      |
 | 011 | 0.1.1 | 261209_EYO_01    | mid      | yoloの強化、upgradeスキルの追従    |
@@ -25,6 +24,16 @@
 | 003 | 0.1.0 | 261206_01        | high     | pi のモノレポ化                    |
 | 002 | 0.1.0 | 261202_01-05     | mid      | テストの棚卸しと更新、削除         |
 | 001 | 0.1.0 | -                | high     | issueシステムの実装                |
+
+## 0.1.0 014
+
+- description: mutation testのライブラリを導入し、フローに取り込むかを検討する
+- ideas:
+  - [mutator](https://github.com/mizchi/mutator)
+  - [doc 1](https://zenn.dev/polyco/articles/e05cb28c569801)
+  - [doc 2](https://zenn.dev/mizchi/articles/mutation-test-quality)
+  - このライブラリを入れて、フローに組み込めないか検討したい。
+  - 議論を先に行い、issueにする場合は、議事録をmemoに残す
 
 ## 0.1.0 013
 
