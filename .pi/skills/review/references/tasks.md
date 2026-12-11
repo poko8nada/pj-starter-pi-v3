@@ -20,7 +20,8 @@ Read `git diff <the commit the diff starts from>` against the shared working tre
    - `D. Docs` — the rules under `## Docs`, and what the documents say against the implementation.
 4. Return the type, round, and findings in your reply. Use one line per finding, with its viewpoint, path, line, and reason. Report `なし` for a viewpoint with no findings.
 5. Do not assign a verdict. The parent agent records the findings and the owner's decisions.
-6. Do not edit any file, including the issue.
+6. Do not edit any file, including the issue. Do not write through `bash` either: no redirect, no `tee`.
+7. If you stop before finishing, say what remains.
 
 In the second round:
 - Read the first round and check only the findings marked `Fixed`.
@@ -29,4 +30,3 @@ In the second round:
 
 - The parent agent supplies the issue path, type, round, diff base, and any paths to include or exclude.
 - Only the parent agent writes the report into the matching review block.
-- Each type and round uses its own conversation. A later round reads the issue, not the earlier conversation.
