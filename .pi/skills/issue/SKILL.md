@@ -70,17 +70,22 @@ Steps:
 
 Steps:
 
-1. Look for `memo-*` in the repository, and compare each with the agreed outcomes.
-   - When a memo supports them, move it next to the code it describes and rename it to the document it is (`SPEC.md`, `DESIGN.md` or `IMPLEMENTATION.md`) before the research starts.
-   - The moved document is what the research reads and cites. When none is usable, move nothing.
-2. Run one `assistant` call with one `research` task per issue, so every issue is researched in parallel. In each task, name the moved document by its new path, or say that no memo was reused. Use `Look outside and inside` in `references/tasks.md`.
-3. Read every result. Check that `Outside` and `Inside` together cover each outcome ID with sourced facts or an explicit unknown, and that the researcher wrote into those two sections in their shape. Continue an incomplete child with `continue`; do not read an unfinished section as done.
-4. Run a trial only if a fact blocks the scope.
+1. Look for `memo-*` in the repository.
+2. Compare each with the agreed outcomes.
+   - When a memo supports them, move it next to the code it describes.
+   - Rename it to the document it is: `SPEC.md`, `DESIGN.md`, `IMPLEMENTATION.md`, or another fitting document name.
+   - The moved document is what the research reads and cites.
+   - When none is usable, move nothing.
+3. Run one `assistant` call with one `research` task per issue, so every issue is researched in parallel.
+   - In each task, name the moved document by its new path, or say that no memo was reused.
+   - Use `Look outside and inside` in `references/tasks.md`.
+4. Read every result. Check that `Outside` and `Inside` together cover each outcome ID with sourced facts or an explicit unknown, and that the researcher wrote into those two sections in their shape. Continue an incomplete child with `continue`; do not read an unfinished section as done.
+5. Run a trial only if a fact blocks the scope.
    - Ask the owner before it. `assistant` installs the worktree's dependencies before the trial starts, and that may write to the shared store.
    - Run `trial` in a separate worktree. Its start is `HEAD`.
    - When a later trial needs the earlier state, `continue` the same child so it reuses the worktree. When the parent session is gone, reproduce the earlier state from the record and check it.
-5. Record the outcome yourself under `Trial`: the conditions, versions, result and limits of the report, or `実施なし` when no trial ran.
-6. Read the entry before deciding the scope.
+6. Record the outcome yourself under `Trial`: the conditions, versions, result and limits of the report, or `実施なし` when no trial ran.
+7. Read the entry before deciding the scope.
 
 See `Look outside and inside` and `Try it` in `references/tasks.md`.
 
