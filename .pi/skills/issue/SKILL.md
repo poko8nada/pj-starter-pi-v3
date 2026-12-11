@@ -70,16 +70,16 @@ Steps:
 
 Steps:
 
-1. Run one `research` subagent per issue, in parallel. Use `Look outside and inside` in `references/tasks.md`.
-2. Check that `Outside` and `Inside` together cover each outcome ID with sourced facts or an explicit unknown. Have the researcher fill any gaps.
+1. Run one `assistant` call with one `research` task per issue, so every issue is researched in parallel. Use `Look outside and inside` in `references/tasks.md`.
+2. Read every result. Check that `Outside` and `Inside` together cover each outcome ID with sourced facts or an explicit unknown, and that the researcher wrote into those two sections in their shape. Continue an incomplete child with `continue`; do not read an unfinished section as done.
 3. Run a trial only if a fact blocks the scope.
-   - Ask the owner before running it.
-   - Run `trial` in a separate worktree.
-4. Give `research` the trial report or the decision not to run a trial.
-   - Have it record the outcome in the issue's `Trial` entry.
-   - Read the entry before deciding the scope.
+   - Ask the owner before it. `assistant` installs the worktree's dependencies before the trial starts, and that may write to the shared store.
+   - Run `trial` in a separate worktree. Its start is `HEAD`.
+   - When a later trial needs the earlier state, `continue` the same child so it reuses the worktree. When the parent session is gone, reproduce the earlier state from the record and check it.
+4. Record the outcome yourself under `Trial`: the conditions, versions, result and limits of the report, or `実施なし` when no trial ran.
+5. Read the entry before deciding the scope.
 
-See `Look outside and inside`, `Try it`, and `Record the trial outcome` in `references/tasks.md`.
+See `Look outside and inside` and `Try it` in `references/tasks.md`.
 
 ## One issue
 
@@ -184,19 +184,17 @@ Operations:
 | `(dropped)` | nothing                    |
 | `(kept)`    | the reason the line stands |
 
-### 4. Affected and proofread
+## Affected and proofreading
+
+This part runs once, after every issue is through `Definition`.
 
 Steps:
 
-1. Run one `research` subagent to write `## Affected` in the issue file.
-2. Check that `## Affected` is filled in before starting proofreading.
-   - If it is incomplete, have the researcher finish it.
-   - Leave review of its content to `Every issue, together`.
-3. Run one `proofreader` subagent on the same file.
-   - Give it the issue path, not a copy of the text.
-   - Check the file after the proofreader finishes.
+1. Run one `assistant` call with one `research` task per issue, so `## Affected` is written in parallel.
+   - Do not start proofreading until every issue's `## Affected` is filled. Continue an incomplete researcher with `continue`.
+2. Run one `assistant` call with one `proofreader` task per issue, in parallel. Give each task the issue path, not a copy of the text, then check the file.
 
-Use `Look at the affected` and `Proofread the issue` in `references/tasks.md`.
+Note: Use `Look at the affected` and `Proofread the issue` in `references/tasks.md`.
 
 ## Every issue, together
 

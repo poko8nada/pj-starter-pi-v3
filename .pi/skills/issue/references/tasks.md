@@ -19,6 +19,7 @@ Edit only `Outside` and `Inside` under `### Research & Trial`. Leave `Trial` unc
 4. If an outcome or a comparison point cannot be established, state what could not be confirmed, what was checked, and what question remains. Include its outcome ID. Do not treat an unknown as a match or a difference.
 5. If a fact shows that an exclusion may prevent an outcome, quote the relevant `Out of scope` text in the finding and include the affected outcome ID. Do not turn the exclusion into a new outcome.
 6. Do not propose scope or change any other part of the issue.
+7. Keep the shape of the two sections: no new heading, field, or note.
 ```
 
 - The agent gives the subagent the issue path. The issue file is the source of the agreed outcomes and references.
@@ -32,29 +33,12 @@ When a fact blocks the scope, and the owner agreed to a run.
 Try <the candidate> in <the setting>, in a worktree.
 
 1. Install it, set it up, and find the smallest shape that works.
-2. Ask before you touch the shared store.
-3. Leave the worktree as it is, and let nothing you write enter the product.
-4. Report three: what clashes, the versions, and the smallest working shape.
+2. Leave the worktree as it is, and let nothing you write enter the product.
+3. Report three: what clashes, the versions, and the smallest working shape.
 ```
 
-- The agent asks the owner before the subagent touches the shared store.
 - The trial is the bench: what it leaves is the fact, and nothing else.
 - The trial subagent reports its findings. It does not edit the issue.
-- Use `Record the trial outcome` to record the findings.
-
-## Record the trial outcome (a `research` subagent)
-
-After the trial report or the decision not to run a trial is available.
-
-```text
-1. Replace the placeholder under `Trial` with the outcome supplied.
-   - If there is a trial report, record its conditions, versions, result,
-     and relevant limits.
-   - If a decision was made not to run a trial, write `実施なし`.
-2. Leave every other entry unchanged.
-3. Do not decide the scope.
-4. Do not copy the trial's implementation.
-```
 
 ## Look at the affected (a `research` subagent)
 
@@ -92,6 +76,7 @@ Do not read another issue or a memo: the answers are there, and the facts come f
 - The agent puts the issue and the change in the task.
 - The affected is written into the issue, not reported in the chat.
 - The agent checks the worksheet. A cell filled by `ls` or `find` alone is not accepted.
+- The researcher keeps the shape: no new heading, field, or note.
 
 ## Proofread the issue (a `proofreader` subagent)
 
