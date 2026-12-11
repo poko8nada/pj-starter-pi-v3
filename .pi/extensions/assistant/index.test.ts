@@ -173,8 +173,8 @@ function aRig(
 }
 
 /** 1 件走らせて、子に渡った引数を返す */
-async function launched(rig: Rig): Promise<readonly string[]> {
-  const done = rig.run('call-1', { tasks: [{ role: 'review', task: 'x' }] }, undefined, undefined, {
+async function launched(rig: Rig, role = 'review'): Promise<readonly string[]> {
+  const done = rig.run('call-1', { tasks: [{ role, task: 'x' }] }, undefined, undefined, {
     cwd: rig.repo,
   });
   await vi.waitFor(() => {
@@ -185,11 +185,16 @@ async function launched(rig: Rig): Promise<readonly string[]> {
   return rig.calls[0] ?? [];
 }
 
+/** 起動引数のうち、`--extension` で渡したパス */
+function extensionsOf(args: readonly string[]): string[] {
+  return args.flatMap((arg, index) => (arg === '--extension' ? [args[index + 1] ?? ''] : []));
+}
+
 describe('子の起動引数', () => {
-  it('(error) 子はプロジェクトの拡張を読み込まない', async () => {
+  it('(happy) 子はグローバルの拡張を読み、プロジェクトを信頼しない', async () => {
     const args = await launched(aRig());
-    expect(args).toContain('--no-extensions');
-    expect(args.some((arg) => arg.endsWith('assistant/index.ts'))).toBe(false);
+    expect(args).toContain('--no-approve');
+    expect(args).not.toContain('--no-extensions');
   });
 
   it('(error) 子はプロジェクトのスキルを読み込まない', async () => {
@@ -219,6 +224,13 @@ describe('子の起動引数', () => {
   it('(happy) 子はガードを自分で読む', async () => {
     const args = await launched(aRig());
     expect(args[args.indexOf('--extension') + 1].endsWith('policy/guard.ts')).toBe(true);
+  });
+
+  it('(happy) ワークツリーの trial はガードと quality-gate を明示で読む', async () => {
+    const args = await launched(aRig({ roles: [aRole({ name: 'trial' })] }), 'trial');
+    const extensions = extensionsOf(args);
+    expect(extensions.some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
+    expect(extensions.some((path) => path.endsWith('quality-gate/index.ts'))).toBe(true);
   });
 });
 

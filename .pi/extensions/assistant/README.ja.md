@@ -26,7 +26,7 @@
 
 ロールは [types.json](types.json) にある。モデルの候補、ツール、ワークツリーで走らせるか、書けるパス、打てるコマンド、上限、役割の文を持つ。
 
-子は `--no-extensions --no-skills --no-mcp` とロールのツールだけで起動する。[policy/guard.ts](policy/guard.ts) を読み、ロールのパスの外への書き込み、接頭辞の外のコマンド、秘密のファイル（`.env`、`.envrc`、`*.pem`、`*.key`）へのアクセスを止める。子が `assistant` を呼ぶことも拒む。ワークツリーで走るロールには、プロジェクトの `quality-gate` も渡す。
+子は `--no-approve --no-skills --no-mcp` とロールのツールだけで起動する。`--no-approve` によりこのプロジェクトの `.pi` は読まれず、ユーザー（グローバル）の拡張だけを読む（`pi-web-access` を含む）。[policy/guard.ts](policy/guard.ts) を読み、ロールのパスの外への書き込み、接頭辞の外のコマンド、秘密のファイル（`.env`、`.envrc`、`*.pem`、`*.key`）へのアクセスを止める。子が `assistant` を呼ぶことも拒む。ワークツリーで走るロールには、プロジェクトの `quality-gate` もパスで渡す。
 
 ## ワークツリーと会話
 

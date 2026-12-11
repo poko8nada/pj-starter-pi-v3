@@ -1,9 +1,10 @@
 /**
  * 子 1 体を、ロールに従って最後まで走らせる。
  *
- * 子は `--no-extensions --no-skills --no-mcp` で起こし、ロールのツールだけを公開する。
- * 許可は環境変数で渡す（`policy/guard.ts` が読む）。専用ワークツリーの子にだけ、
- * 親の `quality-gate` を `--extension` で渡す。
+ * 子は `--no-approve --no-skills --no-mcp` で起こし、ロールのツールだけを公開する。
+ * 信頼を拒むのでプロジェクトの `.pi` は読まれず、ユーザー（グローバル）の拡張だけが読まれる。
+ * 許可は環境変数で渡し（`policy/guard.ts` が読む）、ガードと、専用ワークツリーの子にだけ
+ * `quality-gate` を `--extension` で渡す。
  *
  * 会話は、新規でも継続でも同じ `--session <conversations/<名前>.jsonl>` を指す。
  * 新規のパスがなければ pi が作る。
@@ -55,7 +56,6 @@ export function childArgs(job: SubagentJob, model: string | undefined): string[]
     job.name,
     '--session',
     job.conversation,
-    '--no-extensions',
     '--no-skills',
     '--no-mcp',
     '--no-approve',

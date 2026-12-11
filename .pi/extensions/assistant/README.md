@@ -26,7 +26,7 @@ The whole input is rejected before anything starts when a task names both or nei
 
 The roles live in [types.json](types.json). A role carries its model candidates, its tools, whether it runs in a worktree, the paths it may write, the commands it may run, its limits and its words.
 
-A child starts with `--no-extensions --no-skills --no-mcp` and the role's tools only. It reads [policy/guard.ts](policy/guard.ts), which stops writes outside the role's paths, commands outside its prefixes and any access to secret files (`.env`, `.envrc`, `*.pem`, `*.key`), and refuses a child's call to `assistant` itself. A role that runs in a worktree also gets the project's `quality-gate`.
+A child starts with `--no-approve --no-skills --no-mcp` and the role's tools only. `--no-approve` keeps this project's `.pi` unread, so a child reads the user's (global) extensions, `pi-web-access` among them, and none of the project's own. It reads [policy/guard.ts](policy/guard.ts), which stops writes outside the role's paths, commands outside its prefixes and any access to secret files (`.env`, `.envrc`, `*.pem`, `*.key`), and refuses a child's call to `assistant` itself. A role that runs in a worktree also gets the project's `quality-gate`, passed by path.
 
 ## Worktrees and conversations
 
