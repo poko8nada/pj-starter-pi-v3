@@ -45,7 +45,8 @@ describe('judge', () => {
         counts: { Killed: 2, Survived: 1 },
         gaps: [
           {
-            gap: 'notDetected',
+            key: 'k1',
+            reason: 'notDetected',
             file: 'lib/a.ts',
             line: 4,
             original: 'a > b',

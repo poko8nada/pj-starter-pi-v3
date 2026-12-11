@@ -18,8 +18,10 @@ const DETAIL_LINES = 20;
 
 /** agent レポートの 1 件の指摘 */
 export interface AgentGap {
-  /** 指摘の種類（`notDetected`・`notInfected`・`notReached`） */
-  readonly gap: string;
+  /** 変異の key。accept に使う */
+  readonly key: string;
+  /** gap の理由（`notDetected`・`notInfected`・`notReached`） */
+  readonly reason: string;
   /** 差分の外にあるが、以前に殺していたテストが無くなったため再検査したもの */
   readonly recheck?: boolean;
   /** リポジトリのルートからのパス */
@@ -184,9 +186,10 @@ function toGap(value: unknown): AgentGap | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { gap, recheck, file, line, original, replacement } = value;
+  const { key, gap: reason, recheck, file, line, original, replacement } = value;
   if (
-    typeof gap !== 'string' ||
+    typeof key !== 'string' ||
+    typeof reason !== 'string' ||
     typeof file !== 'string' ||
     typeof line !== 'number' ||
     typeof original !== 'string' ||
@@ -194,5 +197,13 @@ function toGap(value: unknown): AgentGap | null {
   ) {
     return null;
   }
-  return { gap, ...(recheck === true ? { recheck: true } : {}), file, line, original, replacement };
+  return {
+    key,
+    reason,
+    ...(recheck === true ? { recheck: true } : {}),
+    file,
+    line,
+    original,
+    replacement,
+  };
 }

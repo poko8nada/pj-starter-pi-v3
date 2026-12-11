@@ -26,8 +26,11 @@ const PREFIX = 'mutation-check:';
 export const USAGE = `mutation-check runs mutation testing on one issue's commits.
 
 usage: mutation-check <issue ID>
+       mutation-check --accept <key> [<key> ...] --reason <text>
+       mutation-check --help
 
   <issue ID>  the issue to check (YYMMDD_VOO_NN)
+  --accept    record undetected mutants as equivalent
   --help      show this
 
 How the range is decided
@@ -49,7 +52,7 @@ The check itself
 ${CHECK_USAGE}`;
 
 /** 引数の誤りに添える 1 行 */
-const USAGE_LINE = 'usage: mutation-check <issue ID>';
+const USAGE_LINE = 'usage: mutation-check <issue ID> | --accept <key>... --reason <text>';
 
 /** git 1 回分の出力 */
 export interface GitResult {
@@ -82,6 +85,9 @@ export interface WrapperOutcome {
 export async function run(argv: readonly string[], io: WrapperIo): Promise<WrapperOutcome> {
   if (argv.length === 1 && argv[0] === '--help') {
     return { exitCode: 0, lines: [USAGE] };
+  }
+  if (argv[0] === '--accept') {
+    return io.check([...argv]);
   }
   if (argv.length !== 1) {
     return { exitCode: 1, lines: [USAGE_LINE] };

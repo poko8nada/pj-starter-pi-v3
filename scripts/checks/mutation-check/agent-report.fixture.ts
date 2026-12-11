@@ -18,7 +18,8 @@ export interface ReportParts {
 
 /** 指摘の材料 */
 export interface GapParts {
-  readonly gap?: string;
+  readonly key?: string;
+  readonly reason?: string;
   readonly recheck?: boolean;
   readonly file?: string;
   readonly line?: number;
@@ -44,7 +45,8 @@ export function anAgentReport(parts: ReportParts = {}): string {
 /** 指摘を 1 件組み立てる */
 export function aGap(parts: GapParts = {}): unknown {
   return {
-    gap: parts.gap ?? 'notDetected',
+    key: parts.key ?? 'k1',
+    gap: parts.reason ?? 'notDetected',
     ...(parts.recheck === true ? { recheck: true } : {}),
     file: parts.file ?? 'lib/a.ts',
     line: parts.line ?? 4,

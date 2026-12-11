@@ -2,6 +2,7 @@
  * mutation-check — Git の比較起点を指定して mutator を回し、結果を判定して返す。
  *
  * 使い方: `node scripts/checks/mutation-check/index.ts --since <ref>`
+ * 等価な変異の記録: `node scripts/checks/mutation-check/index.ts --accept <key> --reason <text>`
  *
  * 進行状況は stderr にそのまま流し、結果は stdout に 1 行ずつ出す。
  * issue の形式には依存しない。issue ID から比較起点を決めるのは `issue/_scripts/mutation-check`。
@@ -23,44 +24,65 @@ import {
 export const USAGE = `mutation-check runs mutation testing on the git diff since a ref.
 
 usage: mutation-check --since <ref>
+       mutation-check --accept <key> [<key> ...] --reason <text>
+       mutation-check --help
 
-  --since <ref>  the git ref to compare the working tree with
-  --help         show this
+Commands
+  --since <ref>                       run on the diff since <ref>
+  --accept <key>... --reason <text>   record undetected mutants as equivalent
+  --help                              show this
+
+Terms
+  mutant    one mechanical edit of the code, run against the tests that cover it
+  status    what became of a mutant in this run (see Output)
+  scored    whether the status counts in the score
+  gap       a mutant no test detected: survived or no coverage
+  reason    why a gap exists: notDetected, notInfected or notReached
+  scope     diff for a mutant in the compared range; recheck for one outside it
+            that was killed before by tests that are gone now
+  accept    record a mutant in mutator.accepted.json; later runs report it as
+            ignored
 
 What it does
   mutator rewrites the code one small edit at a time (a mutant) and runs the
   tests that cover it. A test that fails on the mutant detects it; a test that
   passes does not. This check passes --since <ref> and --include-test-changes,
-  so the changed code and the code that changed tests cover are both in scope,
-  and judges the report.
+  so the changed code and the code that changed tests cover are both in scope.
 
 Output
   Progress goes to stderr; results go to stdout: one line per gap, then a
-  divider and a summary. Each status says whether it is a test gap:
+  divider and a summary.
 
-  detected
-    killed             a test failed on the mutant
-    timeout            the mutant made the tests hang; counted as detected
-    runtime error      the mutant made the tests fail; counted as detected
-  undetected (these are the gaps)
-    survived           no test noticed the change
-    no coverage        no test runs this code
-  not scored
-    compile error      the mutant does not compile; discarded, not a test gap
-    ignored            accepted as equivalent in mutator.accepted.json
-    pending            not run in this invocation
+  status            scored    meaning
+  killed            yes       a test failed on the mutant
+  timeout           yes       the mutant made the tests hang
+  runtime error     yes       the mutant made the tests fail
+  survived          yes       no test noticed the change
+  no coverage       yes       no test runs this code
+  compile error     no        the mutant does not compile; discarded
+  ignored           no        accepted as equivalent in mutator.accepted.json
+  pending           no        not run in this invocation
 
-  Gap kinds
-    notDetected        tests run this code, but nothing fails when it changes
-    notInfected        tests reach it, but never with an input it changes
-    notReached         no test executes this code
-    [recheck]          outside the diff: killed before by tests that are gone
+  reason
+  notDetected       tests run this code, but nothing fails when it changes
+  notInfected       tests reach it, but never with an input it changes
+  notReached        no test executes this code
 
-  score = detected / (detected + undetected). compile error, ignored and
-  pending stay out of the score, so many compile errors alone can lower it.
+  score = detected / (detected + undetected), over the scored statuses only.
+  Many compile errors alone can lower it.
+
+Acting on a gap
+  Either strengthen the test, or accept the mutant when no test can tell the
+  difference:
+
+    mutation-check --accept <key> --reason "why no test can tell"
+
+  Accepted mutants go to mutator.accepted.json; commit it. Later runs report
+  them as ignored and leave them out of the score. Remove an entry when a test
+  starts to kill it, or when its mutant is gone.
 
 Exit codes
-  0  a result, or no targets in the diff
+  0  a result, no targets in the diff, or an accepted mutant
   1  not run: mutator is missing, failed, or printed no agent report
 
 Setup
@@ -70,10 +92,10 @@ Setup
 
 Examples
   node scripts/checks/mutation-check/index.ts --since HEAD
-  node scripts/checks/mutation-check/index.ts --since main`;
+  node scripts/checks/mutation-check/index.ts --accept 1yhqbzzp7bx --reason "never nullish"`;
 
 /** 引数の誤りに添える 1 行 */
-const USAGE_LINE = 'usage: mutation-check --since <ref>';
+const USAGE_LINE = 'usage: mutation-check --since <ref> | --accept <key>... --reason <text>';
 
 /** 指摘の式を 1 行に収める幅 */
 const GAP_WIDTH = 100;
@@ -84,63 +106,50 @@ const DIVIDER = '───────────── mutation-check ──�
 /** 指摘と、末尾のまとめの境目 */
 const SUMMARY_DIVIDER = '───────────── summary ─────────────';
 
-/** 状態のまとまり。スコアの式に入るのは detected と undetected だけ */
-type Group = 'detected' | 'undetected' | 'notScored';
-
-/** まとまりの並びと見出し */
-const GROUPS: readonly { readonly group: Group; readonly title: string }[] = [
-  { group: 'detected', title: 'detected' },
-  { group: 'undetected', title: 'undetected' },
-  { group: 'notScored', title: 'not scored' },
-];
-
-/** 状態のまとまりと説明。まとまりの順に並べる */
+/** 状態の並びと、スコアに入るか */
 const STATUS_ROWS = [
-  { group: 'detected', status: 'Killed', label: 'killed', note: 'a test failed on the mutant' },
+  { status: 'Killed', label: 'killed', scored: true, note: 'a test failed on the mutant' },
+  { status: 'Timeout', label: 'timeout', scored: true, note: 'the mutant made the tests hang' },
   {
-    group: 'detected',
-    status: 'Timeout',
-    label: 'timeout',
-    note: 'the mutant made the tests hang',
-  },
-  {
-    group: 'detected',
     status: 'RuntimeError',
     label: 'runtime error',
+    scored: true,
     note: 'the mutant made the tests fail',
   },
+  { status: 'Survived', label: 'survived', scored: true, note: 'no test noticed the change' },
+  { status: 'NoCoverage', label: 'no coverage', scored: true, note: 'no test runs this code' },
   {
-    group: 'undetected',
-    status: 'Survived',
-    label: 'survived',
-    note: 'no test noticed the change',
-  },
-  {
-    group: 'undetected',
-    status: 'NoCoverage',
-    label: 'no coverage',
-    note: 'no test runs this code',
-  },
-  {
-    group: 'notScored',
     status: 'CompileError',
     label: 'compile error',
-    note: 'the mutant does not compile; discarded, not a test gap',
+    scored: false,
+    note: 'the mutant does not compile; discarded',
   },
-  { group: 'notScored', status: 'Ignored', label: 'ignored', note: 'accepted as equivalent' },
-  { group: 'notScored', status: 'Pending', label: 'pending', note: 'not run in this invocation' },
+  {
+    status: 'Ignored',
+    label: 'ignored',
+    scored: false,
+    note: 'accepted as equivalent in mutator.accepted.json',
+  },
+  { status: 'Pending', label: 'pending', scored: false, note: 'not run in this invocation' },
 ] as const;
+
+/** スコアの分子になる状態 */
+const DETECTED = ['Killed', 'Timeout', 'RuntimeError'] as const;
 
 /** mutator が無いときに判定へ渡す、実行していないことを表す値 */
 const NO_RUN: MutatorRun = { exitCode: 0, stdout: '', stderr: '' };
 
 /** 読んだ引数 */
-type Args = { readonly kind: 'help' } | { readonly kind: 'check'; readonly since: string };
+type Args =
+  | { readonly kind: 'help' }
+  | { readonly kind: 'check'; readonly since: string }
+  | { readonly kind: 'accept'; readonly keys: readonly string[]; readonly reason: string };
 
 /** まとめに並べる 1 行 */
 interface SummaryRow {
-  readonly group: Group;
+  readonly status: string;
   readonly label: string;
+  readonly scored: boolean;
   readonly count: number;
   readonly note: string;
 }
@@ -173,6 +182,9 @@ export async function run(argv: readonly string[], io: CheckIo): Promise<CheckOu
   if (args.kind === 'help') {
     return { exitCode: 0, lines: [USAGE] };
   }
+  if (args.kind === 'accept') {
+    return accept(args.keys, args.reason, io);
+  }
   const judgement =
     io.dependency.kind === 'missing'
       ? judge(io.dependency, NO_RUN)
@@ -200,6 +212,30 @@ export async function run(argv: readonly string[], io: CheckIo): Promise<CheckOu
 }
 
 /**
+ * 等価な変異として記録する。記録の形式と検証は mutator に任せる。
+ * @param keys 記録する変異の key
+ * @param reason テストで区別できない理由
+ * @param io 実行の受け皿
+ * @returns 終了コードと表示する行
+ */
+async function accept(keys: readonly string[], reason: string, io: CheckIo): Promise<CheckOutcome> {
+  const result = await io.runMutator(['accept', ...keys, '--reason', reason]);
+  if (result.exitCode !== 0) {
+    return {
+      exitCode: 1,
+      lines: [
+        `mutation-check: error: accept failed with ${result.exitCode}`,
+        ...detailLines(result.stderr),
+      ],
+    };
+  }
+  return {
+    exitCode: 0,
+    lines: [`mutation-check: accepted ${keys.length} mutant(s) in mutator.accepted.json`],
+  };
+}
+
+/**
  * mutator に渡す引数を組む。
  * @param since 比較起点
  * @returns mutator の引数。変更したテストも対象に含め、agent レポートを受け取る
@@ -219,7 +255,7 @@ function resultLines(since: string, report: AgentReport): readonly string[] {
 }
 
 /**
- * 末尾のまとめを作る。状態をまとまりごとに並べ、最後にスコアの式を置く。
+ * 末尾のまとめを作る。状態ごとの件数を並べ、最後にスコアを 2 行で置く。
  * @param report agent レポート
  * @returns 表示する行
  */
@@ -228,50 +264,76 @@ function summaryLines(report: AgentReport): readonly string[] {
   const rows = summaryRows(report.counts);
   const width = Math.max(0, ...rows.map((row) => row.label.length));
   const lines = [`mutation-check: mutants ${total}`];
-  for (const group of GROUPS) {
-    const inGroup = rows.filter((row) => row.group === group.group);
-    if (inGroup.length === 0) {
-      continue;
-    }
-    const sum = inGroup.reduce((count, row) => count + row.count, 0);
-    lines.push(`mutation-check:   ${group.title} ${sum}`);
-    for (const row of inGroup) {
-      lines.push(
-        `mutation-check:     ${row.label.padEnd(width)}  ${String(row.count).padStart(4)}  ${row.note}`.trimEnd(),
-      );
-    }
+  for (const row of rows) {
+    const scored = row.scored ? 'scored' : 'not scored';
+    lines.push(
+      `mutation-check:   ${row.label.padEnd(width)}  ${String(row.count).padStart(4)}  ${scored}`.trimEnd(),
+    );
   }
-  const detected = rows
-    .filter((row) => row.group === 'detected')
-    .reduce((sum, row) => sum + row.count, 0);
-  const undetected = rows
-    .filter((row) => row.group === 'undetected')
-    .reduce((sum, row) => sum + row.count, 0);
-  const scored = detected + undetected;
-  lines.push(
-    scored === 0
-      ? 'mutation-check: score n/a (nothing scored)'
-      : `mutation-check: score ${((detected / scored) * 100).toFixed(1)}% = ${detected} / (${detected} + ${undetected})`,
-  );
+  lines.push(...scoreLines(rows));
   return lines;
 }
 
 /**
- * 状態ごとの件数を、まとまりの順に並べる。
+ * スコアの 2 行を作る。数字と式を分けて出す。
+ * @param rows まとめに並べる行
+ * @returns 表示する行
+ */
+function scoreLines(rows: readonly SummaryRow[]): readonly string[] {
+  const scored = rows.filter((row) => row.scored);
+  const detected = scored.filter((row) => DETECTED.some((status) => status === row.status));
+  const detectedCount = detected.reduce((sum, row) => sum + row.count, 0);
+  const scoredCount = scored.reduce((sum, row) => sum + row.count, 0);
+  if (scoredCount === 0) {
+    return ['mutation-check: score n/a'];
+  }
+  const ratio = `${((detectedCount / scoredCount) * 100).toFixed(1)}%`;
+  const numbers = `${detectedCount} / (${scored.map((row) => row.count).join(' + ')})`;
+  const names = `${grouped(detected)} / (${namesOf(scored)})`;
+  return [`mutation-check: score ${ratio} = ${numbers}`, `mutation-check: score = ${names}`];
+}
+
+/**
+ * 行の名前を「+」でつなぐ。
+ * @param rows まとめに並べる行
+ * @returns 名前の式
+ */
+function namesOf(rows: readonly SummaryRow[]): string {
+  return rows.map((row) => row.label).join(' + ');
+}
+
+/**
+ * 行の名前を「+」でつなぎ、2 つ以上なら括弧で囲む。
+ * @param rows まとめに並べる行
+ * @returns 名前の式
+ */
+function grouped(rows: readonly SummaryRow[]): string {
+  return rows.length > 1 ? `(${namesOf(rows)})` : namesOf(rows);
+}
+
+/**
+ * 状態ごとの件数を、決まった順に並べる。
  * @param counts 状態ごとの件数
  * @returns まとめに並べる行
  */
 function summaryRows(counts: Readonly<Record<string, number>>): readonly SummaryRow[] {
   const known = STATUS_ROWS.filter((row) => counts[row.status] !== undefined).map((row) => ({
-    group: row.group,
+    status: row.status,
     label: row.label,
+    scored: row.scored,
     count: counts[row.status] ?? 0,
     note: row.note,
   }));
   // 知らない状態も落とさない（mutator が状態を増やしても読める）
   const unknown = Object.entries(counts)
     .filter(([status]) => !STATUS_ROWS.some((row) => row.status === status))
-    .map(([status, count]) => ({ group: 'notScored' as const, label: status, count, note: '' }));
+    .map(([status, count]) => ({
+      status,
+      label: status,
+      scored: false,
+      count,
+      note: '',
+    }));
   return [...known, ...unknown];
 }
 
@@ -282,8 +344,14 @@ function summaryRows(counts: Readonly<Record<string, number>>): readonly Summary
  */
 function gapLines(gaps: readonly AgentGap[]): readonly string[] {
   return gaps.map((gap) => {
-    const where = gap.recheck === true ? ' [recheck]' : '';
-    return `mutation-check: gap ${gap.gap}${where} ${gap.file}:${gap.line} ${oneLine(gap.original)} -> ${oneLine(gap.replacement)}`;
+    const scope = gap.recheck === true ? 'recheck' : 'diff';
+    return [
+      `mutation-check: gap key=${gap.key}`,
+      `reason=${gap.reason}`,
+      `scope=${scope}`,
+      `at=${gap.file}:${gap.line}`,
+      `${oneLine(gap.original)} -> ${oneLine(gap.replacement)}`,
+    ].join(' ');
   });
 }
 
@@ -327,14 +395,38 @@ function parseArgs(argv: readonly string[]): Args {
   if (argv.length === 1 && argv[0] === '--help') {
     return { kind: 'help' };
   }
+  if (argv[0] === '--accept') {
+    return parseAccept(argv.slice(1));
+  }
   if (argv.length !== 2 || argv[0] !== '--since') {
-    throw new Error('--since <ref> is required');
+    throw new Error('--since <ref> or --accept <key>... --reason <text> is required');
   }
   const since = argv[1].trim();
   if (since === '') {
     throw new Error('empty --since');
   }
   return { kind: 'check', since };
+}
+
+/**
+ * accept の引数を読む。
+ * @param argv `--accept` に続く値
+ * @returns 読み取った引数
+ */
+function parseAccept(argv: readonly string[]): Args {
+  const at = argv.indexOf('--reason');
+  if (at === -1) {
+    throw new Error('--accept needs --reason <text>');
+  }
+  const keys = argv.slice(0, at);
+  const reason = argv[at + 1]?.trim() ?? '';
+  if (keys.length === 0) {
+    throw new Error('--accept needs at least one key');
+  }
+  if (reason === '') {
+    throw new Error('empty --reason');
+  }
+  return { kind: 'accept', keys, reason };
 }
 
 /**

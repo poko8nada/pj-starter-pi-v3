@@ -43,4 +43,15 @@ describe('mutation-check', () => {
     expect(outcome.exitCode).toBe(1);
     expect(calls).toEqual([]);
   });
+
+  it('(happy) 等価な変異を記録する → mutator に accept と key と理由が渡る', async () => {
+    const { io, calls } = aRecordingIo({
+      exitCode: 0,
+      stdout: '',
+      stderr: 'accepted 1 mutant(s) in mutator.accepted.json',
+    });
+    const outcome = await run(['--accept', 'k1', '--reason', 'never nullish'], io);
+    expect(outcome.exitCode).toBe(0);
+    expect(calls).toEqual([['accept', 'k1', '--reason', 'never nullish']]);
+  });
 });
