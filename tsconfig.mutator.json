@@ -1,0 +1,19 @@
+{
+  // mutator の変異の型チェック用。ルートの compilerOptions を継承し、`.pi` も 1 つの Program に入れる。
+  // ルートの `include` の `**` はドット始まりのディレクトリを辿らないので、`.pi` は明示する。
+  "extends": "./tsconfig.json",
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.mts",
+    "**/*.cts",
+    "**/*.js",
+    "**/*.jsx",
+    "**/*.mjs",
+    "**/*.cjs",
+    ".pi/**/*.ts",
+    ".pi/**/*.mts",
+    ".pi/**/*.cts"
+  ],
+  "exclude": ["**/node_modules", "**/dist"]
+}

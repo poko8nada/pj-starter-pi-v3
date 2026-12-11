@@ -20,6 +20,7 @@
     "prepare": "lefthook install"
   },
   "devDependencies": {
+    "@mizchi/mutator": "^0.5.8",
     "@types/node": "^26.6.5",
     "lefthook": "^2.2.2",
     "oxfmt": "^0.74.0",
