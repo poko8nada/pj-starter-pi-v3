@@ -28,8 +28,13 @@ function aRepo(): string {
   return dir;
 }
 
-/** 許可の内側だけを書けるロール */
-const LIMITS: Limits = { state: 'set', paths: ['allowed/**'], bash: ['git grep'] };
+/** 許可の内側だけを書けるロール。Web 検索はパスを取らない */
+const LIMITS: Limits = {
+  state: 'set',
+  paths: ['allowed/**'],
+  bash: ['git grep'],
+  pathless: ['web_search'],
+};
 
 /** 権限の失敗で解決できない窓口 */
 const denied: RealPath = () => {
@@ -87,6 +92,14 @@ describe('書き込み先の判定', () => {
       kind: 'block',
       cause: 'unreadable-path',
     });
+  });
+});
+
+describe('パスを取らない道具の判定', () => {
+  it('(happy) Web 検索がパスなしで呼ばれる → 拒まない', () => {
+    // 検索語だけを渡す。パスは持たない
+    const input = { queries: ['x'] };
+    expect(judgeToolCall('web_search', input, anAccess())).toEqual({ kind: 'allow' });
   });
 });
 

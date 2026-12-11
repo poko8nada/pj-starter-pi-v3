@@ -3,6 +3,7 @@
  *
  * 書く道具は許可されたパスだけ、bash は許可された接頭辞だけにする。読みは縛らないが、
  * 秘密のファイル（`.env`、`.envrc`、`*.pem`、`*.key`）は読ませない。
+ * パスを取らない道具（Web 検索など）は、親が渡した一覧にあるものだけパスを要求しない。
  *
  * 判定は**解決後のパス**で行う。`../` や symlink で許可の外に出る書き込みを通さない。
  * bash は `;`、`&`、`|`、改行で単純なコマンドに割り、**1 つでも許可外なら全体を拒む**。
@@ -27,6 +28,8 @@ const READ_ONLY: ReadonlySet<string> = new Set(['read', 'ls', 'find', 'grep']);
 const SetLimitsSchema = Type.Object({
   paths: Type.Array(Type.String({ minLength: 1 })),
   bash: Type.Array(Type.String({ minLength: 1 })),
+  /** 入力をパスに取らない道具。パスを要求しない */
+  pathless: Type.Array(Type.String({ minLength: 1 })),
 });
 
 /** 許可の中身。形は 1 つのスキーマから導く */
@@ -41,11 +44,8 @@ export type Limits =
 /** 何も渡されていない（assistant 以外から起動された） */
 export const OPEN: Limits = { state: 'open' };
 
-/** 道具の入力のうち、判定に使う所だけ */
-export interface ToolInput {
-  readonly path?: unknown;
-  readonly command?: unknown;
-}
+/** 道具の入力。道具ごとに形が違い、判定は `path` と `command` だけを読む */
+export type ToolInput = Readonly<Record<string, unknown>>;
 
 /** 実体のパスを返す窓口。解決できなければ投げる */
 export type RealPath = (path: string) => string;
@@ -75,7 +75,21 @@ export function parseLimits(text: string | undefined): Limits {
   if (!Check(SetLimitsSchema, document)) {
     return { state: 'broken' };
   }
-  return { state: 'set', paths: document.paths, bash: document.bash };
+  return { state: 'set', paths: document.paths, bash: document.bash, pathless: document.pathless };
+}
+
+/** オブジェクトか */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * 入力に `path` を取る道具か。pi の道具定義のスキーマを見る。
+ *
+ * 親はこの判定で「パスを取らない道具」を求め、子の許可（`ASSISTANT_POLICY`）に載せる。
+ */
+export function takesPath(parameters: unknown): boolean {
+  return isRecord(parameters) && isRecord(parameters.properties) && 'path' in parameters.properties;
 }
 
 /** 1 つの名前が規則に合うか。`*.x` は接尾辞、それ以外は完全一致 */
@@ -251,6 +265,7 @@ function isSecretAt(path: string, access: Access): boolean {
 /** 拒否の理由の種類 */
 export type BlockCause =
   | 'assistant'
+  | 'unreadable-input'
   | 'unreadable-path'
   | 'secret'
   | 'unreadable-command'
@@ -276,6 +291,7 @@ function block(cause: BlockCause, detail = ''): Verdict {
 /** 拒否の文（英語）。表示の契約はここだけ */
 const BLOCK_MESSAGES: Record<BlockCause, (detail: string) => string> = {
   assistant: () => 'blocked: a child cannot call assistant (assistant-guard)',
+  'unreadable-input': () => 'blocked: the tool input is not an object (assistant-guard)',
   'unreadable-path': () => 'blocked: the path is not a string (assistant-guard)',
   secret: (detail) => `blocked: ${detail} is a secret (assistant-guard)`,
   'unreadable-command': () => 'blocked: the command is not a string (assistant-guard)',
@@ -293,6 +309,11 @@ export function verdictMessage(verdict: Verdict): string | undefined {
     return undefined;
   }
   return BLOCK_MESSAGES[verdict.cause](verdict.detail);
+}
+
+/** パスを取らないと分かっている道具か。許可が読めないときは分からないので false */
+function isPathless(tool: string, limits: Limits): boolean {
+  return limits.state === 'set' && limits.pathless.includes(tool);
 }
 
 /** 1 つの道具呼び出しを判定する。解決に失敗したら投げる */
@@ -328,7 +349,7 @@ function judgeAccess(tool: string, input: ToolInput, access: Access): Verdict {
     return ALLOW;
   }
   if (path.kind !== 'ok') {
-    return block('no-path');
+    return isPathless(tool, access.limits) ? ALLOW : block('no-path');
   }
   if (access.limits.state === 'open') {
     return ALLOW;
@@ -346,13 +367,16 @@ function judgeAccess(tool: string, input: ToolInput, access: Access): Verdict {
  * 1 つの道具呼び出しを通すか拒むか。
  *
  * 子は `assistant` を呼べない。子に渡す道具から外すのに加え、名前でも止める。
- * パスの解決に失敗した場合も、通さずに拒む。
+ * 入力がオブジェクトでないときも、パスの解決に失敗したときも、通さずに拒む。
  */
-export function judgeToolCall(tool: string, input: ToolInput, access: Access): Verdict {
+export function judgeToolCall(tool: string, input: unknown, access: Access): Verdict {
   if (tool === 'assistant' || tool.startsWith('assistant_')) {
     return block('assistant');
   }
   try {
+    if (!isRecord(input)) {
+      return block('unreadable-input');
+    }
     return judgeAccess(tool, input, access);
   } catch {
     return block('unresolvable');

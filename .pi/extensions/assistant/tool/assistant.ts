@@ -76,6 +76,8 @@ export interface AssistantPorts {
 export interface AssistantInput {
   /** 毎回読む。設定を変えたら次の呼び出しから効く */
   readonly roles: () => readonly Role[];
+  /** 入力をパスに取らない道具の名前。pi の道具定義から決める */
+  readonly pathless: () => ReadonlySet<string>;
   /** 親セッションの id */
   readonly session: () => string;
   /** 一時保存先のルート */
@@ -185,6 +187,7 @@ export function createAssistant(input: AssistantInput): AssistantTool {
   return async (...args) => {
     const [, params, signal, onUpdate, ctx] = args;
     const roles = input.roles();
+    const pathless = input.pathless();
     const repo = topLevel(input.ports.git, ctx.cwd);
     const place = placeFor(input.root(), projectKey(repo), input.session());
     const parsed = parseRequest(params, {
@@ -244,6 +247,7 @@ export function createAssistant(input: AssistantInput): AssistantTool {
           ports: input.ports,
           publish,
           env: input.env,
+          pathless,
         }),
       ),
     );
@@ -286,8 +290,9 @@ async function runOne(step: {
   readonly ports: AssistantPorts;
   readonly publish: () => void;
   readonly env: NodeJS.ProcessEnv;
+  readonly pathless: ReadonlySet<string>;
 }): Promise<void> {
-  const { job, place, repo, cwd, signal, running, ports, publish, env } = step;
+  const { job, place, repo, cwd, signal, running, ports, publish, env, pathless } = step;
   const { row } = job;
   running.add(job.name);
   try {
@@ -329,6 +334,7 @@ async function runOne(step: {
         isolated: prepared.worktree !== undefined,
         signal,
         env,
+        pathless,
         onEvent: (event) => {
           const activity = activityOf(event);
           if (activity !== undefined) {

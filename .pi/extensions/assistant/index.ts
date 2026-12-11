@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TSchema } from 'typebox';
 import { git as runGit } from '../../../lib/git-env.mjs';
+import { takesPath } from './policy/access.ts';
 import { loadRoles } from './policy/types.ts';
 import { aliveByKill, writeLock } from './run/lock.ts';
 import { ensurePlace, placeFor, projectKey, rootFor, type Place } from './run/place.ts';
@@ -34,6 +35,11 @@ export { createAssistant } from './tool/assistant.ts';
 
 /** 拡張のルート。`types.json` はここに置く */
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
+
+/** 入力をパスに取らない道具の名前。pi に登録された定義から決める */
+function pathlessOf(tools: ReturnType<ExtensionAPI['getAllTools']>): ReadonlySet<string> {
+  return new Set(tools.filter((tool) => !takesPath(tool.parameters)).map((tool) => tool.name));
+}
 
 /** `session_start` が渡す文脈のうち、ここが見る所 */
 export interface SessionContext {
@@ -186,6 +192,7 @@ export default function (pi: ExtensionAPI): void {
     },
     {
       roles: () => loadRoles(EXTENSION_DIR, new Set(pi.getAllTools().map((tool) => tool.name))),
+      pathless: () => pathlessOf(pi.getAllTools()),
       root: () => rootFor(process.getuid?.()),
       env: process.env,
       pid: process.pid,

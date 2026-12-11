@@ -35,6 +35,8 @@ export interface SubagentJob {
   readonly signal: AbortSignal | undefined;
   /** 子に継ぐ環境。起動時のものを渡す */
   readonly env: NodeJS.ProcessEnv;
+  /** 入力をパスに取らない道具の名前。親が pi の定義から求める */
+  readonly pathless: ReadonlySet<string>;
   readonly onEvent?: (event: unknown) => void;
 }
 
@@ -75,10 +77,19 @@ export function childArgs(job: SubagentJob, model: string | undefined): string[]
 }
 
 /** 子に渡す環境。許可は環境変数で渡す（argv に載せない） */
-export function childEnv(role: Role, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function childEnv(
+  role: Role,
+  base: NodeJS.ProcessEnv,
+  pathless: ReadonlySet<string>,
+): NodeJS.ProcessEnv {
   return {
     ...base,
-    ASSISTANT_POLICY: JSON.stringify({ paths: role.paths, bash: role.bash }),
+    ASSISTANT_POLICY: JSON.stringify({
+      paths: role.paths,
+      bash: role.bash,
+      // 子のガードは、この一覧の道具にパスを要求しない
+      pathless: role.tools.filter((tool) => pathless.has(tool)),
+    }),
     ASSISTANT_TURNS: String(role.limits.turns),
   };
 }
@@ -90,7 +101,7 @@ export function childEnv(role: Role, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv
  */
 export async function runSubagent(job: SubagentJob, ports: ProcPorts): Promise<SubagentResult> {
   const attempts = modelAttempts(job.role.models);
-  const env = childEnv(job.role, job.env);
+  const env = childEnv(job.role, job.env, job.pathless);
   // 次の試行は前の結果で決まる。並列にはできないので、再帰で順に進む。
   const attemptAt = async (index: number): Promise<SubagentResult> => {
     const model = attempts[index];

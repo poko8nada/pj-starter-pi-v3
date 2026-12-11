@@ -155,6 +155,7 @@ function aRig(
   };
   const run = createAssistant({
     roles: () => roles,
+    pathless: () => new Set(),
     session: () => 'session-1',
     root: () => root,
     env: {},
@@ -386,6 +387,7 @@ describe('親セッションの一時データ', () => {
       pid: process.pid,
       now: () => 1,
       alive: () => true,
+      pathless: () => new Set(),
     });
     const ctx = aContext(rig.repo, 'session-1');
     fake.starts[0]?.({ reason: 'startup' }, ctx);
@@ -412,6 +414,7 @@ describe('親セッションの一時データ', () => {
       pid: process.pid,
       now: () => 1,
       alive: (pid) => pid === 111,
+      pathless: () => new Set(),
     });
     fake.starts[0]?.({ reason: 'startup' }, aContext(rig.repo, 'session-1'));
     expect(existsSync(live.dir)).toBe(true);
@@ -429,6 +432,7 @@ describe('親セッションの一時データ', () => {
       pid: process.pid,
       now: () => 1,
       alive: () => true,
+      pathless: () => new Set(),
     });
     const ctx = aContext(rig.repo, 'session-1');
     fake.starts[0]?.({ reason: 'startup' }, ctx);
