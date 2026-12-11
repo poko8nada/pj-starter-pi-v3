@@ -22,5 +22,4 @@ Answer one question over one issue, and nothing else: does this plan carry every
 ```
 
 - The agent puts the issue's path in the task.
-- The reviewer reports; it writes nothing. The agent takes each finding to the owner.
 - A plan that is wrong here is cheaper to fix than the code it starts.

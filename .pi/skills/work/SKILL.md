@@ -86,7 +86,8 @@ Steps:
 
 Steps:
 
-1. Run one `review` subagent on the plan: the issue's `Scope`, its `Feature Acceptance`, `## Files` and `## Todos`.
+1. Run one `assistant` call with one `review` task on the plan.
+   - The issue's `Scope`, its `Feature Acceptance`, `## Files` and `## Todos`.
 2. Read its findings, and report each to the owner.
 3. Fix what is accepted, and keep asking "anything else ?" until the owner says "ok, go next".
 4. Commit the issue:

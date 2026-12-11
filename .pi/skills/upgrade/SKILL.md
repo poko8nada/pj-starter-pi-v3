@@ -67,11 +67,20 @@ Steps:
 Steps:
 
 1. Run [Look outside and inside](references/tasks.md#look-outside-and-inside) for the agreed outcomes, and check that each outcome ID has a finding or an explicit unknown.
-2. Ask separately whether to run the optional patch and EOL check. Run [Check the ground](references/tasks.md#check-the-ground) only with explicit consent. Record the response in `Update Candidates`.
-3. Discover candidates without applying updates to the main worktree. Use [Collect candidates](references/report.md#collect-candidates) to inspect the declarations, lockfile, and registry metadata.
-4. Use [Look one update unit up](references/tasks.md#look-one-update-unit-up) for candidates inside and outside the declared range. Propose the declaration and exact resolution for each candidate. Record the results in `Research & Trial` and `Update Candidates`.
-5. Determine whether a trial is needed using [Decide whether to try](references/report.md#decide-whether-to-try). Explain the trial's question, proposed declarations, exact versions, method, and expected result. Wait for approval before starting it.
-6. Run any approved [trial](references/tasks.md#try-the-update-in-a-worktree) in a separate worktree. Record its evidence before removing it.
+2. Ask separately whether to run the optional patch and EOL check.
+   - Run [Check the ground](references/tasks.md#check-the-ground) only with explicit consent. Record the response in `Update Candidates`.
+3. Discover candidates without applying updates to the main worktree.
+   - Use [Collect candidates](references/report.md#collect-candidates) to inspect the declarations, lockfile, and registry metadata.
+4. Use [Look one update unit up](references/tasks.md#look-one-update-unit-up) for candidates inside and outside the declared range.
+   - Propose the declaration and exact resolution for each candidate.
+   - Record the results in `Research & Trial` and `Update Candidates`.
+5. Determine whether a trial is needed using [Decide whether to try](references/report.md#decide-whether-to-try).
+   - Explain the trial's question, proposed declarations, exact versions, method, and expected result.
+   - Wait for approval before starting it: the worktree's preparation installs dependencies and may write to the shared store.
+6. Run any approved [trial](references/tasks.md#try-the-update-in-a-worktree) in a separate worktree.
+   - Continue the same trial child when it needs the earlier state.
+   - When the parent session is gone, reproduce that state from the record and check it.
+   - Record its evidence before removing it.
 7. Present the [candidate report](references/report.md). Have the owner select the units, the order, and the policy to update by. Choose the exact version and its declaration within that, and record the reason in `Update Candidates`.
 
 Notes:
@@ -230,15 +239,21 @@ View:
 Steps:
 
 1. Select the types that apply. Run Structure (A) even for a manifest or lockfile-only change.
-2. Within the round, run [one reviewer per applicable type](references/tasks.md#review-one-round) in parallel, with the same base and target diff. Reviewers report only; only the agent writes into the issue. Do not change the issue or the implementation while they run.
+2. Within the round, run one `assistant` call with one [reviewer task per applicable type](references/tasks.md#review-one-round).
+   - They run in parallel with the same base and target diff.
+   - Reviewers report only; only the agent writes into the issue.
+   - Do not change the issue or the implementation while they run.
 3. Copy each report verbatim into its type and round. Complete any missing first-round work in the first round.
 4. Show each finding with its verdict, `Fixed` or `Rejected`, and the reason, and wait for the owner's answer. Apply the accepted fixes, and update `Files` for each resulting change with the badges aligned.
 5. If dependency resolution changes again, return to the affected research, scope, and verification decisions. Rerun the audit on the new result before reviewing it.
-6. Send only the accepted fixes for the second round. Write `なし` where there are no fixes. Run the first round for a newly applicable type before its second round.
+6. Continue the same reviewer for the second round with only the accepted fixes.
+   - When the parent session is gone, give a new reviewer of the same type the record and the accepted fixes.
+   - Write `なし` where there are no fixes. Run the first round for a newly applicable type before its second round.
 
 Notes:
 
 - Do not commit fixes during a round. The review fix commit comes after Confirmation.
+- Give each reviewer the relevant upstream contracts and the trial's limits.
 - A turn limit is not a completed review. Do not send unfinished first-round work as a second-round fix.
 
 ### 3. Confirmation with the owner

@@ -27,6 +27,3 @@ In the second round:
 - Read the first round and check only the findings marked `Fixed`.
 - Report any remaining problem with those fixes. Do not open new topics.
 ```
-
-- The parent agent supplies the issue path, type, round, diff base, and any paths to include or exclude.
-- Only the parent agent writes the report into the matching review block.
