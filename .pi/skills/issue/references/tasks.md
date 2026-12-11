@@ -14,6 +14,8 @@ Read `Purpose & Description` in the named issue. Research each numbered item und
 Edit only `Outside` and `Inside` under `### Research & Trial`. Leave `Trial` unchanged.
 
 1. For each outcome, find how the product works now. If the outcome names a reference, also find how the reference works on the points that must match or may differ. Report the matches and differences that the sources support.
+   - When the task names a document to reuse, read that document at its path. Use it for the outcomes it supports and investigate only the rest; cite its path as the source.
+   - Do not read `memo-*` because of no related outcome.
 2. Write facts about this repository in `Inside`. Write facts about the world outside it in `Outside`, using official sources where available. If there is no outside fact needed, say so rather than inventing one.
 3. Write one fact per bullet. End it with the relevant outcome IDs (for example, `[O1, O2]`), then put its source in a child bullet. Record a shared fact once.
 4. If an outcome or a comparison point cannot be established, state what could not be confirmed, what was checked, and what question remains. Include its outcome ID. Do not treat an unknown as a match or a difference.
