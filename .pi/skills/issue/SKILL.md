@@ -110,20 +110,20 @@ Scope Table:
 
 | kinds               | Scope                                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
-| safety              | secrets, permissions, exposure, or personal data?                                                        |
-| failure             | check, validation, constraint, or failure path that must be kept                                         |
-| upstream            | package, library, contract, data, cited source                                                           |
-| result              | what kinds is returned or emitted; side effects, not a content itsself                                   |
-| structure           | module, files, dirs, DB schema, layout, API, not inside function                                         |
-| logic               | conditions, order, algorithms, constraints, instructions, pure logic or step inside function             |
-| existing data       | stored data, installed versions, distributed docs, past records                                          |
-| downstream          | callers, queries, links, other docs                                                                      |
-| cost                | speed, memory, API calls, tokens effort, only in cases that is CENTER POINT, rather than subordinate     |
-| values & expression | primitives, objects, references, wording, sentences, tone, formatting, spelling, notation (not a result) |
-| verification        | methods, commands, classification, can use them AS SPECIFIC TOOL from outside, NOT a test logic          |
-| observability       | logs, metrics, audit records, for audit-related only.                                                    |
-| release             | published, distributed, or applied, or how it can be rolled back?                                        |
-| other               | a concern that none of the above covers                                                                  |
+| safety              | Touch secrets, permissions, exposure, or personal data                                                   |
+| failure             | Change check, validation, constraint, or failure path that must be kept                                  |
+| upstream            | **ADD, EXCHANGE or DROP** package, library, contract, data, cited source                                 |
+| result              | Change what kinds is returned or emitted; side effects, not a content itsself                            |
+| structure           | Change module, files, dirs, DB schema, layout, API, not inside function                                  |
+| logic               | Change conditions, order, algorithms, constraints, instructions, pure logic or step inside function      |
+| existing data       | Replace or Touch stored data, installed versions, distributed docs, past records                         |
+| downstream          | Change callers, queries, links, other docs                                                               |
+| cost                | Serve, Update or Keep speed, memory, API calls, tokens effort, only in cases that is CENTER POINT        |
+| values & expression | Change primitives, objects, references, wording, sentences, tone, formatting, spelling, etc.             |
+| verification        | **ADD, EXCHANGE or DROP** SPECIFIC TOOL from outside, methods, commands, classification, NOT tests logic |
+| observability       | Touch logs, metrics, audit records, for audit-related only.                                              |
+| release             | Carry the rollout or rollback of a release, distribution, or application                                 |
+| other               | Change a concern that none of the above covers                                                           |
 
 ### 2. Feature acceptance
 
