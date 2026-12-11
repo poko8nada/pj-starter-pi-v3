@@ -344,7 +344,36 @@ describe('進捗の更新', () => {
 });
 
 describe('結果の返却', () => {
-  it('(happy) 2 件目が先に成功し、1 件目が後で失敗しても、入力順で両方返る', async () => {
+  it('(happy) 2 件目が先に終わっても、結果は依頼順に並ぶ', async () => {
+    const rig = aRig();
+    const done = rig.run(
+      'call-1',
+      {
+        tasks: [
+          { role: 'review', task: 'first' },
+          { role: 'review', task: 'second' },
+        ],
+      },
+      undefined,
+      undefined,
+      { cwd: rig.repo },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(2);
+    });
+    const [one, two] = rig.children;
+    if (one === undefined || two === undefined) {
+      throw new Error('two children were not started');
+    }
+    send(two, messageEnd('the second answer'));
+    send(one, messageEnd('the first answer'));
+    close(two, 0);
+    close(one, 0);
+    const result = await done;
+    expect(result.details.tasks.map((row) => row.name)).toEqual(['review-01', 'review-02']);
+  });
+
+  it('(error) 並列実行の一方が失敗しても、完了した子の報告を保つ', async () => {
     const rig = aRig();
     const done = rig.run(
       'call-1',
@@ -370,13 +399,11 @@ describe('結果の返却', () => {
     send(one, messageEnd('the first answer', 'error'));
     close(one, 1);
     const result = await done;
+    expect(textOf(result)).toContain('the second answer');
     expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
       ['review-01', 'failed'],
       ['review-02', 'done'],
     ]);
-    const text = textOf(result);
-    expect(text).toContain('the first answer');
-    expect(text).toContain('the second answer');
   });
 });
 

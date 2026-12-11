@@ -134,7 +134,7 @@ function blockOf(row: MutableRow): string {
 }
 
 /** 終わり方から状態を決める */
-function stateOf(result: ProcResult): TaskState {
+export function stateOf(result: ProcResult): TaskState {
   if (result.aborted) {
     return 'aborted';
   }
