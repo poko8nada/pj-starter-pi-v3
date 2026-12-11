@@ -91,9 +91,9 @@ Its remaining steps may overlap with discussions on the next issue.
 Steps:
 
 1. Classify the scopes based on **the table below** for the agreed `Purpose & Description`.
-   - Base each answer on the findings in `Research & Trial`.
-   - **Mark a kind `In` only if the issue changes something of that kind.**
-     - Usually subagent record relevant items that do not change in `Affected`.
+   - Base each answer on the findings in `Research & Trial`, they are acutual data.
+   - **Mark a kind `In` only if THIS issue changes CONCRETE something of that kind, or should serve as benchmark**
+   - Things that will change in the future based on the outcome of an issue, cannot be considered part of the issue's scope.
    - If the agreed purpose or description changes, update `Purpose & Description`.
 2. Show one row per kind in chat: `Kind | In or Out | Reason`.
 3. Get the owner's approval of the `In` and `Out` decisions.
@@ -132,19 +132,20 @@ Steps:
 1. Read the codebase that issue have concern, and find the tests that guarantee the behaviour of the feature this issue touches.
    - **The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.**
    - **It is a test that does not have to be within the issue's acutual concern, but is affected by changes made by the issue.**
-2. Decide each one's mark: `Add`, `Update` or `Keep`.
+2. Read [work.rules.md](rules/work.rules.md) to follow the repo rules.
+3. Decide each one's mark: `Add`, `Update` or `Keep`.
    - It is rare for something to be an `Add` when the functionality already exists.
    - The absence of any guarantee regarding functionality is, above all else, a major problem.
-3. Write each line in the shape the template gives.
+4. Write each line in the shape the template gives.
    - One line names one test case and one result.
    - **Say whether the case is a unit test or an integration test.**
    - **A branch belongs to the unit test of the function that decides it.** Do not reach a branch through a flow.
    - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
-4. When a `Then` holds two results, the test is poorly designed.
+5. When a `Then` holds two results, the test is poorly designed.
    - Do not split only the line. Mark the test `Update` or `Add`, so its design follows
      `work.rules.md` when it is written.
-5. Let the owner correct the list.
-6. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+6. Let the owner correct the list.
+7. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
 
 View:
 
