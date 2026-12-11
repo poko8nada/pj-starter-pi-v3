@@ -37,7 +37,9 @@ export { createAssistant } from './tool/assistant.ts';
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 
 /** 入力をパスに取らない道具の名前。pi に登録された定義から決める */
-function pathlessOf(tools: ReturnType<ExtensionAPI['getAllTools']>): ReadonlySet<string> {
+export function pathlessOf(
+  tools: readonly { readonly name: string; readonly parameters: unknown }[],
+): ReadonlySet<string> {
   return new Set(tools.filter((tool) => !takesPath(tool.parameters)).map((tool) => tool.name));
 }
 

@@ -1,19 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import { createFakeSpawn, type FakeChild } from '../../../test/child-process.fixture.ts';
 import { createFakeGit } from '../../../test/fake-git.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.ts';
-import { createAssistant, wire, type PiPort, type SessionContext } from './index.ts';
-import { aRole } from './assistant.fixture.ts';
+import { createAssistant, pathlessOf, wire, type PiPort, type SessionContext } from './index.ts';
+import { AVAILABLE, aRole } from './assistant.fixture.ts';
 import { conversationFile, ensurePlace, placeFor, projectKey, worktreePath } from './run/place.ts';
 import { writeLock } from './run/lock.ts';
-import type { Spawn } from './run/proc.ts';
+import type { Spawn, SpawnOptions } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { Git } from './run/worktree.ts';
-import type { Role } from './policy/types.ts';
+import { loadRoles, type Role } from './policy/types.ts';
 import type { AssistantDetails, AssistantTool } from './tool/assistant.ts';
 
 /** 1 回分の道具の戻り値から本文を取る。取れなければ空 */
@@ -83,6 +84,7 @@ interface Rig {
   readonly run: AssistantTool;
   readonly children: FakeChild[];
   readonly calls: string[][];
+  readonly spawns: SpawnOptions[];
   readonly repo: string;
   readonly root: string;
   readonly roles: readonly Role[];
@@ -127,14 +129,17 @@ function aRig(
     readonly install?: InstallRunner;
     readonly git?: Git;
     readonly repo?: string;
+    readonly pathless?: () => ReadonlySet<string>;
   } = {},
 ): Rig {
   const root = tempDir();
   const repo = options.repo ?? tempDir();
   const fake = createFakeSpawn();
   const calls: string[][] = [];
+  const spawns: SpawnOptions[] = [];
   const spawn: Spawn = (command, args, spawnOptions) => {
     calls.push([...args]);
+    spawns.push(spawnOptions);
     return fake.spawn(command, args, spawnOptions);
   };
   const git =
@@ -155,7 +160,7 @@ function aRig(
   };
   const run = createAssistant({
     roles: () => roles,
-    pathless: () => new Set(),
+    pathless: options.pathless ?? (() => new Set()),
     session: () => 'session-1',
     root: () => root,
     env: {},
@@ -165,6 +170,7 @@ function aRig(
     run,
     children: fake.children,
     calls,
+    spawns,
     repo,
     root,
     roles,
@@ -192,10 +198,12 @@ function extensionsOf(args: readonly string[]): string[] {
 }
 
 describe('子の起動引数', () => {
-  it('(happy) 子はグローバルの拡張を読み、プロジェクトを信頼しない', async () => {
-    const args = await launched(aRig());
-    expect(args).toContain('--no-approve');
-    expect(args).not.toContain('--no-extensions');
+  it('(happy) 子の起動はプロジェクトの信頼を拒む', async () => {
+    expect(await launched(aRig())).toContain('--no-approve');
+  });
+
+  it('(happy) 子の起動は拡張の発見を止めない', async () => {
+    expect(await launched(aRig())).not.toContain('--no-extensions');
   });
 
   it('(error) 子はプロジェクトのスキルを読み込まない', async () => {
@@ -212,15 +220,14 @@ describe('子の起動引数', () => {
     expect(args[args.indexOf('--session') + 1]).toBe(conversationFile(rig.place, 'review-01'));
   });
 
-  it('(happy) JSON で許可した Web ツールが子のツール一覧に載る', async () => {
-    const rig = aRig({
-      roles: [aRole({ name: 'review', worktree: false, tools: ['read', 'web_search'] })],
-    });
-    const [role] = rig.roles;
+  it('(happy) JSON の許可が子のツール一覧に載る', async () => {
+    const roles = loadRoles(fileURLToPath(new URL('.', import.meta.url)), AVAILABLE);
+    const rig = aRig({ roles });
+    const role = roles.find((entry) => entry.name === 'research');
     if (role === undefined) {
-      throw new Error('the rig has no role');
+      throw new Error('the roles have no research');
     }
-    const args = await launched(rig);
+    const args = await launched(rig, 'research');
     expect(args[args.indexOf('--tools') + 1]).toBe(role.tools.join(','));
   });
 
@@ -229,11 +236,29 @@ describe('子の起動引数', () => {
     expect(args[args.indexOf('--extension') + 1].endsWith('policy/guard.ts')).toBe(true);
   });
 
-  it('(happy) ワークツリーの trial はガードと quality-gate を明示で読む', async () => {
+  it('(happy) ワークツリーの trial は quality-gate を明示で読む', async () => {
     const args = await launched(aRig({ roles: [aRole({ name: 'trial' })] }), 'trial');
-    const extensions = extensionsOf(args);
-    expect(extensions.some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
-    expect(extensions.some((path) => path.endsWith('quality-gate/index.ts'))).toBe(true);
+    expect(extensionsOf(args).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(true);
+  });
+});
+
+describe('パスを取らない道具', () => {
+  it('(happy) 入力に path を持たない道具だけを選ぶ', () => {
+    const tools = [
+      { name: 'write', parameters: { type: 'object', properties: { path: {} } } },
+      { name: 'web_search', parameters: { type: 'object', properties: { queries: {} } } },
+    ];
+    expect(pathlessOf(tools)).toEqual(new Set(['web_search']));
+  });
+
+  it('(happy) 親が求めた一覧が子の許可に載る', async () => {
+    const rig = aRig({
+      roles: [aRole({ name: 'review', worktree: false, tools: ['read', 'bash', 'web_search'] })],
+      pathless: () => new Set(['bash', 'web_search']),
+    });
+    await launched(rig);
+    const policy: unknown = JSON.parse(rig.spawns[0]?.env.ASSISTANT_POLICY ?? '{}');
+    expect(policy).toMatchObject({ pathless: ['bash', 'web_search'] });
   });
 });
 

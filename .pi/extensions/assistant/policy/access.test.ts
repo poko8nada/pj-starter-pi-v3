@@ -52,6 +52,15 @@ function anAccess(limits: Limits = LIMITS): Access {
   return { cwd: dir, limits, realpath: realPath };
 }
 
+describe('道具の入力', () => {
+  it('(error) 入力がオブジェクトでない → 拒む', () => {
+    expect(judgeToolCall('web_search', 'x', anAccess())).toMatchObject({
+      kind: 'block',
+      cause: 'unreadable-input',
+    });
+  });
+});
+
 describe('書き込み先の判定', () => {
   it('(error) 表記は許可の内側だが解決した行き先が外 → 拒む', () => {
     const verdict = judgeToolCall('write', { path: 'allowed/escape.md' }, anAccess());

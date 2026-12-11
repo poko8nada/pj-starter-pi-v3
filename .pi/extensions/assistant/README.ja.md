@@ -28,7 +28,7 @@
 
 `tools` が子の使える道具を決める。`research` には、グローバルに入れた `pi-web-access` が登録する `web_search`・`fetch_content`・`get_search_content` を並べてある。別のロールに許可するときは、そのロールの `tools` に名前を足すだけで、起動の処理は変えない。この Pi が公開していない名前は、ロールを読むときに拒否する。
 
-子は `--no-approve --no-skills --no-mcp` とロールのツールだけで起動する。`--no-approve` によりこのプロジェクトの `.pi` は読まれず、ユーザー（グローバル）の拡張だけを読む（`pi-web-access` を含む）。[policy/guard.ts](policy/guard.ts) を読み、ロールのパスの外への書き込み、接頭辞の外のコマンド、秘密のファイル（`.env`、`.envrc`、`*.pem`、`*.key`）へのアクセスを止める。子が `assistant` を呼ぶことも拒む。ワークツリーで走るロールには、プロジェクトの `quality-gate` もパスで渡す。
+子は `--no-approve --no-skills --no-mcp` とロールのツールだけで起動する。`--no-approve` によりこのプロジェクトの `.pi` は読まれず、ユーザー（グローバル）の拡張を発見して読む（`pi-web-access` を含む）。プロジェクトの拡張は、発見の対象から外れる。どの子にも `--extension <policy/guard.ts>` を渡し、ロールのパスの外への書き込み、接頭辞の外のコマンド、秘密のファイル（`.env`、`.envrc`、`*.pem`、`*.key`）へのアクセスを止め、子が `assistant` を呼ぶことも拒む。ワークツリーで走るロールには `--extension <quality-gate/index.ts>` も渡す。
 
 ## ワークツリーと会話
 

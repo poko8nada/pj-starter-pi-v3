@@ -1,21 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { errorCode } from '../error.ts';
+import { AVAILABLE } from '../assistant.fixture.ts';
 import { loadRoles, parseRoles } from './types.ts';
-
-/** このプロジェクトのロールが使うツール。pi が公開している名前として渡す */
-const AVAILABLE: ReadonlySet<string> = new Set([
-  'read',
-  'ls',
-  'find',
-  'grep',
-  'edit',
-  'write',
-  'bash',
-  'web_search',
-  'fetch_content',
-  'get_search_content',
-]);
 
 /** スキーマに合う 1 つのロール。変えたい所だけ渡す */
 function aRole(overrides: Record<string, unknown> = {}): Record<string, unknown> {
