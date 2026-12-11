@@ -71,12 +71,12 @@ A Sub is one thing the `Who` can do with a Unit, below the Unit's main function.
 - A Unit's name is two or more words joined with hyphens. Two shapes:
   - a thing and its kind: `lefthook-gate`, `issue-skill`, `agent-rules`
   - an object and its work: `thinking-scrub`
-- A bare word is not written: `lint`, `test`, `consult`, `readme`.
+- A bare word is not written: `lint`, `test`, `readme`.
 - The tool's name belongs to the `Stack`: `oxlint` is written there, and the Unit is named for what the `Who` uses.
 
 ### A Sub's name
 
-- A Sub's name is the Unit's name, an underscore, and the Sub's own name: `subagent-consult_status`. The underscore appears once, and only in a Sub's name.
+- A Sub's name is the Unit's name, an underscore, and the Sub's own name: `subagent-assistant_continue`. The underscore appears once, and only in a Sub's name.
 - A Sub's own name is one word, or words joined with hyphens. One word is allowed: the Unit's name already makes the whole name two or more words.
 
 ### Spelling lists

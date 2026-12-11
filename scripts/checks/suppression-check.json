@@ -22,10 +22,6 @@
       ]
     },
     {
-      "path": ".pi/extensions/consult/**/*.{ts,tsx}",
-      "rules": ["typescript/no-unsafe-type-assertion"]
-    },
-    {
       "path": ".pi/extensions/thinking-scrub/**/*.{ts,tsx}",
       "rules": ["typescript/no-unsafe-type-assertion"]
     },

@@ -29,7 +29,6 @@ English: [README.md](README.md)
   - `upgrade`: issue の段階を進めながら依存を更新し、監査のあとにレビューする。
 - extensions:
   - `assistant`: 役割を選んで子エージェントをフォアグラウンドで走らせ、ロールが必要とする場合は専用ワークツリーを使い、子ごとの進捗を表示する。
-  - `consult`: 役割と場所を指定して pi の子エージェントを1体起動し、worktree と commit の補助も持つ。
   - `quality-gate`: 変更のあったターンごとに lint と型を検査し、実行の終わりに修正と確認をまとめて行う。
   - `context-precompact`: しきい値に達する前にバックグラウンドで準備し、境界で適用する。
   - `thinking-scrub`: 同じ思考の繰り返しを生成中に止めて取り除き、次のターンに持ち越さない。
