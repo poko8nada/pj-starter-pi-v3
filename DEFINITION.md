@@ -46,10 +46,6 @@
 
 #### 文脈を整える
 
-- subagent-consult: エージェントが、サブエージェントのコンサルを走らせ、そのワークツリーと結果を扱える
-  - subagent-consult_status: オーナーまたはエージェントが、走っているサブエージェントとその進み具合を見られる
-  - subagent-consult_cancel: オーナーまたはエージェントが、走っているサブエージェントを 1 つ止められる
-  - subagent-consult_notify: オーナーが、コンサルの稼働と終了を音で気づける
 - subagent-assistant: エージェントが、役割を選んで 1 体または複数のサブエージェントに作業を任せ、結果を受け取れる
   - subagent-assistant_continue: エージェントが、サブエージェントとの会話を続けられる
   - subagent-assistant_status: オーナーが、サブエージェントごとの進捗を確認できる
