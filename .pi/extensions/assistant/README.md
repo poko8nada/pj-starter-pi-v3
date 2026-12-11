@@ -24,7 +24,7 @@ The whole input is rejected before anything starts when a task names both or nei
 
 ## Roles
 
-The roles live in [types.json](types.json). A role carries its model candidates, its tools, whether it runs in a worktree, the paths it may write, the commands it may run, its limits and its words.
+The roles live in [types.json](types.json), one entry per role. An entry carries its model candidates, its tools, whether it runs in a worktree, the paths it may write, the commands it may run, its limits and its words. Read the file for what each role carries.
 
 `tools` decides what a child may use. `research` lists `web_search`, `fetch_content` and `get_search_content`, which the globally installed `pi-web-access` registers. To let another role use one, add its name to that role's `tools`: the launch code does not change. A name this Pi does not offer is rejected when the roles are read.
 

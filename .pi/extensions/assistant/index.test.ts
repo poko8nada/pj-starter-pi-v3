@@ -15,6 +15,7 @@ import type { Spawn, SpawnOptions } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { Git } from './run/worktree.ts';
 import { loadRoles, type Role } from './policy/types.ts';
+import { parseLimits } from './policy/access.ts';
 import type { AssistantDetails, AssistantTool } from './tool/assistant.ts';
 
 /** 1 回分の道具の戻り値から本文を取る。取れなければ空 */
@@ -234,6 +235,17 @@ describe('子の起動引数', () => {
   it('(happy) 子はガードを自分で読む', async () => {
     const args = await launched(aRig());
     expect(args[args.indexOf('--extension') + 1].endsWith('policy/guard.ts')).toBe(true);
+  });
+
+  it('(happy) 書き込み先のない review の bash 許可が子のガードに届く', async () => {
+    const roles = loadRoles(fileURLToPath(new URL('.', import.meta.url)), AVAILABLE);
+    const rig = aRig({ roles });
+    await launched(rig, 'review');
+    expect(parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY)).toMatchObject({
+      state: 'set',
+      paths: [],
+      bash: ['git diff', 'git status', 'git log'],
+    });
   });
 
   it('(happy) ワークツリーの trial は quality-gate を明示で読む', async () => {
