@@ -90,19 +90,28 @@ describe('準備', () => {
     expect(result).toEqual({ kind: 'aborted' });
   });
 
-  it('(happy) 継続 → 同じワークツリーを使い、依存は入れ直さない', async () => {
+  it('(happy) 継続先のワークツリーがある → 同じワークツリーを起動先にする', async () => {
     const input = anInput({ continued: true });
     const path = worktreePath(input.place, input.name);
     mkdirSync(path, { recursive: true });
     const calls: string[][] = [];
-    const count = { value: 0 };
     const result = await prepare(input, {
       git: aGit(calls).git,
-      install: anInstall({ kind: 'ok' }, count),
+      install: anInstall({ kind: 'ok' }),
     });
     expect(result).toEqual({ kind: 'ready', cwd: path, worktree: path });
-    expect(count.value).toBe(0);
     expect(calls).toEqual([]);
+  });
+
+  it('(happy) 継続先のワークツリーがある → 依存を入れ直さずに準備を終える', async () => {
+    const input = anInput({ continued: true });
+    mkdirSync(worktreePath(input.place, input.name), { recursive: true });
+    const result = await prepare(input, {
+      git: aGit().git,
+      // 呼ばれたら失敗する。呼ばれなければ準備は成功する
+      install: anInstall({ kind: 'failed', reason: 'the install must not run' }),
+    });
+    expect(result).toMatchObject({ kind: 'ready' });
   });
 
   it('(error) 継続先のワークツリーがない → 起動不可', async () => {
