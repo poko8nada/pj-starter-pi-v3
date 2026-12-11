@@ -20,11 +20,60 @@ import {
 } from './result.ts';
 
 /** `--help` が表示する文 */
-export const USAGE = `usage: mutation-check --since <ref>
+export const USAGE = `mutation-check runs mutation testing on the git diff since a ref.
+
+usage: mutation-check --since <ref>
 
   --since <ref>  the git ref to compare the working tree with
   --help         show this
-`;
+
+What it does
+  mutator rewrites the code one small edit at a time (a mutant) and runs the
+  tests that cover it. A test that fails on the mutant detects it; a test that
+  passes does not. This check passes --since <ref> and --include-test-changes,
+  so the changed code and the code that changed tests cover are both in scope,
+  and judges the report.
+
+Output
+  Progress goes to stderr; results go to stdout: one line per gap, then a
+  divider and a summary. Each status says whether it is a test gap:
+
+  detected
+    killed             a test failed on the mutant
+    timeout            the mutant made the tests hang; counted as detected
+    runtime error      the mutant made the tests fail; counted as detected
+  undetected (these are the gaps)
+    survived           no test noticed the change
+    no coverage        no test runs this code
+  not scored
+    compile error      the mutant does not compile; discarded, not a test gap
+    ignored            accepted as equivalent in mutator.accepted.json
+    pending            not run in this invocation
+
+  Gap kinds
+    notDetected        tests run this code, but nothing fails when it changes
+    notInfected        tests reach it, but never with an input it changes
+    notReached         no test executes this code
+    [recheck]          outside the diff: killed before by tests that are gone
+
+  score = detected / (detected + undetected). compile error, ignored and
+  pending stay out of the score, so many compile errors alone can lower it.
+
+Exit codes
+  0  a result, or no targets in the diff
+  1  not run: mutator is missing, failed, or printed no agent report
+
+Setup
+  @mizchi/mutator is a dev dependency. Targets are in mutator.config.ts, and
+  mutants are type-checked with tsconfig.mutator.json, which includes .pi.
+  The agreed behaviour is in scripts/checks/mutation-check/SPEC.md.
+
+Examples
+  node scripts/checks/mutation-check/index.ts --since HEAD
+  node scripts/checks/mutation-check/index.ts --since main`;
+
+/** 引数の誤りに添える 1 行 */
+const USAGE_LINE = 'usage: mutation-check --since <ref>';
 
 /** 指摘の式を 1 行に収める幅 */
 const GAP_WIDTH = 100;
@@ -119,10 +168,10 @@ export async function run(argv: readonly string[], io: CheckIo): Promise<CheckOu
   try {
     args = parseArgs(argv);
   } catch (error) {
-    return { exitCode: 1, lines: [`mutation-check: ${messageOf(error)}`, USAGE.trimEnd()] };
+    return { exitCode: 1, lines: [`mutation-check: ${messageOf(error)}`, USAGE_LINE] };
   }
   if (args.kind === 'help') {
-    return { exitCode: 0, lines: [USAGE.trimEnd()] };
+    return { exitCode: 0, lines: [USAGE] };
   }
   const judgement =
     io.dependency.kind === 'missing'
@@ -279,7 +328,7 @@ function parseArgs(argv: readonly string[]): Args {
     return { kind: 'help' };
   }
   if (argv.length !== 2 || argv[0] !== '--since') {
-    throw new Error('usage: mutation-check --since <ref>');
+    throw new Error('--since <ref> is required');
   }
   const since = argv[1].trim();
   if (since === '') {

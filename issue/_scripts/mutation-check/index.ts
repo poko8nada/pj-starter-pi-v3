@@ -13,6 +13,7 @@ import { git as runGit } from '../../../lib/git-env.mjs';
 import {
   createIo,
   run as runCheck,
+  USAGE as CHECK_USAGE,
   type CheckOutcome,
 } from '../../../scripts/checks/mutation-check/index.ts';
 import { locate, read, ROOT } from '../issue-management/index.ts';
@@ -21,11 +22,34 @@ import { judgeRange, recordedCommits, todosOf } from './range.ts';
 /** 表示の接頭辞 */
 const PREFIX = 'mutation-check:';
 
-/** `--help` が表示する文 */
-export const USAGE = `usage: mutation-check <issue ID>
+/** `--help` が表示する文。汎用チェックの説明を引き継ぎ、issue 用の前置きを足す */
+export const USAGE = `mutation-check runs mutation testing on one issue's commits.
+
+usage: mutation-check <issue ID>
 
   <issue ID>  the issue to check (YYMMDD_VOO_NN)
-`;
+  --help      show this
+
+How the range is decided
+  The wrapper reads ## Todos and takes Commit: from each todo. The parent of the
+  first todo commit is the ref, so only this issue's commits are in scope.
+
+When it does not run
+  The wrapper explains why and changes nothing when:
+    the issue has no todo
+    todo N has no commit           the issue is not finished
+    another commit is mixed in     the range holds work from another issue
+    the working tree has changes   something other than the issue file is changed
+
+Output
+  The same lines as the generic check. Its help (below) explains the statuses,
+  the gap kinds and the score.
+
+The check itself
+${CHECK_USAGE}`;
+
+/** 引数の誤りに添える 1 行 */
+const USAGE_LINE = 'usage: mutation-check <issue ID>';
 
 /** git 1 回分の出力 */
 export interface GitResult {
@@ -56,8 +80,11 @@ export interface WrapperOutcome {
  * @returns 終了コードと表示する行
  */
 export async function run(argv: readonly string[], io: WrapperIo): Promise<WrapperOutcome> {
+  if (argv.length === 1 && argv[0] === '--help') {
+    return { exitCode: 0, lines: [USAGE] };
+  }
   if (argv.length !== 1) {
-    return { exitCode: 1, lines: [USAGE.trimEnd()] };
+    return { exitCode: 1, lines: [USAGE_LINE] };
   }
   const name = argv[0];
   const place = join(io.root, ROOT);
