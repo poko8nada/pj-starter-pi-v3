@@ -94,7 +94,7 @@ Exit codes
 
 Setup
   @mizchi/mutator is a dev dependency. Targets are in mutator.config.ts, and
-  mutants are type-checked with tsconfig.mutator.json, which includes .pi.
+  mutants are type-checked with the root tsconfig.json, which includes .pi.
   The agreed behaviour is in scripts/checks/mutation-check/SPEC.md.
 
 Examples

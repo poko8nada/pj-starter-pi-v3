@@ -1,7 +1,0 @@
-{
-  // `.pi` は自前の package。共有の既定値はルート tsconfig.json が持つ。
-  // `include` と `exclude` はルートの値を上書きするため、このパッケージの範囲をここで定める。
-  "extends": "../tsconfig.json",
-  "include": ["**/*.ts", "**/*.mts", "**/*.cts"],
-  "exclude": ["node_modules", "dist"]
-}

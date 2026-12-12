@@ -20,6 +20,4 @@ export default defineConfig({
     '**/*.config.*',
     '**/dist/**',
   ],
-  // 変異の型チェックは、`.pi` も含めた 1 つの Program で行う（ルートの tsconfig は `.pi` を除外している）。
-  typecheckTsconfig: 'tsconfig.mutator.json',
 });

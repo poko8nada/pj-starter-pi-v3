@@ -6,6 +6,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { copyFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FAILED, OK, fakeRoot, statusLine, writeFile, writeJson } from '../test/scripts.fixture.ts';
@@ -537,6 +538,17 @@ function runTypecheck(root: string, env: Record<string, string> = {}): Typecheck
 }
 
 describe('typecheck', () => {
+  it('(error) 参照されない .pi の実装に型エラーがある → 全体の型チェックで検出する', () => {
+    const root = fakeRoot();
+    copyFileSync('tsconfig.json', join(root, 'tsconfig.json'));
+    symlinkSync(join(process.cwd(), 'node_modules'), join(root, 'node_modules'), 'junction');
+    writeFile(root, 'main.ts', 'export const value = 1;\n');
+    writeFile(root, '.pi/extensions/a.ts', 'export const value: number = "invalid";\n');
+
+    const result = runTypecheck(root);
+    expect(result.stdout).toMatch(/\.pi\/extensions\/a\.ts\(1,\d+\): error TS2322/);
+  });
+
   it('(happy) rootと.piにtsconfigがある → 2つの範囲をokで出してexit 0', () => {
     const scope = '.pi';
     const rootName = 'root';
