@@ -45,6 +45,9 @@ English: [README.md](README.md)
 - suppression-check: `scripts/checks/suppression-check.mjs` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
 - test:
   - `vitest.config.ts` - テストの設定で、製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回す。`--project` で1つを選べる。
+- mutation-check:
+  - `scripts/checks/mutation-check/index.ts` - 指定した起点からの差分に対し、テストが検出できない実装の変化を報告する（`--since <ref>`）。
+  - `issue/_scripts/mutation-check/index.ts` - 同じ検査を issue のコミットに対して行い、issue が対応できる gap を分けて出す。
 - japanese-check: `scripts/checks/ja-check.mjs` - 禁止語の出現を数え、error と warn で報告し、`scripts/checks/ja-check.json` の `exclude` に書いたパスは検査しない。
 - localhook: `lefthook`
   - pre-commit: 変更分に書式と lint と型と抑制検査と関連テストと日本語検査を実行する。
@@ -68,6 +71,9 @@ Node 24 以上と pnpm が必要で、ルートが製品、`.pi` がハーネス
 1. `pnpm install` で両方のパッケージの依存を取得する。
 2. `pnpm product:ready` を一度だけ実行し、クローンを自分のものにする。
 3. リポジトリの直下で `pi` を起動する。
+4. テストが見逃している変化を調べるには、差分に対して実行する: `node scripts/checks/mutation-check/index.ts --since HEAD`。
+   - gap は「どのテストも気づかない変異」である。テストを足すか、等価として `--accept <key> --reason "<理由>"` で記録する。
+   - 新規プロダクトは `pnpm install` で `@mizchi/mutator` が入る。既存プロダクトは、`harness-sync` のあとに開発依存と `mutator.config.ts` を自分で足す。
 
 ## License
 
