@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
@@ -68,7 +68,7 @@ process.exitCode = ${exitCode};
 `,
   );
   chmodSync(bin, 0o755);
-  return { root, git: fake.git };
+  return { root, progressFd: process.stderr.fd, git: fake.git };
 }
 
 describe('mutation-check for an issue', () => {
@@ -149,9 +149,16 @@ describe('mutation-check for an issue', () => {
     const raw = agentJson();
     const io = setup(0, raw);
     writeFile(io.root, REPORT, 'previous report');
-    const result = await run(ARGS, io);
-    expect(result.kind).toBe('result');
+    const progress = join(io.root, 'progress.log');
+    const progressFd = openSync(progress, 'w');
+    try {
+      const result = await run(ARGS, { ...io, progressFd });
+      expect(result.kind).toBe('result');
+    } finally {
+      closeSync(progressFd);
+    }
     expect(readFileSync(join(io.root, REPORT), 'utf8')).toBe(raw);
+    expect(readFileSync(progress, 'utf8')).toBe('progress\n');
   });
 
   it('(error) 品質基準未達 → 終了コード 2 と今回の対応対象を返す', async () => {

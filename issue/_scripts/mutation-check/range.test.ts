@@ -52,6 +52,7 @@ describe('mutationCommitsOf', () => {
     const sample = body
       .replace('## Mutation check', '## Mutation check   ')
       .replace('| 3 | 80%', '  | 10 | 80%')
+      .replace('| ddddddd |\n', '| ddddddd |   \n')
       .replace('### Runs', other + '\n### Runs  ')
       .replace('### Actions', '### Actions\n' + other);
     expect(mutationCommitsOf(sample + '### Runs\n' + other)).toEqual(['ddddddd', 'eeeeeee']);

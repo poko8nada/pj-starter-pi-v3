@@ -25,6 +25,7 @@ interface MutatorResult {
 
 export interface WrapperIo {
   readonly root: string;
+  readonly progressFd: number;
   readonly git: (cwd: string, args: readonly string[]) => ReturnType<typeof runGit>;
 }
 
@@ -169,7 +170,7 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     const scope = target(io, argv[1]);
     if (scope.kind === 'notRun') return { ...scope, exitCode: 1 };
     rmSync(file, { force: true });
-    const { exitCode, stdout } = await execute(io.root, [
+    const { exitCode, stdout } = await execute(io, [
       '--since',
       scope.since,
       '--include-test-changes',
@@ -193,11 +194,12 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
 }
 
 /** 進捗は端末へ直接流し、サイズが一定でない JSON だけを受け取る。 */
-async function execute(root: string, args: readonly string[]): Promise<MutatorResult> {
-  const child = spawn(join(root, 'node_modules', '.bin', 'mutator'), args, {
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'inherit'],
+async function execute(io: WrapperIo, args: readonly string[]): Promise<MutatorResult> {
+  const child = spawn(join(io.root, 'node_modules', '.bin', 'mutator'), args, {
+    cwd: io.root,
+    stdio: ['ignore', 'pipe', io.progressFd],
   });
+  if (child.stdout === null) throw new Error('mutator stdout is not piped');
   const [stdout] = await Promise.all([readStreamText(child.stdout), once(child, 'close')]);
   return { exitCode: child.exitCode ?? 1, stdout };
 }
@@ -208,6 +210,7 @@ if (isMain) {
   const root = process.cwd();
   const outcome = await run(process.argv.slice(2), {
     root,
+    progressFd: process.stderr.fd,
     git: (cwd, args) => runGit(cwd, args, process.env),
   });
   if (outcome.kind === 'result') {
