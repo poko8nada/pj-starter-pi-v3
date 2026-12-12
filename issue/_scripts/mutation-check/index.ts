@@ -8,7 +8,6 @@ import { git as runGit } from '../../../lib/git-env.mjs';
 import { locate, read, ROOT } from '../issue-management/index.ts';
 import {
   changedLines,
-  isRecord,
   judgeRange,
   mutationCommitsOf,
   recordedCommits,
@@ -121,24 +120,11 @@ function decide(
   if (status.status !== 0) {
     return { kind: 'notRun', reason: `git status failed: ${oneLine(status.stderr)}` };
   }
-  const history = linesOf(log.stdout);
-  const recordOnly: string[] = [];
-  for (const commit of history) {
-    const files = io.git(io.root, ['show', '--name-only', '--format=', '--no-renames', commit]);
-    if (files.status !== 0) {
-      return { kind: 'notRun', reason: `git show failed: ${oneLine(files.stderr)}` };
-    }
-    const paths = linesOf(files.stdout);
-    if (paths.length > 0 && paths.every((path) => isRecord(path, issueFile))) {
-      recordOnly.push(commit);
-    }
-  }
   return judgeRange({
     recorded,
     parent: since,
-    history,
+    history: linesOf(log.stdout),
     changes: linesOf(status.stdout).map(changePath),
-    recordOnly,
     issueFile,
   });
 }

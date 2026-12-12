@@ -138,32 +138,6 @@ describe('judgeRange', () => {
     });
   });
 
-  it('(happy) 記録だけを変えたコミットが履歴に混ざる → 記録の順序を保ったまま実行してよい', () => {
-    const range = judgeRange({
-      recorded: ['aaaaaaa', 'bbbbbbb'],
-      parent: 'ppppppp',
-      history: ['bbbbbbb', 'rrrrrrr', 'aaaaaaa'],
-      changes: [ISSUE_FILE],
-      recordOnly: ['rrrrrrr'],
-      issueFile: ISSUE_FILE,
-    });
-    expect(range).toEqual({ kind: 'ready', since: 'ppppppp' });
-  });
-
-  it('(error) 記録以外のファイルを変えたコミットが混ざる → 未記録として未実行', () => {
-    const range = judgeRange({
-      recorded: ['aaaaaaa'],
-      parent: 'ppppppp',
-      history: ['mmmmmmm', 'aaaaaaa'],
-      changes: [ISSUE_FILE],
-      issueFile: ISSUE_FILE,
-    });
-    expect(range).toEqual({
-      kind: 'notRun',
-      reason: 'the history has a commit that is not recorded: mmmmmmm',
-    });
-  });
-
   it('(happy) 進捗中の文書だけが未コミット → 実行してよい', () => {
     const range = judgeRange({
       recorded: ['aaaaaaa'],

@@ -45,8 +45,6 @@ export interface JudgeInput {
   readonly history: readonly string[];
   /** 作業ツリーの変更。ルートからのパス */
   readonly changes: readonly string[];
-  /** 記録だけを変えたコミット。記録に無くても実行を止めない */
-  readonly recordOnly?: readonly string[];
   /** この issue のファイル。ルートからのパス */
   readonly issueFile: string;
 }
@@ -170,21 +168,19 @@ function sameCommit(full: string, short: string): boolean {
  */
 export function judgeRange(input: JudgeInput): Range {
   const history = input.history.toReversed();
-  const recordOnly = new Set(input.recordOnly ?? []);
-  const recorded = history.filter((commit) =>
-    input.recorded.some((short) => sameCommit(commit, short)),
+  const extra = history.find(
+    (commit) => !input.recorded.some((short) => sameCommit(commit, short)),
   );
-  const extra = history.find((commit) => !recorded.includes(commit) && !recordOnly.has(commit));
   if (extra !== undefined) {
     return { kind: 'notRun', reason: `the history has a commit that is not recorded: ${extra}` };
   }
   const missing = input.recorded.find(
-    (short) => !recorded.some((commit) => sameCommit(commit, short)),
+    (short) => !history.some((commit) => sameCommit(commit, short)),
   );
   if (missing !== undefined) {
     return { kind: 'notRun', reason: `the recorded commit is not in the history: ${missing}` };
   }
-  if (input.recorded.some((short, at) => !sameCommit(recorded[at] ?? '', short))) {
+  if (input.recorded.some((short, at) => !sameCommit(history[at] ?? '', short))) {
     return { kind: 'notRun', reason: 'the recorded commits are in a different order' };
   }
   const others = input.changes.filter((path) => !isRecord(path, input.issueFile));
@@ -200,6 +196,6 @@ export function judgeRange(input: JudgeInput): Range {
  * @param issueFile この issue のファイル
  * @returns issue のファイルか、未コミットを許す文書なら true
  */
-export function isRecord(path: string, issueFile: string): boolean {
+function isRecord(path: string, issueFile: string): boolean {
   return path === issueFile || WORK_DOCS.has(path.split('/').pop() ?? path);
 }
