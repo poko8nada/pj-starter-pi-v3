@@ -2,12 +2,19 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import { locate, read, ROOT } from '../issue-management/index.ts';
-import { judgeRange, mutationCommitsOf, recordedCommits, todosOf } from './range.ts';
-import { changedLines, type ChangedLines } from './classify.ts';
+import {
+  changedLines,
+  isRecord,
+  judgeRange,
+  mutationCommitsOf,
+  recordedCommits,
+  todosOf,
+  type ChangedLines,
+} from './range.ts';
 import { extractReport, type WorkReport } from './report.ts';
 
 const USAGE = `usage: node issue/_scripts/mutation-check/index.ts --issue <ID>
@@ -64,7 +71,7 @@ function target(io: WrapperIo, name: string): Target {
   if (diff.status !== 0) {
     return { kind: 'notRun', reason: `git diff failed: ${oneLine(diff.stderr)}` };
   }
-  const changes = new Map<string, ChangedLines[]>();
+  const changes = new Map<string, readonly ChangedLines[]>();
   for (const file of diff.stdout.split('\0').filter(Boolean)) {
     const patch = io.git(io.root, [
       'diff',
@@ -88,7 +95,7 @@ function target(io: WrapperIo, name: string): Target {
 /**
  * 記録と履歴と作業ツリーから、比較起点を決める。
  * @param io 実行の受け皿
- * @param recorded 記録された Todo コミット
+ * @param recorded 記録された Todo と Runs のコミット
  * @param issueFile この issue のファイル
  * @returns 比較起点、または実行しない理由
  */
@@ -114,11 +121,24 @@ function decide(
   if (status.status !== 0) {
     return { kind: 'notRun', reason: `git status failed: ${oneLine(status.stderr)}` };
   }
+  const history = linesOf(log.stdout);
+  const recordOnly: string[] = [];
+  for (const commit of history) {
+    const files = io.git(io.root, ['show', '--name-only', '--format=', '--no-renames', commit]);
+    if (files.status !== 0) {
+      return { kind: 'notRun', reason: `git show failed: ${oneLine(files.stderr)}` };
+    }
+    const paths = linesOf(files.stdout);
+    if (paths.length > 0 && paths.every((path) => isRecord(path, issueFile))) {
+      recordOnly.push(commit);
+    }
+  }
   return judgeRange({
     recorded,
     parent: since,
-    history: linesOf(log.stdout),
+    history,
     changes: linesOf(status.stdout).map(changePath),
+    recordOnly,
     issueFile,
   });
 }
@@ -158,9 +178,9 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
   if (argv.length !== 2 || argv[0] !== '--issue' || !argv[1]) {
     return { kind: 'notRun', exitCode: 1, reason: USAGE };
   }
+  const file = join(io.root, '.mutator', 'agent.json');
   try {
-    const dir = join(io.root, '.mutator');
-    const file = join(dir, 'agent.json');
+    const dir = dirname(file);
     const scope = target(io, argv[1]);
     if (scope.kind === 'notRun') return { ...scope, exitCode: 1 };
     mkdirSync(dir, { recursive: true });
@@ -179,7 +199,7 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     const report = extractReport(readFileSync(file, 'utf8'), scope.changes);
     return { kind: 'result', exitCode, since: scope.since, report };
   } catch (error) {
-    rmSync(join(io.root, '.mutator', 'agent.json'), { force: true });
+    rmSync(file, { force: true });
     return {
       kind: 'error',
       exitCode: 1,

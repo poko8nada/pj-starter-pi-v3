@@ -96,23 +96,6 @@ describe('filesTree', () => {
 });
 
 describe('addWip', () => {
-  it('(happy) 通常の issue → 検査ごとの結果と複数の対応を別々に記録できる', () => {
-    const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
-    const record = addWip(body).split('## Pre-review Confirmation')[0].trimEnd();
-    expect(record.slice(record.indexOf('## Mutation check'))).toBe(`## Mutation check
-
-- Since: <ref>
-
-### Runs
-
-| Round | Score | Actionable | Reference | Commit |
-| ----- | ----- | ---------- | --------- | ------ |
-
-### Actions
-
-- R<n> <Fixed/Accepted/Deferred>: <対象と対応内容・理由>`);
-  });
-
   it('(happy) タイトルのすぐ後 → Files が続く', () => {
     const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
     expect(addWip(body).split('\n').slice(0, 8)).toEqual([

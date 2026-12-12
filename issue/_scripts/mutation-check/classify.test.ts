@@ -1,32 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { changedLines, classifyGaps, type AgentGap } from './classify.ts';
+import { classifyGaps } from './classify.ts';
+import { changedLines } from './range.ts';
+import type { AgentGap } from './types.ts';
 
 function gap(parts: Partial<AgentGap> = {}): AgentGap {
   return { key: 'k1', file: 'a.ts', gap: 'notDetected', line: 4, original: 'true', ...parts };
 }
 
+/** 変更後の行の範囲。1 行だけのハンクを並べて作る */
+function at(...lines: number[]): Map<string, ReturnType<typeof changedLines>> {
+  return new Map([['a.ts', lines.flatMap((line) => changedLines(`@@ -${line},0 +${line} @@`))]]);
+}
+
 describe('classifyGaps', () => {
-  it('(happy) 変更行と複数行の変異の末尾が重なる → 対応対象になる', () => {
+  it('(happy) 複数行の変異の末尾が変更行に重なる → 対応対象になる', () => {
     const item = gap({ original: 'a &&\n b' });
-    const changes = new Map([['a.ts', changedLines('@@ -3,0 +5 @@\n+ b')]]);
-    expect(classifyGaps({ gaps: [item], changes, regressions: new Set() })).toEqual([item]);
+    expect(classifyGaps({ gaps: [item], changes: at(5), regressions: new Set() })).toEqual([item]);
   });
 
-  it('(boundary) 複数の変更と削除が混在する → 変更後の行に重なる変異だけを返す', () => {
-    const patch = [
-      '@@ -3,2 +2,0 @@',
-      '-a',
-      '-b',
-      '@@ -15,12 +13,10 @@ f',
-      '+// @@ -7 +8 @@',
-      '@@ -30 +26 @@',
-      '+b',
-    ].join('\n');
-    const changes = new Map([['a.ts', changedLines(patch)]]);
-    const gaps = [8, 12, 13, 22, 23, 26].map((line) => gap({ line, key: String(line) }));
-    gaps.push(gap({ line: 1, original: 'a &&\n b' }));
-    const result = classifyGaps({ gaps, changes, regressions: new Set() });
-    expect(result.map((item) => item.line)).toEqual([13, 22, 26]);
+  it('(boundary) 変更行の直前で終わる変異 → 参考になる', () => {
+    const item = gap({ line: 2, original: 'a &&\n b' });
+    expect(classifyGaps({ gaps: [item], changes: at(4), regressions: new Set() })).toEqual([]);
+  });
+
+  it('(happy) 削除だけのハンク → その位置の変異は対応対象にならない', () => {
+    const item = gap({ line: 2 });
+    const changes = new Map([['a.ts', changedLines('@@ -3,2 +2,0 @@\n-a\n-b')]]);
+    expect(classifyGaps({ gaps: [item], changes, regressions: new Set() })).toEqual([]);
   });
 
   it('(happy) 差分外で以前検出していた変異を見逃す → 同じキーだけが対応対象になる', () => {

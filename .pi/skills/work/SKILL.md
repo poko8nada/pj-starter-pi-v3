@@ -188,7 +188,7 @@ Steps:
    - Read `.mutator/agent.json` only for details of this run.
 2. Append one row to `Runs` per completed check.
    - Set `Since` once.
-   - Record the score as a percentage or `n/a` for null.
+   - Fill all five columns: the round number, the score as a percentage or `n/a` for null, `actionable`, `reference`, and `-` for the commit until this round changes something.
 3. Check warnings for missed or skipped tests.
    - For gaps marked `childProcess`, check what the child process tests.
    - If `comparison` is `unavailable`, tell the owner and inspect the test diff for removed tests or weaker assertions.

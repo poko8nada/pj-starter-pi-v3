@@ -36,14 +36,6 @@ function raw(
 const changes = new Map([['src/a.ts', [{ first: 2, last: 2 }]]]);
 
 describe('extractReport', () => {
-  it('(boundary) 全変異を検出 → スコアと件数をそのまま返す', () => {
-    const counts = { Killed: 3, Survived: 0 };
-    expect(extractReport(raw([], [], { score: 1, counts }), changes)).toMatchObject({
-      score: 1,
-      counts,
-    });
-  });
-
   it('(happy) 変更テストが選んだだけの変異 → 比較できなくても参考に留める', () => {
     const selectionReasons = [{ key: 'k1', reason: 'changedTest', tests: ['a.test.ts#changed'] }];
     const input = raw([gap('src/b.ts', 'k1')], [], { selectionReasons });

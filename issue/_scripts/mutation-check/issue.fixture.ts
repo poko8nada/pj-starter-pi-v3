@@ -2,8 +2,10 @@
  * issue の本文の形。テストが使う。
  *
  * 何をする物か
- * - `anIssueBody(commits)` は、`## Todos` に `Commit:` を持つ最小の本文を組み立てる。
+ * - `anIssueBody(commits, fixes)` は、`## Todos` に `Commit:` を持ち、`## Mutation check` に
+ *   `### Runs` の表と `### Actions` を持つ本文を組み立てる。
  * - `null` を渡した Todo は、まだ記録されていないプレースホルダになる。
+ * - `fixes` の各値は Runs の 1 行の Commit セルになる。
  *
  * 何をしないか
  * - ファイルを書かない。プロセスもソケットも開かない。テストの外から呼ばれても、拒否せず待ち続けずに返る。

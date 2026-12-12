@@ -30,13 +30,21 @@ function agentJson(): string {
   );
 }
 
-/** 実行ファイルとの境界で引数と出力を確かめる。履歴だけは Git に書き込まない。 */
+/** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
 function setup(exitCode: number, stdout: string, extraCommit = ''): WrapperIo {
   const root = fakeRoot();
   const path = `issue/10wip/${ID}.md`;
   writeFile(root, path, anIssueBody(['aaaaaaa', 'bbbbbbb'], ['ccccccc', 'ddddddd']));
   const fake = createFakeGit((_cwd, args) => {
     const command = args.join(' ');
+    if (args[0] === 'show') {
+      const hash = args.at(-1) ?? '';
+      return {
+        status: 0,
+        stdout: hash.startsWith('e') ? 'issue/' + path + '\n' : 'lib/a.ts\n',
+        stderr: '',
+      };
+    }
     const patch = `diff --no-color --no-ext-diff --no-textconv --no-renames -U0 ${PARENT}..HEAD -- :(literal)`;
     const outputs = new Map([
       [patch + 'lib/a.ts', '@@ -4 +5 @@\n-false\n+true\n'],
@@ -44,7 +52,7 @@ function setup(exitCode: number, stdout: string, extraCommit = ''): WrapperIo {
       ['rev-parse --verify aaaaaaa^', PARENT + '\n'],
       [
         `log --format=%H ${PARENT}..HEAD`,
-        [extraCommit, 'ddddddd', 'ccccccc', 'bbbbbbb', 'aaaaaaa'].join('\n'),
+        [extraCommit, 'ddddddd', 'ccccccc', 'bbbbbbb', 'aaaaaaa'].filter(Boolean).join('\n'),
       ],
       ['status --porcelain', ` M ${path}\n`],
       [`diff --name-only -z --no-renames ${PARENT}..HEAD`, 'lib/a.ts\0lib/b.ts\0'],

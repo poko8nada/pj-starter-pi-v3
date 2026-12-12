@@ -1,5 +1,6 @@
-/** mutator の標準レポートから work が判断に使う情報を取り出す。 */
-import { classifyGaps, type AgentGap, type ChangedLines } from './classify.ts';
+import { classifyGaps } from './classify.ts';
+import type { ChangedLines } from './range.ts';
+import type { AgentGap } from './types.ts';
 
 interface Warning {
   readonly kind: string;

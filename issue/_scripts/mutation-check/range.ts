@@ -1,10 +1,27 @@
 /**
  * issue の記録から、今回の変更の範囲を決める。
  *
- * `## Todos` の `Commit:` を読み、最初の Todo コミットの親を比較起点にする。
+ * `## Todos` と `## Mutation check` の `Commit:` を読み、最初の Todo コミットの親を比較起点にする。
  * 記録が欠けている、履歴に別作業のコミットが混ざる、issue の記録以外の変更がある、の
  * いずれかなら実行しない理由を返す。部分的な差分にすり替えて実行しない。
  */
+
+/** 変更後の行の範囲。 */
+export interface ChangedLines {
+  readonly first: number;
+  readonly last: number;
+}
+
+/** コンテキストなしの Git 差分から、変更後の行だけを取り出す。 */
+export function changedLines(patch: string): readonly ChangedLines[] {
+  const ranges: ChangedLines[] = [];
+  for (const match of patch.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const first = Number(match[1]);
+    const count = Number(match[2] ?? 1);
+    if (count > 0) ranges.push({ first, last: first + count - 1 });
+  }
+  return ranges;
+}
 
 /** Todos の 1 件 */
 export interface Todo {
@@ -20,7 +37,7 @@ export type Recorded =
 
 /** 範囲を確かめる材料 */
 export interface JudgeInput {
-  /** 記録された Todo コミット。古い順 */
+  /** 記録された Todo と Runs のコミット。古い順 */
   readonly recorded: readonly string[];
   /** 最初の Todo コミットの親 */
   readonly parent: string;
@@ -28,6 +45,8 @@ export interface JudgeInput {
   readonly history: readonly string[];
   /** 作業ツリーの変更。ルートからのパス */
   readonly changes: readonly string[];
+  /** 記録だけを変えたコミット。記録に無くても実行を止めない */
+  readonly recordOnly?: readonly string[];
   /** この issue のファイル。ルートからのパス */
   readonly issueFile: string;
 }
@@ -151,19 +170,21 @@ function sameCommit(full: string, short: string): boolean {
  */
 export function judgeRange(input: JudgeInput): Range {
   const history = input.history.toReversed();
-  const extra = history.find(
-    (commit) => !input.recorded.some((short) => sameCommit(commit, short)),
+  const recordOnly = new Set(input.recordOnly ?? []);
+  const recorded = history.filter((commit) =>
+    input.recorded.some((short) => sameCommit(commit, short)),
   );
+  const extra = history.find((commit) => !recorded.includes(commit) && !recordOnly.has(commit));
   if (extra !== undefined) {
     return { kind: 'notRun', reason: `the history has a commit that is not recorded: ${extra}` };
   }
   const missing = input.recorded.find(
-    (short) => !history.some((commit) => sameCommit(commit, short)),
+    (short) => !recorded.some((commit) => sameCommit(commit, short)),
   );
   if (missing !== undefined) {
     return { kind: 'notRun', reason: `the recorded commit is not in the history: ${missing}` };
   }
-  if (input.recorded.some((short, at) => !sameCommit(history[at] ?? '', short))) {
+  if (input.recorded.some((short, at) => !sameCommit(recorded[at] ?? '', short))) {
     return { kind: 'notRun', reason: 'the recorded commits are in a different order' };
   }
   const others = input.changes.filter((path) => !isRecord(path, input.issueFile));
@@ -179,6 +200,6 @@ export function judgeRange(input: JudgeInput): Range {
  * @param issueFile この issue のファイル
  * @returns issue のファイルか、未コミットを許す文書なら true
  */
-function isRecord(path: string, issueFile: string): boolean {
+export function isRecord(path: string, issueFile: string): boolean {
   return path === issueFile || WORK_DOCS.has(path.split('/').pop() ?? path);
 }
