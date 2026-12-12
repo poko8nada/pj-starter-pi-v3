@@ -1,5 +1,7 @@
 /** work 専用。issue の履歴を確認してから mutator を実行する。 */
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { text as readStreamText } from 'node:stream/consumers';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -191,23 +193,13 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
 }
 
 /** 進捗は端末へ直接流し、サイズが一定でない JSON だけを受け取る。 */
-function execute(root: string, args: readonly string[]): Promise<MutatorResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(join(root, 'node_modules', '.bin', 'mutator'), args, {
-      cwd: root,
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    let stdout = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => {
-      stdout += chunk;
-    });
-    child.stdout.on('error', reject);
-    child.on('error', reject);
-    child.on('close', (code) => {
-      resolve({ exitCode: code ?? 1, stdout });
-    });
+async function execute(root: string, args: readonly string[]): Promise<MutatorResult> {
+  const child = spawn(join(root, 'node_modules', '.bin', 'mutator'), args, {
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'inherit'],
   });
+  const [stdout] = await Promise.all([readStreamText(child.stdout), once(child, 'close')]);
+  return { exitCode: child.exitCode ?? 1, stdout };
 }
 
 const isMain =

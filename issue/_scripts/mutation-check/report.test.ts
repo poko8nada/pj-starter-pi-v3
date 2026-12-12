@@ -59,6 +59,7 @@ describe('extractReport', () => {
     const findings = [
       { kind: 'detectionRegression', key: 'k1' },
       { kind: 'mutationGap', key: 'k2' },
+      { kind: 'testNotMeasured', test: 'a.test.ts#added', reason: 'notReached' },
     ];
     const input = raw([item, gap('src/b.ts', 'k2')], [], { comparison: 'available', findings });
     expect(extractReport(input, changes)).toMatchObject({
@@ -73,12 +74,15 @@ describe('extractReport', () => {
     ['負のスコア', { score: -0.01 }],
     ['上限を超えるスコア', { score: 1.01 }],
     ['数値でないスコア', { score: '0' }],
+    ['文字列の件数表', { counts: '' }],
     ['配列の件数表', { counts: [] }],
     ['負の件数', { counts: { Killed: -1 } }],
     ['小数の件数', { counts: { Killed: 1.5 } }],
     ['ファイルのない変異', { gaps: [{ ...gap('a.ts', 'k'), file: undefined }] }],
     ['キーのない変異', { gaps: [{ ...gap('a.ts', 'k'), key: undefined }] }],
     ['行番号のない変異', { gaps: [{ ...gap('a.ts', 'k'), line: undefined }] }],
+    ['0 始まりの行番号', { gaps: [{ ...gap('a.ts', 'k'), line: 0 }] }],
+    ['種類のない検査所見', { findings: [{ key: 'k' }] }],
     ['原因のない変異', { gaps: [{ ...gap('a.ts', 'k'), gap: undefined }] }],
     ['種類のない警告', { warnings: [{ message: 'skipped' }] }],
     ['詳細のない警告', { warnings: [{ kind: 'skippedTest' }] }],
@@ -93,7 +97,7 @@ describe('extractReport', () => {
     );
   });
   it('(happy) テストの診断情報がある → 対応対象の全項目を残す', () => {
-    const item = gap('src/a.ts', 'k1');
+    const item = { ...gap('src/a.ts', 'k1'), critical: true };
     expect(extractReport(raw([item]), changes).actionable).toEqual([item]);
   });
 

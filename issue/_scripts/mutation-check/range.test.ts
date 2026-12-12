@@ -27,9 +27,17 @@ describe('recordedCommits', () => {
 
 describe('mutationCommitsOf', () => {
   it('(empty) 他のセクションだけに Runs がある → 対応コミットはない', () => {
-    const body = anIssueBody(['aaaaaaa'], ['bbbbbbb']).replace('## Mutation check', '## Review');
+    const body = '### Runs\n\n| 1 | 80% | 1 | 0 | bbbbbbb |';
     expect(mutationCommitsOf(body)).toEqual([]);
   });
+
+  it.each(['1x', 'x1', '2-', '-2'])(
+    '(error) ラウンド番号が %s → 不正な行を読み飛ばさない',
+    (value) => {
+      const body = anIssueBody(['aaaaaaa'], ['bbbbbbb']).replace('| 1 | 80%', `| ${value} | 80%`);
+      expect(() => mutationCommitsOf(body)).toThrow();
+    },
+  );
 
   it.each(['abc', 'g1234567', '1234567z', 'abcdef0 | extra', 'a'.repeat(65)])(
     '(error) Commit 列が不正な値 %s → 履歴に使わない',
@@ -43,6 +51,7 @@ describe('mutationCommitsOf', () => {
     const other = '| 1 | 100% | 0 | 0 | fffffff |';
     const sample = body
       .replace('## Mutation check', '## Mutation check   ')
+      .replace('| 3 | 80%', '  | 10 | 80%')
       .replace('### Runs', other + '\n### Runs  ')
       .replace('### Actions', '### Actions\n' + other);
     expect(mutationCommitsOf(sample + '### Runs\n' + other)).toEqual(['ddddddd', 'eeeeeee']);

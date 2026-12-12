@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
@@ -75,7 +76,16 @@ describe('mutation-check for an issue', () => {
     expect(await run(['--help'], setup(0, agentJson()))).toEqual({ kind: 'help', exitCode: 0 });
   });
 
-  it.each([[ID], ['--other', ID], [...ARGS, '--help'], ['--issue', '']])(
+  it('(happy) CLI で --help → 起動方法を標準出力に表示して正常終了する', () => {
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, 'index.ts'), '--help'], {
+      cwd: fakeRoot(),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('--issue <ID>');
+  });
+
+  it.each([['--help', ID], [ID], ['--other', ID], [...ARGS, '--help'], ['--issue', '']])(
     '(error) 不正な引数 %s → 正しい形式を示して停止する',
     async (...args) => {
       expect(await run(args, setup(0, agentJson()))).toMatchObject({
@@ -138,7 +148,9 @@ describe('mutation-check for an issue', () => {
   it('(happy) 進捗とレポートが別々に届く → 元の JSON だけが保存される', async () => {
     const raw = agentJson();
     const io = setup(0, raw);
-    await run(ARGS, io);
+    writeFile(io.root, REPORT, 'previous report');
+    const result = await run(ARGS, io);
+    expect(result.kind).toBe('result');
     expect(readFileSync(join(io.root, REPORT), 'utf8')).toBe(raw);
   });
 
@@ -148,6 +160,16 @@ describe('mutation-check for an issue', () => {
       kind: 'result',
       exitCode: 2,
       report: { comparison: 'unavailable', actionable: [{ key: 'k1' }] },
+    });
+  });
+
+  it('(error) mutator が未導入 → 起動失敗を報告する', async () => {
+    const io = setup(0, agentJson());
+    rmSync(join(io.root, 'node_modules/.bin/mutator'));
+    expect(await run(ARGS, io)).toMatchObject({
+      kind: 'error',
+      exitCode: 1,
+      reason: expect.stringContaining('ENOENT'),
     });
   });
 
