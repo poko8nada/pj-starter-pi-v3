@@ -17,7 +17,7 @@ import {
   type CheckOutcome,
 } from '../../../scripts/checks/mutation-check/index.ts';
 import { locate, read, ROOT } from '../issue-management/index.ts';
-import { judgeRange, recordedCommits, todosOf } from './range.ts';
+import { judgeRange, mutationCommitsOf, recordedCommits, todosOf } from './range.ts';
 
 /** 表示の接頭辞 */
 const PREFIX = 'mutation-check:';
@@ -104,11 +104,12 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     return notRun(name, `no such issue: ${name}`);
   }
   const issueFile = relative(io.root, path);
-  const recorded = recordedCommits(todosOf(read(place, name)));
+  const body = read(place, name);
+  const recorded = recordedCommits(todosOf(body));
   if (recorded.kind === 'notRun') {
     return notRun(name, recorded.reason);
   }
-  const range = decide(io, recorded.commits, issueFile);
+  const range = decide(io, [...recorded.commits, ...mutationCommitsOf(body)], issueFile);
   if (range.kind === 'notRun') {
     return notRun(name, range.reason);
   }

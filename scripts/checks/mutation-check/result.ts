@@ -32,11 +32,20 @@ export interface AgentGap {
   readonly replacement: string;
 }
 
+/** 変異が選ばれた理由 */
+export interface SelectionReason {
+  readonly key: string;
+  /** その変異を選んだテストの ID */
+  readonly tests: readonly string[];
+}
+
 /** agent レポートのうち、判定と記録に使う部分 */
 export interface AgentReport {
   /** 状態ごとの件数。合計が報告された変異の数になる */
   readonly counts: Readonly<Record<string, number>>;
   readonly gaps: readonly AgentGap[];
+  /** テストの変更を根拠に選ばれた変異。無ければ空 */
+  readonly selectionReasons: readonly SelectionReason[];
 }
 
 /** mutator が入っているか */
@@ -146,7 +155,40 @@ function parseReport(stdout: string): AgentReport | null {
     }
     gaps.push(gap);
   }
-  return { counts, gaps };
+  const selectionReasons = toReasons(value.selectionReasons);
+  if (selectionReasons === null) {
+    return null;
+  }
+  return { counts, gaps, selectionReasons };
+}
+
+/**
+ * 選ばれた理由を読む。
+ * @param value 確かめる値
+ * @returns 理由。無ければ空配列。形が違えば null
+ */
+function toReasons(value: unknown): readonly SelectionReason[] | null {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const reasons: SelectionReason[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.key !== 'string' || !Array.isArray(entry.tests)) {
+      return null;
+    }
+    const tests: string[] = [];
+    for (const test of entry.tests) {
+      if (typeof test !== 'string') {
+        return null;
+      }
+      tests.push(test);
+    }
+    reasons.push({ key: entry.key, tests });
+  }
+  return reasons;
 }
 
 /**

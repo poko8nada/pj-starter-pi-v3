@@ -43,6 +43,9 @@ const TODO_LINE = /^(\d+)\.\s+.*\s+Commit:\s*(.+?)\s*$/;
 /** 記録がまだ無いことを表す値の始まり */
 const PLACEHOLDER = '<';
 
+/** 対応コミットの見出し */
+const COMMIT_HEADER = '   - Commit:';
+
 /**
  * issue の本文から Todos を読む。
  * @param body issue の本文
@@ -67,6 +70,36 @@ export function todosOf(body: string): readonly Todo[] {
     todos.push({ index: Number(found[1]), commit: value.startsWith(PLACEHOLDER) ? null : value });
   }
   return todos;
+}
+
+/**
+ * `## Mutation check` に記録された対応コミットを読む。
+ * @param body issue の本文
+ * @returns 対応コミット。無ければ空
+ */
+export function mutationCommitsOf(body: string): readonly string[] {
+  const lines = body.split('\n');
+  const start = lines.findIndex((line) => line.trimEnd() === '## Mutation check');
+  if (start === -1) {
+    return [];
+  }
+  const header = lines.findIndex((line, at) => at > start && line.trimEnd() === COMMIT_HEADER);
+  if (header === -1) {
+    return [];
+  }
+  const commits: string[] = [];
+  for (let at = header + 1; at < lines.length; at += 1) {
+    const line = lines[at];
+    if (!line.startsWith('     - ')) {
+      break;
+    }
+    const value = line.slice('     - '.length).trim();
+    if (value === '' || value.startsWith(PLACEHOLDER) || value === '...') {
+      continue;
+    }
+    commits.push(value);
+  }
+  return commits;
 }
 
 /**

@@ -42,6 +42,7 @@ describe('judge', () => {
     expect(judgement).toEqual({
       kind: 'result',
       report: {
+        selectionReasons: [],
         counts: { Killed: 2, Survived: 1 },
         gaps: [
           {
@@ -55,6 +56,21 @@ describe('judge', () => {
         ],
       },
     });
+  });
+
+  it('(happy) テストの変更を根拠に選ばれた変異 → 理由がレポートに残る', () => {
+    const judgement = judge(
+      { kind: 'present' },
+      aRun({
+        stdout: anAgentReport({
+          counts: { Killed: 1 },
+          reasons: [{ key: 'k1', reason: 'changedTest', tests: ['src/a.test.ts#[harness] x'] }],
+        }),
+      }),
+    );
+    expect(judgement).toHaveProperty('report.selectionReasons', [
+      { key: 'k1', tests: ['src/a.test.ts#[harness] x'] },
+    ]);
   });
 
   it('(error) レポートが JSON でない → 実行エラー', () => {

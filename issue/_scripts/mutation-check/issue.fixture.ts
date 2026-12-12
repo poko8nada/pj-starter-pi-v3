@@ -9,10 +9,18 @@
  * - ファイルを書かない。プロセスもソケットも開かない。テストの外から呼ばれても、拒否せず待ち続けずに返る。
  */
 
-/** Todos の `Commit:` を並べた本文を作る */
-export function anIssueBody(commits: readonly (string | null)[]): string {
+/** Todos の `Commit:` と、記録された対応コミットを並べた本文を作る */
+export function anIssueBody(
+  commits: readonly (string | null)[],
+  fixes: readonly string[] = [],
+): string {
   const todos = commits
     .map((commit, at) => `${at + 1}. a todo Commit: ${commit ?? '<short commit hash>'}`)
     .join('\n');
-  return `# an issue:mid\n\n## Todos\n\n${todos}\n\n## Pre-review Confirmation\n\n1. Verification:\n   - x\n`;
+  const commitLines = fixes.map((fix) => `     - ${fix}`).join('\n');
+  const actions =
+    fixes.length === 0
+      ? ''
+      : `\n## Mutation check\n\n4. Actions:\n   - Commit:\n${commitLines}\n   - Undecided:\n     - 0 gap(s) — none\n`;
+  return `# an issue:mid\n\n## Todos\n\n${todos}\n${actions}\n## Pre-review Confirmation\n\n1. Verification:\n   - x\n`;
 }

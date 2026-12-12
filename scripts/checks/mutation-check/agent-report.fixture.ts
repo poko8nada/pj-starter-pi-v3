@@ -14,6 +14,7 @@
 export interface ReportParts {
   readonly counts?: Readonly<Record<string, number>>;
   readonly gaps?: readonly unknown[];
+  readonly reasons?: readonly unknown[];
 }
 
 /** 指摘の材料 */
@@ -38,6 +39,7 @@ export function anAgentReport(parts: ReportParts = {}): string {
     score: null,
     counts: parts.counts ?? {},
     gaps: parts.gaps ?? [],
+    ...(parts.reasons === undefined ? {} : { selectionReasons: parts.reasons }),
     warnings: [],
   });
 }

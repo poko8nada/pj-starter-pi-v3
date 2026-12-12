@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anIssueBody } from './issue.fixture.ts';
-import { judgeRange, recordedCommits, todosOf } from './range.ts';
+import { judgeRange, mutationCommitsOf, recordedCommits, todosOf } from './range.ts';
 
 /** この issue のファイル。作業ツリーの変更から除く対象 */
 const ISSUE_FILE = 'issue/10wip/261130_AAA_01.md';
@@ -9,6 +9,12 @@ describe('recordedCommits', () => {
   it('(error) 最後の Todo にコミットの記録がない → 未完了を理由に未実行', () => {
     const recorded = recordedCommits(todosOf(anIssueBody(['aaaaaaa', 'bbbbbbb', null])));
     expect(recorded).toEqual({ kind: 'notRun', reason: 'todo 3 has no commit' });
+  });
+});
+
+describe('mutationCommitsOf', () => {
+  it('(happy) 記録された対応コミット → 範囲の記録に含まれる', () => {
+    expect(mutationCommitsOf(anIssueBody(['aaaaaaa'], ['ddddddd']))).toEqual(['ddddddd']);
   });
 });
 

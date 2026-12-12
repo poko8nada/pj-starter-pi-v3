@@ -164,6 +164,8 @@ export interface CheckIo {
 export interface CheckOutcome {
   readonly exitCode: number;
   readonly lines: readonly string[];
+  /** 実行結果のときだけ、判定に使ったレポートを持つ */
+  readonly report?: AgentReport;
 }
 
 /**
@@ -191,7 +193,11 @@ export async function run(argv: readonly string[], io: CheckIo): Promise<CheckOu
       : judge(io.dependency, await io.runMutator(mutatorArgs(args.since)));
   switch (judgement.kind) {
     case 'result':
-      return { exitCode: 0, lines: resultLines(args.since, judgement.report) };
+      return {
+        exitCode: 0,
+        lines: resultLines(args.since, judgement.report),
+        report: judgement.report,
+      };
     case 'noTargets':
       return {
         exitCode: 0,
@@ -259,7 +265,7 @@ function resultLines(since: string, report: AgentReport): readonly string[] {
  * @param report agent レポート
  * @returns 表示する行
  */
-function summaryLines(report: AgentReport): readonly string[] {
+export function summaryLines(report: AgentReport): readonly string[] {
   const total = Object.values(report.counts).reduce((sum, count) => sum + count, 0);
   const rows = summaryRows(report.counts);
   const width = Math.max(0, ...rows.map((row) => row.label.length));
@@ -342,7 +348,7 @@ function summaryRows(counts: Readonly<Record<string, number>>): readonly Summary
  * @param gaps 指摘
  * @returns 表示する行
  */
-function gapLines(gaps: readonly AgentGap[]): readonly string[] {
+export function gapLines(gaps: readonly AgentGap[]): readonly string[] {
   return gaps.map((gap) => {
     const scope = gap.recheck === true ? 'recheck' : 'diff';
     return [
