@@ -176,40 +176,50 @@ Notes:
 
 ## Mutation check
 
-This part runs once, after the last Todo is closed and before the pre-review confirmation.
+Run after all Todos are committed and before pre-review confirmation.
 
 Steps:
 
-1. Read the help once, then run the wrapper with the issue ID and nothing else:
+1. Run the check.
    ```bash
-   node issue/_scripts/mutation-check/index.ts --help
-   node issue/_scripts/mutation-check/index.ts <YYMMDD_VOO_NN>
+   node issue/_scripts/mutation-check/index.ts --issue <YYMMDD_VOO_NN>
    ```
-   - Progress goes to stderr; the result is one line per gap and a summary.
-   - It reads `## Todos`, `Commit:` and `## Mutation check`, so every Todo must be closed.
-2. Read the two classes of gap.
-   - `actionable`: the mutated file is in this issue's diff, or the reason names a test this issue added, changed or deleted.
-   - `reference`: no such basis was confirmed. **Do not accept these, and do not treat them as unrelated.**
-3. Before acting, tell the owner:
-   - the actionable gaps, grouped by file;
-   - for each, the test you will change or add, and why.
-4. Take the owner's approval. A gap the owner does not approve stays undecided.
-5. Settle the approved gaps, one of:
-   - `survived`: the tests that ran the mutant did not notice the change. Tighten the assertion of that test, or fix what it sets up. Add a case only when no existing test is about this behaviour.
-   - `no coverage`: no test reaches the code. Add a case that reaches it.
-   - no test can tell the difference: run the wrapper with `--accept <key> --reason "<why>"`, then run it again.
-   - **Never leave a test that ran the mutant untouched and put a parallel case beside it.** That keeps the weak test and hides the gap twice.
-6. One commit per round: the approved changes of that round in one commit, with `YYMMDD_VOO_NN mutation <n>: <one liner in English>`, and its hash under `Actions` - `Commit:`.
-7. Run the wrapper again, and report the result to the owner. A gap is settled only when its mutant is `killed`, `timeout`, `runtime error` or `ignored`.
-8. Repeat 3-7 until no actionable gap is left undecided.
-9. Record under `## Mutation check` with the fixed fields only.
-   - `Run` is the run as it was; `Gaps` and `Actions` are this issue's handling.
-10. A low score alone does not block `in_review`. An undecided actionable gap does, except where the SPEC defers it (the introduction issue).
+   - Exit 2 still gives a usable report. On any other failure, stop and report the reason.
+   - Read `.mutator/agent.json` only for details of this run.
+2. Append one row to `Runs` per completed check.
+   - Set `Since` once.
+   - Record the score as a percentage or `n/a` for null.
+3. Check warnings for missed or skipped tests.
+   - For gaps marked `childProcess`, check what the child process tests.
+4. Investigate each actionable gap against the implementation and its tests.
+5. Tell the owner what to change and why, grouped by file.
+6. Take the owner's approval before acting. See the table below.
+7. Append one line per action to `Actions`, with the round, target and change or reason.
+   - Keep earlier decisions. Write `なし` if there were no actions.
+8. Commit the round's changes together:
+   ```bash
+   git commit -F- <<'EOF'
+   YYMMDD_VOO_NN mutation N: <one liner description in English>
+   EOF
+   ```
+   - If only the issue record changed, leave `-` in the Commit cell and skip the commit.
+   - Otherwise, record the short hash in that cell **before rerunning step 1**.
+9. After each commit, repeat from step 1 and report the outcome.
+10. Finish only when no actionable gaps remain except approved deferrals.
+
+| Action   | When                                 | What to do                                        |
+| -------- | ------------------------------------ | ------------------------------------------------- |
+| Fixed    | A test can detect the change         | Strengthen the existing assertion or setup first. |
+| Accepted | No test can tell it apart            | Accept the mutant with a reason.                  |
+| Deferred | The owner explicitly agrees to defer | Record the reason without accepting the mutant.   |
 
 Notes:
 
-- A gap in presentation code can still take a test: judge by what a caller can observe.
-- Do not widen `mutator.accepted.json` to silence a gap a test could close.
+- Add a test only when none covers the behaviour.
+- Never accept a reference gap.
+- A low score alone does not block review.
+- For Accepted and Deferred, record the mutant key.
+- `pnpm mutator accept <key> --reason "<why>"` updates `mutator.accepted.json`. Commit it.
 
 ## Pre-review confirmation
 

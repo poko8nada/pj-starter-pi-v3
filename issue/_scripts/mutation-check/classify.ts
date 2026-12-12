@@ -7,7 +7,18 @@
  * どちらも無い gap は参考。無関係と断定せず、accept もしない。
  */
 
-import type { AgentGap, SelectionReason } from '../../../scripts/checks/mutation-check/index.ts';
+/** 分類に使う項目だけを定義し、他の診断情報は元のオブジェクトに残す。 */
+export interface AgentGap {
+  readonly key: string;
+  readonly file: string;
+  readonly gap: string;
+  readonly line: number;
+}
+
+export interface SelectionReason {
+  readonly key: string;
+  readonly tests: readonly string[];
+}
 
 /** 分類に使う材料 */
 export interface ClassifyInput {

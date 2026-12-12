@@ -13,8 +13,9 @@ describe('recordedCommits', () => {
 });
 
 describe('mutationCommitsOf', () => {
-  it('(happy) 記録された対応コミット → 範囲の記録に含まれる', () => {
-    expect(mutationCommitsOf(anIssueBody(['aaaaaaa'], ['ddddddd']))).toEqual(['ddddddd']);
+  it('(happy) 変更なしの回と対応文中のハッシュがある → Runs の対応コミットだけを順に返す', () => {
+    const body = anIssueBody(['aaaaaaa'], ['ddddddd', '-', 'eeeeeee']);
+    expect(mutationCommitsOf(body)).toEqual(['ddddddd', 'eeeeeee']);
   });
 });
 

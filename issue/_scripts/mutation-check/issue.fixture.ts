@@ -17,10 +17,30 @@ export function anIssueBody(
   const todos = commits
     .map((commit, at) => `${at + 1}. a todo Commit: ${commit ?? '<short commit hash>'}`)
     .join('\n');
-  const commitLines = fixes.map((fix) => `     - ${fix}`).join('\n');
-  const actions =
-    fixes.length === 0
-      ? ''
-      : `\n## Mutation check\n\n4. Actions:\n   - Commit:\n${commitLines}\n   - Undecided:\n     - 0 gap(s) — none\n`;
-  return `# an issue:mid\n\n## Todos\n\n${todos}\n${actions}\n## Pre-review Confirmation\n\n1. Verification:\n   - x\n`;
+  const rows = fixes.map((fix, i) => `| ${i + 1} | 80% | 1 | 0 | ${fix} |`).join('\n');
+  return `# an issue:mid
+
+## Todos
+
+${todos}
+
+## Mutation check
+
+- Since: <ref>
+
+### Runs
+
+| Round | Score | Actionable | Reference | Commit |
+| ----- | ----- | ---------- | --------- | ------ |
+${rows}
+
+### Actions
+
+- R1 Fixed: test.ts — abcdef0
+
+## Pre-review Confirmation
+
+1. Verification:
+   - x
+`;
 }

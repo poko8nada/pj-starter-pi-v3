@@ -47,7 +47,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
   - `vitest.config.ts` - Test config with three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one.
 - mutation-check:
   - `pnpm mutator` - Runs mutator directly. See `pnpm mutator --help` for commands and options.
-  - `issue/_scripts/mutation-check/index.ts` - Runs the same check on one issue's commits and separates the gaps the issue can act on.
+  - `node issue/_scripts/mutation-check/index.ts --issue <ID>` - Runs the work skill's check on the recorded commits, including changed tests. It prints actionable gaps and a summary, and saves the full report to `.mutator/agent.json`.
 - japanese-check: `scripts/checks/ja-check.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check.json`.
 - localhook: `lefthook`
   - pre-commit: Runs format, lint, staged typecheck, suppression-check, related tests, and japanese-check on changed parts.

@@ -55,9 +55,6 @@ const WORK_DOCS = new Set([
   'IMPLEMENTATION.md',
 ]);
 
-/** 対応コミットの見出し */
-const COMMIT_HEADER = '   - Commit:';
-
 /**
  * issue の本文から Todos を読む。
  * @param body issue の本文
@@ -91,25 +88,26 @@ export function todosOf(body: string): readonly Todo[] {
  */
 export function mutationCommitsOf(body: string): readonly string[] {
   const lines = body.split('\n');
-  const start = lines.findIndex((line) => line.trimEnd() === '## Mutation check');
-  if (start === -1) {
-    return [];
-  }
-  const header = lines.findIndex((line, at) => at > start && line.trimEnd() === COMMIT_HEADER);
-  if (header === -1) {
-    return [];
-  }
+  const start = lines.findIndex((line) => line.trim() === '## Mutation check');
+  if (start === -1) return [];
   const commits: string[] = [];
-  for (let at = header + 1; at < lines.length; at += 1) {
-    const line = lines[at];
-    if (!line.startsWith('     - ')) {
-      break;
-    }
-    const value = line.slice('     - '.length).trim();
-    if (value === '' || value.startsWith(PLACEHOLDER) || value === '...') {
+  let inRuns = false;
+  for (const line of lines.slice(start + 1)) {
+    if (line.startsWith('## ')) break;
+    if (line.startsWith('### ')) {
+      inRuns = line.trim() === '### Runs';
       continue;
     }
-    commits.push(value);
+    if (!inRuns || !/^\s*\|\s*\d+\s*\|/.test(line)) continue;
+    const cells = line
+      .trim()
+      .split('|')
+      .map((cell) => cell.trim());
+    const hash = cells[5];
+    if (cells.length !== 7 || (hash !== '-' && !/^[a-f0-9]{4,64}$/.test(hash))) {
+      throw new Error('invalid Commit in Mutation check Runs');
+    }
+    if (hash !== '-') commits.push(hash);
   }
   return commits;
 }

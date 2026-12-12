@@ -1,171 +1,68 @@
-/**
- * mutation-check (issue) — issue ID から今回の変更を確定し、汎用チェックに比較起点を渡す。
- *
- * 使い方: `node issue/_scripts/mutation-check/index.ts <issue ID>`
- *
- * issue の記録を読むだけで、自分ではファイルを書かない（`--accept` は mutator に記録させる）。
- * 範囲を確定できなければ、理由を返して実行しない。
- * 比較起点の決め方は `../../scripts/checks/mutation-check/SPEC.md` が正。
- */
-
+/** work 専用。issue の履歴を確認してから mutator を実行する。 */
+import { spawn } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
-import {
-  createIo,
-  gapLines,
-  run as runCheck,
-  SUMMARY_DIVIDER,
-  summaryLines,
-  USAGE as CHECK_USAGE,
-  type CheckOutcome,
-} from '../../../scripts/checks/mutation-check/index.ts';
 import { locate, read, ROOT } from '../issue-management/index.ts';
-import { classifyGaps } from './classify.ts';
 import { judgeRange, mutationCommitsOf, recordedCommits, todosOf } from './range.ts';
+import { extractReport, type WorkReport } from './report.ts';
 
-/** 表示の接頭辞 */
-const PREFIX = 'mutation-check:';
+const USAGE = `usage: node issue/_scripts/mutation-check/index.ts --issue <ID>
 
-/** テストのファイルの形 */
-const TEST_FILE = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/;
+Checks the recorded Todo and Runs commits, including changed tests.
+Progress goes to stderr. The work summary goes to stdout.
+The original agent report is saved to .mutator/agent.json.
+For manual runs and accept, use pnpm mutator --help.`;
 
-/** issue の差分のファイル */
-type Diff =
-  | { readonly kind: 'ready'; readonly files: readonly string[] }
+interface MutatorResult {
+  readonly exitCode: number;
+  readonly stdout: string;
+}
+
+export interface WrapperIo {
+  readonly root: string;
+  readonly git: (cwd: string, args: readonly string[]) => ReturnType<typeof runGit>;
+}
+
+export type WrapperOutcome =
+  | { readonly kind: 'help'; readonly exitCode: 0 }
+  | { readonly kind: 'notRun' | 'error'; readonly exitCode: number; readonly reason: string }
+  | {
+      readonly kind: 'result';
+      readonly exitCode: 0 | 2;
+      readonly since: string;
+      readonly report: WorkReport;
+    };
+
+type Target =
+  | { readonly kind: 'ready'; readonly since: string; readonly files: readonly string[] }
   | { readonly kind: 'notRun'; readonly reason: string };
 
-/** `--help` が表示する文。汎用チェックの説明を引き継ぎ、issue 用の前置きを足す */
-export const USAGE = `mutation-check runs mutation testing on one issue's commits.
-
-usage: mutation-check <issue ID>
-       mutation-check --accept <key> [<key> ...] --reason <text>
-       mutation-check --help
-
-  <issue ID>  the issue to check (YYMMDD_VOO_NN)
-  --accept    record a mutant no test can tell apart
-  --help      show this
-
-How the range is decided
-  The wrapper reads ## Todos and takes Commit: from each todo, plus the
-  Commit: values under ## Mutation check. The parent of the first todo commit is
-  the ref, so only this issue's commits and its recorded fixes are in scope.
-
-When it does not run
-  The wrapper explains why and changes nothing when:
-    the issue has no todo
-    todo N has no commit           the issue is not finished
-    another commit is mixed in     the range holds work from another issue
-    the working tree has changes   something other than the issue's record is changed
-
-Output
-  The same lines as the generic check. Its help (below) explains the statuses,
-  the gap kinds and the score.
-
-The check itself
-${CHECK_USAGE}`;
-
-/** 引数の誤りに添える 1 行 */
-const USAGE_LINE = 'usage: mutation-check <issue ID> | --accept <key>... --reason <text>';
-
-/** git 1 回分の出力 */
-export interface GitResult {
-  readonly status: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-/** 外から差し替える実行の受け皿 */
-export interface WrapperIo {
-  /** リポジトリのルート */
-  readonly root: string;
-  readonly git: (cwd: string, args: readonly string[]) => GitResult;
-  /** 汎用チェックの入口 */
-  readonly check: (args: readonly string[]) => Promise<CheckOutcome>;
-}
-
-/** 実行の結果 */
-export interface WrapperOutcome {
-  readonly exitCode: number;
-  readonly lines: readonly string[];
-}
-
-/**
- * issue を読み、範囲を確定してから汎用チェックを呼ぶ。
- * @param argv `process.argv.slice(2)` の形
- * @param io 実行の受け皿
- * @returns 終了コードと表示する行
- */
-export async function run(argv: readonly string[], io: WrapperIo): Promise<WrapperOutcome> {
-  if (argv.length === 1 && argv[0] === '--help') {
-    return { exitCode: 0, lines: [USAGE] };
-  }
-  if (argv[0] === '--accept') {
-    return io.check([...argv]);
-  }
-  if (argv.length !== 1) {
-    return { exitCode: 1, lines: [USAGE_LINE] };
-  }
-  const name = argv[0];
+function target(io: WrapperIo, name: string): Target {
   const place = join(io.root, ROOT);
-  let path: string | null;
-  try {
-    path = locate(place, name);
-  } catch (error) {
-    return notRun(name, messageOf(error));
-  }
-  if (path === null) {
-    return notRun(name, `no such issue: ${name}`);
-  }
-  const issueFile = relative(io.root, path);
+  const path = locate(place, name);
+  if (path === null) return { kind: 'notRun', reason: `no such issue: ${name}` };
   const body = read(place, name);
   const recorded = recordedCommits(todosOf(body));
-  if (recorded.kind === 'notRun') {
-    return notRun(name, recorded.reason);
+  if (recorded.kind === 'notRun') return recorded;
+  const range = decide(
+    io,
+    [...recorded.commits, ...mutationCommitsOf(body)],
+    relative(io.root, path),
+  );
+  if (range.kind === 'notRun') return range;
+  const diff = io.git(io.root, [
+    'diff',
+    '--name-only',
+    '-z',
+    '--no-renames',
+    `${range.since}..HEAD`,
+  ]);
+  if (diff.status !== 0) {
+    return { kind: 'notRun', reason: `git diff failed: ${oneLine(diff.stderr)}` };
   }
-  const range = decide(io, [...recorded.commits, ...mutationCommitsOf(body)], issueFile);
-  if (range.kind === 'notRun') {
-    return notRun(name, range.reason);
-  }
-  const diff = diffFiles(io, range.since);
-  if (diff.kind === 'notRun') {
-    return notRun(name, diff.reason);
-  }
-  const outcome = await io.check(['--since', range.since]);
-  if (outcome.kind === 'none') {
-    return { exitCode: outcome.exitCode, lines: [`${PREFIX} issue ${name}`, ...outcome.lines] };
-  }
-  const { actionable, reference } = classifyGaps({
-    gaps: outcome.report.gaps,
-    files: diff.files,
-    tests: diff.files.filter((file) => TEST_FILE.test(file)),
-    reasons: outcome.report.selectionReasons,
-  });
-  return {
-    exitCode: outcome.exitCode,
-    lines: [
-      `${PREFIX} issue ${name}`,
-      `${PREFIX} since ${range.since}`,
-      ...gapLines(actionable),
-      SUMMARY_DIVIDER,
-      ...summaryLines(outcome.report),
-      `${PREFIX} gaps actionable ${actionable.length}, reference ${reference.length}`,
-    ],
-  };
-}
-
-/**
- * issue の差分にあるファイルを集める。
- * @param io 実行の受け皿
- * @param since 比較起点
- * @returns ファイル、または実行しない理由
- */
-function diffFiles(io: WrapperIo, since: string): Diff {
-  const result = io.git(io.root, ['diff', '--name-only', `${since}..HEAD`]);
-  if (result.status !== 0) {
-    return { kind: 'notRun', reason: `git diff failed: ${oneLine(result.stderr)}` };
-  }
-  return { kind: 'ready', files: linesOf(result.stdout) };
+  return { ...range, files: diff.stdout.split('\0').filter(Boolean) };
 }
 
 /**
@@ -207,19 +104,6 @@ function decide(
 }
 
 /**
- * 実行しない結果を作る。
- * @param name issue の名
- * @param reason 実行しない理由
- * @returns 終了コードと表示する行
- */
-function notRun(name: string, reason: string): WrapperOutcome {
-  return {
-    exitCode: 1,
-    lines: [`${PREFIX} issue ${name}`, `${PREFIX} not run: ${reason}`],
-  };
-}
-
-/**
  * 出力を行に分ける。
  * @param text 出力
  * @returns 空でない行
@@ -248,13 +132,59 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/**
- * 例外から表示する文を取り出す。
- * @param error 投げられた値
- * @returns 表示する文
- */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+/** 品質基準未達でもレポートは有効。失敗時に前回の結果を読ませない。 */
+export async function run(argv: readonly string[], io: WrapperIo): Promise<WrapperOutcome> {
+  if (argv.length === 1 && argv[0] === '--help') return { kind: 'help', exitCode: 0 };
+  if (argv.length !== 2 || argv[0] !== '--issue' || !argv[1]) {
+    return { kind: 'notRun', exitCode: 1, reason: USAGE };
+  }
+  try {
+    const dir = join(io.root, '.mutator');
+    const file = join(dir, 'agent.json');
+    const scope = target(io, argv[1]);
+    if (scope.kind === 'notRun') return { ...scope, exitCode: 1 };
+    rmSync(file, { force: true });
+    const { exitCode, stdout } = await execute(io.root, [
+      '--since',
+      scope.since,
+      '--include-test-changes',
+      '--reporter',
+      'agent',
+    ]);
+    if (exitCode !== 0 && exitCode !== 2) {
+      return { kind: 'error', exitCode, reason: `mutator exited with ${exitCode}` };
+    }
+    const report = extractReport(stdout, scope.files);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, stdout);
+    return { kind: 'result', exitCode, since: scope.since, report };
+  } catch (error) {
+    return {
+      kind: 'error',
+      exitCode: 1,
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/** 進捗は端末へ直接流し、サイズが一定でない JSON だけを受け取る。 */
+function execute(root: string, args: readonly string[]): Promise<MutatorResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(join(root, 'node_modules', '.bin', 'mutator'), args, {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    let stdout = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stdout.on('error', reject);
+    child.on('error', reject);
+    child.on('close', (code) => {
+      resolve({ exitCode: code ?? 1, stdout });
+    });
+  });
 }
 
 const isMain =
@@ -264,10 +194,10 @@ if (isMain) {
   const outcome = await run(process.argv.slice(2), {
     root,
     git: (cwd, args) => runGit(cwd, args, process.env),
-    check: (args) => runCheck(args, createIo(root)),
   });
-  for (const line of outcome.lines) {
-    console.log(line);
-  }
+  if (outcome.kind === 'result') {
+    console.log(JSON.stringify({ since: outcome.since, ...outcome.report }));
+  } else if (outcome.kind === 'help') console.log(USAGE);
+  else console.error(`mutation-check: ${outcome.kind}: ${outcome.reason}`);
   process.exitCode = outcome.exitCode;
 }

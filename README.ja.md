@@ -47,7 +47,7 @@ English: [README.md](README.md)
   - `vitest.config.ts` - テストの設定で、製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回す。`--project` で1つを選べる。
 - mutation-check:
   - `pnpm mutator` - mutator を直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
-  - `issue/_scripts/mutation-check/index.ts` - 同じ検査を issue のコミットに対して行い、issue が対応できる gap を分けて出す。
+  - `node issue/_scripts/mutation-check/index.ts --issue <ID>` - work スキルが記録済みのコミットを対象に、変更したテストも含めて検査する。対応対象と検査結果の概要を表示し、レポート全体を `.mutator/agent.json` に保存する。
 - japanese-check: `scripts/checks/ja-check.mjs` - 禁止語の出現を数え、error と warn で報告し、`scripts/checks/ja-check.json` の `exclude` に書いたパスは検査しない。
 - localhook: `lefthook`
   - pre-commit: 変更分に書式と lint と型と抑制検査と関連テストと日本語検査を実行する。

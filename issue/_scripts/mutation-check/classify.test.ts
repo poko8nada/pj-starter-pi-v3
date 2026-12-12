@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentGap } from '../../../scripts/checks/mutation-check/index.ts';
-import { classifyGaps } from './classify.ts';
+import { classifyGaps, type AgentGap } from './classify.ts';
 
 /** 変異の 1 件。省略した項目は lib/a.ts の指摘になる */
 function aGap(parts: Partial<AgentGap> = {}): AgentGap {
   return {
     key: 'k1',
-    reason: 'notDetected',
+    gap: 'notDetected',
     file: 'lib/a.ts',
     line: 4,
-    original: 'a',
-    replacement: 'b',
     ...parts,
   };
 }
@@ -32,12 +29,12 @@ describe('classifyGaps', () => {
     expect(result.actionable).toHaveLength(1);
   });
 
-  it('(boundary) どちらの根拠も無い → 参考', () => {
+  it('(boundary) 変更したテストが別の変異を選んだ → 参考', () => {
     const result = classifyGaps({
       gaps: [aGap({ file: 'lib/z.ts' })],
-      files: ['lib/a.ts'],
-      tests: [],
-      reasons: [],
+      files: ['lib/a.test.ts'],
+      tests: ['lib/a.test.ts'],
+      reasons: [{ key: 'k2', tests: ['lib/a.test.ts#[harness] behaves'] }],
     });
     expect(result.actionable).toHaveLength(0);
     expect(result.reference).toHaveLength(1);
