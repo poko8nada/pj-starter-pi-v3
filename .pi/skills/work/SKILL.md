@@ -174,9 +174,46 @@ Notes:
 - A stopped issue leaves nothing uncommitted behind, and its commit carries only the move.
 - A change the Todo needed inside the scope is not this. It goes in `Unplanned`.
 
+## Mutation check
+
+This part runs once, after the last Todo is closed and before the pre-review confirmation.
+
+Steps:
+
+1. Read the help once, then run the wrapper with the issue ID and nothing else:
+   ```bash
+   node issue/_scripts/mutation-check/index.ts --help
+   node issue/_scripts/mutation-check/index.ts <YYMMDD_VOO_NN>
+   ```
+   - Progress goes to stderr; the result is one line per gap and a summary.
+   - It reads `## Todos`, `Commit:` and `## Mutation check`, so every Todo must be closed.
+2. Read the two classes of gap.
+   - `actionable`: the mutated file is in this issue's diff, or the reason names a test this issue added, changed or deleted.
+   - `reference`: no such basis was confirmed. **Do not accept these, and do not treat them as unrelated.**
+3. Before acting, tell the owner:
+   - the actionable gaps, grouped by file;
+   - for each, the test you will change or add, and why.
+4. Take the owner's approval. A gap the owner does not approve stays undecided.
+5. Settle the approved gaps, one of:
+   - `survived`: the tests that ran the mutant did not notice the change. Tighten the assertion of that test, or fix what it sets up. Add a case only when no existing test is about this behaviour.
+   - `no coverage`: no test reaches the code. Add a case that reaches it.
+   - no test can tell the difference: run the wrapper with `--accept <key> --reason "<why>"`, then run it again.
+   - **Never leave a test that ran the mutant untouched and put a parallel case beside it.** That keeps the weak test and hides the gap twice.
+6. One commit per round: the approved changes of that round in one commit, with `YYMMDD_VOO_NN mutation <n>: <one liner in English>`, and its hash under `Actions` - `Commit:`.
+7. Run the wrapper again, and report the result to the owner. A gap is settled only when its mutant is `killed` or `ignored`.
+8. Repeat 3-7 until no actionable gap is left undecided.
+9. Record under `## Mutation check` with the fixed fields only.
+   - `Run` is the run as it was; `Gaps` and `Actions` are this issue's handling.
+10. A low score alone does not block `in_review`. An undecided actionable gap does, except where the SPEC defers it (the introduction issue).
+
+Notes:
+
+- A gap in presentation code can still take a test: judge by what a caller can observe.
+- Do not widen `mutator.accepted.json` to silence a gap a test could close.
+
 ## Pre-review confirmation
 
-This part runs once, after the last Todo is closed and before `in_review`.
+This part runs once, after the mutation check and before `in_review`.
 
 Steps:
 
