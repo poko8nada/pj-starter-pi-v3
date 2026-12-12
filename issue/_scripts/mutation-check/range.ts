@@ -43,6 +43,18 @@ const TODO_LINE = /^(\d+)\.\s+.*\s+Commit:\s*(.+?)\s*$/;
 /** 記録がまだ無いことを表す値の始まり */
 const PLACEHOLDER = '<';
 
+/**
+ * 未コミットでも実行を止めない文書。テストが読まないので、測った状態は変わらない。
+ * `ROADMAP.md` と `DEFINITION.md` はオーナーと work の記録で、レビューまでコミットしない。
+ */
+const WORK_DOCS = new Set([
+  'ROADMAP.md',
+  'DEFINITION.md',
+  'SPEC.md',
+  'DESIGN.md',
+  'IMPLEMENTATION.md',
+]);
+
 /** 対応コミットの見出し */
 const COMMIT_HEADER = '   - Commit:';
 
@@ -153,9 +165,19 @@ export function judgeRange(input: JudgeInput): Range {
   if (input.recorded.some((short, at) => !sameCommit(history[at] ?? '', short))) {
     return { kind: 'notRun', reason: 'the recorded commits are in a different order' };
   }
-  const others = input.changes.filter((path) => path !== input.issueFile);
+  const others = input.changes.filter((path) => !isRecord(path, input.issueFile));
   if (others.length > 0) {
     return { kind: 'notRun', reason: `the working tree has changes: ${others.join(', ')}` };
   }
   return { kind: 'ready', since: input.parent };
+}
+
+/**
+ * その変更が issue の記録か返す。
+ * @param path 変更されたパス
+ * @param issueFile この issue のファイル
+ * @returns issue のファイルか、未コミットを許す文書なら true
+ */
+function isRecord(path: string, issueFile: string): boolean {
+  return path === issueFile || WORK_DOCS.has(path.split('/').pop() ?? path);
 }

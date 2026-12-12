@@ -44,6 +44,17 @@ describe('judgeRange', () => {
     });
   });
 
+  it('(happy) 進捗中の文書だけが未コミット → 実行してよい', () => {
+    const range = judgeRange({
+      recorded: ['aaaaaaa'],
+      parent: 'ppppppp',
+      history: ['aaaaaaa'],
+      changes: [ISSUE_FILE, 'ROADMAP.md', 'DEFINITION.md', 'lib/SPEC.md'],
+      issueFile: ISSUE_FILE,
+    });
+    expect(range).toEqual({ kind: 'ready', since: 'ppppppp' });
+  });
+
   it('(error) issue の記録以外に未追跡ファイルがある → 作業ツリーを理由に未実行', () => {
     const range = judgeRange({
       recorded: ['aaaaaaa'],
