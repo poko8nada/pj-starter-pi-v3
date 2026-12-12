@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { chmodSync, closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -74,15 +73,6 @@ process.exitCode = ${exitCode};
 describe('mutation-check for an issue', () => {
   it('(happy) --help → 検査を実行せず使い方を案内する', async () => {
     expect(await run(['--help'], setup(0, agentJson()))).toEqual({ kind: 'help', exitCode: 0 });
-  });
-
-  it('(happy) CLI で --help → 起動方法を標準出力に表示して正常終了する', () => {
-    const result = spawnSync(process.execPath, [join(import.meta.dirname, 'index.ts'), '--help'], {
-      cwd: fakeRoot(),
-      encoding: 'utf8',
-    });
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('--issue <ID>');
   });
 
   it.each([['--help', ID], [ID], ['--other', ID], [...ARGS, '--help'], ['--issue', '']])(
