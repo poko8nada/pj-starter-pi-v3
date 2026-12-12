@@ -74,6 +74,5 @@ function selectedByChangedTest(ids: readonly string[], tests: ReadonlySet<string
  * @returns テストのファイル
  */
 function testFile(id: string): string {
-  const at = id.indexOf('#');
-  return at === -1 ? id : id.slice(0, at);
+  return id.split('#', 1)[0];
 }

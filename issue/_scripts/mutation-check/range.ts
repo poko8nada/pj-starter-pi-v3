@@ -98,13 +98,15 @@ export function mutationCommitsOf(body: string): readonly string[] {
       inRuns = line.trim() === '### Runs';
       continue;
     }
-    if (!inRuns || !/^\s*\|\s*\d+\s*\|/.test(line)) continue;
-    const cells = line
-      .trim()
-      .split('|')
-      .map((cell) => cell.trim());
+    if (!inRuns || !line.trimStart().startsWith('|')) continue;
+    const cells = line.split('|').map((cell) => cell.trim());
+    if (cells[1] === 'Round' || /^-+$/.test(cells[1])) continue;
     const hash = cells[5];
-    if (cells.length !== 7 || (hash !== '-' && !/^[a-f0-9]{4,64}$/.test(hash))) {
+    if (
+      cells.length !== 7 ||
+      !/^\d+$/.test(cells[1]) ||
+      (hash !== '-' && !/^[a-f0-9]{4,64}$/.test(hash))
+    ) {
       throw new Error('invalid Commit in Mutation check Runs');
     }
     if (hash !== '-') commits.push(hash);
@@ -138,7 +140,7 @@ export function recordedCommits(todos: readonly Todo[]): Recorded {
  * @returns 同じコミットなら true
  */
 function sameCommit(full: string, short: string): boolean {
-  return full === short || full.startsWith(short);
+  return full.startsWith(short);
 }
 
 /**

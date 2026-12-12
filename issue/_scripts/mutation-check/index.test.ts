@@ -18,7 +18,7 @@ function agentJson(): string {
         version: 1,
         score: 0,
         counts: { Survived: 1 },
-        gaps: [{ key: 'k1', file: 'lib/a.ts', line: 4, gap: 'notDetected' }],
+        gaps: [{ key: 'k1', file: 'lib/b.ts', line: 4, gap: 'notDetected' }],
         warnings: [],
         findings: [],
         scope: 'diff',
@@ -36,12 +36,15 @@ function setup(exitCode: number, stdout: string, extraCommit = ''): WrapperIo {
   const path = `issue/10wip/${ID}.md`;
   writeFile(root, path, anIssueBody(['aaaaaaa', 'bbbbbbb'], ['ccccccc', 'ddddddd']));
   const fake = createFakeGit((_cwd, args) => {
-    const command = args[0] === 'rev-parse' ? args.join(' ') : args[0];
+    const command = args.join(' ');
     const outputs = new Map([
       ['rev-parse --verify aaaaaaa^', PARENT + '\n'],
-      ['log', [extraCommit, 'ddddddd', 'ccccccc', 'bbbbbbb', 'aaaaaaa'].join('\n')],
-      ['status', ` M ${path}\n`],
-      ['diff', 'lib/a.ts\0'],
+      [
+        `log --format=%H ${PARENT}..HEAD`,
+        [extraCommit, 'ddddddd', 'ccccccc', 'bbbbbbb', 'aaaaaaa'].join('\n'),
+      ],
+      ['status --porcelain', ` M ${path}\n`],
+      [`diff --name-only -z --no-renames ${PARENT}..HEAD`, 'lib/a.ts\0lib/b.ts\0'],
     ]);
     const output = outputs.get(command);
     if (output === undefined) throw new Error(`unexpected: ${command}`);
@@ -51,7 +54,10 @@ function setup(exitCode: number, stdout: string, extraCommit = ''): WrapperIo {
     root,
     'node_modules/.bin/mutator',
     `#!/usr/bin/env node
-require('node:fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)));
+const root = ${JSON.stringify(root)};
+const fs = require('node:fs');
+if (fs.realpathSync(process.cwd()) !== fs.realpathSync(root)) throw new Error('wrong working directory');
+fs.writeFileSync(${JSON.stringify(join(root, 'args.json'))}, JSON.stringify(process.argv.slice(2)));
 process.stderr.write('progress\\n');
 process.stdout.write(${JSON.stringify(stdout)});
 process.exitCode = ${exitCode};
@@ -62,6 +68,42 @@ process.exitCode = ${exitCode};
 }
 
 describe('mutation-check for an issue', () => {
+  it('(happy) --help → 検査を実行せず使い方を案内する', async () => {
+    expect(await run(['--help'], setup(0, agentJson()))).toEqual({ kind: 'help', exitCode: 0 });
+  });
+
+  it.each([[ID], ['--other', ID], [...ARGS, '--help'], ['--issue', '']])(
+    '(error) 不正な引数 %s → 正しい形式を示して停止する',
+    async (...args) => {
+      expect(await run(args, setup(0, agentJson()))).toMatchObject({
+        kind: 'notRun',
+        reason: expect.stringContaining('--issue <ID>'),
+      });
+    },
+  );
+
+  it('(error) 指定した issue がない → 名前を示して停止する', async () => {
+    expect(await run(['--issue', '261130_AAA_02'], setup(0, agentJson()))).toMatchObject({
+      kind: 'notRun',
+      reason: 'no such issue: 261130_AAA_02',
+    });
+  });
+
+  it.each(['rev-parse', 'log', 'status', 'diff'])(
+    '(error) git %s に失敗 → 理由を示して検査を止める',
+    async (command) => {
+      const io = setup(0, agentJson());
+      const fake = createFakeGit((cwd, args) =>
+        args[0] === command
+          ? { status: 1, stdout: '', stderr: 'fatal: repository error' }
+          : io.git(cwd, args),
+      );
+      expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
+        kind: 'notRun',
+        reason: expect.stringContaining('fatal: repository error'),
+      });
+    },
+  );
   it('(happy) 複数回の修正を含む履歴 → 最初の Todo の親を起点に変更テストも含めて検査する', async () => {
     const io = setup(0, agentJson());
     await run(ARGS, io);
@@ -93,7 +135,11 @@ describe('mutation-check for an issue', () => {
   });
 
   it('(error) 変異前のテストが失敗 → 終了コード 4 を維持する', async () => {
-    expect(await run(ARGS, setup(4, ''))).toMatchObject({ kind: 'error', exitCode: 4 });
+    expect(await run(ARGS, setup(4, ''))).toEqual({
+      kind: 'error',
+      exitCode: 4,
+      reason: 'mutator exited with 4',
+    });
   });
 
   it('(error) 前回の保存結果があり今回のレポートが壊れている → 古い結果で成功にしない', async () => {

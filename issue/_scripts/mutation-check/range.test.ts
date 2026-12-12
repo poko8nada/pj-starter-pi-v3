@@ -6,6 +6,19 @@ import { judgeRange, mutationCommitsOf, recordedCommits, todosOf } from './range
 const ISSUE_FILE = 'issue/10wip/261130_AAA_01.md';
 
 describe('recordedCommits', () => {
+  it('(empty) Todo がない → 検査を始めない', () => {
+    expect(recordedCommits([])).toEqual({ kind: 'notRun', reason: 'the issue has no todo' });
+  });
+
+  it('(error) Todos 見出しがない → 範囲を確定しない', () => {
+    expect(() => todosOf('# issue')).toThrow('the issue has no ## Todos');
+  });
+
+  it('(boundary) 次のセクションに別のコミットがある → Todo に含めない', () => {
+    const body =
+      anIssueBody(['aaaaaaa']).replace('## Todos', '## Todos  ') + '2. example Commit: bbbbbbb';
+    expect(recordedCommits(todosOf(body))).toEqual({ kind: 'ready', commits: ['aaaaaaa'] });
+  });
   it('(error) 最後の Todo にコミットの記録がない → 未完了を理由に未実行', () => {
     const recorded = recordedCommits(todosOf(anIssueBody(['aaaaaaa', 'bbbbbbb', null])));
     expect(recorded).toEqual({ kind: 'notRun', reason: 'todo 3 has no commit' });
@@ -13,13 +26,57 @@ describe('recordedCommits', () => {
 });
 
 describe('mutationCommitsOf', () => {
+  it('(empty) 他のセクションだけに Runs がある → 対応コミットはない', () => {
+    const body = anIssueBody(['aaaaaaa'], ['bbbbbbb']).replace('## Mutation check', '## Review');
+    expect(mutationCommitsOf(body)).toEqual([]);
+  });
+
+  it.each(['abc', 'g1234567', '1234567z', 'abcdef0 | extra', 'a'.repeat(65)])(
+    '(error) Commit 列が不正な値 %s → 履歴に使わない',
+    (hash) => {
+      expect(() => mutationCommitsOf(anIssueBody(['aaaaaaa'], [hash]))).toThrow('invalid Commit');
+    },
+  );
+
   it('(happy) 変更なしの回と対応文中のハッシュがある → Runs の対応コミットだけを順に返す', () => {
     const body = anIssueBody(['aaaaaaa'], ['ddddddd', '-', 'eeeeeee']);
-    expect(mutationCommitsOf(body)).toEqual(['ddddddd', 'eeeeeee']);
+    const other = '| 1 | 100% | 0 | 0 | fffffff |';
+    const sample = body
+      .replace('## Mutation check', '## Mutation check   ')
+      .replace('### Runs', other + '\n### Runs  ')
+      .replace('### Actions', '### Actions\n' + other);
+    expect(mutationCommitsOf(sample + '### Runs\n' + other)).toEqual(['ddddddd', 'eeeeeee']);
   });
 });
 
 describe('judgeRange', () => {
+  it('(error) 記録した修正が履歴にない → 欠けたコミットを示す', () => {
+    const result = judgeRange({
+      recorded: ['aaaaaaa', 'bbbbbbb'],
+      history: ['aaaaaaa'],
+      parent: 'ppppppp',
+      issueFile: ISSUE_FILE,
+      changes: [],
+    });
+    expect(result).toEqual({
+      kind: 'notRun',
+      reason: 'the recorded commit is not in the history: bbbbbbb',
+    });
+  });
+
+  it('(error) 最初の Todo 以降の修正順が記録と逆 → 実行を止める', () => {
+    const result = judgeRange({
+      recorded: ['aaaaaaa', 'bbbbbbb', 'ccccccc'],
+      history: ['bbbbbbb', 'ccccccc', 'aaaaaaa'],
+      parent: 'ppppppp',
+      issueFile: ISSUE_FILE,
+      changes: [],
+    });
+    expect(result).toEqual({
+      kind: 'notRun',
+      reason: 'the recorded commits are in a different order',
+    });
+  });
   it('(happy) 短いハッシュの記録と full の履歴 → 同じコミットとして通す', () => {
     const range = judgeRange({
       recorded: ['aaaaaaa'],
@@ -61,12 +118,12 @@ describe('judgeRange', () => {
       recorded: ['aaaaaaa'],
       parent: 'ppppppp',
       history: ['aaaaaaa'],
-      changes: [ISSUE_FILE, 'memo.txt'],
+      changes: [ISSUE_FILE, 'memo.txt', 'other.ts'],
       issueFile: ISSUE_FILE,
     });
     expect(range).toEqual({
       kind: 'notRun',
-      reason: 'the working tree has changes: memo.txt',
+      reason: 'the working tree has changes: memo.txt, other.ts',
     });
   });
 });

@@ -63,11 +63,11 @@ describe('formatName', () => {
     expect(() => formatName(DAY, CODE, sequence)).toThrow(/positive integer/);
   });
 
-  it('(error) 6 桁でない日付 → エラー', () => {
-    expect(() => formatName(SHORT_DAY, CODE, 1)).toThrow(/YYMMDD/);
+  it.each([SHORT_DAY, '2611300', 'x261130', '261130x'])('(error) 日付が %s → エラー', (date) => {
+    expect(() => formatName(date, CODE, 1)).toThrow(/YYMMDD/);
   });
 
-  it.each(['CI', 'Cim', 'CI1'])('(error) 略号が %s → エラー', (code) => {
+  it.each(['CI', 'Cim', 'CI1', 'ABCD'])('(error) 略号が %s → エラー', (code) => {
     expect(() => formatName(DAY, code, 1)).toThrow(/VOO must be three uppercase letters/);
   });
 });
