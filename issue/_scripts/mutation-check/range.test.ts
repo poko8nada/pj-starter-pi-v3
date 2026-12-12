@@ -19,6 +19,17 @@ describe('mutationCommitsOf', () => {
 });
 
 describe('judgeRange', () => {
+  it('(happy) 短いハッシュの記録と full の履歴 → 同じコミットとして通す', () => {
+    const range = judgeRange({
+      recorded: ['aaaaaaa'],
+      parent: 'ppppppp',
+      history: ['aaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'],
+      changes: [ISSUE_FILE],
+      issueFile: ISSUE_FILE,
+    });
+    expect(range).toEqual({ kind: 'ready', since: 'ppppppp' });
+  });
+
   it('(error) 履歴に別作業のコミットが混ざる → 混在を理由に未実行', () => {
     const range = judgeRange({
       recorded: ['aaaaaaa', 'bbbbbbb'],

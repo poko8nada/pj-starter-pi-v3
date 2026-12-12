@@ -122,21 +122,35 @@ export function recordedCommits(todos: readonly Todo[]): Recorded {
 }
 
 /**
+ * 同じコミットか返す。記録は短いハッシュ、履歴は full のハッシュである。
+ * @param full 履歴のハッシュ
+ * @param short 記録のハッシュ
+ * @returns 同じコミットなら true
+ */
+function sameCommit(full: string, short: string): boolean {
+  return full === short || full.startsWith(short);
+}
+
+/**
  * 記録と履歴と作業ツリーから、実行してよいか決める。
  * @param input 確かめる材料
  * @returns 比較起点、または実行しない理由
  */
 export function judgeRange(input: JudgeInput): Range {
   const history = input.history.toReversed();
-  const extra = history.find((commit) => !input.recorded.includes(commit));
+  const extra = history.find(
+    (commit) => !input.recorded.some((short) => sameCommit(commit, short)),
+  );
   if (extra !== undefined) {
     return { kind: 'notRun', reason: `the history has a commit that is not recorded: ${extra}` };
   }
-  const missing = input.recorded.find((commit) => !history.includes(commit));
+  const missing = input.recorded.find(
+    (short) => !history.some((commit) => sameCommit(commit, short)),
+  );
   if (missing !== undefined) {
     return { kind: 'notRun', reason: `the recorded commit is not in the history: ${missing}` };
   }
-  if (input.recorded.some((commit, at) => history[at] !== commit)) {
+  if (input.recorded.some((short, at) => !sameCommit(history[at] ?? '', short))) {
     return { kind: 'notRun', reason: 'the recorded commits are in a different order' };
   }
   const others = input.changes.filter((path) => path !== input.issueFile);
