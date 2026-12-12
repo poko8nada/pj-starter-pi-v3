@@ -1,8 +1,7 @@
 /** work 専用。issue の履歴を確認してから mutator を実行する。 */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { text as readStreamText } from 'node:stream/consumers';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
@@ -17,11 +16,6 @@ Checks the recorded Todo and Runs commits, including changed tests.
 Progress goes to stderr. The work summary goes to stdout.
 The original agent report is saved to .mutator/agent.json.
 For manual runs and accept, use pnpm mutator --help.`;
-
-interface MutatorResult {
-  readonly exitCode: number;
-  readonly stdout: string;
-}
 
 export interface WrapperIo {
   readonly root: string;
@@ -169,8 +163,9 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     const file = join(dir, 'agent.json');
     const scope = target(io, argv[1]);
     if (scope.kind === 'notRun') return { ...scope, exitCode: 1 };
+    mkdirSync(dir, { recursive: true });
     rmSync(file, { force: true });
-    const { exitCode, stdout } = await execute(io, [
+    const exitCode = await execute(io, file, [
       '--since',
       scope.since,
       '--include-test-changes',
@@ -178,13 +173,13 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
       'agent',
     ]);
     if (exitCode !== 0 && exitCode !== 2) {
+      rmSync(file, { force: true });
       return { kind: 'error', exitCode, reason: `mutator exited with ${exitCode}` };
     }
-    const report = extractReport(stdout, scope.changes);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, stdout);
+    const report = extractReport(readFileSync(file, 'utf8'), scope.changes);
     return { kind: 'result', exitCode, since: scope.since, report };
   } catch (error) {
+    rmSync(join(io.root, '.mutator', 'agent.json'), { force: true });
     return {
       kind: 'error',
       exitCode: 1,
@@ -193,15 +188,19 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
   }
 }
 
-/** 進捗は端末へ直接流し、サイズが一定でない JSON だけを受け取る。 */
-async function execute(io: WrapperIo, args: readonly string[]): Promise<MutatorResult> {
-  const child = spawn(join(io.root, 'node_modules', '.bin', 'mutator'), args, {
-    cwd: io.root,
-    stdio: ['ignore', 'pipe', io.progressFd],
-  });
-  if (child.stdout === null) throw new Error('mutator stdout is not piped');
-  const [stdout] = await Promise.all([readStreamText(child.stdout), once(child, 'close')]);
-  return { exitCode: child.exitCode ?? 1, stdout };
+/** mutator の標準出力は保存先へ直接書き、進捗だけを端末へ流す。 */
+async function execute(io: WrapperIo, file: string, args: readonly string[]): Promise<number> {
+  const fd = openSync(file, 'w');
+  try {
+    const child = spawn(join(io.root, 'node_modules', '.bin', 'mutator'), args, {
+      cwd: io.root,
+      stdio: ['ignore', fd, io.progressFd],
+    });
+    await once(child, 'close');
+    return child.exitCode ?? 1;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 const isMain =
