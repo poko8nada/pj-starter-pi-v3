@@ -1,42 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { classifyGaps, type AgentGap } from './classify.ts';
+import { changedLines, classifyGaps, type AgentGap } from './classify.ts';
 
-/** 変異の 1 件。省略した項目は lib/a.ts の指摘になる */
-function aGap(parts: Partial<AgentGap> = {}): AgentGap {
-  return {
-    key: 'k1',
-    gap: 'notDetected',
-    file: 'lib/a.ts',
-    line: 4,
-    ...parts,
-  };
+function gap(parts: Partial<AgentGap> = {}): AgentGap {
+  return { key: 'k1', file: 'a.ts', gap: 'notDetected', line: 4, original: 'true', ...parts };
 }
 
 describe('classifyGaps', () => {
-  it('(happy) 変異のファイルが issue の差分にある → 対応対象', () => {
-    const result = classifyGaps({ gaps: [aGap()], files: ['lib/a.ts'], tests: [], reasons: [] });
-    expect(result.actionable).toHaveLength(1);
-    expect(result.reference).toHaveLength(0);
+  it('(happy) 変更行と複数行の変異の末尾が重なる → 対応対象になる', () => {
+    const item = gap({ original: 'a &&\n b' });
+    const changes = new Map([['a.ts', changedLines('@@ -3,0 +5 @@\n+ b')]]);
+    expect(classifyGaps({ gaps: [item], changes, regressions: new Set() })).toEqual([item]);
   });
 
-  it('(happy) 変異を選んだテストが issue の差分にある → 対応対象', () => {
-    const result = classifyGaps({
-      gaps: [aGap({ file: 'lib/z.ts' })],
-      files: ['lib/a.test.ts'],
-      tests: ['lib/a.test.ts'],
-      reasons: [{ key: 'k1', tests: ['lib/a.test.ts#[harness] behaves'] }],
-    });
-    expect(result.actionable).toHaveLength(1);
+  it('(boundary) 複数の変更と削除が混在する → 変更後の行に重なる変異だけを返す', () => {
+    const patch = '@@ -2,2 +2,0 @@\n-a\n-b\n@@ -6 +4,2 @@ f\n-x\n+y\n+z\n@@ -10 +9 @@\n-a\n+b';
+    const changes = new Map([['a.ts', changedLines(patch)]]);
+    const gaps = [2, 3, 4, 5, 6, 9].map((line) => gap({ line, key: String(line) }));
+    const result = classifyGaps({ gaps, changes, regressions: new Set() });
+    expect(result.map((item) => item.line)).toEqual([4, 5, 9]);
   });
 
-  it('(boundary) 変更したテストが別の変異を選んだ → 参考', () => {
-    const result = classifyGaps({
-      gaps: [aGap({ file: 'lib/z.ts' })],
-      files: ['lib/a.test.ts'],
-      tests: ['lib/a.test.ts'],
-      reasons: [{ key: 'k2', tests: ['lib/a.test.ts#[harness] behaves'] }],
-    });
-    expect(result.actionable).toHaveLength(0);
-    expect(result.reference).toHaveLength(1);
+  it('(happy) 差分外で以前検出していた変異を見逃す → 同じキーだけが対応対象になる', () => {
+    const item = gap();
+    const gaps = [item, gap({ key: 'other' })];
+    expect(classifyGaps({ gaps, changes: new Map(), regressions: new Set(['k1']) })).toEqual([
+      item,
+    ]);
+  });
+
+  it('(happy) 差分外の重要な変異 → 比較結果がなくても対応対象になる', () => {
+    const item = gap({ critical: true });
+    expect(classifyGaps({ gaps: [item], changes: new Map(), regressions: new Set() })).toEqual([
+      item,
+    ]);
   });
 });

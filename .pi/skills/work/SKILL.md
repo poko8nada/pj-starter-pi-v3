@@ -191,7 +191,11 @@ Steps:
    - Record the score as a percentage or `n/a` for null.
 3. Check warnings for missed or skipped tests.
    - For gaps marked `childProcess`, check what the child process tests.
+   - If `comparison` is `unavailable`, tell the owner and inspect the test diff for removed tests or weaker assertions.
+     - Missing comparison data alone does not block review.
 4. Investigate each actionable gap against the implementation and its tests.
+   - Check changed lines, reported detection regressions and critical gaps.
+   - A regression compares against a previous snapshot, not necessarily the issue's starting commit.
 5. Tell the owner what to change and why, grouped by file.
 6. Take the owner's approval before acting. See the table below.
 7. Append one line per action to `Actions`, with the round, target and change or reason.

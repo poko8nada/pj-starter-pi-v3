@@ -1,5 +1,5 @@
 /** mutator の標準レポートから work が判断に使う情報を取り出す。 */
-import { classifyGaps, type AgentGap, type SelectionReason } from './classify.ts';
+import { classifyGaps, type AgentGap, type ChangedLines } from './classify.ts';
 
 interface Warning {
   readonly kind: string;
@@ -12,16 +12,18 @@ interface AgentReport {
   readonly counts: Readonly<Record<string, number>>;
   readonly gaps: readonly AgentGap[];
   readonly warnings: readonly Warning[];
-  readonly selectionReasons?: readonly SelectionReason[];
+  readonly comparison: 'available' | 'unavailable';
+  readonly findings: readonly { readonly kind: string; readonly key?: string }[];
 }
 
-export interface WorkReport extends Pick<AgentReport, 'score' | 'counts' | 'warnings'> {
+export interface WorkReport extends Pick<
+  AgentReport,
+  'score' | 'counts' | 'warnings' | 'comparison'
+> {
   readonly actionable: readonly AgentGap[];
   readonly reference: number;
   readonly childProcessTest: number;
 }
-
-const TEST_FILE = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/;
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -47,39 +49,47 @@ function validReport(value: unknown): value is AgentReport {
         typeof item.key === 'string' &&
         typeof item.file === 'string' &&
         typeof item.gap === 'string' &&
-        typeof item.line === 'number',
+        typeof item.line === 'number' &&
+        Number.isInteger(item.line) &&
+        item.line > 0 &&
+        typeof item.original === 'string' &&
+        (item.critical === undefined || typeof item.critical === 'boolean'),
     ) &&
     records(
       value.warnings,
       (item) => typeof item.kind === 'string' && typeof item.message === 'string',
     ) &&
-    (value.selectionReasons === undefined ||
-      records(
-        value.selectionReasons,
-        (item) =>
-          typeof item.key === 'string' &&
-          Array.isArray(item.tests) &&
-          item.tests.every((id: unknown) => typeof id === 'string'),
-      ))
+    (value.comparison === 'available' || value.comparison === 'unavailable') &&
+    records(
+      value.findings,
+      (item) =>
+        typeof item.kind === 'string' &&
+        (item.kind !== 'detectionRegression' || typeof item.key === 'string'),
+    )
   );
 }
 
 /** 対応対象と子プロセス以外の警告は、未知の項目も含めてそのまま渡す。 */
-export function extractReport(raw: string, files: readonly string[]): WorkReport {
+export function extractReport(
+  raw: string,
+  changes: ReadonlyMap<string, readonly ChangedLines[]>,
+): WorkReport {
   const report: unknown = JSON.parse(raw);
   if (!validReport(report)) throw new Error('invalid mutator agent report');
-  const { actionable, reference } = classifyGaps({
-    gaps: report.gaps,
-    files,
-    tests: files.filter((file) => TEST_FILE.test(file)),
-    reasons: report.selectionReasons ?? [],
-  });
+  const regressions = new Set<string>();
+  for (const finding of report.findings) {
+    if (finding.kind === 'detectionRegression' && finding.key !== undefined) {
+      regressions.add(finding.key);
+    }
+  }
+  const actionable = classifyGaps({ gaps: report.gaps, changes, regressions });
   const warnings = report.warnings.filter((warning) => warning.kind !== 'childProcessTest');
   return {
     score: report.score,
     counts: report.counts,
     actionable,
-    reference: reference.length,
+    comparison: report.comparison,
+    reference: report.gaps.length - actionable.length,
     childProcessTest: report.warnings.length - warnings.length,
     warnings,
   };

@@ -33,23 +33,39 @@ function raw(
   });
 }
 
+const changes = new Map([['src/a.ts', [{ first: 2, last: 2 }]]]);
+
 describe('extractReport', () => {
   it('(boundary) 全変異を検出 → スコアと件数をそのまま返す', () => {
     const counts = { Killed: 3, Survived: 0 };
-    expect(extractReport(raw([], [], { score: 1, counts }), [])).toMatchObject({
+    expect(extractReport(raw([], [], { score: 1, counts }), changes)).toMatchObject({
       score: 1,
       counts,
     });
   });
 
-  it('(happy) 差分にテストと実装がある → 変更したテストによる選定だけを根拠にする', () => {
-    const item = gap('src/a.ts', 'k1');
-    const selectionReasons = [
-      { key: 'k1', reason: 'changedTest', tests: ['other.test.ts#first', 'a.spec.ts#changed'] },
-      { key: 'k2', reason: 'changedTest', tests: ['helper.ts#other'] },
+  it('(happy) 変更テストが選んだだけの変異 → 比較できなくても参考に留める', () => {
+    const selectionReasons = [{ key: 'k1', reason: 'changedTest', tests: ['a.test.ts#changed'] }];
+    const input = raw([gap('src/b.ts', 'k1')], [], { selectionReasons });
+    expect(extractReport(input, changes)).toMatchObject({
+      comparison: 'unavailable',
+      actionable: [],
+      reference: 1,
+    });
+  });
+
+  it('(happy) 標準レポートが検出能力の低下を示す → 通常の見逃しと区別する', () => {
+    const item = gap('src/b.ts', 'k1');
+    const findings = [
+      { kind: 'detectionRegression', key: 'k1' },
+      { kind: 'mutationGap', key: 'k2' },
     ];
-    const input = raw([item, gap('src/b.ts', 'k2')], [], { selectionReasons });
-    expect(extractReport(input, ['a.spec.ts', 'helper.ts']).actionable).toEqual([item]);
+    const input = raw([item, gap('src/b.ts', 'k2')], [], { comparison: 'available', findings });
+    expect(extractReport(input, changes)).toMatchObject({
+      comparison: 'available',
+      actionable: [item],
+      reference: 1,
+    });
   });
 
   it.each([
@@ -67,21 +83,23 @@ describe('extractReport', () => {
     ['種類のない警告', { warnings: [{ message: 'skipped' }] }],
     ['詳細のない警告', { warnings: [{ kind: 'skippedTest' }] }],
     ['空の警告要素', { warnings: [null] }],
-    ['配列でない選定理由', { selectionReasons: {} }],
-    ['変異を特定できない選定理由', { selectionReasons: [{ tests: [] }] }],
-    ['配列でないテスト一覧', { selectionReasons: [{ key: 'k1', tests: 'a.test.ts' }] }],
-    ['壊れたテストIDの混在', { selectionReasons: [{ key: 'k1', tests: ['a.test.ts', null] }] }],
+    ['変異前のコードの欠落', { gaps: [{ ...gap('a.ts', 'k'), original: undefined }] }],
+    ['判定できない重要度', { gaps: [{ ...gap('a.ts', 'k'), critical: 'true' }] }],
+    ['不明な比較状態', { comparison: 'other' }],
+    ['変異を特定できない検出能力の低下', { findings: [{ kind: 'detectionRegression' }] }],
   ] as const)('(error) %s → 結果として扱わない', (_name, fields) => {
-    expect(() => extractReport(raw([], [], fields), [])).toThrow('invalid mutator agent report');
+    expect(() => extractReport(raw([], [], fields), changes)).toThrow(
+      'invalid mutator agent report',
+    );
   });
   it('(happy) テストの診断情報がある → 対応対象の全項目を残す', () => {
     const item = gap('src/a.ts', 'k1');
-    expect(extractReport(raw([item]), ['src/a.ts']).actionable).toEqual([item]);
+    expect(extractReport(raw([item]), changes).actionable).toEqual([item]);
   });
 
   it('(happy) 対応対象と参考が混在する → 参考の変異だけを数える', () => {
     const input = raw([gap('src/a.ts', 'k1'), gap('src/b.ts', 'k2'), gap('src/b.ts', 'k3')]);
-    expect(extractReport(input, ['src/a.ts']).reference).toBe(2);
+    expect(extractReport(input, changes).reference).toBe(2);
   });
 
   it('(happy) 警告が混在する → 子プロセスの警告だけを件数に置き換える', () => {
@@ -92,7 +110,7 @@ describe('extractReport', () => {
       message: 'child',
     };
     const skipped = { kind: 'skippedTest', file: 'b.test.ts', line: 5, message: 'skipped' };
-    const result = extractReport(raw([], [child, skipped, child]), []);
+    const result = extractReport(raw([], [child, skipped, child]), changes);
     expect(result).toMatchObject({ childProcessTest: 2, warnings: [skipped] });
   });
 });

@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import { locate, read, ROOT } from '../issue-management/index.ts';
 import { judgeRange, mutationCommitsOf, recordedCommits, todosOf } from './range.ts';
+import { changedLines, type ChangedLines } from './classify.ts';
 import { extractReport, type WorkReport } from './report.ts';
 
 const USAGE = `usage: node issue/_scripts/mutation-check/index.ts --issue <ID>
@@ -36,7 +37,11 @@ export type WrapperOutcome =
     };
 
 type Target =
-  | { readonly kind: 'ready'; readonly since: string; readonly files: readonly string[] }
+  | {
+      readonly kind: 'ready';
+      readonly since: string;
+      readonly changes: ReadonlyMap<string, readonly ChangedLines[]>;
+    }
   | { readonly kind: 'notRun'; readonly reason: string };
 
 function target(io: WrapperIo, name: string): Target {
@@ -62,7 +67,25 @@ function target(io: WrapperIo, name: string): Target {
   if (diff.status !== 0) {
     return { kind: 'notRun', reason: `git diff failed: ${oneLine(diff.stderr)}` };
   }
-  return { ...range, files: diff.stdout.split('\0').filter(Boolean) };
+  const changes = new Map<string, ChangedLines[]>();
+  for (const file of diff.stdout.split('\0').filter(Boolean)) {
+    const patch = io.git(io.root, [
+      'diff',
+      '--no-color',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-renames',
+      '-U0',
+      `${range.since}..HEAD`,
+      '--',
+      `:(literal)${file}`,
+    ]);
+    if (patch.status !== 0) {
+      return { kind: 'notRun', reason: `git diff failed: ${file}: ${oneLine(patch.stderr)}` };
+    }
+    changes.set(file, changedLines(patch.stdout));
+  }
+  return { ...range, changes };
 }
 
 /**
@@ -154,7 +177,7 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     if (exitCode !== 0 && exitCode !== 2) {
       return { kind: 'error', exitCode, reason: `mutator exited with ${exitCode}` };
     }
-    const report = extractReport(stdout, scope.files);
+    const report = extractReport(stdout, scope.changes);
     mkdirSync(dir, { recursive: true });
     writeFileSync(file, stdout);
     return { kind: 'result', exitCode, since: scope.since, report };

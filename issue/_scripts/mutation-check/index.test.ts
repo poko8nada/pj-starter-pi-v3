@@ -18,7 +18,7 @@ function agentJson(): string {
         version: 1,
         score: 0,
         counts: { Survived: 1 },
-        gaps: [{ key: 'k1', file: 'lib/b.ts', line: 4, gap: 'notDetected' }],
+        gaps: [{ key: 'k1', file: 'lib/b.ts', line: 4, original: 'true', gap: 'notDetected' }],
         warnings: [],
         findings: [],
         scope: 'diff',
@@ -37,7 +37,10 @@ function setup(exitCode: number, stdout: string, extraCommit = ''): WrapperIo {
   writeFile(root, path, anIssueBody(['aaaaaaa', 'bbbbbbb'], ['ccccccc', 'ddddddd']));
   const fake = createFakeGit((_cwd, args) => {
     const command = args.join(' ');
+    const patch = `diff --no-color --no-ext-diff --no-textconv --no-renames -U0 ${PARENT}..HEAD -- :(literal)`;
     const outputs = new Map([
+      [patch + 'lib/a.ts', '@@ -4 +5 @@\n-false\n+true\n'],
+      [patch + 'lib/b.ts', '@@ -4 +4 @@\n-false\n+true\n'],
       ['rev-parse --verify aaaaaaa^', PARENT + '\n'],
       [
         `log --format=%H ${PARENT}..HEAD`,
@@ -89,6 +92,20 @@ describe('mutation-check for an issue', () => {
     });
   });
 
+  it('(error) ファイル一覧を取得した後に変更行の取得に失敗 → 範囲不明のまま検査しない', async () => {
+    const io = setup(0, agentJson());
+    const fake = createFakeGit((cwd, args) =>
+      args.includes('-U0')
+        ? { status: 1, stdout: '', stderr: 'cannot read patch' }
+        : io.git(cwd, args),
+    );
+    expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
+      kind: 'notRun',
+      reason: expect.stringContaining('cannot read patch'),
+    });
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+  });
+
   it.each(['rev-parse', 'log', 'status', 'diff'])(
     '(error) git %s に失敗 → 理由を示して検査を止める',
     async (command) => {
@@ -130,7 +147,7 @@ describe('mutation-check for an issue', () => {
     expect(result).toMatchObject({
       kind: 'result',
       exitCode: 2,
-      report: { actionable: [{ key: 'k1' }] },
+      report: { comparison: 'unavailable', actionable: [{ key: 'k1' }] },
     });
   });
 
