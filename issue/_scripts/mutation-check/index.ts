@@ -12,15 +12,27 @@ import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import {
   createIo,
+  gapLines,
   run as runCheck,
+  SUMMARY_DIVIDER,
+  summaryLines,
   USAGE as CHECK_USAGE,
   type CheckOutcome,
 } from '../../../scripts/checks/mutation-check/index.ts';
 import { locate, read, ROOT } from '../issue-management/index.ts';
+import { classifyGaps } from './classify.ts';
 import { judgeRange, mutationCommitsOf, recordedCommits, todosOf } from './range.ts';
 
 /** 表示の接頭辞 */
 const PREFIX = 'mutation-check:';
+
+/** テストのファイルの形 */
+const TEST_FILE = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/;
+
+/** issue の差分のファイル */
+type Diff =
+  | { readonly kind: 'ready'; readonly files: readonly string[] }
+  | { readonly kind: 'notRun'; readonly reason: string };
 
 /** `--help` が表示する文。汎用チェックの説明を引き継ぎ、issue 用の前置きを足す */
 export const USAGE = `mutation-check runs mutation testing on one issue's commits.
@@ -113,8 +125,45 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
   if (range.kind === 'notRun') {
     return notRun(name, range.reason);
   }
+  const diff = diffFiles(io, range.since);
+  if (diff.kind === 'notRun') {
+    return notRun(name, diff.reason);
+  }
   const outcome = await io.check(['--since', range.since]);
-  return { exitCode: outcome.exitCode, lines: [`${PREFIX} issue ${name}`, ...outcome.lines] };
+  if (outcome.report === undefined) {
+    return { exitCode: outcome.exitCode, lines: [`${PREFIX} issue ${name}`, ...outcome.lines] };
+  }
+  const { actionable, reference } = classifyGaps({
+    gaps: outcome.report.gaps,
+    files: diff.files,
+    tests: diff.files.filter((file) => TEST_FILE.test(file)),
+    reasons: outcome.report.selectionReasons,
+  });
+  return {
+    exitCode: outcome.exitCode,
+    lines: [
+      `${PREFIX} issue ${name}`,
+      `${PREFIX} since ${range.since}`,
+      ...gapLines(actionable),
+      SUMMARY_DIVIDER,
+      ...summaryLines(outcome.report),
+      `${PREFIX} gaps actionable ${actionable.length}, reference ${reference.length}`,
+    ],
+  };
+}
+
+/**
+ * issue の差分にあるファイルを集める。
+ * @param io 実行の受け皿
+ * @param since 比較起点
+ * @returns ファイル、または実行しない理由
+ */
+function diffFiles(io: WrapperIo, since: string): Diff {
+  const result = io.git(io.root, ['diff', '--name-only', `${since}..HEAD`]);
+  if (result.status !== 0) {
+    return { kind: 'notRun', reason: `git diff failed: ${oneLine(result.stderr)}` };
+  }
+  return { kind: 'ready', files: linesOf(result.stdout) };
 }
 
 /**

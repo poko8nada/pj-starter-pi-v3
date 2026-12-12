@@ -104,7 +104,7 @@ const GAP_WIDTH = 100;
 const DIVIDER = '───────────── mutation-check ─────────────';
 
 /** 指摘と、末尾のまとめの境目 */
-const SUMMARY_DIVIDER = '───────────── summary ─────────────';
+export const SUMMARY_DIVIDER = '───────────── summary ─────────────';
 
 /** 状態の並びと、スコアに入るか */
 const STATUS_ROWS = [

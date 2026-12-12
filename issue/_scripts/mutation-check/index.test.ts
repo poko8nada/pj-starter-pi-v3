@@ -23,6 +23,9 @@ describe('mutation-check for an issue', () => {
       if (command.startsWith('status')) {
         return { status: 0, stdout: ` M issue/10wip/${id}.md\n`, stderr: '' };
       }
+      if (command.startsWith('diff')) {
+        return { status: 0, stdout: 'lib/a.ts\n', stderr: '' };
+      }
       return { status: 1, stdout: '', stderr: `unexpected: ${command}` };
     });
     const calls: (readonly string[])[] = [];
