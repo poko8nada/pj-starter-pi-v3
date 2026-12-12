@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentGap } from '../../../scripts/checks/mutation-check/result.ts';
+import type { AgentGap } from '../../../scripts/checks/mutation-check/index.ts';
 import { classifyGaps } from './classify.ts';
 
 /** 変異の 1 件。省略した項目は lib/a.ts の指摘になる */

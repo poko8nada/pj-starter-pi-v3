@@ -34,7 +34,7 @@ describe('mutation-check for an issue', () => {
       git: fake.git,
       check: async (args) => {
         calls.push(args);
-        return { exitCode: 0, lines: [] };
+        return { kind: 'none', exitCode: 0, lines: [] };
       },
     });
     expect(outcome.exitCode).toBe(0);

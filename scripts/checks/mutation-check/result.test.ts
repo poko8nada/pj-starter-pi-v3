@@ -22,16 +22,12 @@ describe('judge', () => {
 
   it('(error) 変異を加える前のテストが失敗 → 実行エラー', () => {
     const judgement = judge({ kind: 'present' }, aRun({ exitCode: 4, stderr: 'the test failed' }));
-    expect(judgement.kind).toBe('error');
+    expect(judgement).toHaveProperty('cause', 'testsFailed');
   });
 
   it('(error) mutator が未導入 → 手動セットアップを要する実行エラー', () => {
     const judgement = judge({ kind: 'missing' }, aRun());
-    expect(judgement.kind).toBe('error');
-    expect(judgement).toHaveProperty(
-      'detail',
-      expect.stringContaining('pnpm add -D @mizchi/mutator'),
-    );
+    expect(judgement).toHaveProperty('cause', 'missing');
   });
 
   it('(happy) 変異が実行された → 実行結果', () => {
@@ -58,7 +54,7 @@ describe('judge', () => {
     });
   });
 
-  it('(happy) テストの変更を根拠に選ばれた変異 → 理由がレポートに残る', () => {
+  it('(happy) テストの変更を根拠に選ばれた変異 → 選んだテストがレポートに残る', () => {
     const judgement = judge(
       { kind: 'present' },
       aRun({

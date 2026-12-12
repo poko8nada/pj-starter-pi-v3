@@ -20,6 +20,9 @@ import {
   type MutatorRun,
 } from './result.ts';
 
+// ほかの feature がこの入口から型を取れるようにする。
+export type { AgentGap, AgentReport, SelectionReason } from './result.ts';
+
 /** `--help` が表示する文 */
 export const USAGE = `mutation-check runs mutation testing on the git diff since a ref.
 
@@ -29,7 +32,7 @@ usage: mutation-check --since <ref>
 
 Commands
   --since <ref>                       run on the diff since <ref>
-  --accept <key>... --reason <text>   record undetected mutants as equivalent
+  --accept <key>... --reason <text>   record a mutant no test can tell apart
   --help                              show this
 
 Terms
@@ -68,8 +71,11 @@ Output
   notInfected       tests reach it, but never with an input it changes
   notReached        no test executes this code
 
-  score = detected / (detected + undetected), over the scored statuses only.
-  Many compile errors alone can lower it.
+  score = the scored statuses a test detected / all scored statuses:
+    killed / (killed + survived + no coverage), and
+    (killed + timeout + runtime error) / (killed + timeout + runtime error +
+    survived + no coverage) when timeout or runtime error appears.
+  compile error, ignored and pending stay out of the score.
 
 Acting on a gap
   Either strengthen the test, or accept the mutant when no test can tell the
@@ -83,7 +89,8 @@ Acting on a gap
 
 Exit codes
   0  a result, no targets in the diff, or an accepted mutant
-  1  not run: mutator is missing, failed, or printed no agent report
+  1  not run: mutator is missing, failed, printed no agent report, the
+     arguments are wrong, or an accept failed
 
 Setup
   @mizchi/mutator is a dev dependency. Targets are in mutator.config.ts, and
@@ -160,13 +167,15 @@ export interface CheckIo {
   readonly runMutator: (args: readonly string[]) => Promise<MutatorRun>;
 }
 
-/** 実行の結果 */
-export interface CheckOutcome {
-  readonly exitCode: number;
-  readonly lines: readonly string[];
-  /** 実行結果のときだけ、判定に使ったレポートを持つ */
-  readonly report?: AgentReport;
-}
+/** 実行の結果。判定が結果のときだけ、判定に使ったレポートを持つ */
+export type CheckOutcome =
+  | {
+      readonly kind: 'result';
+      readonly exitCode: number;
+      readonly lines: readonly string[];
+      readonly report: AgentReport;
+    }
+  | { readonly kind: 'none'; readonly exitCode: number; readonly lines: readonly string[] };
 
 /**
  * 引数を読み、mutator を回して判定する。
@@ -179,10 +188,14 @@ export async function run(argv: readonly string[], io: CheckIo): Promise<CheckOu
   try {
     args = parseArgs(argv);
   } catch (error) {
-    return { exitCode: 1, lines: [`mutation-check: ${messageOf(error)}`, USAGE_LINE] };
+    return {
+      kind: 'none',
+      exitCode: 1,
+      lines: [`mutation-check: ${messageOf(error)}`, USAGE_LINE],
+    };
   }
   if (args.kind === 'help') {
-    return { exitCode: 0, lines: [USAGE] };
+    return { kind: 'none', exitCode: 0, lines: [USAGE] };
   }
   if (args.kind === 'accept') {
     return accept(args.keys, args.reason, io);
@@ -194,17 +207,20 @@ export async function run(argv: readonly string[], io: CheckIo): Promise<CheckOu
   switch (judgement.kind) {
     case 'result':
       return {
+        kind: 'result',
         exitCode: 0,
         lines: resultLines(args.since, judgement.report),
         report: judgement.report,
       };
     case 'noTargets':
       return {
+        kind: 'none',
         exitCode: 0,
         lines: [sinceLine(args.since), 'mutation-check: no targets in the diff'],
       };
     case 'error':
       return {
+        kind: 'none',
         exitCode: 1,
         lines: [
           sinceLine(args.since),
@@ -228,6 +244,7 @@ async function accept(keys: readonly string[], reason: string, io: CheckIo): Pro
   const result = await io.runMutator(['accept', ...keys, '--reason', reason]);
   if (result.exitCode !== 0) {
     return {
+      kind: 'none',
       exitCode: 1,
       lines: [
         `mutation-check: error: accept failed with ${result.exitCode}`,
@@ -236,6 +253,7 @@ async function accept(keys: readonly string[], reason: string, io: CheckIo): Pro
     };
   }
   return {
+    kind: 'none',
     exitCode: 0,
     lines: [`mutation-check: accepted ${keys.length} mutant(s) in mutator.accepted.json`],
   };
@@ -261,7 +279,7 @@ function resultLines(since: string, report: AgentReport): readonly string[] {
 }
 
 /**
- * 末尾のまとめを作る。状態ごとの件数を並べ、最後にスコアを 2 行で置く。
+ * 末尾のまとめを作る。状態ごとの件数を並べ、最後にスコアを置く（算できるときは 2 行）。
  * @param report agent レポート
  * @returns 表示する行
  */
@@ -281,7 +299,7 @@ export function summaryLines(report: AgentReport): readonly string[] {
 }
 
 /**
- * スコアの 2 行を作る。数字と式を分けて出す。
+ * スコアの行を作る。数字と式を分けて出す（スコアが無いときは 1 行）。
  * @param rows まとめに並べる行
  * @returns 表示する行
  */

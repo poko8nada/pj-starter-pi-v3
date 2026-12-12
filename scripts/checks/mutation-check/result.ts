@@ -62,7 +62,12 @@ export interface MutatorRun {
 export type Judgement =
   | { readonly kind: 'result'; readonly report: AgentReport }
   | { readonly kind: 'noTargets' }
-  | { readonly kind: 'error'; readonly reason: string; readonly detail: string };
+  | {
+      readonly kind: 'error';
+      readonly cause: 'missing' | 'testsFailed' | 'failed' | 'noReport';
+      readonly reason: string;
+      readonly detail: string;
+    };
 
 /**
  * 実行を判定する。
@@ -74,6 +79,7 @@ export function judge(dependency: Dependency, run: MutatorRun): Judgement {
   if (dependency.kind === 'missing') {
     return {
       kind: 'error',
+      cause: 'missing',
       reason: 'mutator is not installed',
       detail: 'run `pnpm add -D @mizchi/mutator` at the root, then try again',
     };
@@ -81,6 +87,7 @@ export function judge(dependency: Dependency, run: MutatorRun): Judgement {
   if (run.exitCode === EXIT.testsFailed) {
     return {
       kind: 'error',
+      cause: 'testsFailed',
       reason: 'the tests fail before any mutant is added',
       detail: tail(run.stderr),
     };
@@ -88,6 +95,7 @@ export function judge(dependency: Dependency, run: MutatorRun): Judgement {
   if (run.exitCode !== EXIT.ok && run.exitCode !== EXIT.gate) {
     return {
       kind: 'error',
+      cause: 'failed',
       reason: `mutator exited with ${run.exitCode}`,
       detail: tail(run.stderr),
     };
@@ -96,6 +104,7 @@ export function judge(dependency: Dependency, run: MutatorRun): Judgement {
   if (report === null) {
     return {
       kind: 'error',
+      cause: 'noReport',
       reason: 'mutator printed no agent report',
       detail: tail(run.stderr),
     };

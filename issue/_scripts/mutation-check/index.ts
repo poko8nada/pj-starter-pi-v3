@@ -3,7 +3,8 @@
  *
  * 使い方: `node issue/_scripts/mutation-check/index.ts <issue ID>`
  *
- * issue の記録を読むだけで、ファイルは書かない。範囲を確定できなければ、理由を返して実行しない。
+ * issue の記録を読むだけで、自分ではファイルを書かない（`--accept` は mutator に記録させる）。
+ * 範囲を確定できなければ、理由を返して実行しない。
  * 比較起点の決め方は `../../scripts/checks/mutation-check/SPEC.md` が正。
  */
 
@@ -42,19 +43,20 @@ usage: mutation-check <issue ID>
        mutation-check --help
 
   <issue ID>  the issue to check (YYMMDD_VOO_NN)
-  --accept    record undetected mutants as equivalent
+  --accept    record a mutant no test can tell apart
   --help      show this
 
 How the range is decided
-  The wrapper reads ## Todos and takes Commit: from each todo. The parent of the
-  first todo commit is the ref, so only this issue's commits are in scope.
+  The wrapper reads ## Todos and takes Commit: from each todo, plus the
+  Commit: values under ## Mutation check. The parent of the first todo commit is
+  the ref, so only this issue's commits and its recorded fixes are in scope.
 
 When it does not run
   The wrapper explains why and changes nothing when:
     the issue has no todo
     todo N has no commit           the issue is not finished
     another commit is mixed in     the range holds work from another issue
-    the working tree has changes   something other than the issue file is changed
+    the working tree has changes   something other than the issue's record is changed
 
 Output
   The same lines as the generic check. Its help (below) explains the statuses,
@@ -130,7 +132,7 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     return notRun(name, diff.reason);
   }
   const outcome = await io.check(['--since', range.since]);
-  if (outcome.report === undefined) {
+  if (outcome.kind === 'none') {
     return { exitCode: outcome.exitCode, lines: [`${PREFIX} issue ${name}`, ...outcome.lines] };
   }
   const { actionable, reference } = classifyGaps({

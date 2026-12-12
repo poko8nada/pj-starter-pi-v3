@@ -200,7 +200,7 @@ Steps:
    - no test can tell the difference: run the wrapper with `--accept <key> --reason "<why>"`, then run it again.
    - **Never leave a test that ran the mutant untouched and put a parallel case beside it.** That keeps the weak test and hides the gap twice.
 6. One commit per round: the approved changes of that round in one commit, with `YYMMDD_VOO_NN mutation <n>: <one liner in English>`, and its hash under `Actions` - `Commit:`.
-7. Run the wrapper again, and report the result to the owner. A gap is settled only when its mutant is `killed` or `ignored`.
+7. Run the wrapper again, and report the result to the owner. A gap is settled only when its mutant is `killed`, `timeout`, `runtime error` or `ignored`.
 8. Repeat 3-7 until no actionable gap is left undecided.
 9. Record under `## Mutation check` with the fixed fields only.
    - `Run` is the run as it was; `Gaps` and `Actions` are this issue's handling.

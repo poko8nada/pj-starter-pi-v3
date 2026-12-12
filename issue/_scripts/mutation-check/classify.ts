@@ -7,7 +7,7 @@
  * どちらも無い gap は参考。無関係と断定せず、accept もしない。
  */
 
-import type { AgentGap, SelectionReason } from '../../../scripts/checks/mutation-check/result.ts';
+import type { AgentGap, SelectionReason } from '../../../scripts/checks/mutation-check/index.ts';
 
 /** 分類に使う材料 */
 export interface ClassifyInput {

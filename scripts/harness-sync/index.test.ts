@@ -192,6 +192,54 @@ describe('harness starter', () => {
   });
 });
 
+describe('harness setting', () => {
+  it('(happy) 実設定の一覧で pull --run → 依存と設定は写さない', () => {
+    const setting: Record<string, unknown> = JSON.parse(
+      readFileSync(join(process.cwd(), 'scripts', 'harness-sync', 'setting.json'), 'utf8'),
+    );
+    const copy = stringsOf(setting['copy']);
+    const { origin, local } = pair(copy, stringsOf(setting['push']));
+    for (const pattern of copy) {
+      writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
+    }
+    const kept = ['package.json', 'pnpm-lock.yaml', 'mutator.config.ts'];
+    for (const rel of kept) {
+      writeFile(origin, rel, `starter ${rel}\n`);
+      writeFile(local, rel, `product ${rel}\n`);
+    }
+    const out = run(['pull', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    for (const pattern of copy) {
+      expect(readFileSync(join(local, aPathFor(pattern)), 'utf8')).toBe(`from ${pattern}\n`);
+    }
+    for (const rel of kept) {
+      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
+    }
+  });
+});
+
+/** 設定の 1 項目から、文字列だけを取り出す */
+function stringsOf(value: unknown): string[] {
+  const out: string[] = [];
+  if (!Array.isArray(value)) {
+    return out;
+  }
+  for (const entry of value) {
+    if (typeof entry === 'string') {
+      out.push(entry);
+    }
+  }
+  return out;
+}
+
+/** 一覧の 1 項目から、偽ツリーに置く 1 つのパスを作る */
+function aPathFor(pattern: string): string {
+  if (pattern.includes('*')) {
+    return pattern.replaceAll('*', 'x');
+  }
+  return /\.[a-z]+$/.test(pattern) ? pattern : `${pattern}/a.ts`;
+}
+
 describe('harness apply (--run)', () => {
   it('(happy) pull --run → 写す', () => {
     const rels = ['.pi/a.ts', '.pi/extra.ts'];
