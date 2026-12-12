@@ -34,6 +34,7 @@
 - lint-check: エージェントが、リンターの指摘を受け取れる
 - type-check: エージェントが、型に対する指摘を受け取れる
 - test-run: エージェントが、壊れた振る舞いの指摘を受け取れる
+- mutation-check: オーナーまたはエージェントが、既存テストで検出できない実装の変化を確認できる
 - japanese-check: エージェントが、日本語の語に対する指摘を受け取れる
 - suppression-check: エージェントが、リンターと型チェックを抑制するコメントの指摘を受け取れる
 
@@ -66,16 +67,17 @@
 
 ## Stack
 
-| group  | role            | thing                             |
-| ------ | --------------- | --------------------------------- |
-| Ground | Language        | TypeScript                        |
-| Ground | Runtime         | Node                              |
-| Ground | Package manager | pnpm                              |
-| Ground | Deploy          | なし                              |
-| Checks | Typechecker     | tsc                               |
-| Checks | Test runner     | vitest                            |
-| Checks | Linter          | oxlint                            |
-| Checks | Formatter       | oxfmt                             |
-| Checks | Git hooks       | lefthook                          |
-| Agent  | Host            | `@earendil-works/pi-coding-agent` |
-| Agent  | Schema          | typebox                           |
+| group  | role                 | thing                             |
+| ------ | -------------------- | --------------------------------- |
+| Ground | Language             | TypeScript                        |
+| Ground | Runtime              | Node                              |
+| Ground | Package manager      | pnpm                              |
+| Ground | Deploy               | なし                              |
+| Checks | Typechecker          | tsc                               |
+| Checks | Test runner          | vitest                            |
+| Checks | Mutation test runner | @mizchi/mutator                   |
+| Checks | Linter               | oxlint                            |
+| Checks | Formatter            | oxfmt                             |
+| Checks | Git hooks            | lefthook                          |
+| Agent  | Host                 | `@earendil-works/pi-coding-agent` |
+| Agent  | Schema               | typebox                           |
