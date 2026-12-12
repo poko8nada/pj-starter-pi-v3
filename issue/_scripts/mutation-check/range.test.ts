@@ -39,12 +39,17 @@ describe('mutationCommitsOf', () => {
     },
   );
 
-  it.each(['abc', 'g1234567', '1234567z', 'abcdef0 | extra', 'a'.repeat(65)])(
-    '(error) Commit 列が不正な値 %s → 履歴に使わない',
-    (hash) => {
-      expect(() => mutationCommitsOf(anIssueBody(['aaaaaaa'], [hash]))).toThrow('invalid Commit');
-    },
-  );
+  it.each([
+    'abc',
+    'g1234567',
+    '1234567z',
+    'abcdef0 | extra',
+    'a'.repeat(65),
+    'ddddddd,',
+    'ddddddd,,eeeeeee',
+  ])('(error) Commit 列が不正な値 %s → 履歴に使わない', (hash) => {
+    expect(() => mutationCommitsOf(anIssueBody(['aaaaaaa'], [hash]))).toThrow('invalid Commit');
+  });
 
   it('(happy) 変更なしの回と対応文中のハッシュがある → Runs の対応コミットだけを順に返す', () => {
     const body = anIssueBody(['aaaaaaa'], ['ddddddd', '-', 'eeeeeee']);
@@ -53,9 +58,14 @@ describe('mutationCommitsOf', () => {
       .replace('## Mutation check', '## Mutation check   ')
       .replace('| 3 | 80%', '  | 10 | 80%')
       .replace('| ddddddd |\n', '| ddddddd |   \n')
+      .replace('| eeeeeee |', '| eeeeeee, fffffff |')
       .replace('### Runs', other + '\n### Runs  ')
       .replace('### Actions', '### Actions\n' + other);
-    expect(mutationCommitsOf(sample + '### Runs\n' + other)).toEqual(['ddddddd', 'eeeeeee']);
+    expect(mutationCommitsOf(sample + '### Runs\n' + other)).toEqual([
+      'ddddddd',
+      'eeeeeee',
+      'fffffff',
+    ]);
   });
 });
 

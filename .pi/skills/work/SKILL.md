@@ -207,7 +207,7 @@ Steps:
    EOF
    ```
    - If only the issue record changed, leave `-` in the Commit cell and skip the commit.
-   - Otherwise, record the short hash in that cell **before rerunning step 1**.
+   - Otherwise, append the short hash to that cell, separated by `,` when the round has more than one, **before rerunning step 1**.
 9. After each commit, repeat from step 1 and report the outcome.
 10. Finish only when no actionable gaps remain except approved deferrals.
 

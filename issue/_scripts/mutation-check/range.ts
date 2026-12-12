@@ -102,14 +102,15 @@ export function mutationCommitsOf(body: string): readonly string[] {
     const cells = line.split('|').map((cell) => cell.trim());
     if (cells[1] === 'Round' || /^-+$/.test(cells[1])) continue;
     const hash = cells[5];
+    const hashes = hash === '-' ? [] : hash.split(',').map((value) => value.trim());
     if (
       cells.length !== 7 ||
       !/^\d+$/.test(cells[1]) ||
-      (hash !== '-' && !/^[a-f0-9]{4,64}$/.test(hash))
+      !hashes.every((value) => /^[a-f0-9]{4,64}$/.test(value))
     ) {
       throw new Error('invalid Commit in Mutation check Runs');
     }
-    if (hash !== '-') commits.push(hash);
+    commits.push(...hashes);
   }
   return commits;
 }
