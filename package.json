@@ -10,6 +10,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:related": "vitest related --run",
+    "mutator": "mutator",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",

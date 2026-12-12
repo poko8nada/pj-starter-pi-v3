@@ -46,7 +46,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 - test:
   - `vitest.config.ts` - Test config with three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one.
 - mutation-check:
-  - `scripts/checks/mutation-check/index.ts` - Runs mutation testing on the diff since a ref and reports the changes no test notices: `--since <ref>`.
+  - `pnpm mutator` - Runs mutator directly. See `pnpm mutator --help` for commands and options.
   - `issue/_scripts/mutation-check/index.ts` - Runs the same check on one issue's commits and separates the gaps the issue can act on.
 - japanese-check: `scripts/checks/ja-check.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check.json`.
 - localhook: `lefthook`
@@ -71,9 +71,9 @@ Requires Node 24 or later and pnpm; the repository is a pnpm workspace where the
 1. Run `pnpm install` to fetch the dependencies of both packages.
 2. Run `pnpm product:ready` once to make the clone yours.
 3. Start `pi` from the repository root.
-4. To see what the tests miss, run mutation testing on a diff: `node scripts/checks/mutation-check/index.ts --since HEAD`.
-   - A gap means no test notices that mutant: add a test, or accept it as equivalent with `--accept <key> --reason "<why>"`.
-   - A new product gets `@mizchi/mutator` from `pnpm install`; an existing product adds that dependency and `mutator.config.ts` itself after `harness-sync`.
+4. Run `pnpm mutator --since HEAD --include-test-changes` to check the diff against HEAD and the code affected by changed tests.
+   - If a test misses a mutant, first try to strengthen the test. Only if the mutant preserves the original behavior, record it with `pnpm mutator accept <key> --reason "<why>"`.
+   - New products get `@mizchi/mutator` through `pnpm install`. In an existing product, add it as a dev dependency and provide `mutator.config.ts` after `harness-sync`. Use `pnpm exec mutator` instead of `pnpm mutator` if the script is missing.
 
 ## License
 
