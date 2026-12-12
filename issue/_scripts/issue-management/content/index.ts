@@ -264,6 +264,37 @@ function confirmationViewpoints(verification: string, finding: string): readonly
   ];
 }
 
+/** `--set wip` が通常 issue に差し込む、ミューテーションテストの記録欄。 */
+const MUTATION_CHECK = [
+  '## Mutation check',
+  '',
+  '1. Range:',
+  '   - Result: <ran|not-run>',
+  '   - Since: <ref|なし>',
+  '   - Reason: <not-run の理由|なし>',
+  '2. Run:',
+  '   - Mutants: <n>',
+  '   - Statuses: <killed=n, survived=n, no coverage=n, compile error=n, ignored=n|なし>',
+  '   - Score: <n.n% = a / (a + b + c)|n/a|なし>',
+  '   - Reason: <error または no-targets の理由|なし>',
+  '3. Gaps:',
+  '   - Actionable: <n>',
+  '   - Reference: <n>',
+  '4. Actions:',
+  '   - Commit:',
+  '     - <hash>',
+  '     - ...',
+  '   - Test:',
+  '     - <path> — <test name>',
+  '     - ...',
+  '   - Accept:',
+  '     - <key> — <reason>',
+  '     - ...',
+  '   - Undecided:',
+  '     - <n> gap(s) — <理由>',
+  '     - ...',
+].join('\n');
+
 /** `--set wip` が通常 issue に差し込む、レビュー前の確認欄。 */
 const PRE_REVIEW = [
   '## Pre-review Confirmation',
@@ -286,8 +317,8 @@ export function addWip(body: string): string {
   const tree = filesTree(affectedPaths(body));
   const todos = TODOS.map((index) => todoShape(index)).join('\n');
   const work = ['## Files', '', '```text', tree, '```', '', '## Todos', '', todos];
-  // 確認欄は通常 issue だけが持つ。upgrade 専用 issue は独自の完了判断を保つ。
-  const parts = isUpgradeIssue(body) ? work : work.concat('', PRE_REVIEW);
+  // 確認欄と記録欄は通常 issue だけが持つ。upgrade 専用 issue は独自の完了判断を保つ。
+  const parts = isUpgradeIssue(body) ? work : work.concat('', MUTATION_CHECK, '', PRE_REVIEW);
   return afterTitle(body, parts.join('\n'));
 }
 
