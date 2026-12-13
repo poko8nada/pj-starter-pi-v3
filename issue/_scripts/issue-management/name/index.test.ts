@@ -102,12 +102,15 @@ describe('parseFileName', () => {
     expect(parseFileName(`${DAY}_${CODE}_${Number.MAX_SAFE_INTEGER + 1}.md`)).toBeNull();
   });
 
+  it('(error) 拡張子だけが .md と同じ長さの別形式 → issue として扱わない', () => {
+    expect(parseFileName(`${DAY}_${CODE}_01.ts`)).toBeNull();
+  });
+
   it.each([
     `${DAY}_01.md`,
     `${DAY}_CI_01.md`,
     `${DAY}_Cim_01.md`,
-    `${DAY}_${CODE}_01.markdown`,
-    `${DAY}_${CODE}_1.md`,
+    `${DAY}_1.md`,
     `${DAY}_${CODE}_00.md`,
     `${DAY}_${CODE}_007.md`,
   ])('(error) 形式外のファイル名 %s → null', (file) => {
@@ -129,8 +132,13 @@ describe('assignNames', () => {
     );
   });
 
-  it('(boundary) 同じ接頭辞に欠番がある → 継続時は最大の次から振る', () => {
-    const files = [aFileName(DAY, 1), aFileName(DAY, 7), aFileName(DAY, 20, 'FPA')];
+  it('(boundary) 最大番号が途中にある → 継続時は同じ接頭辞の最大番号の次から採番する', () => {
+    const files = [
+      aFileName(DAY, 1),
+      aFileName(DAY, 7),
+      aFileName(DAY, 3),
+      aFileName(DAY, 20, 'FPA'),
+    ];
     expect(assignNames(group, files, 2, 'continue')).toEqual([
       `${DAY}_${CODE}_08`,
       `${DAY}_${CODE}_09`,
