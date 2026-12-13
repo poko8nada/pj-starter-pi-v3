@@ -98,7 +98,7 @@ function aPort(): {
   readonly port: PiPort;
   readonly starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[];
   readonly shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[];
-  readonly tools: unknown[];
+  readonly tools: readonly unknown[];
 } {
   const starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[] = [];
   const shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[] = [];

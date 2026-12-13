@@ -4,6 +4,7 @@ import { createFakeGit } from '../../../../test/fake-git.fixture.ts';
 import { tempDir } from '../../../../test/temp-dir.ts';
 import { aRole } from '../assistant.fixture.ts';
 import { placeFor, worktreePath } from './place.ts';
+import type { GitOutput } from './worktree.ts';
 import {
   prepare,
   type InstallResult,
@@ -28,11 +29,7 @@ function anInput(overrides: Partial<PreparationInput> = {}): PreparationInput {
 /** 呼ばれた命令を覚える偽の git。失敗させたいときは結果を渡す */
 function aGit(
   calls: string[][] = [],
-  result: { readonly status: number; readonly stdout: string; readonly stderr: string } = {
-    status: 0,
-    stdout: '',
-    stderr: '',
-  },
+  result: GitOutput = { status: 0, stdout: '', stderr: '' },
 ): ReturnType<typeof createFakeGit> {
   return createFakeGit((_cwd, args) => {
     calls.push([...args]);
