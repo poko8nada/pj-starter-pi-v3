@@ -16,8 +16,12 @@ describe('prepareRecord', () => {
     expect(() => prepareRecord(body, false)).toThrow();
   });
 
-  it('(error) 初回検査の前 → Verify に進めない', () => {
-    expect(() => prepareRecord(anIssueBody(['bbbbbbb']), true)).toThrow();
+  it('(error) 初回検査の結果行だけがない → 再検査を拒否する', () => {
+    const body = checked()
+      .replace('- Commit: -', '- Commit: ccccccc\n- Fixed: k1 入力を改善')
+      .replace('| n/a | 0 | 2 |\n', '');
+
+    expect(() => prepareRecord(body, true)).toThrow();
   });
 
   it.each(['-', 'ccccccc, ddddddd', 'ccccccc\n- Commit: ddddddd'])(
