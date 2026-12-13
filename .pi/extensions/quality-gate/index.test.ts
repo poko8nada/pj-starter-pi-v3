@@ -293,3 +293,53 @@ describe('早期検査の配線', () => {
     }
   });
 });
+
+describe('修正依頼の上限と中断', () => {
+  it('(boundary) 編集と検査失敗が続く → 修正依頼は 3 回で止まり、ユーザー入力で再開する', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
+
+    // 検査対象を編集して、作業を 1 回終える
+    const work = async (): Promise<void> => {
+      setup.wiring.onToolResult(
+        { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+        setup.ctx,
+      );
+      await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    };
+
+    await work();
+    setup.wiring.onInput('extension');
+    await work();
+    setup.wiring.onInput('extension');
+    await work();
+    // 上限に達した後は、拡張からの入力では再開しない
+    setup.wiring.onInput('extension');
+    await work();
+    // ユーザーが新しく入力すると、また 1 回目から動く
+    setup.wiring.onInput('interactive');
+    await work();
+
+    expect(setup.sent.map((followUp) => followUp.attempt)).toEqual([1, 2, 3, 1]);
+  });
+
+  it('(error) 編集後にユーザーが中断 → 最終検査の処理を開始しない', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+
+    await setup.wiring.onAgentEnd(agentEnd('aborted'), setup.ctx);
+
+    expect(setup.scripts()).toEqual([]);
+    expect(setup.sent).toEqual([]);
+  });
+});

@@ -36,6 +36,13 @@ interface ExecCall {
   readonly args: readonly string[];
 }
 
+/** `sendMessage` で送った修正依頼である。 */
+interface SentFollowUp {
+  readonly content: string;
+  /** 修正依頼の試行番号。詳細から読む。なければ undefined */
+  readonly attempt: number | undefined;
+}
+
 export interface WiringSetup {
   readonly wiring: GateWiring;
   readonly ctx: GateCtx;
@@ -53,8 +60,8 @@ export interface WiringSetup {
   /** pnpm で実行したスクリプトの名前を呼んだ順に返す。 */
   readonly scripts: () => string[];
   readonly notified: { readonly message: string; readonly type: string | undefined }[];
-  /** `sendMessage` で送った本文である。 */
-  readonly sent: readonly string[];
+  /** `sendMessage` で送った修正依頼である。 */
+  readonly sent: readonly SentFollowUp[];
 }
 
 /** `exec` の戻り値を作る。 */
@@ -66,7 +73,7 @@ export function wiringSetup(): WiringSetup {
   const dir = tempDir();
   const calls: ExecCall[] = [];
   const notified: { message: string; type: string | undefined }[] = [];
-  const sent: string[] = [];
+  const sent: SentFollowUp[] = [];
   const overrides = new Map<string, ScriptResult>();
   let status = '';
   let gitBroken = false;
@@ -92,7 +99,7 @@ export function wiringSetup(): WiringSetup {
     },
     sendMessage: (message) => {
       if (typeof message.content === 'string') {
-        sent.push(message.content);
+        sent.push({ content: message.content, attempt: attemptOf(message.details) });
       }
     },
   };
@@ -134,12 +141,20 @@ export function wiringSetup(): WiringSetup {
   };
 }
 
+/** 修正依頼の試行番号。詳細から読む。詳細がなければ undefined */
+function attemptOf(details: unknown): number | undefined {
+  if (typeof details !== 'object' || details === null || !('attempt' in details)) {
+    return undefined;
+  }
+  return typeof details.attempt === 'number' ? details.attempt : undefined;
+}
+
 /** 完了したターンの `turn_end` である。 */
 export function turnEnd(entries: readonly SessionBoundaryDraft[] = []): TurnEndInput {
   return { outcome: 'completed', entries };
 }
 
-/** モデルが普通に終えた `agent_end` である。 */
-export function agentEnd(): AgentEndInput {
-  return { messages: [{ role: 'assistant', stopReason: 'stop' }] };
+/** モデルが終えた `agent_end` である。中断は `aborted` を渡す */
+export function agentEnd(stopReason = 'stop'): AgentEndInput {
+  return { messages: [{ role: 'assistant', stopReason }] };
 }
