@@ -40,19 +40,15 @@ function ctxOf(overrides: Partial<SummaryCtx>): SummaryCtx {
 }
 
 describe('createSummaryPorts の窓口', () => {
-  it('(happy) compactFn が結果を返す → その結果を返す', async () => {
+  it('(boundary) 認証ヘッダに null が混ざる → 有効なヘッダで取得した要約がそのまま届く', async () => {
     const expected = resultOf();
-    const ports = createSummaryPorts(ctxOf({ compactFn: async () => expected }));
-    await expect(
-      ports.compact({ preparation: preparedCompaction(), signal: signalOf() }),
-    ).resolves.toEqual(expected);
-  });
-
-  it('(boundary) ヘッダに null を含む → null を落として compactFn に渡す', async () => {
-    const captured: (readonly unknown[])[] = [];
+    // null を落とした keep だけを受け取ったときに限り、既知の要約結果を返す
     const compactFn: SummaryCtx['compactFn'] = async (...args) => {
-      captured.push(args);
-      return resultOf();
+      const headers = args[3];
+      if (headers?.['keep'] !== 'yes' || 'drop' in (headers ?? {})) {
+        throw new Error('the summary must receive the keep header only');
+      }
+      return expected;
     };
     const ports = createSummaryPorts(
       ctxOf({
@@ -60,9 +56,13 @@ describe('createSummaryPorts の窓口', () => {
         compactFn,
       }),
     );
-    await ports.compact({ preparation: preparedCompaction(), signal: signalOf() });
-    // compact() の 4 番目の引数がヘッダである
-    expect(captured[0]?.[3]).toEqual({ keep: 'yes' });
+
+    const result = await ports.compact({
+      preparation: preparedCompaction(),
+      signal: signalOf(),
+    });
+
+    expect(result).toEqual(expected);
   });
 
   it('(error) 認証が失敗する → 例外を投げる', async () => {
