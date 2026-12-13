@@ -42,7 +42,7 @@ function ctxOf(overrides: Partial<SummaryCtx>): SummaryCtx {
 describe('createSummaryPorts の窓口', () => {
   it('(boundary) 認証ヘッダに null が混ざる → 有効なヘッダで取得した要約がそのまま届く', async () => {
     const expected = resultOf();
-    // null を落とした keep だけを受け取ったときに限り、既知の要約結果を返す
+    // keep: yes が残り drop が消えたヘッダを受け取ったときに限り、既知の要約結果を返す
     const compactFn: SummaryCtx['compactFn'] = async (...args) => {
       const headers = args[3];
       if (headers?.['keep'] !== 'yes' || 'drop' in (headers ?? {})) {

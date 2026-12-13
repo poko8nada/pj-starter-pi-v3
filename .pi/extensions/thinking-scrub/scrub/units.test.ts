@@ -3,10 +3,24 @@ import { cycleText, unitSentence } from '../scrub.fixture.ts';
 import { defaultSettings } from '../settings/schema.ts';
 import { detectUnitRuns, splitUnits } from './units.ts';
 
-// 繰り返しの文はファクトリで組み立てる。各ケースで直接書かない。
+// 繰り返す文はファクトリで組み立てる。行そのものを繰り返す例も、要る長さからファクトリで作る。
 
 const tuning = defaultSettings();
 const baseSentence = tuning.sentence;
+
+/** 表や差分の 1 行に要る文字数である。`minCycles` 行で `minRunChars` に届く長さ */
+const rowChars = Math.ceil(baseSentence.minRunChars / baseSentence.minCycles);
+
+/** 表の行を、通常文なら反復と判定される長さで作る */
+function tableRow(length: number): string {
+  const cell = 'cell | ';
+  return `| ${cell.repeat(Math.ceil(length / cell.length))}`;
+}
+
+/** 差分の行を、通常文なら反復と判定される長さで作る */
+function diffRow(length: number): string {
+  return `diff --git a/file b/file ${'x'.repeat(length)}`;
+}
 
 /** 同じ文を 3 つ並べた長い 1 文である。 */
 function longUnitSentence(index: number): string {
@@ -124,16 +138,18 @@ describe('周期の検出', () => {
   });
 
   it('(boundary) 表の同じ行が繰り返される → 文の反復として検出しない', () => {
-    const row = `| ${'cell | '.repeat(20)}`;
-    expect(row.length * baseSentence.minCycles).toBeGreaterThanOrEqual(baseSentence.minRunChars);
-    const units = splitUnits([row, row, row].join('\n'));
+    const row = tableRow(rowChars);
+    const rows = Array.from({ length: baseSentence.minCycles }, () => row);
+    expect(row.length * rows.length).toBeGreaterThanOrEqual(baseSentence.minRunChars);
+    const units = splitUnits(rows.join('\n'));
     expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
   });
 
   it('(boundary) 差分の同じ行が繰り返される → 文の反復として検出しない', () => {
-    const row = `diff --git a/file b/file ${'x'.repeat(140)}`;
-    expect(row.length * baseSentence.minCycles).toBeGreaterThanOrEqual(baseSentence.minRunChars);
-    const units = splitUnits([row, row, row].join('\n'));
+    const row = diffRow(rowChars);
+    const rows = Array.from({ length: baseSentence.minCycles }, () => row);
+    expect(row.length * rows.length).toBeGreaterThanOrEqual(baseSentence.minRunChars);
+    const units = splitUnits(rows.join('\n'));
     expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
   });
 
