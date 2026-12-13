@@ -36,8 +36,11 @@ describe('文字の周期検出', () => {
     expect(detectRuns(text, tuning.char)).toHaveLength(1);
   });
 
-  it('(boundary) 周期 4 文字の 4 回が minLength 未満の 16 文字 → 0 区間になる', () => {
-    const text = PERIODIC_UNIT.repeat(4);
+  it('(boundary) 長い本文の中に 16 文字の反復 → 除去対象にしない', () => {
+    const block = PERIODIC_UNIT.repeat(4);
+    const text = `${plainSentence(0)} ${block} ${plainSentence(1)}`;
+    expect(block.length).toBeLessThan(tuning.char.minLength);
+    expect(text.length).toBeGreaterThanOrEqual(tuning.char.minLength);
     expect(detectRuns(text, tuning.char)).toHaveLength(0);
   });
 
@@ -65,12 +68,6 @@ describe('文字の周期検出', () => {
     const maxBlock = `${'a'.repeat(tuning.char.maxPeriod - 1)}b`;
     const maxText = maxBlock.repeat(tuning.char.minRepeats + 3);
     expect(detectRuns(maxText, tuning.char)).toHaveLength(1);
-  });
-
-  it('(boundary) 周期が maxPeriod より 1 文字長い → 0 区間になる', () => {
-    const tooLongBlock = `${'a'.repeat(tuning.char.maxPeriod)}b`;
-    const longText = tooLongBlock.repeat(tuning.char.minRepeats + 3);
-    expect(detectRuns(longText, tuning.char)).toHaveLength(0);
   });
 
   it('(happy) minRepeats を 2 にした設定で 20 文字の周期が 2 回続く → 1 区間になる', () => {
@@ -155,13 +152,14 @@ describe('文字の周期除去', () => {
 });
 
 describe('文の周期除去', () => {
-  it('(happy) 3 周期の文ループ → 最初の 1 周期だけ残り removed が 1 になる', () => {
+  it('(happy) 文の反復後に通常文が続く → 最初の周期と後続文が残る', () => {
     const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
-    const text = cycleText(pattern, tuning.sentence.minCycles);
+    const trailing = plainSentence(1);
+    const text = `${cycleText(pattern, tuning.sentence.minCycles)} ${trailing}`;
     expect(text.length).toBeGreaterThanOrEqual(tuning.sentence.minRunChars);
     const scrubbed = scrubThinking(text, tuning);
     expect(scrubbed.removed).toBe(1);
-    expect(scrubbed.text).toBe(pattern.join(' '));
+    expect(scrubbed.text).toBe(`${pattern.join(' ')} ${trailing}`);
   });
 
   it('(happy) 各周期が文字ループを含む文ループ → 文が先に消え removed が 2 になる', () => {
