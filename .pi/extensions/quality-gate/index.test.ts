@@ -144,18 +144,20 @@ describe('fingerprint', () => {
 });
 
 describe('早期検査の配線', () => {
-  it('(happy) 同じ応答の複数のツールが別々のファイルを変える → lint と型チェックは各 1 回で両方を渡す', async () => {
+  it('(happy) Git 差分とツールの編集記録が異なる → 早期検査に両方の対象が届く', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
     const a = setup.file('a.ts');
     const b = setup.file('b.ts');
-    setup.setStatus(['a.ts', 'b.ts']);
+    const c = setup.file('c.ts');
+    // a は Git の差分だけに、b と c は編集と書き込みの記録だけに現れる
+    setup.setStatus(['a.ts']);
     setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      { toolName: 'edit', isError: false, input: { path: 'b.ts' } },
       setup.ctx,
     );
     setup.wiring.onToolResult(
-      { toolName: 'write', isError: false, input: { path: 'b.ts' } },
+      { toolName: 'write', isError: false, input: { path: 'c.ts' } },
       setup.ctx,
     );
 
@@ -167,10 +169,10 @@ describe('早期検査の配線', () => {
     );
     expect(lint).toHaveLength(1);
     expect(typecheck).toHaveLength(1);
-    expect(lint[0]?.args).toContain(a);
-    expect(lint[0]?.args).toContain(b);
-    expect(typecheck[0]?.args).toContain(a);
-    expect(typecheck[0]?.args).toContain(b);
+    for (const path of [a, b, c]) {
+      expect(lint[0]?.args).toContain(path);
+      expect(typecheck[0]?.args).toContain(path);
+    }
   });
 
   it('(error) 早期検査が違反を返す → 追加の起動要求ではなく、次の呼び出しに渡す entries で返す', async () => {
@@ -259,10 +261,10 @@ describe('早期検査の配線', () => {
     expect(afterSettle[0]?.message).toContain('The final check and the commit hook still run.');
   });
 
-  it('(happy) 早期検査を通ったファイル → 最終検査は自動修正から検証までの順で実行する', async () => {
+  it('(happy) 早期検査後のコミットで差分が消える → 編集したファイルが最終検査に渡る', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.ts');
+    const a = setup.file('a.ts');
     setup.setStatus(['a.ts']);
     setup.wiring.onToolResult(
       { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
@@ -270,6 +272,9 @@ describe('早期検査の配線', () => {
     );
     await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
 
+    // 途中のコミットで Git の差分からは消える。ファイルは残っている
+    const afterTurn = setup.calls.length;
+    setup.setStatus([]);
     await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
 
     expect(setup.scripts()).toEqual([
@@ -281,5 +286,10 @@ describe('早期検査の配線', () => {
       'suppression-check',
       'typecheck:staged',
     ]);
+    const finals = setup.calls.slice(afterTurn).filter((call) => call.command === 'pnpm');
+    expect(finals).toHaveLength(5);
+    for (const call of finals) {
+      expect(call.args).toContain(a);
+    }
   });
 });
