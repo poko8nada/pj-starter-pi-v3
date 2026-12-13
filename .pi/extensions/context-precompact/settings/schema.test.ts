@@ -33,4 +33,8 @@ describe('parseSettings の解析', () => {
   it('(error) 知らないキーを書く → broken になる', () => {
     expect(parseSettings(JSON.stringify(documentOf({ unknown: 1 }))).kind).toBe('broken');
   });
+
+  it('(error) 比率を百分率の数値で指定 → 範囲外の設定を拒否する', () => {
+    expect(parseSettings(JSON.stringify(documentOf({ thresholdRatio: 80 }))).kind).toBe('broken');
+  });
 });
