@@ -159,7 +159,7 @@ describe('buildEarlyMessage', () => {
     expect(buildEarlyMessage(early)).toBeUndefined();
   });
 
-  it('(error) 早期検査に違反がある → 違反した検査の名前を 1 行目に出す', () => {
+  it('(error) 早期検査で lint だけが違反 → このターンの違反として通知する', () => {
     const early = earlyReport({
       outcomes: [
         outcome({ label: 'lint', status: 'violated', output: 'boom' }),
@@ -170,11 +170,6 @@ describe('buildEarlyMessage', () => {
     const text = buildEarlyMessage(early) ?? '';
 
     expect(firstLine(text)).toContain('lint');
-  });
-
-  it('(happy) 早期検査の違反 → 検査した範囲をこのターンとして書く', () => {
-    const text = buildEarlyMessage(earlyReport()) ?? '';
-
     expect(text).toContain('Files touched in this turn:');
   });
 });

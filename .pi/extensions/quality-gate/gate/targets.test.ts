@@ -172,10 +172,11 @@ describe('turnTargets', () => {
 });
 
 const ts = 'a.ts';
-const md = 'b.md';
-const json = 'c.json';
-const png = 'd.png';
-const paths = [ts, md, json, png];
+const upperTs = 'b.TS';
+const md = 'c.md';
+const json = 'd.json';
+const png = 'e.png';
+const paths = [ts, upperTs, md, json, png];
 
 type FilterRow = {
   readonly kind: 'happy';
@@ -188,21 +189,21 @@ type FilterRow = {
 const filterRows: readonly FilterRow[] = [
   {
     kind: 'happy',
-    given: 'format',
+    given: '整形できる形式と対象外の形式が混在',
     result: '整形できる拡張子を通す',
     targets: 'format',
-    expected: [ts, md, json],
+    expected: [ts, upperTs, md, json],
   },
   {
     kind: 'happy',
-    given: 'lint',
-    result: '検査できる拡張子を通す',
+    given: '大文字・小文字の拡張子と対象外の形式が混在',
+    result: 'lint 対象だけを返す',
     targets: 'lint',
-    expected: [ts],
+    expected: [ts, upperTs],
   },
   {
     kind: 'happy',
-    given: 'all',
+    given: 'すべての形式が混在',
     result: '拡張子で絞らない',
     targets: 'all',
     expected: paths,
@@ -212,11 +213,5 @@ const filterRows: readonly FilterRow[] = [
 describe('filterByExtensions', () => {
   it.each(filterRows)('($kind) $given → $result', ({ targets, expected }) => {
     expect(filterByExtensions(paths, targets)).toEqual(expected);
-  });
-
-  it('(boundary) 大文字の拡張子 → lint も通す', () => {
-    const upper = 'A.TS';
-
-    expect(filterByExtensions([upper], 'lint')).toEqual([upper]);
   });
 });

@@ -126,14 +126,18 @@ describe('runChecks（2 フェーズ）', () => {
 });
 
 describe('fingerprint', () => {
-  it('(happy) 存在するファイルと存在しないパス → 存在するファイルだけを持つ', () => {
+  it('(happy) 存在しないパスを含む一覧で再編集 → 実在ファイルの変更だけを記録する', () => {
     const missing = join(tempDir(), 'nope-quality-gate');
     const file = join(tempDir(), 'a.txt');
-    writeFileSync(file, 'x');
+    writeFileSync(file, 'x\n');
 
-    const prints = fingerprint([missing, file]);
+    const before = fingerprint([missing, file]);
+    writeFileSync(file, 'longer content\n');
+    const after = fingerprint([missing, file]);
 
-    expect([...prints.keys()]).toEqual([file]);
+    expect([...before.keys()]).toEqual([file]);
+    expect([...after.keys()]).toEqual([file]);
+    expect(after.get(file)).not.toBe(before.get(file));
   });
 
   it('(empty) すべて存在しないパス → 空', () => {
