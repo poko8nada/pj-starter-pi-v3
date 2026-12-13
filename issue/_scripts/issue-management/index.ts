@@ -21,8 +21,9 @@ import {
 import { assignNames, formatDate, type DateStamp, type IssueName } from './name/index.ts';
 import { create, list, move, remove as removeIssue, ROOT, type State } from './store/index.ts';
 
-// ほかの feature が issue の場所と中身を読むための入口。保存場所の規則は store だけが持つ。
-export { locate, read, ROOT } from './store/index.ts';
+// 保存場所の規則は store だけが持つ。
+export { addMutationCheck } from './content/index.ts';
+export { directoryOf, locate, read, ROOT, write } from './store/index.ts';
 
 /**
  * 命令を実行する。

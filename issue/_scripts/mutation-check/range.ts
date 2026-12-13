@@ -37,7 +37,7 @@ export type Recorded =
 
 /** 範囲を確かめる材料 */
 export interface JudgeInput {
-  /** 記録された Todo と Runs のコミット。古い順 */
+  /** 記録された Todo と Actions のコミット。古い順 */
   readonly recorded: readonly string[];
   /** 最初の Todo コミットの親 */
   readonly parent: string;
@@ -96,40 +96,6 @@ export function todosOf(body: string): readonly Todo[] {
     todos.push({ index: Number(found[1]), commit: value.startsWith(PLACEHOLDER) ? null : value });
   }
   return todos;
-}
-
-/**
- * `## Mutation check` に記録された対応コミットを読む。
- * @param body issue の本文
- * @returns 対応コミット。無ければ空
- */
-export function mutationCommitsOf(body: string): readonly string[] {
-  const lines = body.split('\n');
-  const start = lines.findIndex((line) => line.trim() === '## Mutation check');
-  if (start === -1) return [];
-  const commits: string[] = [];
-  let inRuns = false;
-  for (const line of lines.slice(start + 1)) {
-    if (line.startsWith('## ')) break;
-    if (line.startsWith('### ')) {
-      inRuns = line.trim() === '### Runs';
-      continue;
-    }
-    if (!inRuns || !line.trimStart().startsWith('|')) continue;
-    const cells = line.split('|').map((cell) => cell.trim());
-    if (cells[1] === 'Round' || /^-+$/.test(cells[1])) continue;
-    const hash = cells[5];
-    const hashes = hash === '-' ? [] : hash.split(',').map((value) => value.trim());
-    if (
-      cells.length !== 7 ||
-      !/^\d+$/.test(cells[1]) ||
-      !hashes.every((value) => /^[a-f0-9]{4,64}$/.test(value))
-    ) {
-      throw new Error('invalid Commit in Mutation check Runs');
-    }
-    commits.push(...hashes);
-  }
-  return commits;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { classifyGaps } from './classify.ts';
 import type { ChangedLines } from './range.ts';
-import type { AgentGap } from './types.ts';
+import type { AgentGap, Reason, Variant } from './types.ts';
 
 interface Warning {
   readonly kind: string;
@@ -17,11 +17,19 @@ interface AgentReport {
   readonly findings: readonly { readonly kind: string; readonly key?: string }[];
 }
 
+interface GapGroup {
+  readonly file: string;
+  readonly line: number;
+  readonly reasons: readonly Reason[];
+  readonly variants: readonly Variant[];
+}
+
 export interface WorkReport extends Pick<
   AgentReport,
   'score' | 'counts' | 'warnings' | 'comparison'
 > {
-  readonly actionable: readonly AgentGap[];
+  readonly actionableCount: number;
+  readonly actionable: readonly GapGroup[];
   readonly reference: number;
   readonly childProcessTest: number;
 }
@@ -53,7 +61,15 @@ function validReport(value: unknown): value is AgentReport {
         typeof item.line === 'number' &&
         Number.isInteger(item.line) &&
         item.line > 0 &&
+        typeof item.column === 'number' &&
+        Number.isInteger(item.column) &&
+        item.column > 0 &&
         typeof item.original === 'string' &&
+        typeof item.replacement === 'string' &&
+        typeof item.coveredByCount === 'number' &&
+        Number.isInteger(item.coveredByCount) &&
+        item.coveredByCount >= 0 &&
+        (item.childProcess === undefined || typeof item.childProcess === 'boolean') &&
         (item.critical === undefined || typeof item.critical === 'boolean'),
     ) &&
     records(
@@ -70,7 +86,28 @@ function validReport(value: unknown): value is AgentReport {
   );
 }
 
-/** 対応対象と子プロセス以外の警告は、未知の項目も含めてそのまま渡す。 */
+/** 同じファイル・開始行・抽出理由ごとにまとめ、詳細は元のレポートに残す。 */
+function groupGaps(selected: ReturnType<typeof classifyGaps>): readonly GapGroup[] {
+  const groups = new Map<string, GapGroup & { readonly variants: Variant[] }>();
+  for (const { gap, reasons } of selected) {
+    const { file, line, key, column, original, replacement, coveredByCount, childProcess } = gap;
+    const id = JSON.stringify([file, line, reasons]);
+    const variant: Variant = {
+      key,
+      column,
+      gap: gap.gap,
+      original,
+      replacement,
+      coveredByCount,
+      ...(childProcess ? { childProcess } : {}),
+    };
+    const group = groups.get(id);
+    if (group) group.variants.push(variant);
+    else groups.set(id, { file, line, reasons, variants: [variant] });
+  }
+  return [...groups.values()];
+}
+
 export function extractReport(
   raw: string,
   changes: ReadonlyMap<string, readonly ChangedLines[]>,
@@ -83,14 +120,15 @@ export function extractReport(
       regressions.add(finding.key);
     }
   }
-  const actionable = classifyGaps({ gaps: report.gaps, changes, regressions });
+  const selected = classifyGaps({ gaps: report.gaps, changes, regressions });
   const warnings = report.warnings.filter((warning) => warning.kind !== 'childProcessTest');
   return {
     score: report.score,
     counts: report.counts,
-    actionable,
+    actionableCount: selected.length,
+    actionable: groupGaps(selected),
     comparison: report.comparison,
-    reference: report.gaps.length - actionable.length,
+    reference: report.gaps.length - selected.length,
     childProcessTest: report.warnings.length - warnings.length,
     warnings,
   };

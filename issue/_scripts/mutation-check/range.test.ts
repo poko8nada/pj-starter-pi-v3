@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anIssueBody } from './issue.fixture.ts';
-import { changedLines, judgeRange, mutationCommitsOf, recordedCommits, todosOf } from './range.ts';
+import { changedLines, judgeRange, recordedCommits, todosOf } from './range.ts';
 
 /** この issue のファイル。作業ツリーの変更から除く対象 */
 const ISSUE_FILE = 'issue/10wip/261130_AAA_01.md';
@@ -24,64 +24,6 @@ describe('recordedCommits', () => {
   it('(error) 最後の Todo にコミットの記録がない → 未完了を理由に未実行', () => {
     const recorded = recordedCommits(todosOf(anIssueBody(['aaaaaaa', 'bbbbbbb', null])));
     expect(recorded).toEqual({ kind: 'notRun', reason: 'todo 3 has no commit' });
-  });
-});
-
-describe('mutationCommitsOf', () => {
-  it('(empty) 他のセクションだけに Runs がある → 対応コミットはない', () => {
-    const body = '### Runs\n\n| 1 | 80% | 1 | 0 | bbbbbbb |';
-    expect(mutationCommitsOf(body)).toEqual([]);
-  });
-
-  it.each(['1x', 'x1', '2-', '-2'])(
-    '(error) ラウンド番号が %s → 不正な行を読み飛ばさない',
-    (value) => {
-      const body = anIssueBody(['aaaaaaa'], ['bbbbbbb']).replace('| 1 | 80%', `| ${value} | 80%`);
-      expect(() => mutationCommitsOf(body)).toThrow();
-    },
-  );
-
-  it.each([
-    'abc',
-    'g1234567',
-    '1234567z',
-    'abcdef0 | extra',
-    'a'.repeat(65),
-    'ddddddd,',
-    'ddddddd,,eeeeeee',
-  ])('(error) Commit 列が不正な値 %s → 例外にして履歴に使わない', (hash) => {
-    expect(() => mutationCommitsOf(anIssueBody(['aaaaaaa'], [hash]))).toThrow('invalid Commit');
-  });
-
-  it('(happy) 変更なしの回と複数コミットの回が混在する → 対応コミットだけを順に返す', () => {
-    const body = anIssueBody(['aaaaaaa'], ['ddddddd', '-', 'eeeeeee, fffffff']);
-    expect(mutationCommitsOf(body)).toEqual(['ddddddd', 'eeeeeee', 'fffffff']);
-  });
-
-  it('(boundary) 見出しの末尾に空白がある → 同じ見出しとして読む', () => {
-    const body = anIssueBody(['aaaaaaa'], ['ddddddd']).replace(
-      '## Mutation check',
-      '## Mutation check   ',
-    );
-    expect(mutationCommitsOf(body)).toEqual(['ddddddd']);
-  });
-
-  it('(boundary) コミットのセルの末尾に空白がある → 同じハッシュとして読む', () => {
-    const body = anIssueBody(['aaaaaaa'], ['ddddddd']).replace('| ddddddd |', '| ddddddd |   ');
-    expect(mutationCommitsOf(body)).toEqual(['ddddddd']);
-  });
-
-  it('(boundary) ラウンド番号が 2 桁 → 行として読む', () => {
-    const body = anIssueBody(['aaaaaaa'], ['ddddddd']).replace('| 1 | 80%', '| 10 | 80%');
-    expect(mutationCommitsOf(body)).toEqual(['ddddddd']);
-  });
-
-  it('(empty) Runs の外や別のセクションにある表 → 対応コミットに含めない', () => {
-    const other = '| 1 | 100% | 0 | 0 | fffffff |';
-    const body = anIssueBody(['aaaaaaa'], ['ddddddd'])
-      .replace('### Runs', other + '\n### Runs')
-      .replace('### Actions', '### Actions\n' + other);
-    expect(mutationCommitsOf(body)).toEqual(['ddddddd']);
   });
 });
 

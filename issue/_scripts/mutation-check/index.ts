@@ -2,23 +2,21 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, matchesGlob, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
-import { locate, read, ROOT } from '../issue-management/index.ts';
-import {
-  changedLines,
-  judgeRange,
-  mutationCommitsOf,
-  recordedCommits,
-  todosOf,
-  type ChangedLines,
-} from './range.ts';
+import config from '../../../mutator.config.ts';
+import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
+import { changedLines, judgeRange, recordedCommits, todosOf, type ChangedLines } from './range.ts';
+import { prepareRecord, type MutationRecord } from './record.ts';
 import { extractReport, type WorkReport } from './report.ts';
 
-const USAGE = `usage: node issue/_scripts/mutation-check/index.ts --issue <ID>
+const USAGE = `usage: node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]
 
-Checks the recorded Todo and Runs commits, including changed tests.
+Records Check for the Todo commits of a wip issue, including changed tests.
+With no applicable changes, prints {"skipped":true} without editing the issue.
+Use --verify once after recording Fixed and the Actions commit.
+Neither command replaces a recorded result.
 Progress goes to stderr. The work summary goes to stdout.
 The original agent report is saved to .mutator/agent.json.
 For manual runs and accept, use pnpm mutator --help.`;
@@ -31,6 +29,7 @@ export interface WrapperIo {
 
 export type WrapperOutcome =
   | { readonly kind: 'help'; readonly exitCode: 0 }
+  | { readonly kind: 'skipped'; readonly exitCode: 0 }
   | { readonly kind: 'notRun' | 'error'; readonly exitCode: number; readonly reason: string }
   | {
       readonly kind: 'result';
@@ -43,23 +42,37 @@ type Target =
   | {
       readonly kind: 'ready';
       readonly since: string;
+      readonly body: string;
+      readonly record: MutationRecord;
       readonly changes: ReadonlyMap<string, readonly ChangedLines[]>;
     }
+  | { readonly kind: 'skipped' }
   | { readonly kind: 'notRun'; readonly reason: string };
 
-function target(io: WrapperIo, name: string): Target {
+/** テストとその補助コードは変異させないが、変更時の再評価には必要。 */
+function applicable(file: string): boolean {
+  if (!config.include) return true;
+  if (!config.include.some((pattern) => matchesGlob(file, pattern))) return false;
+  if (/(^|\/)(__tests__|test)\/|\.(test|spec|fixture)\./.test(file)) return true;
+  return !config.exclude?.some((pattern) => matchesGlob(file, pattern));
+}
+
+function target(io: WrapperIo, name: string, verify: boolean): Target {
   const place = join(io.root, ROOT);
   const path = locate(place, name);
   if (path === null) return { kind: 'notRun', reason: `no such issue: ${name}` };
+  if (dirname(path) !== join(place, directoryOf('wip'))) {
+    return { kind: 'notRun', reason: 'mutation checks require a wip issue' };
+  }
   const body = read(place, name);
+  const record = prepareRecord(body, verify);
   const recorded = recordedCommits(todosOf(body));
   if (recorded.kind === 'notRun') return recorded;
-  const range = decide(
-    io,
-    [...recorded.commits, ...mutationCommitsOf(body)],
-    relative(io.root, path),
-  );
+  const range = decide(io, [...recorded.commits, ...record.commits], relative(io.root, path));
   if (range.kind === 'notRun') return range;
+  if (record.since !== null && record.since !== range.since) {
+    return { kind: 'notRun', reason: 'Verify must use the same Since as Check' };
+  }
   const diff = io.git(io.root, [
     'diff',
     '--name-only',
@@ -70,8 +83,10 @@ function target(io: WrapperIo, name: string): Target {
   if (diff.status !== 0) {
     return { kind: 'notRun', reason: `git diff failed: ${oneLine(diff.stderr)}` };
   }
+  const files = diff.stdout.split('\0').filter(Boolean);
+  if (!verify && !files.some(applicable)) return { kind: 'skipped' };
   const changes = new Map<string, readonly ChangedLines[]>();
-  for (const file of diff.stdout.split('\0').filter(Boolean)) {
+  for (const file of files) {
     const patch = io.git(io.root, [
       'diff',
       '--no-color',
@@ -88,13 +103,13 @@ function target(io: WrapperIo, name: string): Target {
     }
     changes.set(file, changedLines(patch.stdout));
   }
-  return { ...range, changes };
+  return { ...range, changes, body, record };
 }
 
 /**
  * 記録と履歴と作業ツリーから、比較起点を決める。
  * @param io 実行の受け皿
- * @param recorded 記録された Todo と Runs のコミット
+ * @param recorded 記録された Todo と Actions のコミット
  * @param issueFile この issue のファイル
  * @returns 比較起点、または実行しない理由
  */
@@ -161,16 +176,21 @@ function oneLine(text: string): string {
 /** 品質基準未達でもレポートは有効。失敗時に前回の結果を読ませない。 */
 export async function run(argv: readonly string[], io: WrapperIo): Promise<WrapperOutcome> {
   if (argv.length === 1 && argv[0] === '--help') return { kind: 'help', exitCode: 0 };
-  if (argv.length !== 2 || argv[0] !== '--issue' || !argv[1]) {
+  const verify = argv.length === 3 && argv[2] === '--verify';
+  if ((!verify && argv.length !== 2) || argv[0] !== '--issue' || !argv[1]) {
     return { kind: 'notRun', exitCode: 1, reason: USAGE };
   }
   const file = join(io.root, '.mutator', 'agent.json');
+  const name = argv[1];
+  let started = false;
   try {
     const dir = dirname(file);
-    const scope = target(io, argv[1]);
+    const scope = target(io, name, verify);
+    if (scope.kind === 'skipped') return { kind: 'skipped', exitCode: 0 };
     if (scope.kind === 'notRun') return { ...scope, exitCode: 1 };
     mkdirSync(dir, { recursive: true });
     rmSync(file, { force: true });
+    started = true;
     const exitCode = await execute(io, file, [
       '--since',
       scope.since,
@@ -183,9 +203,19 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
       return { kind: 'error', exitCode, reason: `mutator exited with ${exitCode}` };
     }
     const report = extractReport(readFileSync(file, 'utf8'), scope.changes);
+    const place = join(io.root, ROOT);
+    const path = locate(place, name);
+    if (
+      !path ||
+      dirname(path) !== join(place, directoryOf('wip')) ||
+      read(place, name) !== scope.body
+    ) {
+      throw new Error('issue moved or changed during mutation check');
+    }
+    write(place, name, scope.record.complete(scope.since, report));
     return { kind: 'result', exitCode, since: scope.since, report };
   } catch (error) {
-    rmSync(file, { force: true });
+    if (started) rmSync(file, { force: true });
     return {
       kind: 'error',
       exitCode: 1,
@@ -220,7 +250,8 @@ if (isMain) {
   });
   if (outcome.kind === 'result') {
     console.log(JSON.stringify({ since: outcome.since, ...outcome.report }));
-  } else if (outcome.kind === 'help') console.log(USAGE);
+  } else if (outcome.kind === 'skipped') console.log(JSON.stringify({ skipped: true }));
+  else if (outcome.kind === 'help') console.log(USAGE);
   else console.error(`mutation-check: ${outcome.kind}: ${outcome.reason}`);
   process.exitCode = outcome.exitCode;
 }

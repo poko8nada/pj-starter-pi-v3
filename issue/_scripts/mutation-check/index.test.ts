@@ -9,6 +9,8 @@ import { anIssueBody } from './issue.fixture.ts';
 const ID = '261130_AAA_01';
 const ARGS = ['--issue', ID];
 const PARENT = '1111111';
+const ISSUE = `issue/10wip/${ID}.md`;
+const VERIFY = [...ARGS, '--verify'];
 const REPORT = '.mutator/agent.json';
 
 function agentJson(): string {
@@ -18,7 +20,18 @@ function agentJson(): string {
         version: 1,
         score: 0,
         counts: { Survived: 1 },
-        gaps: [{ key: 'k1', file: 'lib/b.ts', line: 4, original: 'true', gap: 'notDetected' }],
+        gaps: [
+          {
+            key: 'k1',
+            file: 'lib/b.ts',
+            line: 4,
+            column: 1,
+            original: 'true',
+            replacement: 'false',
+            coveredByCount: 0,
+            gap: 'notDetected',
+          },
+        ],
         warnings: [],
         findings: [],
         scope: 'diff',
@@ -31,10 +44,14 @@ function agentJson(): string {
 }
 
 /** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
-function setup(exitCode: number, stdout: string, extraCommit = ''): WrapperIo {
+function setup(
+  exitCode: number,
+  stdout: string,
+  extraCommit = '',
+  files: readonly string[] = ['lib/a.ts', 'lib/b.ts'],
+): WrapperIo {
   const root = fakeRoot();
-  const path = `issue/10wip/${ID}.md`;
-  writeFile(root, path, anIssueBody(['aaaaaaa', 'bbbbbbb'], ['ccccccc', 'ddddddd']));
+  writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
   const fake = createFakeGit((_cwd, args) => {
     const command = args.join(' ');
     const patch = `diff --no-color --no-ext-diff --no-textconv --no-renames -U0 ${PARENT}..HEAD -- :(literal)`;
@@ -42,13 +59,16 @@ function setup(exitCode: number, stdout: string, extraCommit = ''): WrapperIo {
       [patch + 'lib/a.ts', '@@ -4 +5 @@\n-false\n+true\n'],
       [patch + 'lib/b.ts', '@@ -4 +4 @@\n-false\n+true\n'],
       ['rev-parse --verify aaaaaaa^', PARENT + '\n'],
+      [`log --format=%H ${PARENT}..HEAD`, [extraCommit, 'bbbbbbb', 'aaaaaaa'].join('\n')],
+      ['status --porcelain', ` M ${ISSUE}\n`],
       [
-        `log --format=%H ${PARENT}..HEAD`,
-        [extraCommit, 'ddddddd', 'ccccccc', 'bbbbbbb', 'aaaaaaa'].join('\n'),
+        `diff --name-only -z --no-renames ${PARENT}..HEAD`,
+        files.map((file) => file + '\0').join(''),
       ],
-      ['status --porcelain', ` M ${path}\n`],
-      [`diff --name-only -z --no-renames ${PARENT}..HEAD`, 'lib/a.ts\0lib/b.ts\0'],
     ]);
+    if (command.startsWith(patch) && !outputs.has(command)) {
+      return { status: 0, stdout: '@@ -1 +1 @@\n-old\n+new\n', stderr: '' };
+    }
     const output = outputs.get(command);
     if (output === undefined) throw new Error(`unexpected: ${command}`);
     return { status: 0, stdout: output, stderr: '' };
@@ -92,6 +112,26 @@ describe('mutation-check for an issue', () => {
     });
   });
 
+  it('(empty) 文書と対象外の設定だけ → 検査を起動せず issue を変えない', async () => {
+    const io = setup(0, agentJson(), '', [
+      'README.md',
+      '.pi/skills/work/SKILL.md',
+      'vitest.config.ts',
+    ]);
+    expect(await run(ARGS, io)).toEqual({ kind: 'skipped', exitCode: 0 });
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
+  });
+
+  it.each(['.pi/extensions/example/index.ts', 'src/example.test.ts', 'test/example.fixture.ts'])(
+    '(happy) %s だけを変更 → 検査を実行して初めて記録欄を作る',
+    async (file) => {
+      const io = setup(0, agentJson(), '', [file]);
+      expect((await run(ARGS, io)).kind).toBe('result');
+      expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(`- Since: ${PARENT}`);
+    },
+  );
+
   it('(error) ファイル一覧を取得した後に変更行の取得に失敗 → 範囲不明のまま検査しない', async () => {
     const io = setup(0, agentJson());
     const fake = createFakeGit((cwd, args) =>
@@ -121,7 +161,7 @@ describe('mutation-check for an issue', () => {
       });
     },
   );
-  it('(happy) 複数回の修正を含む履歴 → 最初の Todo の親を起点に変更テストも含めて検査する', async () => {
+  it('(happy) 複数の Todo の履歴 → 最初の Todo の親を起点に変更テストも含めて検査する', async () => {
     const io = setup(0, agentJson());
     await run(ARGS, io);
     const args: unknown = JSON.parse(readFileSync(join(io.root, 'args.json'), 'utf8'));
@@ -152,12 +192,65 @@ describe('mutation-check for an issue', () => {
   });
 
   it('(error) 品質基準未達 → 終了コード 2 と今回の対応対象を返す', async () => {
-    const result = await run(ARGS, setup(2, agentJson()));
+    const io = setup(2, agentJson());
+    const result = await run(ARGS, io);
+    const body = readFileSync(join(io.root, ISSUE), 'utf8');
+    expect(body).toContain(`- Since: ${PARENT}`);
+    expect(body.split('### Actions')[0]).toContain('| 0.0% | 1 | 0 |');
     expect(result).toMatchObject({
       kind: 'result',
       exitCode: 2,
-      report: { comparison: 'unavailable', actionable: [{ key: 'k1' }] },
+      report: {
+        comparison: 'unavailable',
+        actionableCount: 1,
+        actionable: [{ reasons: ['changed'], variants: [{ key: 'k1' }] }],
+      },
     });
+  });
+
+  it('(happy) Fixed のコミット後に再検査 → 初回の結果と対応を残し Verify だけに追記する', async () => {
+    const check = setup(0, agentJson());
+    await run(ARGS, check);
+    const body = readFileSync(join(check.root, ISSUE), 'utf8')
+      .replace('- Commit: -', '- Commit: ccccccc')
+      .replace(/- <Fixed[^\n]+/, '- Fixed: k1 入力を改善');
+    const io = setup(0, agentJson(), 'ccccccc');
+    writeFile(io.root, ISSUE, body);
+    expect(await run(VERIFY, io)).toMatchObject({ kind: 'result', since: PARENT });
+    const result = readFileSync(join(io.root, ISSUE), 'utf8');
+    expect(result).toBe(body.replace('\n\n## Pre-review', '\n| 0.0% | 1 | 0 |\n\n## Pre-review'));
+    expect((await run(VERIFY, io)).kind).not.toBe('result');
+    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(result);
+  });
+
+  it('(error) 初回と比較起点が異なる → Verify を起動せず記録を残す', async () => {
+    const io = setup(0, agentJson(), 'ccccccc');
+    const check = setup(0, agentJson());
+    await run(ARGS, check);
+    const body = readFileSync(join(check.root, ISSUE), 'utf8')
+      .replace(PARENT, '2222222')
+      .replace('- Commit: -', '- Commit: ccccccc\n- Fixed: k1 入力を改善');
+    writeFile(io.root, ISSUE, body);
+    expect(await run(VERIFY, io)).toMatchObject({
+      kind: 'notRun',
+      reason: expect.stringContaining('Since'),
+    });
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(body);
+  });
+
+  it('(error) 検査中に issue が更新される → 編集を上書きしない', async () => {
+    const io = setup(0, agentJson());
+    const edited = anIssueBody(['aaaaaaa', 'bbbbbbb']) + '別の記録\n';
+    const fake = createFakeGit((cwd, args) => {
+      if (args[0] === 'log') writeFile(io.root, ISSUE, edited);
+      return io.git(cwd, args);
+    });
+    expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
+      kind: 'error',
+      reason: expect.stringContaining('issue moved or changed'),
+    });
+    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(edited);
   });
 
   it('(error) mutator が未導入 → 起動失敗を報告する', async () => {
@@ -183,5 +276,6 @@ describe('mutation-check for an issue', () => {
     writeFile(io.root, REPORT, agentJson());
     expect(await run(ARGS, io)).toMatchObject({ kind: 'error', exitCode: 1 });
     expect(existsSync(join(io.root, REPORT))).toBe(false);
+    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
   });
 });

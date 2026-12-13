@@ -176,7 +176,9 @@ Notes:
 
 ## Mutation check
 
-Run after all Todos are committed and before pre-review confirmation.
+This part runs once, after all Todos are committed.
+
+### 1. Check
 
 Steps:
 
@@ -184,46 +186,68 @@ Steps:
    ```bash
    node issue/_scripts/mutation-check/index.ts --issue <YYMMDD_VOO_NN>
    ```
-   - Exit 2 still gives a usable report. On any other failure, stop and report the reason.
-   - Read `.mutator/agent.json` only for details of this run.
-2. Append one row to `Runs` per completed check.
-   - Set `Since` once.
-   - Fill all five columns: the round number, the score as a percentage or `n/a` for null, `actionable`, `reference`, and `-` for the commit until this round changes something.
-3. Check warnings for missed or skipped tests.
-   - For gaps marked `childProcess`, check what the child process tests.
-   - If `comparison` is `unavailable`, tell the owner and inspect the test diff for removed tests or weaker assertions.
-     - Missing comparison data alone does not block review.
-4. Investigate each actionable gap against the implementation and its tests.
-   - Check changed lines, reported detection regressions and critical gaps.
-   - A regression compares against a previous snapshot, not necessarily the issue's starting commit.
-5. Tell the owner what to change and why, grouped by file.
-6. Take the owner's approval before acting. See the table below.
-7. Append one line per action to `Actions`, with the round, target and change or reason.
-   - Keep earlier decisions. Write `なし` if there were no actions.
-8. Commit the round's changes together:
-   ```bash
-   git commit -F- <<'EOF'
-   YYMMDD_VOO_NN mutation N: <one liner description in English>
-   EOF
-   ```
-   - If only the issue record changed, leave `-` in the Commit cell and skip the commit.
-   - Otherwise, append the short hash to that cell, separated by `,` when the round has more than one, **before rerunning step 1**.
-9. After each commit, repeat from step 1 and report the outcome.
-10. Finish only when no actionable gaps remain except approved deferrals.
+2. **If it returns `{"skipped":true}`, go straight to Pre-review confirmation.**
+3. Check `warnings` for missed tests. If `comparison` is `unavailable`, tell the owner and inspect the test diff for lost coverage.
+4. Review only `actionable`. Use the View below to compare each variant's `original` and `replacement`.
+   - Group variants by observable failure, not by line. Apply **Work rules → Test**.
+   - If needed, look up `coveredBy` by `key` in this run's `.mutator/agent.json`.
 
-| Action   | When                                 | What to do                                        |
-| -------- | ------------------------------------ | ------------------------------------------------- |
-| Fixed    | A test can detect the change         | Strengthen the existing assertion or setup first. |
-| Accepted | No test can tell it apart            | Accept the mutant with a reason.                  |
-| Deferred | The owner explicitly agrees to defer | Record the reason without accepting the mutant.   |
+View:
+
+| Evidence           | What to check                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `reasons`          | Is this a change, a detection regression since a previous snapshot or a critical region? |
+| `gap: notReached`  | Can real inputs reach the code?                                                          |
+| `gap: notInfected` | Would different inputs expose the change?                                                |
+| `gap: notDetected` | Does another condition mask the change, or does an assertion miss it?                    |
+| `childProcess`     | What does the child test outside the runner's view?                                      |
 
 Notes:
 
-- Add a test only when none covers the behaviour.
-- Never accept a reference gap.
+- The script adds the section and records `Since` and `Check` for applicable changes.
+- For Check and Verify, exit 0 or 2 gives a usable report. On any other exit, stop and report the reason. Retry only the unfinished step after resolving it.
+- Zero `coveredByCount` does not prove a test is missing.
+
+### 2. Actions
+
+Steps:
+
+1. Classify each action using the View below and propose actions by file.
+2. **Get the owner's approval before acting.**
+3. Carry out the approved actions. Record one line per action in `Actions` with the target, keys and change or reason. Write `なし` for none.
+4. If only the issue changed, leave `Commit` as `-` and skip the commit. Otherwise, commit all fixes and any `mutator.accepted.json` change together once.
+   ```bash
+   git commit -F- <<'EOF'
+   YYMMDD_VOO_NN mutation: <one liner description in English>
+   EOF
+   ```
+5. After the commit, write the short hash in `Actions` → `Commit`.
+
+View:
+
+| Action   | When                                         | What to do                                                |
+| -------- | -------------------------------------------- | --------------------------------------------------------- |
+| Fixed    | Tests miss an important failure              | Improve inputs, setup or assertions before adding a case. |
+| Accepted | No input can distinguish the mutant          | Run `pnpm mutator accept <key> --reason "<why>"`.         |
+| Excluded | The difference needs no test under the rules | Record why in this issue only.                            |
+| Deferred | The owner postpones the decision or fix      | Record why in this issue only.                            |
+
+### 3. Verify
+
+Steps:
+
+1. Only after Fixed, run once:
+   ```bash
+   node issue/_scripts/mutation-check/index.ts --issue <YYMMDD_VOO_NN> --verify
+   ```
+2. Check that the intended failures are caught and no important guarantee was lost.
+3. Report unresolved problems to the owner. Do not start another round.
+
+Notes:
+
+- The script records `Verify`.
 - A low score alone does not block review.
-- For Accepted and Deferred, record the mutant key.
-- `pnpm mutator accept <key> --reason "<why>"` updates `mutator.accepted.json`. Commit it.
+- Include remaining issue edits in the pre-review commit.
 
 ## Pre-review confirmation
 

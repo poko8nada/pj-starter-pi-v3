@@ -98,7 +98,9 @@ describe('filesTree', () => {
 describe('addWip', () => {
   it('(happy) タイトルのすぐ後 → Files が続く', () => {
     const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
-    expect(addWip(body).split('\n').slice(0, 8)).toEqual([
+    const wip = addWip(body);
+    expect(wip).not.toContain('## Mutation check');
+    expect(wip.split('\n').slice(0, 8)).toEqual([
       '# 題名:mid',
       '',
       '## Files',

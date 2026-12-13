@@ -4,7 +4,17 @@ import { changedLines } from './range.ts';
 import type { AgentGap } from './types.ts';
 
 function gap(parts: Partial<AgentGap> = {}): AgentGap {
-  return { key: 'k1', file: 'a.ts', gap: 'notDetected', line: 4, original: 'true', ...parts };
+  return {
+    key: 'k1',
+    file: 'a.ts',
+    gap: 'notDetected',
+    line: 4,
+    column: 1,
+    original: 'true',
+    replacement: 'false',
+    coveredByCount: 1,
+    ...parts,
+  };
 }
 
 /** 変更後の行の範囲。1 行だけのハンクを並べて作る */
@@ -15,7 +25,9 @@ function at(...lines: number[]): Map<string, ReturnType<typeof changedLines>> {
 describe('classifyGaps', () => {
   it('(happy) 複数行の変異の末尾が変更行に重なる → 対応対象になる', () => {
     const item = gap({ original: 'a &&\n b' });
-    expect(classifyGaps({ gaps: [item], changes: at(5), regressions: new Set() })).toEqual([item]);
+    expect(classifyGaps({ gaps: [item], changes: at(5), regressions: new Set() })).toEqual([
+      { gap: item, reasons: ['changed'] },
+    ]);
   });
 
   it('(boundary) 変更行の直前で終わる変異 → 参考になる', () => {
@@ -33,14 +45,14 @@ describe('classifyGaps', () => {
     const item = gap();
     const gaps = [item, gap({ key: 'other' })];
     expect(classifyGaps({ gaps, changes: new Map(), regressions: new Set(['k1']) })).toEqual([
-      item,
+      { gap: item, reasons: ['regression'] },
     ]);
   });
 
   it('(happy) 差分外の重要な変異 → 比較結果がなくても対応対象になる', () => {
     const item = gap({ critical: true });
     expect(classifyGaps({ gaps: [item], changes: new Map(), regressions: new Set() })).toEqual([
-      item,
+      { gap: item, reasons: ['critical'] },
     ]);
   });
 });

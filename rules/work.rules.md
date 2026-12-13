@@ -87,42 +87,48 @@ Notes:
 
 ## Test
 
-**When adding a test for your own changes, identify an important failure it would catch that existing tests do not. Do not add a test that merely mirrors the implementation.**
+**Add a test only for an important failure that existing tests do not catch.**
+Do not mirror the implementation or write tests just to increase coverage or mutation scores.
 
 ### Basic rules
 
 - A case is `(happy|error|empty|boundary) <given> → <result>`.
 - `<given>` names a premise that can be built one way.
 - `(empty)` is for the empty input or the empty result.
+- Choose inputs that would expose a failure in the behavior under test.
+- **Improve an existing case before adding a new one.**
+  - Revisit its inputs, setup and assertions first.
+- Remove or consolidate cases that cover the same risk.
+  - Different inputs or case labels alone do not justify separate cases.
+  - Preserve existing guarantees when improving or consolidating cases.
+- Do not test behavior that is unlikely to occur and whose failure nobody would notice.
 
 ### Unit test
 
 1. Test case
    - **One case tests one risk or one concern.** Split a case that can fail for two independent reasons.
-   - Pure logic, values that have behaviors. Happy and common error paths.
-     - Calculation errors, missed conditional branches, and flawed exception handling
-     - Especially, right around the boundary values for the types or logic.
+   - Pure logic and values with behavior. Happy and common error paths.
+     - Calculation errors, missed conditional branches and flawed exception handling.
+     - Especially, values at and immediately around boundaries.
+   - For transformations and removals, check what must survive as well as what must change.
    - Be order-independent and safe to run in parallel.
 2. Not to test
-   - Simple primitive, bool, order, or presence/absence.
-     - Especially, proof of what has been added, changed, and what no longer exists.
+   - Simple primitive values, booleans, order or presence/absence.
+     - Especially, proof of what has been added, changed or removed.
    - Determine the correctness of a state or process—or whether an error has occurred—by inspecting a returned string.
      - **Inspecting a string is fundamentally different from checking the actual state.**
-   - Premise the types, the spec, the schema or a DB constraint already guarantees is not reproduced in a test.
-   - Items already verified by existing tests (and thus redundant)
-   - Behaviors that is unlikely to happen, and whose breakage nobody would notice
+   - Premises already guaranteed by types, the spec, a schema or a DB constraint.
 
 ### Integration test
 
 1. Test case
    - Only data transfer and sequencing (including I/O).
-   - Data type mismatches, discrepancies in field names, and issues with invocation order or integration.
-   - **A case that walks several states asserts the hand-off and that what it carries survives.** The detail of each part, and the branch that decides it, belongs to the test of that part.
+   - Data type mismatches, discrepancies in field names and issues with invocation order or integration.
+   - **A case that walks several states asserts the hand-off and that what it carries survives.**
    - **Test I/O within a single feature through its entry point, in a test file at the feature root (`index.test.ts`, etc.).**
    - Place tests that span multiple features in their nearest common parent dir, which may be the project root.
 2. Not to test
-   - Items already verified by existing tests (and thus redundant)
-   - Senarios that is unlikely to happen, and whose breakage nobody would notice
+   - The internal logic and branches of each part. Test them in that part's unit tests.
 
 ### Mock and dummy data
 

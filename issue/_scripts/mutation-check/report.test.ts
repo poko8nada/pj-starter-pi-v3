@@ -6,6 +6,8 @@ function gap(file: string, key: string): Readonly<Record<string, unknown>> {
     key,
     file,
     line: 2,
+    column: 3,
+    coveredByCount: 1,
     gap: 'notInfected',
     original: 'n >= 2',
     replacement: 'n > 2',
@@ -56,7 +58,7 @@ describe('extractReport', () => {
     const input = raw([item, gap('src/b.ts', 'k2')], [], { comparison: 'available', findings });
     expect(extractReport(input, changes)).toMatchObject({
       comparison: 'available',
-      actionable: [item],
+      actionable: [{ reasons: ['regression'], variants: [{ key: 'k1' }] }],
       reference: 1,
     });
   });
@@ -74,6 +76,10 @@ describe('extractReport', () => {
     ['キーのない変異', { gaps: [{ ...gap('a.ts', 'k'), key: undefined }] }],
     ['行番号のない変異', { gaps: [{ ...gap('a.ts', 'k'), line: undefined }] }],
     ['0 始まりの行番号', { gaps: [{ ...gap('a.ts', 'k'), line: 0 }] }],
+    ['0 始まりの列番号', { gaps: [{ ...gap('a.ts', 'k'), column: 0 }] }],
+    ['負のテスト件数', { gaps: [{ ...gap('a.ts', 'k'), coveredByCount: -1 }] }],
+    ['変異後のコードの欠落', { gaps: [{ ...gap('a.ts', 'k'), replacement: undefined }] }],
+    ['判定できない子プロセスの印', { gaps: [{ ...gap('a.ts', 'k'), childProcess: 'true' }] }],
     ['種類のない検査所見', { findings: [{ key: 'k' }] }],
     ['原因のない変異', { gaps: [{ ...gap('a.ts', 'k'), gap: undefined }] }],
     ['種類のない警告', { warnings: [{ message: 'skipped' }] }],
@@ -88,14 +94,55 @@ describe('extractReport', () => {
       'invalid mutator agent report',
     );
   });
-  it('(happy) テストの診断情報がある → 対応対象の全項目を残す', () => {
-    const item = { ...gap('src/a.ts', 'k1'), critical: true };
-    expect(extractReport(raw([item]), changes).actionable).toEqual([item]);
-  });
 
-  it('(happy) 対応対象と参考が混在する → 参考の変異だけを数える', () => {
-    const input = raw([gap('src/a.ts', 'k1'), gap('src/b.ts', 'k2'), gap('src/b.ts', 'k3')]);
-    expect(extractReport(input, changes).reference).toBe(2);
+  it('(happy) 同じ行に複数の変異 → 抽出理由ごとにまとめ、件数は変異単位で数える', () => {
+    const file = 'src/a.ts';
+    const input = raw(
+      [
+        gap(file, 'k1'),
+        { ...gap(file, 'k2'), critical: true },
+        { ...gap(file, 'k3'), column: 8, original: '2', replacement: '3', childProcess: false },
+        gap('src/b.ts', 'k4'),
+      ],
+      [],
+      { findings: [{ kind: 'detectionRegression', key: 'k2' }] },
+    );
+    const result = extractReport(input, changes);
+    expect(result.actionableCount).toBe(3);
+    expect(result.reference).toBe(1);
+    const first = {
+      key: 'k1',
+      column: 3,
+      gap: 'notInfected',
+      original: 'n >= 2',
+      replacement: 'n > 2',
+      coveredByCount: 1,
+      childProcess: true,
+    };
+    expect(result.actionable).toEqual([
+      {
+        file,
+        line: 2,
+        reasons: ['changed'],
+        variants: [
+          first,
+          {
+            key: 'k3',
+            column: 8,
+            gap: 'notInfected',
+            original: '2',
+            replacement: '3',
+            coveredByCount: 1,
+          },
+        ],
+      },
+      {
+        file,
+        line: 2,
+        reasons: ['changed', 'regression', 'critical'],
+        variants: [{ ...first, key: 'k2' }],
+      },
+    ]);
   });
 
   it('(happy) 警告が混在する → 子プロセスの警告だけを件数に置き換える', () => {

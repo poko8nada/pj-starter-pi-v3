@@ -6,9 +6,14 @@
  */
 import { defineConfig } from '@mizchi/mutator';
 
+// Node の ** は隠しディレクトリに入らない。対象と除外の両方に .pi を含める。
+function withPi(patterns: readonly string[]): string[] {
+  return patterns.flatMap((pattern) => [pattern, `.pi/${pattern}`]);
+}
+
 export default defineConfig({
-  include: ['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
-  exclude: [
+  include: withPi(['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}']),
+  exclude: withPi([
     // mutator の既定の除外。バージョンに依存せず同じ方針を保つため、ここにも書く。
     '**/node_modules/**',
     '**/*.d.ts',
@@ -19,5 +24,5 @@ export default defineConfig({
     'test/**',
     '**/*.config.*',
     '**/dist/**',
-  ],
+  ]),
 });

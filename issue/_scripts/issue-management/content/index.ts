@@ -264,21 +264,38 @@ function confirmationViewpoints(verification: string, finding: string): readonly
   ];
 }
 
-/** `--set wip` が通常 issue に差し込む、ミューテーションテストの記録欄。 */
+/** 初回検査の結果を記録する表。 */
+const MUTATION_TABLE = ['| Score | Actionable | Reference |', '| ----- | ---------- | --------- |'];
 const MUTATION_CHECK = [
   '## Mutation check',
   '',
   '- Since: <ref>',
   '',
-  '### Runs',
+  '### Check',
   '',
-  '| Round | Score | Actionable | Reference | Commit |',
-  '| ----- | ----- | ---------- | --------- | ------ |',
+  ...MUTATION_TABLE,
   '',
   '### Actions',
   '',
-  '- R<n> <Fixed/Accepted/Deferred>: <対象と対応内容・理由>',
+  '- Commit: -',
+  '- <Fixed/Accepted/Excluded/Deferred>: <対象・変異キー・対応内容または理由>',
+  '',
+  '### Verify',
+  '',
+  ...MUTATION_TABLE,
 ].join('\n');
+
+/** 検査対象がある場合だけ、通常 issue のレビュー前確認欄の直前に記録欄を用意する。 */
+export function addMutationCheck(body: string): string {
+  if (isUpgradeIssue(body)) throw new Error('mutation check requires a normal issue');
+  if (hasHeading(body, '## Mutation check')) return body;
+  const separator = body.includes('\r\n') ? '\r\n' : '\n';
+  const lines = body.split(separator);
+  const at = lines.findIndex((line) => line.trimEnd() === '## Pre-review Confirmation');
+  if (at === -1) throw new Error('missing Pre-review Confirmation');
+  lines.splice(at, 0, ...MUTATION_CHECK.split('\n'), '');
+  return lines.join(separator);
+}
 
 /** `--set wip` が通常 issue に差し込む、レビュー前の確認欄。 */
 const PRE_REVIEW = [
@@ -302,8 +319,8 @@ export function addWip(body: string): string {
   const tree = filesTree(affectedPaths(body));
   const todos = TODOS.map((index) => todoShape(index)).join('\n');
   const work = ['## Files', '', '```text', tree, '```', '', '## Todos', '', todos];
-  // 確認欄と記録欄は通常 issue だけが持つ。upgrade 専用 issue は独自の完了判断を保つ。
-  const parts = isUpgradeIssue(body) ? work : work.concat('', MUTATION_CHECK, '', PRE_REVIEW);
+  // 確認欄は通常 issue だけが持つ。upgrade 専用 issue は独自の完了判断を保つ。
+  const parts = isUpgradeIssue(body) ? work : work.concat('', PRE_REVIEW);
   return afterTitle(body, parts.join('\n'));
 }
 
