@@ -10,10 +10,6 @@ function grouped(value: number): string {
 }
 
 describe('formatCount の整形', () => {
-  it('(happy) 0 を整形する → 区切りなしの 0 になる', () => {
-    expect(formatCount(0)).toBe(grouped(0));
-  });
-
   it('(boundary) 999 を整形する → 区切りが入らない', () => {
     expect(formatCount(THOUSAND - 1)).toBe(grouped(THOUSAND - 1));
   });

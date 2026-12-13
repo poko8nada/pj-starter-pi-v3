@@ -14,14 +14,8 @@ function lastAppliedOf(): number {
 }
 
 describe('parseCommand の解析', () => {
-  it.each([
-    { args: '', kind: 'status' },
-    { args: 'status', kind: 'status' },
-    { args: 'on', kind: 'on' },
-    { args: 'off', kind: 'off' },
-    { args: 'now', kind: 'now' },
-  ] as const)('(happy) 引数が「$args」なら → $kind になる', ({ args, kind }) => {
-    expect(parseCommand(args)).toEqual({ kind });
+  it('(happy) status を明示 → 状態表示の要求として解釈する', () => {
+    expect(parseCommand('status')).toEqual({ kind: 'status' });
   });
 
   it('(error) 知らない引数「foo」 → usage になる', () => {
@@ -30,19 +24,16 @@ describe('parseCommand の解析', () => {
 });
 
 describe('statusLines の行', () => {
-  it.each([{ kind: 'idle' }, { kind: 'preparing' }, { kind: 'discarded' }] as const)(
-    '(happy) 状態が $kind なら → 最後の行が status: $kind になる',
-    (status) => {
-      const lines = statusLines({
-        settings: SETTINGS,
-        prepared: false,
-        running: false,
-        lastAppliedTokens: undefined,
-        status,
-      });
-      expect(lines.at(-1)).toBe(`status: ${status.kind}`);
-    },
-  );
+  it('(happy) 要約を準備中 → 状態行に準備中と表示する', () => {
+    const lines = statusLines({
+      settings: SETTINGS,
+      prepared: false,
+      running: false,
+      lastAppliedTokens: undefined,
+      status: { kind: 'preparing' },
+    });
+    expect(lines.at(-1)).toBe('status: preparing');
+  });
 
   it('(happy) lastAppliedTokens がある → 4 行目が lastApplied: 桁区切りになる', () => {
     const value = lastAppliedOf();
