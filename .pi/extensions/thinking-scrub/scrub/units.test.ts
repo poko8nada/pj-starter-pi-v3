@@ -123,23 +123,17 @@ describe('周期の検出', () => {
     expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
   });
 
-  it('(boundary) 表の行を含む繰り返し → ランがない', () => {
-    const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
-    const cycle = cycleText(pattern, 1);
-    const text = [`${cycle} ${unitSentence(0)}`, '| a | b |', `${cycle} ${cycle}`].join('\n');
-    const units = splitUnits(text);
+  it('(boundary) 表の同じ行が繰り返される → 文の反復として検出しない', () => {
+    const row = `| ${'cell | '.repeat(20)}`;
+    expect(row.length * baseSentence.minCycles).toBeGreaterThanOrEqual(baseSentence.minRunChars);
+    const units = splitUnits([row, row, row].join('\n'));
     expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
   });
 
-  it('(boundary) diff の行を含む繰り返し → ランがない', () => {
-    const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
-    const cycle = cycleText(pattern, 1);
-    const text = [
-      `${cycle} ${unitSentence(0)}`,
-      'diff --git a/foo b/foo',
-      `${cycle} ${cycle}`,
-    ].join('\n');
-    const units = splitUnits(text);
+  it('(boundary) 差分の同じ行が繰り返される → 文の反復として検出しない', () => {
+    const row = `diff --git a/file b/file ${'x'.repeat(140)}`;
+    expect(row.length * baseSentence.minCycles).toBeGreaterThanOrEqual(baseSentence.minRunChars);
+    const units = splitUnits([row, row, row].join('\n'));
     expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
   });
 
