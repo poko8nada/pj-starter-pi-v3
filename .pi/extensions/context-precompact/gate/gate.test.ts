@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEAD_RATIO, REARM_RATIO } from '../settings/constants.ts';
+import { LEAD_RATIO, MIN_OLD_RATIO, REARM_RATIO } from '../settings/constants.ts';
 import { gate, type GateInput } from './gate.ts';
 
 const CONTEXT_WINDOW = 200_000;
@@ -23,8 +23,9 @@ function makeInput(overrides: Partial<GateInput> = {}): GateInput {
 }
 
 describe('gate の判定', () => {
-  it('(boundary) 比率がしきい値と等しく準備がなければ → start になる', () => {
-    expect(gate(makeInput())).toEqual({ kind: 'start' });
+  it('(boundary) 準備開始点ちょうど → 準備を始める', () => {
+    const tokens = Math.floor((THRESHOLD_RATIO - LEAD_RATIO) * CONTEXT_WINDOW);
+    expect(gate(makeInput({ tokens }))).toEqual({ kind: 'start' });
   });
 
   it('(happy) 準備済みで比率がしきい値未満なら → wait の prepared-below-threshold になる', () => {
@@ -61,14 +62,15 @@ describe('gate の判定', () => {
     expect(gate(makeInput({ running: true }))).toEqual({ kind: 'skip', reason: 'running' });
   });
 
-  it('(boundary) 古い領域が最小値未満なら → wait の old-region-too-small になる', () => {
+  it('(boundary) 古い会話が下限に 1 トークン足りない → 要約の対象が少ないため待つ', () => {
     const tokens = Math.floor(THRESHOLD_RATIO * SMALL_CONTEXT_WINDOW);
+    const keepRecentTokens = tokens - Math.floor(MIN_OLD_RATIO * SMALL_CONTEXT_WINDOW) + 1;
     expect(
       gate(
         makeInput({
           contextWindow: SMALL_CONTEXT_WINDOW,
           tokens,
-          keepRecentTokens: KEEP_RECENT_TOKENS,
+          keepRecentTokens,
         }),
       ),
     ).toEqual({ kind: 'wait', reason: 'old-region-too-small' });
