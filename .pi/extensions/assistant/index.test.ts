@@ -376,7 +376,7 @@ describe('結果の返却', () => {
     ]);
   });
 
-  it('(error) 並列実行の一方が失敗しても、完了した子の報告を保つ', async () => {
+  it('(error) 並列実行で一方の終了コードだけが異常 → もう一方の回答を含む結果が返る', async () => {
     const rig = aRig();
     const done = rig.run(
       'call-1',
@@ -399,7 +399,8 @@ describe('結果の返却', () => {
     }
     send(two, messageEnd('the second answer'));
     close(two, 0);
-    send(one, messageEnd('the first answer', 'error'));
+    // 子はエラーを報告しない。終了コードだけが異常である
+    send(one, messageEnd('the first answer'));
     close(one, 1);
     const result = await done;
     expect(textOf(result)).toContain('the second answer');
