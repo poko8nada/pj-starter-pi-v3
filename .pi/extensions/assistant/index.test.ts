@@ -452,6 +452,42 @@ describe('結果の返却', () => {
   });
 });
 
+describe('モデルの切り替え', () => {
+  it('(error) 最初のモデルが作業前に失敗 → 次のモデルの回答が親に届く', async () => {
+    const rig = aRig({
+      roles: [
+        aRole({ name: 'review', worktree: false, models: ['provider/first', 'provider/second'] }),
+      ],
+    });
+    const done = rig.run(
+      'call-1',
+      { tasks: [{ role: 'review', task: 'x' }] },
+      undefined,
+      undefined,
+      { cwd: rig.repo },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(1);
+    });
+    // 1 件目はツールを使う前に失敗する
+    send(first(rig.children), messageEnd('the first model failed', 'error'));
+    close(first(rig.children), 1);
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(2);
+    });
+    const second = rig.children[1];
+    if (second === undefined) {
+      throw new Error('the second model was not started');
+    }
+    send(second, messageEnd('the second answer'));
+    close(second, 0);
+    const result = await done;
+    const models = rig.calls.map((args) => args[args.indexOf('--model') + 1]);
+    expect(models).toEqual(['provider/first', 'provider/second']);
+    expect(textOf(result)).toContain('the second answer');
+  });
+});
+
 describe('中断', () => {
   it('(error) 実行中の子と準備中のインストールをまとめて止める', async () => {
     const rig = aRig({
