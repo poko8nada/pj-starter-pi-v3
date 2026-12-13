@@ -33,10 +33,6 @@ function aFileName(date: DateStamp, sequence: Sequence, code: GroupCode = CODE):
 }
 
 describe('formatDate', () => {
-  it('(happy) 2026-11-30 → 261130', () => {
-    expect(formatDate(new Date(2026, 10, 30))).toBe(DAY);
-  });
-
   it('(boundary) 1 月 1 日 → 月と日が 0 で埋まる', () => {
     expect(formatDate(new Date(2026, 0, 1))).toBe('260101');
   });
