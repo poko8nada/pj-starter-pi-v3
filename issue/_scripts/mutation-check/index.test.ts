@@ -112,6 +112,24 @@ describe('mutation-check for an issue', () => {
     });
   });
 
+  it('(error) 完了済みの issue を指定 → 検査の起動前に拒否する', async () => {
+    const io = setup(0, agentJson());
+    const done = `issue/30done/${ID}.md`;
+    const body = anIssueBody(['aaaaaaa', 'bbbbbbb']);
+    writeFile(io.root, done, body);
+    rmSync(join(io.root, ISSUE));
+    // 作業ツリーに未コミットの変更はない
+    const fake = createFakeGit((cwd, args) =>
+      args[0] === 'status' ? { status: 0, stdout: '', stderr: '' } : io.git(cwd, args),
+    );
+
+    const result = await run(ARGS, { ...io, git: fake.git });
+
+    expect(result).toMatchObject({ kind: 'notRun', reason: expect.stringContaining('wip') });
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+    expect(readFileSync(join(io.root, done), 'utf8')).toBe(body);
+  });
+
   it('(empty) 文書と対象外の設定だけ → 検査を起動せず issue を変えない', async () => {
     const io = setup(0, agentJson(), '', [
       'README.md',
