@@ -30,16 +30,21 @@ describe('classifyGaps', () => {
     ]);
   });
 
-  it('(boundary) 変更行の直前・直後と削除だけの別ファイルに変異がある → どれも変更行として選ばない', () => {
-    const before = gap({ key: 'before', line: 2, original: 'a &&\n b' });
-    const after = gap({ key: 'after', line: 5 });
-    const deleted = gap({ key: 'deleted', file: 'b.ts', line: 4 });
+  /** 変更行に重ならない変異。`a.ts` の変更行は 4 行目だけ、`b.ts` は削除だけで空 */
+  const outsiders: readonly { readonly name: string; readonly item: AgentGap }[] = [
+    { name: '直前で終わる', item: gap({ key: 'before', line: 2, original: 'a &&\n b' }) },
+    { name: '直後から始まる', item: gap({ key: 'after', line: 5 }) },
+    {
+      name: '削除だけで範囲が空のファイル',
+      item: gap({ key: 'deleted', file: 'b.ts', line: 4 }),
+    },
+  ];
+
+  it.each(outsiders)('(boundary) 変更行に重ならない $name → 変更行として選ばない', ({ item }) => {
     const changes = at(4);
     changes.set('b.ts', []);
 
-    expect(
-      classifyGaps({ gaps: [before, after, deleted], changes, regressions: new Set() }),
-    ).toEqual([]);
+    expect(classifyGaps({ gaps: [item], changes, regressions: new Set() })).toEqual([]);
   });
 
   it('(happy) 差分外で以前検出していた変異を見逃す → 同じキーだけが対応対象になる', () => {
