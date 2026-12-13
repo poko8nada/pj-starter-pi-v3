@@ -25,11 +25,18 @@ function anInput(overrides: Partial<PreparationInput> = {}): PreparationInput {
   };
 }
 
-/** 呼ばれた命令を覚える偽の git */
-function aGit(calls: string[][] = []): ReturnType<typeof createFakeGit> {
+/** 呼ばれた命令を覚える偽の git。失敗させたいときは結果を渡す */
+function aGit(
+  calls: string[][] = [],
+  result: { readonly status: number; readonly stdout: string; readonly stderr: string } = {
+    status: 0,
+    stdout: '',
+    stderr: '',
+  },
+): ReturnType<typeof createFakeGit> {
   return createFakeGit((_cwd, args) => {
     calls.push([...args]);
-    return { status: 0, stdout: '', stderr: '' };
+    return result;
   });
 }
 
@@ -90,28 +97,19 @@ describe('準備', () => {
     expect(result).toEqual({ kind: 'aborted' });
   });
 
-  it('(happy) 継続先のワークツリーがある → 同じワークツリーを起動先にする', async () => {
+  it('(happy) 継続先のワークツリーが残っている → そのまま起動先として再利用する', async () => {
     const input = anInput({ continued: true });
     const path = worktreePath(input.place, input.name);
     mkdirSync(path, { recursive: true });
     const calls: string[][] = [];
     const result = await prepare(input, {
-      git: aGit(calls).git,
-      install: anInstall({ kind: 'ok' }),
+      // 作り直そうとすれば失敗する
+      git: aGit(calls, { status: 128, stdout: '', stderr: 'fatal: must not run' }).git,
+      // 入れ直そうとすれば失敗する
+      install: anInstall({ kind: 'failed', reason: 'the install must not run' }),
     });
     expect(result).toEqual({ kind: 'ready', cwd: path, worktree: path });
     expect(calls).toEqual([]);
-  });
-
-  it('(happy) 継続先のワークツリーがある → 依存を入れ直さずに準備を終える', async () => {
-    const input = anInput({ continued: true });
-    mkdirSync(worktreePath(input.place, input.name), { recursive: true });
-    const result = await prepare(input, {
-      git: aGit().git,
-      // 呼ばれたら失敗する。呼ばれなければ準備は成功する
-      install: anInstall({ kind: 'failed', reason: 'the install must not run' }),
-    });
-    expect(result).toMatchObject({ kind: 'ready' });
   });
 
   it('(error) 継続先のワークツリーがない → 起動不可', async () => {

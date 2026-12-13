@@ -1,4 +1,4 @@
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.ts';
@@ -72,13 +72,15 @@ describe('子の名前', () => {
 });
 
 describe('highestNumber', () => {
-  it('(happy) 残っている会話のうち、一番大きい番号', () => {
+  it('(boundary) 会話番号が 2 桁から 3 桁に変わる → ロールをまたいだ最大番号を返す', () => {
     const place = placeFor(tempDir(), 'repo-1234abcd', 'session-1');
     ensurePlace(place);
-    writeFileSync(conversationFile(place, 'review-01'), '');
-    writeFileSync(conversationFile(place, 'trial-03'), '');
-    writeFileSync(join(place.conversations, 'notes.txt'), '');
-    expect(highestNumber(place)).toBe(3);
+    writeFileSync(conversationFile(place, 'trial-99'), '');
+    writeFileSync(conversationFile(place, 'review-100'), '');
+    writeFileSync(conversationFile(place, 'trial-07'), '');
+    writeFileSync(join(place.conversations, 'notes-999.txt'), '');
+
+    expect(highestNumber(place)).toBe(100);
   });
 
   it('(empty) 会話がない → 0', () => {
@@ -90,14 +92,6 @@ describe('highestNumber', () => {
   it('(empty) 保存先がない → 0', () => {
     const place = placeFor(tempDir(), 'repo-1234abcd', 'session-1');
     expect(highestNumber(place)).toBe(0);
-  });
-
-  it('(happy) 3 桁の番号も数える', () => {
-    const place = placeFor(tempDir(), 'repo-1234abcd', 'session-1');
-    ensurePlace(place);
-    mkdirSync(place.conversations, { recursive: true });
-    writeFileSync(conversationFile(place, 'review-100'), '');
-    expect(highestNumber(place)).toBe(100);
   });
 });
 
