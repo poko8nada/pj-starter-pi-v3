@@ -30,15 +30,16 @@ describe('classifyGaps', () => {
     ]);
   });
 
-  it('(boundary) 変更行の直前で終わる変異 → 参考になる', () => {
-    const item = gap({ line: 2, original: 'a &&\n b' });
-    expect(classifyGaps({ gaps: [item], changes: at(4), regressions: new Set() })).toEqual([]);
-  });
+  it('(boundary) 変更行の直前・直後と削除だけの別ファイルに変異がある → どれも変更行として選ばない', () => {
+    const before = gap({ key: 'before', line: 2, original: 'a &&\n b' });
+    const after = gap({ key: 'after', line: 5 });
+    const deleted = gap({ key: 'deleted', file: 'b.ts', line: 4 });
+    const changes = at(4);
+    changes.set('b.ts', []);
 
-  it('(happy) 削除だけのハンク → その位置の変異は対応対象にならない', () => {
-    const item = gap({ line: 2 });
-    const changes = new Map([['a.ts', changedLines('@@ -3,2 +2,0 @@\n-a\n-b')]]);
-    expect(classifyGaps({ gaps: [item], changes, regressions: new Set() })).toEqual([]);
+    expect(
+      classifyGaps({ gaps: [before, after, deleted], changes, regressions: new Set() }),
+    ).toEqual([]);
   });
 
   it('(happy) 差分外で以前検出していた変異を見逃す → 同じキーだけが対応対象になる', () => {
