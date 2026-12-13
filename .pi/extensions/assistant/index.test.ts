@@ -98,9 +98,11 @@ function aPort(): {
   readonly port: PiPort;
   readonly starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[];
   readonly shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[];
+  readonly tools: unknown[];
 } {
   const starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[] = [];
   const shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[] = [];
+  const tools: unknown[] = [];
   return {
     port: {
       onSessionStart: (handler) => {
@@ -109,13 +111,24 @@ function aPort(): {
       onSessionShutdown: (handler) => {
         shutdowns.push(handler);
       },
-      registerTool: () => {
-        // 登録そのものは、ここでは見ない
+      registerTool: (tool) => {
+        tools.push(tool);
       },
     },
     starts,
     shutdowns,
+    tools,
   };
+}
+
+/** 登録された assistant の道具か。配線が登録するのはこの道具だけである */
+function isAssistantTool(value: unknown): value is { readonly execute: AssistantTool } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'execute' in value &&
+    typeof value.execute === 'function'
+  );
 }
 
 /** 親セッションの文脈 */
@@ -409,6 +422,34 @@ describe('結果の返却', () => {
       ['review-02', 'done'],
     ]);
   });
+
+  it('(boundary) 上限のターンで子が続行を求める → 停止後の結果は失敗になる', async () => {
+    const rig = aRig({
+      roles: [aRole({ name: 'review', worktree: false, limits: { turns: 1, output: 60000 } })],
+    });
+    const done = rig.run(
+      'call-1',
+      { tasks: [{ role: 'review', task: 'x' }] },
+      undefined,
+      undefined,
+      { cwd: rig.repo },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(1);
+    });
+    const child = first(rig.children);
+    // 子はエラーを報告しない。上限のターンで続行を求める
+    send(child, messageEnd('the answer'));
+    send(child, { type: 'turn_end', toolResults: [{ toolName: 'read' }] });
+    await vi.waitFor(() => {
+      expect(child.killed).toBe(true);
+    });
+    close(child, 0);
+    const result = await done;
+    expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
+      ['review-01', 'failed'],
+    ]);
+  });
 });
 
 describe('中断', () => {
@@ -464,6 +505,48 @@ describe('親セッションの一時データ', () => {
     writeFileSync(conversationFile(rig.place, 'review-01'), '');
     ensurePlace(rig.place);
     await fake.shutdowns[0]?.({ reason: 'quit' });
+    expect(existsSync(rig.place.dir)).toBe(false);
+  });
+
+  it('(error) 子の実行中に親を終了 → 子の終了を待って一時データを削除する', async () => {
+    const rig = aRig();
+    const fake = aPort();
+    wire(fake.port, {
+      roles: () => rig.roles,
+      root: () => rig.root,
+      env: {},
+      ports: rig.ports,
+      pid: process.pid,
+      now: () => 1,
+      alive: () => true,
+      pathless: () => new Set(),
+    });
+    const ctx = aContext(rig.repo, 'session-1');
+    fake.starts[0]?.({ reason: 'startup' }, ctx);
+    const tool = fake.tools[0];
+    if (!isAssistantTool(tool)) {
+      throw new Error('the assistant tool was not registered');
+    }
+    const running = tool.execute(
+      'call-1',
+      { tasks: [{ role: 'review', task: 'x' }] },
+      undefined,
+      undefined,
+      { cwd: rig.repo },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(1);
+    });
+    const child = first(rig.children);
+    // 終了は待たない。停止要求が届いた時点の状態を見る
+    const shutdown = Promise.resolve(fake.shutdowns[0]?.({ reason: 'quit' }));
+    await vi.waitFor(() => {
+      expect(child.killed).toBe(true);
+    });
+    expect(existsSync(rig.place.dir)).toBe(true);
+    close(child, null);
+    await shutdown;
+    await running;
     expect(existsSync(rig.place.dir)).toBe(false);
   });
 
