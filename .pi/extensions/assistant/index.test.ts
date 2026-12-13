@@ -276,14 +276,16 @@ describe('パスを取らない道具', () => {
     expect(pathlessOf(tools)).toEqual(new Set(['web_search']));
   });
 
-  it('(happy) 親が求めた一覧が子の許可に載る', async () => {
+  it('(happy) 親の候補にロール外のツールがある → 子の許可には共通するツールだけが載る', async () => {
     const rig = aRig({
       roles: [aRole({ name: 'review', worktree: false, tools: ['read', 'bash', 'web_search'] })],
-      pathless: () => new Set(['bash', 'web_search']),
+      pathless: () => new Set(['bash', 'web_search', 'todo']),
     });
     await launched(rig);
-    const policy: unknown = JSON.parse(rig.spawns[0]?.env.ASSISTANT_POLICY ?? '{}');
-    expect(policy).toMatchObject({ pathless: ['bash', 'web_search'] });
+    expect(parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY)).toMatchObject({
+      state: 'set',
+      pathless: ['bash', 'web_search'],
+    });
   });
 });
 

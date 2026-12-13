@@ -22,6 +22,8 @@ function aRepo(): string {
   writeFileSync(join(dir, 'allowed/ok.md'), 'ok\n');
   writeFileSync(join(dir, 'outside/secret.md'), 'secret\n');
   writeFileSync(join(dir, '.env'), 'TOKEN=1\n');
+  // リンク先の例。接尾辞でだけ秘密と分かるダミー。直接指定の例は `.env` が受け持つ
+  writeFileSync(join(dir, 'outside/cert.pem'), 'PEM\n');
   writeFileSync(join(dir, 'README.md'), 'x\n');
   // 表記は許可の内側、行き先は外。解決してから判定できるかを見る
   symlinkSync(join(dir, 'outside/secret.md'), join(dir, 'allowed/escape.md'));
@@ -133,8 +135,8 @@ describe('秘密のファイルの判定', () => {
     });
   });
 
-  it('(error) symlink から .env を読む → 拒む', () => {
-    symlinkSync(join(dir, '.env'), join(dir, 'allowed/link.md'));
+  it('(error) 通常の名前のリンクが秘密ファイルを指す → 読み取りを拒否する', () => {
+    symlinkSync(join(dir, 'outside/cert.pem'), join(dir, 'allowed/link.md'));
     expect(judgeToolCall('read', { path: 'allowed/link.md' }, anAccess())).toMatchObject({
       kind: 'block',
       cause: 'secret',
