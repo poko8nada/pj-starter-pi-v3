@@ -570,14 +570,22 @@ describe('実行の終わりの通知', () => {
     expect(notified).toHaveLength(0);
   });
 
-  it('(boundary) 通知の後の agent_end → 通知しない', () => {
+  it('(boundary) 除去した実行の前後に除去なしの実行がある → 中央の実行だけ通知する', () => {
     const wiring = scrubWiring();
-    wiring.onMessageEnd(messageEnd(assistantMessage()));
     const { notified, ctx } = fakeCmdCtx();
-    wiring.onAgentEnd(ctx);
-    expect(notified).toHaveLength(1);
-    wiring.onAgentEnd(ctx);
-    expect(notified).toHaveLength(1);
+    const counts: number[] = [];
+    const run = (): void => {
+      const before = notified.length;
+      wiring.onAgentEnd(ctx);
+      counts.push(notified.length - before);
+    };
+
+    run();
+    wiring.onMessageEnd(messageEnd(assistantMessage()));
+    run();
+    run();
+
+    expect(counts).toEqual([0, 1, 0]);
   });
 
   it('(happy) 通知後の次の実行 → その実行の分だけ通知する', () => {
