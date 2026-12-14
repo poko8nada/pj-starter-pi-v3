@@ -64,7 +64,7 @@ const PENDING = `## Pending
  */
 export function upgradeHeaderLength(body: string): number {
   const [title, ...marker] = body.split(/\r?\n/, 1 + MARKER_LINES.length);
-  // 空の本文にはタイトル行がない
+  // 添字は undefined を含む型なので確認する（split は必ず 1 件以上返す）
   if (title === undefined) {
     return 0;
   }
