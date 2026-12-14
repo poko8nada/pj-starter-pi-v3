@@ -64,6 +64,10 @@ const PENDING = `## Pending
  */
 export function upgradeHeaderLength(body: string): number {
   const [title, ...marker] = body.split(/\r?\n/, 1 + MARKER_LINES.length);
+  // 空の本文にはタイトル行がない
+  if (title === undefined) {
+    return 0;
+  }
   return title.startsWith('# ') && MARKER_LINES.every((line, index) => marker[index] === line)
     ? 1 + marker.length
     : 0;
@@ -113,5 +117,8 @@ export function addUpgradePending(body: string): string {
  */
 function appendSection(body: string, section: string): string {
   const heading = section.split('\n', 1)[0];
+  if (heading === undefined) {
+    throw new Error('the section has no heading');
+  }
   return hasHeading(body, heading) ? body : `${body.trimEnd()}\n\n${section}\n`;
 }

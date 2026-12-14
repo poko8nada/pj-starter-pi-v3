@@ -168,10 +168,14 @@ export function affectedPaths(body: string): readonly AffectedPath[] {
     if (path === null) {
       return [];
     }
-    if (path[1].includes('<') || path[1].includes('>')) {
-      throw new Error(`Affected path is a placeholder: ${path[1]}`);
+    const value = path[1];
+    if (value === undefined) {
+      throw new Error('Affected path is missing');
     }
-    return [{ path: path[1], dir: readsDir(section, at) }];
+    if (value.includes('<') || value.includes('>')) {
+      throw new Error(`Affected path is a placeholder: ${value}`);
+    }
+    return [{ path: value, dir: readsDir(section, at) }];
   });
 }
 
@@ -214,14 +218,14 @@ function buildTree(entries: readonly AffectedPath[], dirs: ReadonlySet<string>):
   for (const entry of entries) {
     const segments = splitPath(entry.path);
     let node = root;
-    for (let i = 0; i < segments.length; i++) {
-      const known = node.children.get(segments[i]);
+    for (const [index, segment] of segments.entries()) {
+      const known = node.children.get(segment);
       if (known !== undefined) {
         node = known;
         continue;
       }
-      const created = makeNode(segments[i], dirs.has(segments.slice(0, i + 1).join('/')));
-      node.children.set(segments[i], created);
+      const created = makeNode(segment, dirs.has(segments.slice(0, index + 1).join('/')));
+      node.children.set(segment, created);
       node = created;
     }
   }
@@ -369,8 +373,7 @@ function compareNodes(a: Node, b: Node): number {
  * @returns フォルダなら true
  */
 function readsDir(lines: readonly string[], at: number): boolean {
-  for (let i = at + 1; i < lines.length; i++) {
-    const line = lines[i];
+  for (const line of lines.slice(at + 1)) {
     if (line.startsWith('#') || line.startsWith('- ')) {
       return false;
     }
