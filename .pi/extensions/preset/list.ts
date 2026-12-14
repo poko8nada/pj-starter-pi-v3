@@ -85,44 +85,27 @@ export function buildRows(presets: readonly Preset[], catalog: ModelCatalog): re
   });
 }
 
-/** 使えない理由の見出し。union の種類が増えれば、ここで埋めるまで型が通らない */
-const REASON_TEXT: { readonly [K in UnavailableReason['kind']]: string } = {
-  format: '指定の形式が不正です（プロバイダ/モデル:エフォート）',
-  provider: 'プロバイダが登録されていません',
-  model: 'モデルが見つかりません',
-  effort: 'エフォートが非対応です',
-  auth: 'プロバイダの認証が設定されていません',
-};
-
 /**
  * 使えない理由を 1 行にする。
  * @param reason 判定が返した理由
  * @returns 一覧に出す文
  */
 export function describeReason(reason: UnavailableReason): string {
-  const subject = subjectOf(reason);
-  return subject === '' ? REASON_TEXT[reason.kind] : `${REASON_TEXT[reason.kind]}（${subject}）`;
-}
-
-/**
- * 理由に添える対象を返す。
- * @param reason 判定が返した理由
- * @returns 添える文。無ければ空
- */
-function subjectOf(reason: UnavailableReason): string {
+  if (reason.kind === 'format') {
+    return '指定の形式が不正です（プロバイダ/モデル:エフォート）';
+  }
   if (reason.kind === 'provider') {
-    return reason.provider;
+    return `プロバイダ ${reason.provider} が登録されていません`;
   }
   if (reason.kind === 'model') {
-    return `${reason.provider}/${reason.modelId}`;
+    return `モデル ${reason.provider}/${reason.modelId} が見つかりません`;
   }
   if (reason.kind === 'effort') {
-    return `${reason.effort}（対応: ${reason.supported.join('/')}）`;
+    return `エフォート ${reason.effort} は非対応です（対応: ${reason.supported.join('/')}）`;
   }
-  if (reason.kind === 'auth') {
-    return reason.provider;
-  }
-  return '';
+  // 残るのは認証だけ。種類が増えたら、ここで型が通らなくなる
+  const auth: Extract<UnavailableReason, { readonly kind: 'auth' }> = reason;
+  return `プロバイダ ${auth.provider} の認証が設定されていません`;
 }
 
 /**
