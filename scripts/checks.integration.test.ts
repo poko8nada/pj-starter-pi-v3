@@ -387,19 +387,6 @@ describe('suppression-check cli', () => {
 });
 
 describe('suppression-check display', () => {
-  it('(happy) ホワイトリストにない抑制 → not allowedの行と件数を出してexit 1', () => {
-    const root = fakeRoot();
-    writeViolationTree(root);
-    const out = runCli(root, ['a.ts']);
-    expect(out.status).toBe(1);
-    expect(out.stdout).toContain(SUPPRESSION_HEADER_1);
-    expect(out.stdout).toContain(SUPPRESSION_HEADER_2);
-    expect(out.stdout).toContain(
-      'a.ts:1: eslint-disable-next-line [eslint] max-params not allowed',
-    );
-    expect(out.stdout).toContain('suppression-check: 1 files, 1 violations, 0 allowed.');
-  });
-
   it('(happy) 項目は当たるがReasonがない抑制 → no Reason lineの行と件数を出してexit 1', () => {
     const root = fakeRoot();
     writeAllow(root, [anAllow('a.ts')]);

@@ -2,7 +2,7 @@
  * `scripts/product-ready/` の入口 `index.mjs` を子プロセスで呼び、差し替えと project の削除を通しで試す。
  *
  * ツリーは `fakeRoot()` で作る。`index.mjs` は import すると底の 1 行がそのまま走るので、ここでは読まない。
- * `plan`、`skeletonFor`、`remove` の単体は `targets.test.ts` で試す。
+ * `plan` と `skeletonFor` の単体は `targets.test.ts` で試す。
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -46,10 +46,18 @@ const SKELETON_WITHOUT_PRODUCT = [
 
 type Tree = { readonly root: string; readonly issueDir: string };
 type RunOut = { readonly status: number; readonly output: string; readonly errors: string };
+/** 差し替え対象の 4 文書の、実行前の中身 */
+type Targets = {
+  readonly roadmap: string;
+  readonly definition: string;
+  readonly readme: string;
+  readonly readmeJa: string;
+};
+
 type Before = {
   readonly pkg: string;
   readonly config: string;
-  readonly targets: readonly string[];
+  readonly targets: Targets;
 };
 
 function writePackageJson(root: string, scripts: Record<string, string>): void {
@@ -207,10 +215,13 @@ function writeReplaceTargets(root: string): void {
   writeRules(root);
 }
 
-function readTargets(root: string): readonly string[] {
-  return ['ROADMAP.md', 'DEFINITION.md', 'README.md', 'README.ja.md'].map((name) =>
-    readFileSync(join(root, name), 'utf8'),
-  );
+function readTargets(root: string): Targets {
+  return {
+    roadmap: readFileSync(join(root, 'ROADMAP.md'), 'utf8'),
+    definition: readFileSync(join(root, 'DEFINITION.md'), 'utf8'),
+    readme: readFileSync(join(root, 'README.md'), 'utf8'),
+    readmeJa: readFileSync(join(root, 'README.ja.md'), 'utf8'),
+  };
 }
 
 function makeTree(): Tree {
@@ -332,10 +343,7 @@ describe('product-ready index', () => {
   });
 
   it('(happy) issue の初期化を指定 → 管理用スクリプトを残して対象のディレクトリを削除する', () => {
-    let roadmapBefore = '';
-    const { tree, result } = runOnTree([RUN_FLAG, ONLY_FLAG, ISSUES_LABEL], (t) => {
-      roadmapBefore = readFileSync(join(t.root, 'ROADMAP.md'), 'utf8');
-    });
+    const { tree, before, result } = runOnTree([RUN_FLAG, ONLY_FLAG, ISSUES_LABEL]);
     const names = makeIssueDirs();
     expect(result.status).toBe(0);
     expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
@@ -345,7 +353,7 @@ describe('product-ready index', () => {
     expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts', 'issue-management', 'index.ts'))).toBe(
       true,
     );
-    expect(readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8')).toBe(roadmapBefore);
+    expect(readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8')).toBe(before.targets.roadmap);
   });
 
   it('(error) 一度 --run した後の同じツリーでもう一度 --run する → 終了コード 1、エラー 1 行のみ、README は変わらない', () => {
