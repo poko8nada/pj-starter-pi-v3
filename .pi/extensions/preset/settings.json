@@ -1,7 +1,8 @@
 {
   "shortcut": "",
   "presets": [
-    { "name": "軽い相談", "model": "opencode-go/hy4-flash:high" },
-    { "name": "設計相談", "model": "opencode-go/muse-spark-1.3-contributor:xhigh" }
+    { "name": "default", "model": "opencode-go/deepseek-v4.1-flash:max" },
+    { "name": "plan", "model": "openai-codex/gpt-6.3-astra:low" },
+    { "name": "deep-plan", "model": "openai-codex/gpt-6.3-astra:medium" }
   ]
 }
