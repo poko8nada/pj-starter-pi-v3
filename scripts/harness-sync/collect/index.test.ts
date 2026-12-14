@@ -48,12 +48,13 @@ describe('collect', () => {
     expect(got.missing).toEqual([]);
   });
 
-  it('(happy) 同じパスが 2 つの項目から出る → paths で 1 つになる', () => {
+  it('(happy) 直接指定と glob が重なる → 一致するパスだけを一度ずつ返す', () => {
     const root = fakeRoot();
-    const rel = '.pi/a.ts';
-    writeFile(root, rel);
-    const got = collect(root, [rel, '.pi/*.ts']);
-    expect(got.paths).toEqual([rel]);
+    for (const name of ['a.ts', 'b.ts', 'guide.md', 'other.md']) {
+      writeFile(root, join('.pi', name), 'x\n');
+    }
+    const got = collect(root, ['.pi/guide.md', '.pi/a.ts', '.pi/*.ts']);
+    expect(got.paths).toEqual(['.pi/a.ts', '.pi/b.ts', '.pi/guide.md']);
     expect(got.missing).toEqual([]);
   });
 });

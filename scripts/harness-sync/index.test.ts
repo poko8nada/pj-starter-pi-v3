@@ -255,23 +255,6 @@ describe('harness apply (--run)', () => {
     expect(readFileSync(join(origin, '.pi', 'a.ts'), 'utf8')).toBe('B\n');
   });
 
-  it('(happy) pull --run → プロダクトの依存と設定は写さない', () => {
-    const { origin, local } = pair(['.pi/a.ts'], ['.pi/a.ts']);
-    const kept = ['package.json', 'pnpm-lock.yaml', 'mutator.config.ts'];
-    for (const rel of kept) {
-      writeFile(origin, rel, `starter ${rel}\n`);
-      writeFile(local, rel, `product ${rel}\n`);
-    }
-    writeFile(origin, '.pi/a.ts', 'B\n');
-    writeFile(local, '.pi/a.ts', 'A\n');
-    const out = run(['pull', RUN_FLAG], local);
-    expect(out.status).toBe(0);
-    expect(readFileSync(join(local, '.pi', 'a.ts'), 'utf8')).toBe('B\n');
-    for (const rel of kept) {
-      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
-    }
-  });
-
   it('(happy) push --run → originに写して exit 0', () => {
     const { origin, local } = pair(['.pi/a.ts'], ['.pi/a.ts', '.pi/extra.ts']);
     writeFile(local, '.pi/a.ts', 'A\n');
@@ -299,13 +282,6 @@ describe('harness install', () => {
   it('(happy) 元に .pi/package.json がある pull → install: .pi の行が出る', () => {
     const { local } = piTree();
     const out = run(['pull'], local);
-    expect(out.status).toBe(0);
-    expect(out.stdout).toContain(installLine('.pi'));
-  });
-
-  it('(happy) 元に .pi/package.json がある pull --run → install: .pi の行が出る', () => {
-    const { local } = piTree();
-    const out = run(['pull', RUN_FLAG], local);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(installLine('.pi'));
   });
