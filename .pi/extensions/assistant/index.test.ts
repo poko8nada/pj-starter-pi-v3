@@ -247,7 +247,7 @@ describe('子の起動引数', () => {
 
   it('(happy) 子はガードを自分で読む', async () => {
     const args = await launched(aRig());
-    expect(args[args.indexOf('--extension') + 1].endsWith('policy/guard.ts')).toBe(true);
+    expect(extensionsOf(args).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
   });
 
   it('(happy) 書き込み先のない review の bash 許可が子のガードに届く', async () => {

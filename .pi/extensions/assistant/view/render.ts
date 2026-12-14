@@ -40,7 +40,7 @@ function advance(context: RenderContext, running: boolean): number {
   if (!running) {
     if (state.timer !== undefined) {
       clearInterval(state.timer);
-      state.timer = undefined;
+      delete state.timer;
     }
     return 0;
   }
