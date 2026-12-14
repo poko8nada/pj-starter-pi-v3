@@ -62,16 +62,19 @@ function clipOutput(text: string): string {
 }
 
 function formatCheckSection(outcome: CheckOutcome): string {
+  let section: string;
   switch (outcome.status) {
     case 'passed':
-      return `### ${outcome.label}: ok`;
+      section = `### ${outcome.label}: ok`;
+      break;
     case 'violated':
-      return `### ${outcome.label}: FAILED\n\`\`\`\n${clipOutput(outcome.output)}\n\`\`\``;
+      section = `### ${outcome.label}: FAILED\n\`\`\`\n${clipOutput(outcome.output)}\n\`\`\``;
+      break;
     case 'interrupted':
-      return `### ${outcome.label}: COULD NOT RUN\n\`\`\`\n${clipOutput(outcome.output)}\n\`\`\``;
+      section = `### ${outcome.label}: COULD NOT RUN\n\`\`\`\n${clipOutput(outcome.output)}\n\`\`\``;
+      break;
   }
-  const exhaustive: never = outcome.status;
-  return exhaustive;
+  return section;
 }
 
 /** 対象になったファイルと、検査から外れたファイルを並べる。見出しは早期検査と最終検査で異なる。 */

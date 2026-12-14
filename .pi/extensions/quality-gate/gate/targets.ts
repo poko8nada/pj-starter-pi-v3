@@ -34,16 +34,19 @@ export function filterByExtensions(
   paths: readonly string[],
   targets: 'format' | 'lint' | 'all',
 ): string[] {
+  let filtered: string[];
   switch (targets) {
     case 'all':
-      return [...paths];
+      filtered = [...paths];
+      break;
     case 'format':
-      return paths.filter((path) => FORMATTABLE_EXTENSIONS.has(extname(path).toLowerCase()));
+      filtered = paths.filter((path) => FORMATTABLE_EXTENSIONS.has(extname(path).toLowerCase()));
+      break;
     case 'lint':
-      return paths.filter((path) => LINTABLE_EXTENSIONS.has(extname(path).toLowerCase()));
+      filtered = paths.filter((path) => LINTABLE_EXTENSIONS.has(extname(path).toLowerCase()));
+      break;
   }
-  const exhaustive: never = targets;
-  return exhaustive;
+  return filtered;
 }
 
 /**
@@ -62,13 +65,14 @@ export function parseStatus(output: string): string[] {
 
   for (let index = 0; index < fields.length; index += 1) {
     const entry = fields[index];
-    if (entry.length < 4) {
+    if (entry === undefined || entry.length < 4) {
       continue; // 空であるか、`XY path` に満たない行は跳ばす。
     }
     paths.push(entry.slice(3));
 
     // rename と copy は元のパスが次のフィールドに続く（X と Y のどちらかが R または C である）。
-    const [x, y] = entry;
+    const x = entry.charAt(0);
+    const y = entry.charAt(1);
     if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
       index += 1;
     }
