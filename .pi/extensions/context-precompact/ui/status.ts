@@ -23,32 +23,39 @@ export const FALLBACK_TEXT = 'precompact: failed; default compaction will run';
 
 /** チャットに出す文言である。`preparing` と `ready` と `applied` だけを受け取る。 */
 export function chatText(status: NotifiableStatus): string {
+  let text: string;
   switch (status.kind) {
     case 'preparing':
-      return 'precompact: preparing…';
+      text = 'precompact: preparing…';
+      break;
     case 'ready':
-      return `precompact: ready (${formatCount(status.before)} → ${formatCount(status.after)})`;
+      text = `precompact: ready (${formatCount(status.before)} → ${formatCount(status.after)})`;
+      break;
     case 'applied':
-      return `precompact: applied (${formatCount(status.before)} → ${formatCount(status.after)})`;
+      text = `precompact: applied (${formatCount(status.before)} → ${formatCount(status.after)})`;
+      break;
   }
-  const exhaustive: never = status;
-  return exhaustive;
+  return text;
 }
 
 /** チャットに出す短い通知である。 */
 export function noticeText(notice: NoticeKind): string {
+  let text: string;
   switch (notice) {
     case 'on':
-      return 'precompact: on';
+      text = 'precompact: on';
+      break;
     case 'off':
-      return 'precompact: off';
+      text = 'precompact: off';
+      break;
     case 'nothing':
-      return 'precompact: nothing to prepare';
+      text = 'precompact: nothing to prepare';
+      break;
     case 'running':
-      return 'precompact: running';
+      text = 'precompact: running';
+      break;
   }
-  const exhaustive: never = notice;
-  return exhaustive;
+  return text;
 }
 
 /** 要約が失敗したときの警告である。理由を入れる。 */
@@ -63,37 +70,46 @@ export function brokenText(reason: string): string {
 
 /** フッターに出す文言である。なければ `undefined` で clear する。 */
 export function statusText(state: StatusState): string | undefined {
+  let text: string | undefined;
   switch (state.kind) {
     case 'preparing':
     case 'ready':
     case 'applied':
-      return chatText(state);
+      text = chatText(state);
+      break;
     case 'failed':
-      return 'precompact: failed';
+      text = 'precompact: failed';
+      break;
     case 'discarded':
     case 'idle':
-      return undefined;
+      text = undefined;
+      break;
   }
-  const exhaustive: never = state;
-  return exhaustive;
+  return text;
 }
 
 /** `/precompact` の status 行に出す文言である。 */
 export function statusLine(state: StatusState): string {
+  let text: string;
   switch (state.kind) {
     case 'idle':
-      return 'idle';
+      text = 'idle';
+      break;
     case 'preparing':
-      return 'preparing';
+      text = 'preparing';
+      break;
     case 'ready':
-      return `ready (${formatCount(state.before)} → ${formatCount(state.after)})`;
+      text = `ready (${formatCount(state.before)} → ${formatCount(state.after)})`;
+      break;
     case 'applied':
-      return `applied (${formatCount(state.before)} → ${formatCount(state.after)})`;
+      text = `applied (${formatCount(state.before)} → ${formatCount(state.after)})`;
+      break;
     case 'failed':
-      return `failed (${state.reason})`;
+      text = `failed (${state.reason})`;
+      break;
     case 'discarded':
-      return 'discarded';
+      text = 'discarded';
+      break;
   }
-  const exhaustive: never = state;
-  return exhaustive;
+  return text;
 }
