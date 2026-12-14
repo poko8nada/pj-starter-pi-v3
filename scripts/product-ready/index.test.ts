@@ -226,6 +226,10 @@ function readTargets(root: string): Targets {
 
 function makeTree(): Tree {
   const names = makeIssueDirs();
+  const [first] = names;
+  if (first === undefined) {
+    throw new Error('the fixture has no issue directory');
+  }
   const root = fakeRoot();
   for (const name of names) {
     writeFile(root, join(ISSUE_DIR, name, '261130_01.md'));
@@ -234,7 +238,7 @@ function makeTree(): Tree {
   writePackageJson(root, baseScripts());
   writeVitestConfig(root);
   writeReplaceTargets(root);
-  return { root, issueDir: join(root, ISSUE_DIR, names[0]) };
+  return { root, issueDir: join(root, ISSUE_DIR, first) };
 }
 
 function run(script: string, args: readonly string[], cwd: string): RunOut {

@@ -44,13 +44,16 @@ const BIOME_NAME = {
 export function aDirective(parts: SuppressionParts): string {
   const rules = parts.rules ?? ['max-params'];
   const reason = parts.reason ?? 'x';
+  let directive: string;
   switch (parts.tool) {
     case 'tsc':
       if (parts.scope === 'next-line') {
-        return '@ts-expect-error';
+        directive = '@ts-expect-error';
+        break;
       }
       if (parts.scope === 'file') {
-        return '@ts-nocheck';
+        directive = '@ts-nocheck';
+        break;
       }
       throw new Error(`${parts.scope} is not a tsc scope`);
     case 'biome': {
@@ -59,7 +62,8 @@ export function aDirective(parts: SuppressionParts): string {
       }
       const rule = rules[0] ?? '';
       const target = parts.value === undefined ? rule : `${rule}(${parts.value})`;
-      return `${BIOME_NAME[parts.scope]} ${target}: ${reason}`;
+      directive = `${BIOME_NAME[parts.scope]} ${target}: ${reason}`;
+      break;
     }
     case 'eslint':
     case 'oxlint': {
@@ -67,11 +71,11 @@ export function aDirective(parts: SuppressionParts): string {
         throw new Error(`${parts.tool} has no file scope`);
       }
       const list = rules.length === 0 ? '' : ` ${rules.join(', ')}`;
-      return `${parts.tool}-disable${OX_ESLINT_SUFFIX[parts.tool][parts.scope]}${list} -- ${reason}`;
+      directive = `${parts.tool}-disable${OX_ESLINT_SUFFIX[parts.tool][parts.scope]}${list} -- ${reason}`;
+      break;
     }
   }
-  const exhaustive: never = parts.tool;
-  return exhaustive;
+  return directive;
 }
 
 /** `Reason:` の行を作る */
