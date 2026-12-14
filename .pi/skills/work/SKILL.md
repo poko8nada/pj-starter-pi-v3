@@ -55,6 +55,7 @@ Steps:
    - Aim at about five files for one Todo. A change that cannot be split stays one Todo.
    - So a Todo leaves every check green on its own: the linter, the formatter, the type checker, the tests, the Japanese check and the suppression check.
    - When the issue's `## Feature Acceptance` adds or updates a test, **put it in the Todo whose implementation moves the test**, and name the test in that Todo's title or its `description`.
+   - When `## Definition` has a line to change, put `0. DEFINITION.mdの更新` at the top of the list, with no `Commit:`.
 3. Write the title as the concern the Todo carries, in one line, so the list can be read as a list. Put the explanation in `description`, in at most three lines.
 4. Mark a Todo `_w/owner_` when the owner has to decide it with you; the cases are in the `View` below. Write the badge by replacing `<_w/owner_>` with `_w/owner_`, and delete `<_w/owner_>` when not.
    - **Ask the owner first**, with the grounds for each one, and add the badge only when the owner agrees.
@@ -110,6 +111,8 @@ Notes:
 ## Definition change before Todos
 
 If the issue has `## Definition` items to change into `added`, `updated` or `dropped`, **rewrite `DEFINITION.md` with the agreed lines at this time.** Do not commit it here: the last commit of the review skill carries it.
+
+The Todos carry this change as `0. DEFINITION.mdの更新`, alone and without a `Commit:`.
 
 ## One Todo
 
