@@ -117,7 +117,7 @@ function subjectOf(reason: UnavailableReason): string {
     return `${reason.provider}/${reason.modelId}`;
   }
   if (reason.kind === 'effort') {
-    return `対応: ${reason.supported.join('/')}`;
+    return `${reason.effort}（対応: ${reason.supported.join('/')}）`;
   }
   if (reason.kind === 'auth') {
     return reason.provider;

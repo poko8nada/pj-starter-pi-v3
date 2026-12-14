@@ -1,0 +1,22 @@
+{
+  "1zh5f9y5p73": {
+    "reason": "shortcut が空文字なら既定に戻るため、この分岐の変異は同じ結果になる等価変異",
+    "where": ".pi/extensions/preset/settings.ts:88:44 '' -> 'Stryker was here!'"
+  },
+  "2azyn24jb4b": {
+    "reason": "shortcut が空文字なら既定に戻るため、この分岐の変異は同じ結果になる等価変異",
+    "where": ".pi/extensions/preset/settings.ts:88:32 written === '' -> false"
+  },
+  "e5htxpmeqt": {
+    "reason": "形式判定の等価変異。区切りが無い指定は後段のエフォート検証で同じ形式エラーに落ちる",
+    "where": ".pi/extensions/preset/availability.ts:72:21 { return unreadable; } -> {}"
+  },
+  "eehhv3xziy": {
+    "reason": "形式判定の等価変異。区切りが無い指定は後段のエフォート検証で同じ形式エラーに落ちる",
+    "where": ".pi/extensions/preset/availability.ts:72:17 -1 -> +1"
+  },
+  "v2polmy7t0": {
+    "reason": "形式判定の等価変異。区切りが無い指定は後段のエフォート検証で同じ形式エラーに落ちる",
+    "where": ".pi/extensions/preset/availability.ts:72:7 colon === -1 -> false"
+  }
+}
