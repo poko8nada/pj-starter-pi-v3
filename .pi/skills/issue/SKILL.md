@@ -152,7 +152,7 @@ Steps:
    - The absence of any guarantee regarding functionality is, above all else, a major problem.
 4. Write each line in the shape the template gives.
    - One line names one test case and one result.
-   - **Say whether the case is a unit test or an integration test.**
+   - **Say whether the case is a unit test (`_uni_`) or an integration test (`_int_`).**
    - **A branch belongs to the unit test of the function that decides it.** Do not reach a branch through a flow.
    - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
 5. When a `Then` holds two results, the test is poorly designed.

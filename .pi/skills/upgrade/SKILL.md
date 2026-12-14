@@ -103,7 +103,7 @@ Steps:
    - With no update, record that nothing changes and refer to the decision in `Update Candidates`.
 2. Check coverage of every outcome. Show the draft without implementation details, get the owner's approval once, and write the approved scope into the issue.
 3. With no update, record `なし` and the reason for `Feature Acceptance` and `Definition`. Write `なし` under each `Affected` heading. Otherwise:
-   - Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit or an integration test. Identify the whole Units and behavior at risk, not just the lines that may change.
+   - Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit test (`_uni_`) or an integration test (`_int_`). Identify the whole Units and behavior at risk, not just the lines that may change.
    - Confirm `Definition` separately: read `rules/definition.rules.md`, and record each line with the path joined by `>` and one of `added`, `updated`, `dropped` or `kept`, with the reason for `kept`.
    - Fill `Affected` and remove unrelated keywords or lines.
 4. Have the issue proofread. Check that proofreading did not change any decision.
