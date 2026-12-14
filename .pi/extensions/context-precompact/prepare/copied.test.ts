@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { prepareFromProjection } from './copied.ts';
-import type { CompactionSettings } from './types.ts';
+import type { CompactionSettings, ProjectedEntry } from './types.ts';
 import { RESERVE_TOKENS } from '../settings/constants.ts';
 import { sessionWithTurns } from '../session-entries.fixture.ts';
 import { projectEntries } from '../prepared.fixture.ts';
@@ -111,5 +111,30 @@ describe('prepareFromProjection の準備', () => {
       tokensBefore: TOKENS_BEFORE,
     });
     expect(prepared?.fileOps.read.has('prev.ts')).toBe(true);
+  });
+
+  it('(boundary) 切れ目の位置に toolResult の entry がある → その entry を切れ目にしない', () => {
+    const { session, branch } = sessionWithTurns(2);
+    const call = session.toolCall('read', 'a.ts');
+    const result: ProjectedEntry = {
+      sourceEntry: call,
+      messages: [
+        {
+          role: 'toolResult',
+          toolCallId: 'call-1',
+          toolName: 'read',
+          content: [{ type: 'text', text: 'x'.repeat(8_000) }],
+          isError: false,
+          timestamp: 1,
+        },
+      ],
+    };
+    const prepared = prepareFromProjection({
+      projectedEntries: [...projectEntries(branch), result],
+      pathEntries: [...branch, call],
+      settings: settingsOf(SMALL_KEEP_TOKENS),
+      tokensBefore: TOKENS_BEFORE,
+    });
+    expect(prepared?.firstKeptEntryId).toBe(branch.at(-1)?.id);
   });
 });

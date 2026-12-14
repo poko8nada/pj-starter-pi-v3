@@ -15,6 +15,7 @@ const spaced = 'a b.md';
 const renamedTo = 'renamed-new.md';
 const renamedFrom = 'renamed-old.md';
 const kept = 'keep.md';
+const shortPath = 'a';
 
 type StatusRow = {
   readonly kind: 'happy' | 'boundary' | 'empty';
@@ -45,6 +46,13 @@ const statusRows: readonly StatusRow[] = [
     result: '新しいパスだけを返す',
     raw: `R  ${renamedTo}\0${renamedFrom}\0 M ${kept}\0`,
     expected: [renamedTo, kept],
+  },
+  {
+    kind: 'boundary',
+    given: '1 文字のパス',
+    result: 'そのパスを返す',
+    raw: ` M ${shortPath}\0`,
+    expected: [shortPath],
   },
   {
     kind: 'empty',

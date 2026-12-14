@@ -1,4 +1,20 @@
 {
+  "1ephta1uetu": {
+    "reason": "下書きは JSON に書かれ、値が undefined のキーは保存時に落ちるため、キーを置くかどうかで記録が変わらない等価変異",
+    "where": ".pi/extensions/context-precompact/apply/draft.ts:42:11 result.usage === undefined -> false"
+  },
+  "1o4gy0dqvnj": {
+    "reason": "TODO 行の正規表現が必須の捕捉を保証しており、未定義値はこの行に届かない等価変異",
+    "where": "issue/_scripts/mutation-check/range.ts:94:9 index === undefined -> false"
+  },
+  "1pt69w8bq39": {
+    "reason": "section は見出しから始まる定数で、split は必ず 1 件以上返すため届かない等価変異",
+    "where": "issue/_scripts/issue-management/content/upgrade.ts:121:21 'the section has no heading' -> ''"
+  },
+  "1rz5fwsyut1": {
+    "reason": "verify では complete に Since と同じ値を渡すため、書き込みの有無で結果が変わらない等価変異",
+    "where": "issue/_scripts/mutation-check/record.ts:100:11 !verify -> true"
+  },
   "1zh5f9y5p73": {
     "reason": "shortcut が空文字なら既定に戻るため、この分岐の変異は同じ結果になる等価変異",
     "where": ".pi/extensions/preset/settings.ts:88:44 '' -> 'Stryker was here!'"
@@ -6,6 +22,18 @@
   "2azyn24jb4b": {
     "reason": "shortcut が空文字なら既定に戻るため、この分岐の変異は同じ結果になる等価変異",
     "where": ".pi/extensions/preset/settings.ts:88:32 written === '' -> false"
+  },
+  "2ct28bvrljy": {
+    "reason": "TODO 行の正規表現が必須の捕捉を保証しており、未定義値はこの行に届かない等価変異",
+    "where": "issue/_scripts/mutation-check/range.ts:95:55 line.trim() -> line"
+  },
+  "2d6np4kivvr": {
+    "reason": "TODO 行の正規表現が必須の捕捉を保証しており、未定義値はこの行に届かない等価変異",
+    "where": "issue/_scripts/mutation-check/range.ts:95:23 `the todo line has no commit: ${line.trim()}` -> ``"
+  },
+  "bvyf8wwuwb": {
+    "reason": "Affected の Path は .+ の捕捉で必ず値を持つため、未定義値は届かない等価変異",
+    "where": "issue/_scripts/issue-management/content/index.ts:173:23 'Affected path is missing' -> ''"
   },
   "e5htxpmeqt": {
     "reason": "形式判定の等価変異。区切りが無い指定は後段のエフォート検証で同じ形式エラーに落ちる",
@@ -15,8 +43,20 @@
     "reason": "形式判定の等価変異。区切りが無い指定は後段のエフォート検証で同じ形式エラーに落ちる",
     "where": ".pi/extensions/preset/availability.ts:72:17 -1 -> +1"
   },
+  "fbbhu8iaj2": {
+    "reason": "SHAPE の正規表現が日付と略号と連番を必須にしており、未定義値は届かない等価変異",
+    "where": "issue/_scripts/issue-management/name/index.ts:100:51 digits === undefined -> false"
+  },
+  "rpx4ok76r5": {
+    "reason": "assignNames は drafts と同じ件数を返すため、未定義の名前は届かない等価変異",
+    "where": "issue/_scripts/issue-management/index.ts:72:25 `the name for draft ${index} is missing` -> ``"
+  },
   "v2polmy7t0": {
     "reason": "形式判定の等価変異。区切りが無い指定は後段のエフォート検証で同じ形式エラーに落ちる",
     "where": ".pi/extensions/preset/availability.ts:72:7 colon === -1 -> false"
+  },
+  "zrh35gzut3": {
+    "reason": "section と content は同じ長さで、直前の検査が actions と last の範囲を確かめるため未定義値は届かない等価変異",
+    "where": "issue/_scripts/mutation-check/record.ts:92:21 'invalid Mutation check layout' -> ''"
   }
 }
