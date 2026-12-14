@@ -331,15 +331,21 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('(happy) --only issues付き--run → issuesだけ消える', () => {
-    const { tree, result } = runOnTree([RUN_FLAG, ONLY_FLAG, ISSUES_LABEL]);
+  it('(happy) issue の初期化を指定 → 管理用スクリプトを残して対象のディレクトリを削除する', () => {
+    let roadmapBefore = '';
+    const { tree, result } = runOnTree([RUN_FLAG, ONLY_FLAG, ISSUES_LABEL], (t) => {
+      roadmapBefore = readFileSync(join(t.root, 'ROADMAP.md'), 'utf8');
+    });
     const names = makeIssueDirs();
     expect(result.status).toBe(0);
     expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
     for (const name of names) {
       expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
     }
-    expect(readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8')).toContain('old');
+    expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts', 'issue-management', 'index.ts'))).toBe(
+      true,
+    );
+    expect(readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8')).toBe(roadmapBefore);
   });
 
   it('(error) 一度 --run した後の同じツリーでもう一度 --run する → 終了コード 1、エラー 1 行のみ、README は変わらない', () => {
@@ -365,9 +371,9 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('(error) 未知の引数 → exit 1', () => {
+  it('(error) 書き込みを指定しても未知の引数がある → 初期化を始めずにエラーを返す', () => {
     const unknown = '--bogus';
-    const { tree, before, result } = runOnTree([unknown]);
+    const { tree, before, result } = runOnTree([RUN_FLAG, unknown]);
     expect(result.status).toBe(1);
     expect(result.output).toBe('');
     expect(result.errors.trim()).toBe(`unknown argument: ${unknown}`);

@@ -1,5 +1,5 @@
 /**
- * `scripts/product-ready/targets.mjs` の `plan`、`skeletonFor`、`remove` の振る舞いを試す。
+ * `scripts/product-ready/targets.mjs` の `plan` と `skeletonFor` の振る舞いを試す。
  *
  * ツリーは `tempDir()` で作り、issue のディレクトリとテンプレートを置く。
  * 入口 `index.mjs` の通しは `index.test.ts` で試す。
@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { writeFile } from '../../test/scripts.fixture.ts';
 import { tempDir } from '../../test/temp-dir.ts';
 import { issueAt, makeIssueDirs } from './product-ready.fixture.ts';
-import { plan, remove, skeletonFor } from './targets.mjs';
+import { plan, skeletonFor } from './targets.mjs';
 
 describe('plan', () => {
   it('(happy) issueに2件と_scriptsがある → 2件を集め_scriptsは入れない', () => {
@@ -96,14 +96,5 @@ describe('replace', () => {
     const root = tempDir();
     writeFile(root, 'ROADMAP.md', '');
     expect(() => skeletonFor(root, 'ROADMAP.md')).toThrow(/rules\/roadmap\.md/);
-  });
-});
-
-describe('remove', () => {
-  it('(happy) issueに1件 → 消したatを返す', () => {
-    const root = tempDir();
-    mkdirSync(join(root, issueAt('01not_yet')), { recursive: true });
-    const removing = plan(root).filter((entry) => entry.action === 'remove');
-    expect(remove(removing)).toEqual(removing.map((entry) => entry.at));
   });
 });
