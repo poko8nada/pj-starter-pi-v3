@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { anIssueBody } from './issue.fixture.ts';
-import { prepareRecord } from './record.ts';
+import { anIssueBody } from '../issue.fixture.ts';
+import { prepareRecord } from './index.ts';
 
 const since = 'aaaaaaaa';
 const summary = { score: null, actionableCount: 0, reference: 2 };

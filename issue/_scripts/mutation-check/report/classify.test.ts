@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifyGaps } from './classify.ts';
-import { changedLines } from './range.ts';
+import type { ChangedLines } from '../range/index.ts';
 import type { AgentGap } from './types.ts';
 
 function gap(parts: Partial<AgentGap> = {}): AgentGap {
@@ -17,9 +17,9 @@ function gap(parts: Partial<AgentGap> = {}): AgentGap {
   };
 }
 
-/** 変更後の行の範囲。1 行だけのハンクを並べて作る */
-function at(...lines: number[]): Map<string, ReturnType<typeof changedLines>> {
-  return new Map([['a.ts', lines.flatMap((line) => changedLines(`@@ -${line},0 +${line} @@`))]]);
+/** 変更後の行の範囲。指定した各行を単独の範囲にする */
+function at(...lines: number[]): Map<string, readonly ChangedLines[]> {
+  return new Map([['a.ts', lines.map((line) => ({ first: line, last: line }))]]);
 }
 
 describe('classifyGaps', () => {

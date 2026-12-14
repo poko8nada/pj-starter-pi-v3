@@ -1,14 +1,15 @@
-import { chmodSync, closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
 import { createFakeGit } from '../../../test/fake-git.fixture.ts';
+import { mutationGit, PARENT, type GitState } from './git.fixture.ts';
+import { stubMutator } from './mutator.fixture.ts';
 import { run, type WrapperIo } from './index.ts';
 import { anIssueBody } from './issue.fixture.ts';
 
 const ID = '261130_AAA_01';
 const ARGS = ['--issue', ID];
-const PARENT = '1111111';
 const ISSUE = `issue/10wip/${ID}.md`;
 const VERIFY = [...ARGS, '--verify'];
 const REPORT = '.mutator/agent.json';
@@ -43,55 +44,12 @@ function agentJson(): string {
   );
 }
 
-interface GitState {
-  readonly extraCommit?: string;
-  readonly files?: readonly string[];
-  readonly status?: string;
-}
-
 /** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
-function setup(
-  exitCode: number,
-  stdout: string,
-  { extraCommit = '', files = ['lib/a.ts', 'lib/b.ts'], status = ` M ${ISSUE}\0` }: GitState = {},
-): WrapperIo {
+function setup(exitCode: number, stdout: string, state: GitState = {}): WrapperIo {
   const root = fakeRoot();
   writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
-  const fake = createFakeGit((_cwd, args) => {
-    const command = args.join(' ');
-    const patch = `diff --no-color --no-ext-diff --no-textconv --no-renames -U0 ${PARENT}..HEAD -- :(literal)`;
-    const outputs = new Map([
-      [patch + 'lib/a.ts', '@@ -4 +5 @@\n-false\n+true\n'],
-      [patch + 'lib/b.ts', '@@ -4 +4 @@\n-false\n+true\n'],
-      ['rev-parse --verify aaaaaaa^', PARENT + '\n'],
-      [`log --format=%H ${PARENT}..HEAD`, [extraCommit, 'bbbbbbb', 'aaaaaaa'].join('\n')],
-      ['status --porcelain -z --no-renames --untracked-files=all', status],
-      [
-        `diff --name-only -z --no-renames ${PARENT}..HEAD`,
-        files.map((file) => file + '\0').join(''),
-      ],
-    ]);
-    if (command.startsWith(patch) && !outputs.has(command)) {
-      return { status: 0, stdout: '@@ -1 +1 @@\n-old\n+new\n', stderr: '' };
-    }
-    const output = outputs.get(command);
-    if (output === undefined) throw new Error(`unexpected: ${command}`);
-    return { status: 0, stdout: output, stderr: '' };
-  });
-  const bin = writeFile(
-    root,
-    'node_modules/.bin/mutator',
-    `#!/usr/bin/env node
-const root = ${JSON.stringify(root)};
-const fs = require('node:fs');
-if (fs.realpathSync(process.cwd()) !== fs.realpathSync(root)) throw new Error('wrong working directory');
-fs.writeFileSync(${JSON.stringify(join(root, 'args.json'))}, JSON.stringify(process.argv.slice(2)));
-process.stderr.write('progress\\n');
-process.stdout.write(${JSON.stringify(stdout)});
-process.exitCode = ${exitCode};
-`,
-  );
-  chmodSync(bin, 0o755);
+  const fake = mutationGit({ status: ` M ${ISSUE}\0`, ...state });
+  stubMutator(root, exitCode, stdout);
   return { root, progressFd: process.stderr.fd, git: fake.git };
 }
 
@@ -183,21 +141,6 @@ describe('mutation-check for an issue', () => {
     expect(existsSync(join(io.root, 'args.json'))).toBe(false);
   });
 
-  it.each(['rev-parse', 'log', 'status', 'diff'])(
-    '(error) git %s に失敗 → 理由を示して検査を止める',
-    async (command) => {
-      const io = setup(0, agentJson());
-      const fake = createFakeGit((cwd, args) =>
-        args[0] === command
-          ? { status: 1, stdout: '', stderr: 'fatal: repository error' }
-          : io.git(cwd, args),
-      );
-      expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
-        kind: 'notRun',
-        reason: expect.stringContaining('fatal: repository error'),
-      });
-    },
-  );
   it('(happy) 複数の Todo の履歴 → 最初の Todo の親を起点に変更テストも含めて検査する', async () => {
     const io = setup(0, agentJson());
     await run(ARGS, io);

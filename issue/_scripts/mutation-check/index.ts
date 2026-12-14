@@ -2,14 +2,13 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, join, matchesGlob } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
-import config from '../../../mutator.config.ts';
 import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
-import { changedLines, judgeRange, recordedCommits, todosOf, type ChangedLines } from './range.ts';
-import { prepareRecord, type MutationRecord } from './record.ts';
-import { extractReport, type WorkReport } from './report.ts';
+import { scopeOf, type GitIo, type ChangedLines } from './range/index.ts';
+import { prepareRecord } from './record/index.ts';
+import { extractReport, type WorkReport } from './report/index.ts';
 
 const USAGE = `usage: node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]
 
@@ -21,10 +20,8 @@ Progress goes to stderr. The work summary goes to stdout.
 The original agent report is saved to .mutator/agent.json.
 For manual runs and accept, use pnpm mutator --help.`;
 
-export interface WrapperIo {
-  readonly root: string;
+export interface WrapperIo extends GitIo {
   readonly progressFd: number;
-  readonly git: (cwd: string, args: readonly string[]) => ReturnType<typeof runGit>;
 }
 
 export type WrapperOutcome =
@@ -43,19 +40,11 @@ type Target =
       readonly kind: 'ready';
       readonly since: string;
       readonly body: string;
-      readonly record: MutationRecord;
+      readonly record: ReturnType<typeof prepareRecord>;
       readonly changes: ReadonlyMap<string, readonly ChangedLines[]>;
     }
   | { readonly kind: 'skipped' }
   | { readonly kind: 'notRun'; readonly reason: string };
-
-/** テストとその補助コードは変異させないが、変更時の再評価には必要。 */
-function applicable(file: string): boolean {
-  if (!config.include) return true;
-  if (!config.include.some((pattern) => matchesGlob(file, pattern))) return false;
-  if (/(^|\/)(__tests__|test)\/|\.(test|spec|fixture)\./.test(file)) return true;
-  return !config.exclude?.some((pattern) => matchesGlob(file, pattern));
-}
 
 function target(io: WrapperIo, name: string, verify: boolean): Target {
   const place = join(io.root, ROOT);
@@ -66,103 +55,8 @@ function target(io: WrapperIo, name: string, verify: boolean): Target {
   }
   const body = read(place, name);
   const record = prepareRecord(body, verify);
-  const recorded = recordedCommits(todosOf(body));
-  if (recorded.kind === 'notRun') return recorded;
-  const range = decide(io, [...recorded.commits, ...record.commits]);
-  if (range.kind === 'notRun') return range;
-  if (record.since !== null && record.since !== range.since) {
-    return { kind: 'notRun', reason: 'Verify must use the same Since as Check' };
-  }
-  const diff = io.git(io.root, [
-    'diff',
-    '--name-only',
-    '-z',
-    '--no-renames',
-    `${range.since}..HEAD`,
-  ]);
-  if (diff.status !== 0) {
-    return { kind: 'notRun', reason: `git diff failed: ${oneLine(diff.stderr)}` };
-  }
-  const files = diff.stdout.split('\0').filter(Boolean);
-  if (!verify && !files.some(applicable)) return { kind: 'skipped' };
-  const changes = new Map<string, readonly ChangedLines[]>();
-  for (const file of files) {
-    const patch = io.git(io.root, [
-      'diff',
-      '--no-color',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-renames',
-      '-U0',
-      `${range.since}..HEAD`,
-      '--',
-      `:(literal)${file}`,
-    ]);
-    if (patch.status !== 0) {
-      return { kind: 'notRun', reason: `git diff failed: ${file}: ${oneLine(patch.stderr)}` };
-    }
-    changes.set(file, changedLines(patch.stdout));
-  }
-  return { ...range, changes, body, record };
-}
-
-/**
- * 記録と履歴と作業ツリーから、比較起点を決める。
- * @param io 実行の受け皿
- * @param recorded 記録された Todo と Actions のコミット
- * @returns 比較起点、または実行しない理由
- */
-function decide(io: WrapperIo, recorded: readonly string[]): ReturnType<typeof judgeRange> {
-  const first = recorded[0];
-  const parent = io.git(io.root, ['rev-parse', '--verify', `${first}^`]);
-  if (parent.status !== 0) {
-    return {
-      kind: 'notRun',
-      reason: `the parent of the first todo commit is not found: ${oneLine(parent.stderr)}`,
-    };
-  }
-  const since = parent.stdout.trim();
-  const log = io.git(io.root, ['log', '--format=%H', `${since}..HEAD`]);
-  if (log.status !== 0) {
-    return { kind: 'notRun', reason: `git log failed: ${oneLine(log.stderr)}` };
-  }
-  const status = io.git(io.root, [
-    'status',
-    '--porcelain',
-    '-z',
-    '--no-renames',
-    '--untracked-files=all',
-  ]);
-  if (status.status !== 0) {
-    return { kind: 'notRun', reason: `git status failed: ${oneLine(status.stderr)}` };
-  }
-  return judgeRange({
-    recorded,
-    parent: since,
-    history: linesOf(log.stdout),
-    changes: status.stdout
-      .split('\0')
-      .filter(Boolean)
-      .map((entry) => entry.slice(3)),
-  });
-}
-
-/**
- * 出力を行に分ける。
- * @param text 出力
- * @returns 空でない行
- */
-function linesOf(text: string): readonly string[] {
-  return text.split('\n').filter((line) => line !== '');
-}
-
-/**
- * 1 行にまとめる。
- * @param text まとめる文字列
- * @returns 改行を空白にした文字列
- */
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
+  const range = scopeOf(io, body, record, verify);
+  return range.kind === 'ready' ? { ...range, body, record } : range;
 }
 
 /** 品質基準未達でもレポートは有効。失敗時に前回の結果を読ませない。 */

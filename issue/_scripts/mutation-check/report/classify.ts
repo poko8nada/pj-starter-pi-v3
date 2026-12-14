@@ -1,6 +1,6 @@
 /** 対応対象かどうかを、対応する根拠から決める。 */
 import type { AgentGap, Reason } from './types.ts';
-import type { ChangedLines } from './range.ts';
+import type { ChangedLines } from '../range/index.ts';
 
 interface ClassifyInput {
   readonly gaps: readonly AgentGap[];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { anIssueBody } from './issue.fixture.ts';
-import { changedLines, judgeRange, recordedCommits, todosOf, type JudgeInput } from './range.ts';
+import { anIssueBody } from '../issue.fixture.ts';
+import { changedLines, judgeRange, recordedCommits, todosOf, type JudgeInput } from './judge.ts';
 
 const ISSUE_FILE = 'issue/10wip/261130_AAA_01.md';
 

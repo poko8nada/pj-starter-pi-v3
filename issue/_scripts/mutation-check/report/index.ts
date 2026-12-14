@@ -1,5 +1,5 @@
 import { classifyGaps } from './classify.ts';
-import type { ChangedLines } from './range.ts';
+import type { ChangedLines } from '../range/index.ts';
 import type { AgentGap, Reason, Variant } from './types.ts';
 
 interface Warning {
