@@ -236,7 +236,11 @@ function portOf(pi: ExtensionAPI): PresetPort {
  */
 function runtimeOf(ctx: ExtensionContext): PresetRuntime {
   return {
-    catalog: ctx.modelRegistry,
+    catalog: {
+      hasProvider: (provider) => ctx.modelRegistry.getProvider(provider) !== undefined,
+      find: (provider, modelId) => ctx.modelRegistry.find(provider, modelId),
+      hasConfiguredAuth: (model) => ctx.modelRegistry.hasConfiguredAuth(model),
+    },
     notify: (message, level) => {
       ctx.ui.notify(message, level);
     },

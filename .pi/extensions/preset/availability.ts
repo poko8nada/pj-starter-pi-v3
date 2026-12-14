@@ -18,8 +18,8 @@ export type Effort = ModelThinkingLevel;
 
 /** 判定に使う pi のモデル登録情報。テストは偽物を渡す */
 export interface ModelCatalog {
-  /** 登録されているプロバイダの id */
-  readonly getRegisteredProviderIds: () => readonly string[];
+  /** その名前のプロバイダが登録されているか。拡張が足したものと、設定から読んだものの両方を含む */
+  readonly hasProvider: (provider: string) => boolean;
   /** 登録済みのモデル。見つからなければ undefined */
   readonly find: (provider: string, modelId: string) => Model<Api> | undefined;
   /** そのモデルのプロバイダに認証が設定されているか */
@@ -99,7 +99,7 @@ export function judge(target: Target, catalog: ModelCatalog): Availability {
   if (target.kind === 'unreadable') {
     return { kind: 'unavailable', reason: { kind: 'format', spec: target.spec } };
   }
-  if (!catalog.getRegisteredProviderIds().includes(target.provider)) {
+  if (!catalog.hasProvider(target.provider)) {
     return { kind: 'unavailable', reason: { kind: 'provider', provider: target.provider } };
   }
   const model = catalog.find(target.provider, target.modelId);

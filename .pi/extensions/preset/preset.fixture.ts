@@ -36,7 +36,7 @@ export function aModel(overrides: Partial<Model<Api>> = {}): Model<Api> {
  */
 export function aCatalog(models: readonly Model<Api>[], authorizes = true): ModelCatalog {
   return {
-    getRegisteredProviderIds: () => models.map((model) => model.provider),
+    hasProvider: (provider) => models.some((model) => model.provider === provider),
     find: (provider, modelId) =>
       models.find((model) => model.provider === provider && model.id === modelId),
     hasConfiguredAuth: () => authorizes,
