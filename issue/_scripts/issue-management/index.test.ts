@@ -43,6 +43,19 @@ function withPath(body: string, path: string): string {
 }
 
 /**
+ * 1 件だけ作ったあとのファイル名を返す。
+ * @param root issue の保存場所
+ * @returns ファイル名
+ */
+function onlyFile(root: string): string {
+  const [file] = list(root);
+  if (file === undefined) {
+    throw new Error('the issue was not created');
+  }
+  return file;
+}
+
+/**
  * 1 つ作って、名を返す。
  * @param root issue の保存場所
  * @param path Affected に入れるパス
@@ -50,7 +63,7 @@ function withPath(body: string, path: string): string {
  */
 function seeded(root: string, path: string): string {
   call(root, ['--add', 'CIM', '題名', 'mid']);
-  const [file] = list(root);
+  const file = onlyFile(root);
   const name = file.slice(0, -'.md'.length);
   write(root, name, withPath(read(root, name), path));
   return name;
@@ -100,7 +113,7 @@ describe('入口', () => {
   it('(error) Affected がプレースホルダーのまま wip → 移らず、本文も変わらない', () => {
     const root = tempDir('issue-');
     call(root, ['--add', 'CIM', '題名', 'mid']);
-    const [file] = list(root);
+    const file = onlyFile(root);
     const name = file.slice(0, -'.md'.length);
     const before = read(root, name);
 

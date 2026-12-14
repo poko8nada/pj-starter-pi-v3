@@ -37,18 +37,22 @@ export function run(
   command: Command,
   today: DateStamp = formatDate(new Date()),
 ): string {
+  let text: string;
   switch (command.kind) {
     case 'help':
-      return USAGE.trimEnd();
+      text = USAGE.trimEnd();
+      break;
     case 'add':
-      return add(root, command, today);
+      text = add(root, command, today);
+      break;
     case 'set':
-      return set(root, command.name, command.state);
+      text = set(root, command.name, command.state);
+      break;
     case 'remove':
-      return drop(root, command.name);
+      text = drop(root, command.name);
+      break;
   }
-  const exhaustive: never = command;
-  return exhaustive;
+  return text;
 }
 
 /**
@@ -63,7 +67,11 @@ function add(root: string, command: Extract<Command, { kind: 'add' }>, today: Da
   const names = assignNames({ date: today, code }, list(root), drafts.length, allocation);
   return drafts
     .map(({ title, priority }, index) => {
-      const path = create(root, names[index], scaffold(title, priority, issueKind));
+      const name = names[index];
+      if (name === undefined) {
+        throw new Error(`the name for draft ${index} is missing`);
+      }
+      const path = create(root, name, scaffold(title, priority, issueKind));
       return `created: ${path}`;
     })
     .join('\n');
