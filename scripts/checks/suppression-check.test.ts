@@ -18,14 +18,18 @@ describe('suppression-check scan', () => {
     expect(out).toEqual([]);
   });
 
-  it('(boundary) ブロックコメントが行をまたぐ → 開始行で1件', () => {
+  it('(boundary) 複数行コメントの後にも指令がある → それぞれの開始行で検出する', () => {
     const out = findSuppressions(
       'a.ts',
-      `/* ${aDirective({ tool: 'eslint', scope: 'block' })}\nstill comment */\ncode\n`,
+      `/* ${aDirective({ tool: 'eslint', scope: 'block' })}\nstill comment */\n// ${aDirective({ tool: 'tsc', scope: 'next-line' })}\n`,
     );
-    expect(out).toHaveLength(1);
+    expect(out).toHaveLength(2);
     expect(out[0]?.line).toBe(1);
     expect(out[0]?.directive).toBe('eslint-disable');
+    expect(out[0]?.tool).toBe('eslint');
+    expect(out[1]?.line).toBe(3);
+    expect(out[1]?.directive).toBe('@ts-expect-error');
+    expect(out[1]?.tool).toBe('tsc');
   });
 
   it('(boundary) 閉じない引用符 → 行末でcodeに戻り次の行のコメントを読む', () => {
