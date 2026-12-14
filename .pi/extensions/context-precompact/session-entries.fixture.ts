@@ -93,7 +93,7 @@ function compactionEntry(
     firstKeptEntryId: options.firstKeptEntryId,
     tokensBefore: 100,
     details: options.details,
-    fromHook: options.fromHook,
+    ...(options.fromHook === undefined ? {} : { fromHook: options.fromHook }),
   };
 }
 

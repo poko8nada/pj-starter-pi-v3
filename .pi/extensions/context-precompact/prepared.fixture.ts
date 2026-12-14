@@ -23,7 +23,6 @@ export function preparedCompaction(
     turnPrefixMessages: [],
     isSplitTurn: false,
     tokensBefore: 100,
-    previousSummary: undefined,
     fileOps: { read: new Set(), written: new Set(), edited: new Set() },
     settings: { enabled: true, reserveTokens: RESERVE_TOKENS, keepRecentTokens: 2000 },
     ...overrides,

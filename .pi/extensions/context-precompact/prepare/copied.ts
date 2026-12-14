@@ -38,8 +38,9 @@ function isCutPointMessage(message: PreparedMessage): boolean {
       return true;
     case 'toolResult':
     case 'system':
-      return false;
+      break;
   }
+  // 型にない役割が実行時に届いても、これまでどおり偽にする
   return false;
 }
 
@@ -54,8 +55,9 @@ function isTurnStartMessage(message: PreparedMessage): boolean {
     case 'assistant':
     case 'toolResult':
     case 'system':
-      return false;
+      break;
   }
+  // 型にない役割が実行時に届いても、これまでどおり偽にする
   return false;
 }
 
@@ -386,7 +388,7 @@ export function prepareFromProjection(
     turnPrefixMessages,
     isSplitTurn: cutPoint.isSplitTurn,
     tokensBefore,
-    previousSummary,
+    ...(previousSummary === undefined ? {} : { previousSummary }),
     fileOps,
     settings: resultSettings,
   };
