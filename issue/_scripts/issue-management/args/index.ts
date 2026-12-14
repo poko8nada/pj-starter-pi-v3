@@ -96,12 +96,18 @@ export function parse(argv: readonly string[]): Command {
     return parseAdd(values);
   }
   if (flag === '--set') {
-    expectValues(flag, values, 2);
-    return { kind: 'set', state: toState(values[0]), name: toIssueName(values[1]) };
+    const [state, name, ...rest] = values;
+    if (state === undefined || name === undefined || rest.length > 0) {
+      throw new Error(`--set takes 2 value(s): got ${values.length}`);
+    }
+    return { kind: 'set', state: toState(state), name: toIssueName(name) };
   }
   if (flag === '--remove') {
-    expectValues(flag, values, 1);
-    return { kind: 'remove', name: toIssueName(values[0]) };
+    const [name, ...rest] = values;
+    if (name === undefined || rest.length > 0) {
+      throw new Error(`--remove takes 1 value(s): got ${values.length}`);
+    }
+    return { kind: 'remove', name: toIssueName(name) };
   }
   throw new Error(`unknown argument: ${flag}`);
 }
@@ -125,13 +131,20 @@ function parseAdd(values: readonly string[]): Extract<Command, { kind: 'add' }> 
     options.add(option);
     start += 1;
   }
-  const [code, ...pairs] = values.slice(start);
-  if (code === undefined || pairs.length === 0 || pairs.length % 2 !== 0) {
+  const [code, ...rest] = values.slice(start);
+  if (code === undefined || rest.length === 0) {
     throw new Error('--add requires a VOO and one or more title and priority pairs');
   }
   const drafts: IssueDraft[] = [];
-  for (let index = 0; index < pairs.length; index += 2) {
-    drafts.push({ title: toTitle(pairs[index]), priority: toPriority(pairs[index + 1]) });
+  for (const [index, title] of rest.entries()) {
+    if (index % 2 !== 0) {
+      continue;
+    }
+    const priority = rest[index + 1];
+    if (priority === undefined) {
+      throw new Error('--add requires a VOO and one or more title and priority pairs');
+    }
+    drafts.push({ title: toTitle(title), priority: toPriority(priority) });
   }
   return {
     kind: 'add',

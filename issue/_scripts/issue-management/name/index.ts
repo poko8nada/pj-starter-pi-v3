@@ -97,6 +97,9 @@ export function parseName(name: string): ParsedName | null {
     return null;
   }
   const [, date, code, digits] = shape;
+  if (date === undefined || code === undefined || digits === undefined) {
+    return null;
+  }
   const sequence = Number(digits);
   if (
     !Number.isSafeInteger(sequence) ||
