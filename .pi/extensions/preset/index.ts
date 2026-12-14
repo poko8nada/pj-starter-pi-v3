@@ -10,10 +10,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI, ExtensionContext, Theme } from '@earendil-works/pi-coding-agent';
+import type { Api, Model } from '@earendil-works/pi-ai';
 import type { KeyId } from '@earendil-works/pi-tui';
-import type { ModelCatalog } from './availability.ts';
+import { judge, type Effort, type ModelCatalog, type Target } from './availability.ts';
 import {
   buildRows,
+  describeReason,
   presetList,
   type Component,
   type Keybindings,
@@ -39,14 +41,18 @@ const SETTINGS_FILE = join(EXTENSION_DIR, 'settings.json');
 const DESCRIPTION = 'プロバイダ・モデル・エフォートのプリセットを選ぶ';
 
 /** 一覧を作る部品。`ctx.ui` に渡す前に runtime が組み立てる */
-export type ListFactory = (keybindings: Keybindings, style: Style, done: () => void) => Component;
+export type ListFactory = (
+  keybindings: Keybindings,
+  style: Style,
+  done: (chosen: ListRow | undefined) => void,
+) => Component;
 
 /** ハンドラが pi の文脈から使うもの。テストは偽物を渡す */
 export interface PresetRuntime {
   readonly catalog: ModelCatalog;
   readonly notify: (message: string, level: 'info' | 'warning' | 'error') => void;
-  /** 一覧を出し、閉じられるまで待つ */
-  readonly choose: (factory: ListFactory) => Promise<void>;
+  /** 一覧を出し、閉じられるまで待つ。確定なら選んだ行、キャンセルなら undefined */
+  readonly choose: (factory: ListFactory) => Promise<ListRow | undefined>;
 }
 
 /** 拡張が pi に求めるもの。テストは偽物を渡す */
@@ -67,6 +73,10 @@ export interface PresetPort {
   ) => void;
   /** セッションが始まったときに呼ぶ。警告を出す場所としてだけ使う */
   readonly onSessionStart: (handler: (runtime: PresetRuntime) => void) => void;
+  /** モデルを変える。認証が未設定なら false を返す */
+  readonly setModel: (model: Model<Api>) => Promise<boolean>;
+  /** エフォートを変える */
+  readonly setThinkingLevel: (level: Effort) => void;
 }
 
 /** 配線に要る材料 */
@@ -82,7 +92,7 @@ export default function presetExtension(pi: ExtensionAPI): void {
 
 /**
  * 拡張の働きを配線する。
- * @param port pi に登録する口
+ * @param port pi に登録する窓口
  * @param deps 設定の読み先
  */
 export function wire(port: PresetPort, deps: PresetDeps): void {
@@ -114,7 +124,7 @@ interface RegisterInput {
 
 /**
  * `/preset` とショートカットを登録する。どちらも同じ一覧を開く。
- * @param port pi に登録する口
+ * @param port pi に登録する窓口
  * @param shortcut 一覧を開くキー
  * @param input 並べるプリセットと、開かない場合の文
  */
@@ -125,9 +135,13 @@ function register(port: PresetPort, shortcut: KeyId, input: RegisterInput): void
       return;
     }
     const rows = buildRows(input.presets, runtime.catalog);
-    await runtime.choose((keybindings, style, done) =>
+    const chosen = await runtime.choose((keybindings, style, done) =>
       presetList({ rows, keybindings, style, done }),
     );
+    if (chosen === undefined) {
+      return;
+    }
+    await apply(port, runtime, chosen.content);
   };
   port.registerCommand('preset', {
     description: DESCRIPTION,
@@ -137,6 +151,30 @@ function register(port: PresetPort, shortcut: KeyId, input: RegisterInput): void
     description: DESCRIPTION,
     handler: (runtime) => open(runtime),
   });
+}
+
+/**
+ * 一覧で選んだ 1 件を適用する。確定時にモデル・エフォート・認証を確かめ直す。
+ * @param port pi に登録する窓口
+ * @param runtime ハンドラが使う文脈
+ * @param content 選んだ行の設定値
+ */
+async function apply(port: PresetPort, runtime: PresetRuntime, content: Target): Promise<void> {
+  if (content.kind === 'unreadable') {
+    runtime.notify(`preset: ${describeReason({ kind: 'format', spec: content.spec })}`, 'error');
+    return;
+  }
+  const availability = judge(content, runtime.catalog);
+  if (availability.kind === 'unavailable') {
+    runtime.notify(`preset: ${describeReason(availability.reason)}`, 'error');
+    return;
+  }
+  if (!(await port.setModel(availability.model))) {
+    const at = `${content.provider}/${content.modelId}`;
+    runtime.notify(`preset: モデルを変更できませんでした（${at}）`, 'error');
+    return;
+  }
+  port.setThinkingLevel(content.effort);
 }
 
 /**
@@ -159,7 +197,7 @@ function load(readText: () => string): ReturnType<typeof readSettings> {
 /**
  * pi の公開 API を、`wire()` が使う形に合わせる。
  * @param pi 拡張が受け取る API
- * @returns 狭い口
+ * @returns 狭い窓口
  */
 function portOf(pi: ExtensionAPI): PresetPort {
   return {
@@ -184,6 +222,10 @@ function portOf(pi: ExtensionAPI): PresetPort {
         handler(runtimeOf(ctx));
       });
     },
+    setModel: (model) => pi.setModel(model),
+    setThinkingLevel: (level) => {
+      pi.setThinkingLevel(level);
+    },
   };
 }
 
@@ -199,7 +241,7 @@ function runtimeOf(ctx: ExtensionContext): PresetRuntime {
       ctx.ui.notify(message, level);
     },
     choose: (factory) =>
-      ctx.ui.custom<void>((_tui, theme, keybindings, done) =>
+      ctx.ui.custom<ListRow | undefined>((_tui, theme, keybindings, done) =>
         factory(keybindings, styleOf(theme), done),
       ),
   };

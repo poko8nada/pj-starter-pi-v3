@@ -6,9 +6,9 @@
 
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { KeyId } from '@earendil-works/pi-tui';
-import type { ModelCatalog } from './availability.ts';
+import type { Effort, ModelCatalog } from './availability.ts';
 import type { PresetPort, PresetRuntime } from './index.ts';
-import type { Component, Keybindings, Style } from './list.ts';
+import type { Component, Keybindings, ListRow, Style } from './list.ts';
 import type { Preset } from './settings.ts';
 
 /** 変えたい所だけ渡して、モデルを 1 つ作る */
@@ -79,13 +79,22 @@ export interface FakePort {
   readonly shortcuts: readonly RegisteredShortcut[];
   /** session_start のハンドラを、渡した runtime で呼ぶ */
   readonly startSession: (runtime: PresetRuntime) => void;
+  /** setModel に渡したモデル（呼んだ順） */
+  readonly models: readonly Model<Api>[];
+  /** setThinkingLevel に渡したエフォート（呼んだ順） */
+  readonly efforts: readonly Effort[];
+  /** setModel を拒否させる */
+  readonly refuses: (value: boolean) => void;
 }
 
 /** 偽の pi を作る */
 export function aPort(): FakePort {
   let command: RegisteredCommand | undefined;
+  let refuses = false;
   const shortcuts: RegisteredShortcut[] = [];
   const starts: ((runtime: PresetRuntime) => void)[] = [];
+  const models: Model<Api>[] = [];
+  const efforts: Effort[] = [];
   const port: PresetPort = {
     registerCommand: (name, options) => {
       command = { name, handler: options.handler };
@@ -95,6 +104,16 @@ export function aPort(): FakePort {
     },
     onSessionStart: (handler) => {
       starts.push(handler);
+    },
+    setModel: async (model) => {
+      if (refuses) {
+        return false;
+      }
+      models.push(model);
+      return true;
+    },
+    setThinkingLevel: (level) => {
+      efforts.push(level);
     },
   };
   return {
@@ -107,6 +126,11 @@ export function aPort(): FakePort {
       for (const start of starts) {
         start(runtime);
       }
+    },
+    models,
+    efforts,
+    refuses: (value) => {
+      refuses = value;
     },
   };
 }
@@ -123,8 +147,6 @@ export interface FakeRuntime {
   readonly notices: readonly { readonly message: string; readonly level: string }[];
   /** 開かれた一覧。開いた順 */
   readonly opens: readonly Component[];
-  /** 一覧が閉じられたか */
-  readonly closed: () => boolean;
 }
 
 /**
@@ -135,19 +157,19 @@ export interface FakeRuntime {
 export function aRuntime(catalog: ModelCatalog): FakeRuntime {
   const notices: { message: string; level: string }[] = [];
   const opens: Component[] = [];
-  let closed = false;
   const runtime: PresetRuntime = {
     catalog,
     notify: (message, level) => {
       notices.push({ message, level });
     },
-    choose: async (factory) => {
-      opens.push(
-        factory(KEYBINDINGS, STYLE, () => {
-          closed = true;
-        }),
-      );
-    },
+    choose: (factory) =>
+      new Promise<ListRow | undefined>((resolve) => {
+        opens.push(
+          factory(KEYBINDINGS, STYLE, (chosen) => {
+            resolve(chosen);
+          }),
+        );
+      }),
   };
-  return { runtime, notices, opens, closed: () => closed };
+  return { runtime, notices, opens };
 }

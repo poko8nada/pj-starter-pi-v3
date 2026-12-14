@@ -15,26 +15,21 @@ import {
 } from './availability.ts';
 import type { Preset } from './settings.ts';
 
-/** 一覧に出す 1 件の設定値 */
-export type RowContent =
-  | {
-      readonly kind: 'preset';
-      readonly provider: string;
-      readonly modelId: string;
-      readonly effort: string;
-    }
-  | { readonly kind: 'unreadable'; readonly spec: string };
-
 /** 一覧の 1 行 */
 export interface ListRow {
   readonly name: string;
-  readonly content: RowContent;
+  /** 設定に書かれた指定と、そこから読んだ 1 件 */
+  readonly content: Target;
   /** 使えない理由。使えるなら undefined */
   readonly reason: string | undefined;
 }
 
 /** 一覧が読むキー割り当て */
-export type KeybindingId = 'tui.select.up' | 'tui.select.down' | 'tui.select.cancel';
+export type KeybindingId =
+  | 'tui.select.up'
+  | 'tui.select.down'
+  | 'tui.select.confirm'
+  | 'tui.select.cancel';
 
 /** キー割り当ての照合。`ctx.ui.custom()` が渡す manager の一部 */
 export interface Keybindings {
@@ -60,8 +55,8 @@ export interface PresetListInput {
   readonly rows: readonly ListRow[];
   readonly keybindings: Keybindings;
   readonly style: Style;
-  /** 閉じたときに呼ぶ */
-  readonly done: () => void;
+  /** 閉じたときに呼ぶ。確定なら選んだ行、キャンセルなら undefined */
+  readonly done: (chosen: ListRow | undefined) => void;
 }
 
 /** 列の幅 */
@@ -84,7 +79,7 @@ export function buildRows(presets: readonly Preset[], catalog: ModelCatalog): re
     const availability = judge(target, catalog);
     return {
       name: preset.name,
-      content: contentOf(target, preset.model),
+      content: target,
       reason: availability.kind === 'available' ? undefined : describeReason(availability.reason),
     };
   });
@@ -157,24 +152,17 @@ export function presetList(input: PresetListInput): Component {
         move(-1);
       } else if (keybindings.matches(data, 'tui.select.down')) {
         move(1);
+      } else if (keybindings.matches(data, 'tui.select.confirm')) {
+        const row = rows[selected];
+        if (row !== undefined && row.reason === undefined) {
+          done(row);
+        }
       } else if (keybindings.matches(data, 'tui.select.cancel')) {
-        done();
+        done(undefined);
       }
     },
     invalidate: () => {},
   };
-}
-
-/**
- * 行を読めた設定値にする。
- * @param target 読み取った指定
- * @param spec 設定に書かれた指定
- * @returns 一覧に出す設定値
- */
-function contentOf(target: Target, spec: string): RowContent {
-  return target.kind === 'target'
-    ? { kind: 'preset', provider: target.provider, modelId: target.modelId, effort: target.effort }
-    : { kind: 'unreadable', spec };
 }
 
 /**
@@ -229,9 +217,9 @@ function columnWidths(rows: readonly ListRow[]): ColumnWidths {
     rows.reduce((width, row) => Math.max(width, visibleWidth(pick(row))), 0);
   return {
     name: widest((row) => row.name),
-    provider: widest((row) => (row.content.kind === 'preset' ? row.content.provider : '')),
-    modelId: widest((row) => (row.content.kind === 'preset' ? row.content.modelId : '')),
-    effort: widest((row) => (row.content.kind === 'preset' ? row.content.effort : '')),
+    provider: widest((row) => (row.content.kind === 'target' ? row.content.provider : '')),
+    modelId: widest((row) => (row.content.kind === 'target' ? row.content.modelId : '')),
+    effort: widest((row) => (row.content.kind === 'target' ? row.content.effort : '')),
   };
 }
 
@@ -243,7 +231,7 @@ function columnWidths(rows: readonly ListRow[]): ColumnWidths {
  */
 function rowLine(row: ListRow, widths: ColumnWidths): string {
   const cells =
-    row.content.kind === 'preset'
+    row.content.kind === 'target'
       ? [row.name, row.content.provider, row.content.modelId, row.content.effort]
       : [row.name, '', row.content.spec, ''];
   const columns = [widths.name, widths.provider, widths.modelId, widths.effort];
