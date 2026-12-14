@@ -92,8 +92,14 @@ export function todosOf(body: string): readonly Todo[] {
     if (found === null) {
       continue;
     }
-    const value = found[2];
-    todos.push({ index: Number(found[1]), commit: value.startsWith(PLACEHOLDER) ? null : value });
+    const [, index, value] = found;
+    if (index === undefined || value === undefined) {
+      throw new Error(`the todo line has no commit: ${line.trim()}`);
+    }
+    todos.push({
+      index: Number(index),
+      commit: value.startsWith(PLACEHOLDER) ? null : value,
+    });
   }
   return todos;
 }
