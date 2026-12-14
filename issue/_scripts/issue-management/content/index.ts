@@ -11,6 +11,7 @@ import {
   isUpgradeIssue,
   UPGRADE_CONFIRMATION,
   UPGRADE_RESEARCH,
+  UPGRADE_SCOPE,
   UPGRADE_TITLE_SUFFIX,
   upgradeHeaderLength,
 } from './upgrade.ts';
@@ -79,9 +80,17 @@ const TODOS = [1, 2] as const;
 export function scaffold(title: string, priority: Priority, kind: IssueKind = 'normal'): string {
   const upgrade = kind === 'upgrade';
   const marker = upgrade ? UPGRADE_TITLE_SUFFIX : '';
-  const inScopePrompt = upgrade
-    ? '<スコープに対する要件、もしくはアプローチ>'
-    : '<調査結果に基づくアプローチ> [<対応する成果条件の番号>]';
+  const inScopePrompt = '<調査結果に基づくアプローチ> [<対応する成果条件の番号>]';
+  const scope = upgrade
+    ? UPGRADE_SCOPE
+    : `- In:
+  - <kind>:
+    - ${inScopePrompt}
+    - ${inScopePrompt}
+  - <kind>:
+    - ${inScopePrompt}
+- Out:
+  - <kind>: <Outである理由>`;
   return `# ${title}:${priority}${marker}
 
 ## Purpose & Description
@@ -105,14 +114,7 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
 
 ## Scope
 
-- In:
-  - <kind>:
-    - ${inScopePrompt}
-    - ${inScopePrompt}
-  - <kind>:
-    - ${inScopePrompt}
-- Out:
-  - <kind>: <Outである理由>
+${scope}
 
 ## Feature Acceptance
 
@@ -253,7 +255,7 @@ function splitPath(path: string): readonly string[] {
 
 /**
  * 確認の 2 観点を作る。review の Confirmation と work の Pre-review Confirmation で同じ書式を使う。
- * @param verification 確認した機能の書き方
+ * @param verification 検証結果の書き方
  * @param finding 見つかった不具合の書き方
  * @returns 番号付きの観点
  */
@@ -432,7 +434,9 @@ function confirmationBlock(upgrade: boolean): string {
     '### Confirmation',
     '',
     ...confirmationViewpoints(
-      '<確認した機能>: <どう見せたか、何が見えたか>',
+      upgrade
+        ? '<確認項目>: <更新または見送りの結果、検証の根拠と未確認事項>'
+        : '<確認した機能>: <どう見せたか、何が見えたか>',
       '<見つかった不具合、またはなし>: <Fixed|Rejected>',
     ),
   ];

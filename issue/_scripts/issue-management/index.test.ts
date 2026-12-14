@@ -232,6 +232,39 @@ function seededUpgrade(root: string): string {
 }
 
 describe('upgrade 専用 issue', () => {
+  it('(empty) 更新対象なし → 監査と完了承認の記録を保って完了する', () => {
+    const root = tempDir('issue-');
+    const name = seededUpgrade(root);
+    const initial = read(root, name).replace(
+      /### Code\n[\s\S]*?(?=### External)/,
+      '### Code\n\nなし\n\n',
+    );
+    write(root, name, initial);
+    call(root, ['--set', 'wip', name]);
+    const work = read(root, name).replace(
+      /## Todos\n[\s\S]*?(?=\n## )/,
+      '## Todos\n\nなし（候補なし）\n',
+    );
+    write(root, name, work);
+    call(root, ['--set', 'in_review', name]);
+    const recorded = read(root, name)
+      .replace(
+        /### A\. Structure[\s\S]*?(?=### Confirmation)/,
+        '### A. Structure\n\nなし（変更なし）\n\n',
+      )
+      .replace(
+        /1\. Verification:\n(?:   - <確認項目>: <更新または見送りの結果、検証の根拠と未確認事項>\n)+(?=2\. Findings:)/,
+        '1. Verification:\n   - 更新候補なし\n',
+      )
+      .replace(/^   - <検証結果への回答・.*>$/m, '   - 完了を承認')
+      .replace(/^- Run: .+$/m, '- Run: 監査完了');
+    write(root, name, recorded);
+    call(root, ['--set', 'done', name]);
+    expect(read(root, name)).toMatch(
+      /### Confirmation[\s\S]*更新候補なし[\s\S]*3\. Owner approval:\n   - 完了を承認[\s\S]*## Audit\n\n- Run: 監査完了/,
+    );
+  });
+
   it('(happy) upgrade 専用 issue を完了まで通す → 専用の記録が各段階で残る', () => {
     const root = tempDir('issue-');
     const name = seededUpgrade(root);
@@ -274,7 +307,7 @@ describe('upgrade 専用 issue', () => {
       '1. Verification:\n   - 起動確認: 承認済み\n',
     );
     const approved = confirmed.replace(
-      /^   - <機能ごとの合否・残件・更新全体を完了してよいかの回答>$/m,
+      /^   - <検証結果への回答・残件・更新の有無にかかわらず完了を承認するか>$/m,
       '   - 起動は期待どおり。残件なし。完了を承認。',
     );
 

@@ -26,6 +26,19 @@ function withFiles(lines: readonly string[]): string {
 }
 
 describe('scaffold', () => {
+  it('(happy) 依存更新 → 更新と付随改修を成果条件に対応付けて対象外と分ける', () => {
+    const body = scaffold('依存更新', 'mid', 'upgrade');
+    expect(body.split('## Scope\n\n')[1]?.split('\n\n## Feature Acceptance')[0]).toBe(
+      [
+        '- In:',
+        '  - <依存関係の更新内容> [<対応する成果条件の番号>]',
+        '  - <更新に必要な付随改修> [<対応する成果条件の番号>]',
+        '- Out:',
+        '  - <今回行わない変更とその理由>',
+      ].join('\n'),
+    );
+  });
+
   it('(happy) Research & Trial → 出典は子バレット', () => {
     const lines = scaffold('題名', 'mid').split('\n');
     const fact = lines.indexOf('  - <知見や事実>');

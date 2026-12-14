@@ -34,6 +34,7 @@ Steps:
 Notes:
 
 - The owner decides the target and the policy. Within them, the agent chooses the adopted version and its declaration, and records the reason. The owner keeps every change outside them, each audit repair or exception, and the final confirmation.
+- If an independent decision blocks an update, ask the owner how to handle it. Hold the blocked work until they decide.
 - At a checkpoint with the owner, show the result, ask "anything else ?", and repeat until the owner says "ok, go next".
 - Silence and approval of another decision do not count.
 - Use `not run`, `unverified`, `not applicable`, `verified`, or `awaiting approval` where applicable.
@@ -44,7 +45,7 @@ Notes:
 
 The stage starts at Intent and ends at the issue commit; the issue stays in `not_yet`. It creates the one issue this update needs and makes it ready to work.
 
-### 1. Intent, split, and create
+### 1. Intent and create
 
 Steps:
 
@@ -55,12 +56,11 @@ Steps:
    - The target: the product root, the harness `.pi`, or both. Offer only targets that fit the request.
    - For each outcome, ask what incomplete change could still satisfy the wording, and add the condition it would miss.
    - Ask the owner to correct the draft, and wait until they agree to proceed.
-3. Separately confirm which changes the single UDE holds at Split. If an independent decision blocks the update, ask the owner how to handle it. Hold the blocked work.
-4. Create the issue after both agreements:
+3. Create the single UDE after the owner approves Intent:
    ```sh
    node issue/_scripts/issue-management/index.ts --add --upgrade --continue UDE "<purpose and target>" <priority>
    ```
-5. Fill `Purpose & Description` in the path returned by the script.
+4. Fill `Purpose & Description` in the path returned by the script.
 
 ### 2. Pre-research
 
@@ -92,39 +92,22 @@ Notes:
 
 ### 3. Scope and issue commit
 
-View:
-
-| kind                | the question                                                                                   |
-| ------------------- | ---------------------------------------------------------------------------------------------- |
-| safety              | secrets, permissions, exposure, or personal data?                                              |
-| failure             | a check, validation, constraint, or failure path that must be kept?                            |
-| upstream            | a package, library, contract, data, or cited source?                                           |
-| result              | what is returned or emitted; side effects, not the content itself?                             |
-| structure           | a module, file, dir, DB schema, layout, or API, not inside a function?                         |
-| logic               | a condition, order, algorithm, constraint, instruction, or step inside a function?             |
-| existing data       | stored data, installed versions, distributed docs, or past records?                            |
-| downstream          | callers, queries, links, or other docs?                                                        |
-| cost                | speed, memory, API calls, or tokens, only when it is the center point?                         |
-| values & expression | primitives, objects, references, wording, sentences, tone, formatting, or spelling?            |
-| verification        | methods, commands, or classification usable as a specific tool from outside, not a test logic? |
-| observability       | logs, metrics, or audit records, for audit-related only?                                       |
-| release             | published, distributed, applied, or how it can be rolled back?                                 |
-| other               | a concern that none of the above covers?                                                       |
+Use the no-update path only when research is complete and the owner confirms there are no candidates, none are eligible, or all are declined. Record the reason in `Update Candidates`. A failed check, unresolved eligibility, or a pending decision is not a no-update result. Resolve it or hold the work.
 
 Steps:
 
-1. Derive the scope from the agreed outcomes. Classify each kind `In` or `Out` with the questions in the View, and mark a kind `In` only if the update changes something of that kind.
-2. Show one row per kind, `Kind | In or Out | Reason`, and wait for the owner's approval.
-3. Reopen Intent first if the purpose, an outcome, or an exclusion must change.
-4. Write `Scope` in the issue:
-   - List each kind once.
-   - For an `In` kind, state the approach without code, and end it with the outcome IDs it addresses.
-   - For an `Out` kind, give the reason.
-   - Check that the approaches together satisfy every outcome, and wait for the owner's approval of the written requirements.
-5. Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit or an integration test. Identify the whole Units and behavior at risk, not just the lines that may change.
-6. Confirm `Definition` separately: read `rules/definition.rules.md`, and record each line with the path joined by `>` and one of `added`, `updated`, `dropped` or `kept`, with the reason for `kept`.
-7. Fill `Affected` and have the issue proofread. Check that `Affected` holds no keyword or line it should not, and that the proofread did not change what the issue says.
-8. Show the issue and wait for the owner's final check. Commit it in `not_yet`:
+1. Use the agreed outcomes, research, and selected units to draft `Scope`.
+   - Under `In`, describe the dependency changes and any adaptations needed to support them. End each item with its outcome IDs. Leave versions and selection reasons in `Update Candidates`.
+   - Under `Out`, name related changes this update will not make and say why.
+   - Investigate uncertain adaptations before including them. Reopen Intent if the purpose, an outcome, or an exclusion must change.
+   - With no update, record that nothing changes and refer to the decision in `Update Candidates`.
+2. Check coverage of every outcome. Show the draft without implementation details, get the owner's approval once, and write the approved scope into the issue.
+3. With no update, record `なし` and the reason for `Feature Acceptance` and `Definition`. Write `なし` under each `Affected` heading. Otherwise:
+   - Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit or an integration test. Identify the whole Units and behavior at risk, not just the lines that may change.
+   - Confirm `Definition` separately: read `rules/definition.rules.md`, and record each line with the path joined by `>` and one of `added`, `updated`, `dropped` or `kept`, with the reason for `kept`.
+   - Fill `Affected` and remove unrelated keywords or lines.
+4. Have the issue proofread. Check that proofreading did not change any decision.
+5. Show the issue and wait for the owner's final check. Commit it in `not_yet`:
 
 ```bash
 git commit -F- <<'EOF'
@@ -144,6 +127,8 @@ Steps:
 
 1. Wait for the owner to authorize work on the agreed UDE. Move the issue to `wip` with `--set wip <YYMMDD_VOO_NN>`.
 2. Read the issue in full, as the change it decides, and every path `Affected` names.
+   - With a confirmed no-update decision, verify that the working tree has no implementation changes. Replace the Todo placeholder in `Update Execution` with the verified commit and the reason for no update. Replace the generated Todos with `なし` and the reason. Keep the empty Files tree.
+   - Commit the move as `<YYMMDD_VOO_NN> wip: no update selected`. Skip the plan, plan review, implementation, and implementation checks. Continue at step 3, `After the Todos`.
 3. Make one Todo per independent update unit, in the shape `## Todos` holds. Record the versions, declarations, method, paths, expected behavior, and checks. Keep dependencies that must resolve together in one Todo, so that each Todo leaves the checks green on its own. When `Feature Acceptance` adds or updates a test, put it in the Todo whose implementation moves it.
 4. Mark a Todo `_w/owner_` only when the owner has to decide it with you, on a shape decided by taste, a dynamic part, an open spec, an unknown cause, or an interest to settle, and only after the owner agrees.
 5. Write `Files` from `Affected`: mark each path the work changes `add`, `update` or `drop`, with the badges aligned in one column. A path it does not change carries no badge.
@@ -154,7 +139,7 @@ Notes:
 
 - Use `<YYMMDD_VOO_NN> todos created: <summary>` for the plan commit. Its parent is the review base.
 - Do not apply updates to the main worktree before committing the plan.
-- With no selected or eligible updates, record the reason and `なし` for work that does not apply. Review the plan anyway. Do not run a mutation to produce a diff.
+- Never make a dependency change just to produce a diff.
 - If the agreed `Definition` calls for a change, rewrite `DEFINITION.md` before the Todos and leave it uncommitted. The final review commit carries it.
 
 ### 2. One Todo
@@ -211,7 +196,9 @@ Steps:
 
 1. Show the owner the upgrade issues in `20in_review`, and take the one they name.
 2. Read the issue in full, and read the issue ID from the file name without `.md`.
-3. Find the commit starting with `<YYMMDD_VOO_NN> todos created:`, and use its parent as the start of the diff. The diff is what the review looks at, not the chat.
+3. Establish the review base from the issue record.
+   - For an update, use the parent of the `<YYMMDD_VOO_NN> todos created:` commit.
+   - For a confirmed no-update decision, use the recorded baseline instead. Check the commits and working tree for unexpected changes beyond the issue record. Stop and resolve any discrepancy before proceeding.
 
 The agent records the findings and applies the accepted fixes. It keeps `Files` current and leaves `Todos` as the work wrote it.
 
@@ -221,11 +208,13 @@ Steps:
 
 1. Run [Audit procedure](references/audit.md) in `in_review`, before the first round.
 2. Record and show the result. Distinguish the paths inspected from the paths the owner authorizes changing.
-3. Include approved audit changes in the review diff. Keep audit decisions in `Audit`, not in `Confirmation`.
+3. Keep audit decisions in `Audit`, not in `Confirmation`.
+   - If a no-update audit requires a repair, get approval before changing anything. Revisit the affected research, scope, and plan, including plan review. Apply the approved work, run the applicable checks, and repeat the audit.
+   - Include approved audit changes in the review diff. Only if the no-update decision still holds and there is no implementation or audit diff, mark the generated review rounds `なし` with the reason and go directly to [Confirmation](#3-confirmation-with-the-owner).
 
 ### 2. Round Loop
 
-The types come from the badged paths in `Files`: A always, and B, C or D when a path is code, a test or a doc.
+For a diff that needs review, use the badged paths in `Files`: A always, and B, C or D when a path is code, a test or a doc.
 
 View:
 
@@ -260,17 +249,16 @@ Notes:
 
 Steps:
 
-1. Explain in chat what this issue changed, then stop and ask whether anything is unclear.
-2. For each affected function, explain the method and the expected result before demonstrating it.
-3. Demonstrate one whole function at a time, and ask the owner whether it worked before moving to the next one.
-4. When a function cannot be demonstrated as it is, explain why, and take the first available alternative:
-   1. Start the development environment and inspect it.
-   2. Prepare mocks and data that simulate the real thing, and check the result.
-   3. Write a one-time script and check the result.
-   4. Read the changed part, and explain why it does not keep the feature from working.
-5. Fix what the demonstration finds, and update `Files` for any further change. Record the verification, the findings, and the owner's responses in `Confirmation`, and wait for separate approval of the whole result.
-6. When the review fixed something, commit the fixes once after Confirmation. Keep demo files inside the repository, do not stage them, and remove them after the owner confirms the result.
-7. Move the issue to `done` with `--set done <YYMMDD_VOO_NN>`, and commit only after the required verification and reviews are complete, the audit is complete with only approved exceptions remaining, and no decisions or findings are open. When the work rewrote `DEFINITION.md`, the commit carries it.
+1. Summarize the result against the agreed outcomes. Refer to the evidence already recorded rather than copying it.
+   - Compare planned and actual declarations and resolutions. Explain unexpected transitive changes, adaptations, checks and results, and any gaps.
+   - With no update, explain what was checked and why nothing was adopted.
+   - Report the audit result, approved exceptions, deferred updates, and remaining work. Ask whether anything is unclear and wait for the owner.
+2. Demonstrate only behavior the evidence does not adequately verify. Explain the method and expected result first. Ask the owner to judge each demonstration before continuing.
+   - If direct demonstration is impractical, explain why and use the development environment, representative mocks and data, a temporary script, or a code walkthrough. State what remains unverified.
+3. Resolve findings, update `Files` for any changes, and repeat the affected checks and reviews. Reassess and rerun the audit if the dependency resolution changes.
+4. Record the evidence, findings, and owner's responses in `Confirmation`. Wait for separate approval of the whole result, even when no demonstration or update was needed.
+5. When the review fixed something, commit the fixes once after Confirmation. Keep demo files inside the repository, do not stage them, and remove them after the owner confirms the result.
+6. Move the issue to `done` with `--set done <YYMMDD_VOO_NN>`, and commit only after the required verification and reviews are complete, the audit is complete with only approved exceptions remaining, and no decisions or findings are open. When the work rewrote `DEFINITION.md`, the commit carries it.
 
 Notes:
 

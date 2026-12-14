@@ -10,10 +10,17 @@ const MARKER_LINES = ['', '<!-- issue-kind: upgrade -->'] as const;
 /** タイトルと種別マーカーをつなぐ部分。 */
 export const UPGRADE_TITLE_SUFFIX = `\n${MARKER_LINES.join('\n')}`;
 
-/** 通常の機能確認とは別に全体の完了承認を記録する項目。 */
+/** 更新と、それに必要な改修の範囲。 */
+export const UPGRADE_SCOPE = `- In:
+  - <依存関係の更新内容> [<対応する成果条件の番号>]
+  - <更新に必要な付随改修> [<対応する成果条件の番号>]
+- Out:
+  - <今回行わない変更とその理由>`;
+
+/** 監査の判断とは別に全体の完了承認を記録する項目。 */
 export const UPGRADE_CONFIRMATION = [
   '3. Owner approval:',
-  '   - <機能ごとの合否・残件・更新全体を完了してよいかの回答>',
+  '   - <検証結果への回答・残件・更新の有無にかかわらず完了を承認するか>',
 ] as const;
 
 /** 候補と採用判断を調査の一部として残す欄。 */
