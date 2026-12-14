@@ -16,7 +16,6 @@ import {
   writeFile,
   writeJson,
 } from '../../test/scripts.fixture.ts';
-import { blockUnder } from './blocks.mjs';
 import { configLine, makeIssueDirs } from './product-ready.fixture.ts';
 
 // 入口は子プロセスで直に呼ぶ。`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない。
@@ -65,34 +64,84 @@ function baseScripts(): Record<string, string> {
   };
 }
 
+/** harness と pi の project を持つ、テスト用の Vitest 設定 */
+const VITEST_CONFIG_WITH_PROJECTS = [
+  "import { configDefaults, defineConfig } from 'vitest/config';",
+  '',
+  "const PI = '.pi';",
+  "const HARNESS_TESTS = ['scripts/**/*.test.ts', 'issue/_scripts/**/*.test.ts'];",
+  '',
+  'export default defineConfig({',
+  '  test: {',
+  '    projects: [',
+  '      {',
+  '        extends: true,',
+  '        test: {',
+  "          name: 'root',",
+  '          exclude: [...configDefaults.exclude, `${PI}/**`, ...HARNESS_TESTS],',
+  '        },',
+  '      },',
+  '      {',
+  '        test: {',
+  "          name: 'harness',",
+  '          include: HARNESS_TESTS,',
+  '        },',
+  '      },',
+  "      { test: { name: 'pi', root: PI } },",
+  '    ],',
+  '  },',
+  '});',
+  '',
+].join('\n');
+
+/** その設定から harness と pi の entry だけを除いた、既知の全文 */
+const VITEST_CONFIG_WITHOUT_PROJECTS = [
+  "import { configDefaults, defineConfig } from 'vitest/config';",
+  '',
+  "const PI = '.pi';",
+  "const HARNESS_TESTS = ['scripts/**/*.test.ts', 'issue/_scripts/**/*.test.ts'];",
+  '',
+  'export default defineConfig({',
+  '  test: {',
+  '    projects: [',
+  '      {',
+  '        extends: true,',
+  '        test: {',
+  "          name: 'root',",
+  '          exclude: [...configDefaults.exclude, `${PI}/**`, ...HARNESS_TESTS],',
+  '        },',
+  '      },',
+  '    ],',
+  '  },',
+  '});',
+  '',
+].join('\n');
+
 function writeVitestConfig(root: string): void {
-  writeFile(
-    root,
-    VITEST_CONFIG_AT,
-    [
-      "import { configDefaults, defineConfig } from 'vitest/config';",
-      '',
-      "const PI = '.pi';",
-      "const HARNESS_TESTS = ['scripts/**/*.test.ts', 'issue/_scripts/**/*.test.ts'];",
-      '',
-      'export default defineConfig({',
-      '  test: {',
-      '    projects: [',
-      '      {',
-      '        extends: true,',
-      '        test: {',
-      "          name: 'root',",
-      '          exclude: [...configDefaults.exclude, `${PI}/**`, ...HARNESS_TESTS],',
-      '        },',
-      '      },',
-      "      { test: { name: 'harness', include: HARNESS_TESTS } },",
-      "      { test: { name: 'pi', root: PI } },",
-      '    ],',
-      '  },',
-      '});',
-      '',
-    ].join('\n'),
-  );
+  writeFile(root, VITEST_CONFIG_AT, VITEST_CONFIG_WITH_PROJECTS);
+}
+
+/** `## Skeleton` の本文として用意した、既知の内容 */
+const KNOWN_ROADMAP = ['# Roadmap', '', '| No | Ver | issue | priority | title |'].join('\n');
+
+/** `## Skeleton` の前に別の見出しとコードブロックを置いたテンプレート */
+function roadmapTemplateWithOtherBlock(): string {
+  return [
+    '# Roadmap format',
+    '',
+    '## Notes',
+    '',
+    '```md',
+    'this block is not the skeleton',
+    '```',
+    '',
+    '## Skeleton',
+    '',
+    '```md',
+    KNOWN_ROADMAP,
+    '```',
+    '',
+  ].join('\n');
 }
 
 function writeRules(root: string): void {
@@ -210,27 +259,25 @@ function expectUnchanged(tree: Tree, before: Before): void {
 }
 
 describe('product-ready index', () => {
-  it('(happy) --run → projects から harness と pi が消え、他の行は変わらない', () => {
-    const { tree, before, result } = runOnTree([RUN_FLAG]);
+  it('(happy) 削除対象のプロジェクトが複数行にわたる → 製品用の設定だけが残る', () => {
+    const { tree, result } = runOnTree([RUN_FLAG]);
     const names = makeIssueDirs();
     expect(result.status).toBe(0);
     for (const name of names) {
       expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
     }
     expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
-    const expected = before.config
-      .split('\n')
-      .filter((line) => !line.includes("name: 'harness'") && !line.includes("name: 'pi'"));
-    expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(expected.join('\n'));
+    expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(
+      VITEST_CONFIG_WITHOUT_PROJECTS,
+    );
   });
 
-  it('(happy) --run → ROADMAP.mdがrules/roadmap.mdのテンプレートに置き換わる', () => {
-    const { tree, result } = runOnTree([RUN_FLAG]);
+  it('(happy) 別の見出しにもコードブロックがある → 指定した本文だけに差し替える', () => {
+    const { tree, result } = runOnTree([RUN_FLAG], (t) => {
+      writeFile(t.root, join('rules', 'roadmap.md'), roadmapTemplateWithOtherBlock());
+    });
     expect(result.status).toBe(0);
-    const roadmap = readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8');
-    expect(roadmap).not.toContain('old');
-    const skeleton = blockUnder(readFileSync(join(RULES, 'roadmap.md'), 'utf8'), '## Skeleton');
-    expect(roadmap).toBe(`${skeleton}\n`);
+    expect(readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8')).toBe(`${KNOWN_ROADMAP}\n`);
   });
 
   it('(happy) --run → DEFINITION.mdのProductとWhatだけが入れ替わる', () => {
