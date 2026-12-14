@@ -11,6 +11,9 @@
     "moduleDetection": "force",
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
+    "allowUnreachableCode": false,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
     "types": ["node"]
   },
   "include": [

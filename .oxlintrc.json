@@ -54,7 +54,7 @@
     "no-unnecessary-type-assertion": "error",
     "no-unexpected-multiline": "error",
     "only-throw-error": "error",
-    "switch-exhaustiveness-check": "warn",
+    "switch-exhaustiveness-check": "error",
     "typescript/consistent-type-imports": [
       "error",
       { "prefer": "type-imports", "fixStyle": "separate-type-imports" }

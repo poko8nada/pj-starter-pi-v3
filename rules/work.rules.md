@@ -56,15 +56,15 @@ For fixture and double placement, see **Test → Fixture or double**.
 
 How a declaration is written.
 
-| the declaration                        | what it holds                                                           |
-| -------------------------------------- | ----------------------------------------------------------------------- |
-| a state                                | a discriminated union, never a combination of optionals                 |
-| a `switch` over a union                | exhaustive: the last branch assigns to `never`, and it has no `default` |
-| a field                                | `readonly`                                                              |
-| an array                               | `readonly T[]`                                                          |
-| an argument object                     | not written to                                                          |
-| a constraint the compiler cannot check | one factory, and the check inside it                                    |
-| a failure                              | a state or a throw, never a silent success                              |
+| the declaration                        | what it holds                                                 |
+| -------------------------------------- | ------------------------------------------------------------- |
+| a state                                | a discriminated union, never a combination of optionals       |
+| a `switch` over a union                | exhaustive: list every case, omit `default`, and rely on lint |
+| a field                                | `readonly`                                                    |
+| an array                               | `readonly T[]`                                                |
+| an argument object                     | not written to                                                |
+| a constraint the compiler cannot check | one factory, and the check inside it                          |
+| a failure                              | a state or a throw, never a silent success                    |
 
 Notes:
 
