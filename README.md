@@ -32,6 +32,7 @@ Daily work runs through a pi harness with settled roles and bounded duties.
   - `quality-gate`: Lints and type-checks each changed turn, then fixes and verifies the whole run.
   - `context-precompact`: Prepares context in the background before the threshold and applies it at the boundary.
   - `thinking-scrub`: Stops looped thinking during generation and keeps it out of the next turn.
+  - `preset`: Switches provider, model and effort together with a named preset picked from a list.
 
 ### Checks
 
