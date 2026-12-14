@@ -98,40 +98,46 @@ Its remaining steps may overlap with discussions on the next issue.
 
 Steps:
 
-1. Classify the scopes based on **the table below** for the agreed `Purpose & Description`.
-   - Base each answer on the findings in `Research & Trial`, they are acutual data.
-   - **Mark a kind `In` only if THIS issue changes CONCRETE something of that kind, or should serve as benchmark**
-   - Things that will change in the future based on the outcome of an issue, cannot be considered part of the issue's scope.
-   - If the agreed purpose or description changes, update `Purpose & Description`.
-2. Show one row per kind in chat: `Kind | In or Out | Reason`.
-3. Get the owner's approval of the `In` and `Out` decisions.
-4. Write `## Scope` in the issue after approval.
+1. **Identify the changes before looking for kinds.**
+   - For each agreed outcome, use `Research & Trial` to name what this issue changes and how.
+   - Leave out possible or future work, related paths, and behavior that only needs to stay the same.
+   - Include a benchmark only when the agreed outcome makes it a target in its own right.
+   - If a fact needed for classification is missing, return to research rather than guess.
+   - If the findings require a change to `Purpose & Description`, agree on it with the owner and update it first.
+2. Match each change or benchmark to the definitions in the Scope Table, not to the kind names alone.
+   - For each `In`, identify the specific change or benchmark that meets its definition.
+   - Mark all remaining kinds `Out`.
+3. Show one row per kind in chat: `Kind | In or Out | What changes or why not`.
+   - For `In`, state what changes and how, or name the benchmark and its target.
+   - For `Out`, state why the definition does not apply.
+4. Get the owner's approval of the classifications.
+5. Write `## Scope` in the issue after approval.
    - List each kind once.
-   - For each `In` kind, write approaches **based on the findings in `Research & Trial`.**
+   - For each `In` kind, base the approaches on `Research & Trial`.
      - Describe what to do without specifying code.
-     - **End each approach with the IDs of the outcomes it addresses,** such as `[O1, O2]`.
+     - End each approach with the outcome IDs it addresses, such as `[O1, O2]`.
    - For each `Out` kind, give the reason.
-5. Check that the approaches together satisfy every numbered outcome.
-6. Get the owner's approval of the written scope before Feature Acceptance.
+6. Check that the approaches together satisfy every numbered outcome.
+7. Get the owner's approval of the written scope before Feature Acceptance.
 
 Scope Table:
 
-| kinds               | Scope                                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| safety              | Touch secrets, permissions, exposure, or personal data                                                   |
-| failure             | Change check, validation, constraint, or failure path that must be kept                                  |
-| upstream            | **ADD, EXCHANGE or DROP** package, library, contract, data, cited source                                 |
-| result              | Change what kinds is returned or emitted; side effects, not a content itsself                            |
-| structure           | Change module, files, dirs, DB schema, layout, API, not inside function                                  |
-| logic               | Change conditions, order, algorithms, constraints, instructions, pure logic or step inside function      |
-| existing data       | Replace or Touch stored data, installed versions, distributed docs, past records                         |
-| downstream          | Change callers, queries, links, other docs                                                               |
-| cost                | Serve, Update or Keep speed, memory, API calls, tokens effort, only in cases that is CENTER POINT        |
-| values & expression | Change primitives, objects, references, wording, sentences, tone, formatting, spelling, etc.             |
-| verification        | **ADD, EXCHANGE or DROP** SPECIFIC TOOL from outside, methods, commands, classification, NOT tests logic |
-| observability       | Touch logs, metrics, audit records, for audit-related only.                                              |
-| release             | Carry the rollout or rollback of a release, distribution, or application                                 |
-| other               | Change a concern that none of the above covers                                                           |
+| Kind                | What qualifies as `In`                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| safety              | Change how secrets, permissions, exposure, or personal data are handled.                                  |
+| failure             | Change what a check accepts or rejects, what triggers failure, or how failure is handled.                 |
+| upstream            | Add, replace, or drop a package, library, contract, data source, or cited source.                         |
+| result              | Change the kind of return value, output, or side effect, not just its content.                            |
+| structure           | Change module boundaries, file or directory organization, database schema, layout, or API.                |
+| logic               | Change how a decision or computation works, the order of operations, or the steps in a procedure.         |
+| existing data       | Modify stored data, installed versions, distributed documents, or past records.                           |
+| downstream          | Adapt a caller, query, link, or other document to a change it depends on in this issue.                   |
+| cost                | Make speed, memory, API calls, token use, or effort a primary target to improve or maintain.              |
+| values & expression | Change values, object contents, references, wording, tone, spelling, or formatting.                       |
+| verification        | Add, replace, or drop a verification tool, method, command, or classification, not individual test logic. |
+| observability       | Change logs, metrics, or records for auditing.                                                            |
+| release             | Roll out or roll back a distribution or application.                                                      |
+| other               | Make a concrete change that fits none of the kinds above.                                                 |
 
 ### 2. Feature acceptance
 
