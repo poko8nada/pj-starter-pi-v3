@@ -123,7 +123,7 @@ EOF
 6. Remove the demo files after confirmation. Do not stage or commit them.
 7. Delete the document this issue is the last to use, when it came from `memo-*`.
    - Only a document an issue records under `Inside` as a `memo-*` renamed into place qualifies. One whose origin cannot be confirmed stays.
-   - Search `01not_yet` and `10wip` for its path with `git grep`. Delete it only when no issue there names it.
+   - Search the unfinished states — `01not_yet`, `10wip`, `20in_review` and `40pending` — for its path with `git grep`, leaving out this issue. Delete it only when no other issue names the path.
 8. When nothing is left open, run `--set done <YYMMDD_VOO_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted, and the deleted document:
 
 ```bash

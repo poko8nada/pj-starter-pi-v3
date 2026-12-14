@@ -73,7 +73,7 @@ Steps:
 1. Look for `memo-*` in the repository.
 2. Compare each with the agreed outcomes.
    - When a memo supports them, move it next to the code it describes.
-   - A memo that covers several features goes to the project root instead.
+   - A memo that covers several features follows the placement rule for a shared part in `rules/work.rules.md`.
    - Rename it to the document it is: `SPEC.md`, `DESIGN.md`, `IMPLEMENTATION.md`, or another fitting document name.
    - The moved document is what the research reads and cites.
    - When none is usable, move nothing.
