@@ -1,15 +1,16 @@
 /**
- * 判定と一覧のテストが使う、pi のモデルとモデル登録情報の代わり。
+ * テストが使う、pi とその文脈の代わり。
  *
+ * モデルとモデル登録情報、コマンドとキーの登録先、一覧を出す文脈を、テストごとに作る。
  * 本物の `ModelRegistry` の代わりに、判定が読む 3 つだけを持つ。
  */
 
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { KeyId } from '@earendil-works/pi-tui';
-import type { Effort, ModelCatalog } from './availability.ts';
+import type { Effort, ModelCatalog } from './availability/index.ts';
 import type { PresetPort, PresetRuntime } from './index.ts';
-import type { Component, Keybindings, ListRow, Style } from './list.ts';
-import type { Preset } from './settings.ts';
+import type { Component, Keybindings, ListRow, Style } from './list/index.ts';
+import type { Preset } from './settings/index.ts';
 
 /** 変えたい所だけ渡して、モデルを 1 つ作る */
 export function aModel(overrides: Partial<Model<Api>> = {}): Model<Api> {

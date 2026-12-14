@@ -1,7 +1,7 @@
 /**
  * 一覧の組み立てと描画。
  *
- * 行は設定の順のまま作り、使えない行も残して理由を持たせる。確定できるかどうかは呼び出し側が決める。
+ * 行は設定の順のまま作り、使えない行も残して理由を持たせる。部品は理由のある行の確定を受け付けず、選ばれた行をそのまま返す。
  * 描画は枠の中に 1 行 1 件、使えない行の理由をまとめて下に出す。
  */
 
@@ -12,8 +12,8 @@ import {
   type ModelCatalog,
   type Target,
   type UnavailableReason,
-} from './availability.ts';
-import type { Preset } from './settings.ts';
+} from '../availability/index.ts';
+import type { Preset } from '../settings/index.ts';
 
 /** 一覧の 1 行 */
 export interface ListRow {
@@ -180,7 +180,7 @@ function renderList(input: {
     }
   }
   lines.push(frame('', width));
-  lines.push(frame(` ${input.style.dim('↑↓ 移動   Esc キャンセル')}`, width));
+  lines.push(frame(` ${input.style.dim('↑↓ 移動   Enter 決定   Esc キャンセル')}`, width));
   lines.push(bottomBorder(width));
   return lines;
 }

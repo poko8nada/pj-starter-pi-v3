@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI, ExtensionContext, Theme } from '@earendil-works/pi-coding-agent';
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { KeyId } from '@earendil-works/pi-tui';
-import { judge, type Effort, type ModelCatalog, type Target } from './availability.ts';
+import { judge, type Effort, type ModelCatalog, type Target } from './availability/index.ts';
 import {
   buildRows,
   describeReason,
@@ -21,7 +21,7 @@ import {
   type Keybindings,
   type ListRow,
   type Style,
-} from './list.ts';
+} from './list/index.ts';
 import {
   DEFAULT_SHORTCUT,
   describeFailure,
@@ -29,7 +29,7 @@ import {
   readShortcut,
   type Preset,
   type SettingsFailure,
-} from './settings.ts';
+} from './settings/index.ts';
 
 /** 拡張のルート。`settings.json` はここに置く */
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));

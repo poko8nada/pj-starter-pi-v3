@@ -9,15 +9,14 @@
 組み合わせに好きな名前を付けて選べるプリセット型にします。一覧には名前と実際の設定を並べます。以下は表示例です。
 
 ```text
-╭─ Model Presets ─────────────────────────────╮
-│                                            │
-│   軽い相談   openai     gpt-5.4    low     │
-│ ❯ 設計相談   openai     gpt-5.4    xhigh   │
-│   実装       anthropic  opus       high    │
-│   レビュー   anthropic  sonnet     medium  │
-│                                            │
-│ ↑↓ 移動   Enter 決定   Esc キャンセル      │
-╰────────────────────────────────────────────╯
+╭ Model Presets ─────────────────────────────────────────╮
+│ ❯ 軽い相談  openai     gpt-5.4  low                    │
+│   設計相談  openai     gpt-5.4  xhigh                  │
+│   実装      anthropic  opus     high                   │
+│   レビュー  anthropic  sonnet   medium                 │
+│                                                        │
+│ ↑↓ 移動   Enter 決定   Esc キャンセル                  │
+╰────────────────────────────────────────────────────────╯
 ```
 
 ## 一覧の呼び出し方
@@ -73,17 +72,18 @@ Pi 1.10.0 の `keybindings.json` は本体のアクションを設定するも�
 無効なプリセットも一覧に残し、警告と理由を表示します。無効な項目は選択できません。非対応のエフォートを別の値に自動補正せず、現在のモデルとエフォートを維持します。
 
 ```text
-╭─ Model Presets ──────────────────────────────────────╮
-│   軽い相談   openai     gpt-5.4    low               │
-│ ❯ 設計相談   openai     gpt-5.4    xhigh             │
-│   レビュー   anthropic  sonnet     xhigh   ⚠         │
-│   調査       google     gemini     high    ⚠         │
-│                                                      │
-│ ⚠ レビュー：エフォートが非対応です                   │
-│ ⚠ 調査：モデルが見つかりません                       │
-│                                                      │
-│ ↑↓ 移動   Enter 決定   Esc キャンセル                │
-╰──────────────────────────────────────────────────────╯
+╭ Model Presets ───────────────────────────────────────────────────────────────────────────────────╮
+│ ❯ 軽い相談  opencode-go  hy4-flash   high                                                        │
+│   設計相談  opencode-go  muse-spark  xhigh                                                       │
+│   レビュー  anthropic    sonnet      high                                                        │
+│   調査      google       gemini      high                                                        │
+│                                                                                                  │
+│ ⚠ 設計相談：エフォート xhigh は非対応です（対応: off/minimal/low/medium/high）                   │
+│ ⚠ レビュー：プロバイダ anthropic が登録されていません                                            │
+│ ⚠ 調査：プロバイダ google が登録されていません                                                   │
+│                                                                                                  │
+│ ↑↓ 移動   Enter 決定   Esc キャンセル                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 - プロバイダまたはモデルが見つからない場合は、どちらが見つからないかを示します。
@@ -100,7 +100,7 @@ Pi 1.10.0 の `keybindings.json` は本体のアクションを設定するも�
 
 ### 2. プロバイダ・モデル・エフォートの事前検証
 
-- `ctx.modelRegistry.getRegisteredProviderIds()` でプロバイダの登録を調べ、`find(provider, modelId)` でモデルを照合します。モデル一覧だけでは、登録モデルがゼロのプロバイダと未登録のプロバイダを区別できません。
+- `ctx.modelRegistry.getProvider(provider)` でプロバイダの登録を調べ、`find(provider, modelId)` でモデルを照合します。`getRegisteredProviderIds()` は拡張が登録したプロバイダだけを返し、設定から読んだプロバイダを含まないため使いません。
 - Pi 本体と同じ `getSupportedThinkingLevels(model)` で候補モデルの対応レベルを調べ、非対応なら変更前に止められます。判定の基準は Pi のモデル情報で、提供元の最新の対応状況までは保証しません。
 - 判定は Pi 本体と同じ `getSupportedThinkingLevels()` に任せます。拡張は `@earendil-works/pi-ai` を直接依存に持ち、パッケージの入口から読み込みます。
 

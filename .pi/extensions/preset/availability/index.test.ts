@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { judge, readTarget } from './availability.ts';
-import { aCatalog, aModel } from './preset.fixture.ts';
+import { judge, readTarget } from './index.ts';
+import { aCatalog, aModel } from '../preset.fixture.ts';
 
 /** 判定の対象にするモデル。テストごとに変えたい所だけ上書きする */
 const MODEL = aModel({ id: 'hy4-flash', provider: 'opencode-go' });
@@ -15,15 +15,33 @@ describe('readTarget', () => {
     });
   });
 
-  it('(error) 区切りかエフォートが欠ける → 読み取れない', () => {
-    const specs = [
-      'opencode-go/hy4-flash',
-      'hy4-flash:high',
-      '/hy4-flash:high',
-      'opencode-go/:high',
-      'opencode-go/hy4-flash:ultra',
-    ];
-    expect(specs.map(readTarget)).toEqual(specs.map((spec) => ({ kind: 'unreadable', spec })));
+  it('(error) エフォートの区切りが無い → 読み取れない', () => {
+    expect(readTarget('opencode-go/hy4-flash')).toEqual({
+      kind: 'unreadable',
+      spec: 'opencode-go/hy4-flash',
+    });
+  });
+
+  it('(error) プロバイダの区切りが無い → 読み取れない', () => {
+    expect(readTarget('hy4-flash:high')).toEqual({ kind: 'unreadable', spec: 'hy4-flash:high' });
+  });
+
+  it('(error) プロバイダが空 → 読み取れない', () => {
+    expect(readTarget('/hy4-flash:high')).toEqual({ kind: 'unreadable', spec: '/hy4-flash:high' });
+  });
+
+  it('(error) モデルが空 → 読み取れない', () => {
+    expect(readTarget('opencode-go/:high')).toEqual({
+      kind: 'unreadable',
+      spec: 'opencode-go/:high',
+    });
+  });
+
+  it('(error) エフォートが不正 → 読み取れない', () => {
+    expect(readTarget('opencode-go/hy4-flash:ultra')).toEqual({
+      kind: 'unreadable',
+      spec: 'opencode-go/hy4-flash:ultra',
+    });
   });
 });
 

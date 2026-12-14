@@ -49,8 +49,16 @@ export type Availability =
   | { readonly kind: 'available'; readonly model: Model<Api> }
   | { readonly kind: 'unavailable'; readonly reason: UnavailableReason };
 
-/** pi が扱うエフォートの値。`ModelThinkingLevel` と同じ並び */
-const EFFORTS: readonly Effort[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+/** pi が扱うエフォートの値。union に値が増えれば、ここを埋めるまで型が通らない */
+const EFFORTS: Readonly<Record<Effort, true>> = {
+  off: true,
+  minimal: true,
+  low: true,
+  medium: true,
+  high: true,
+  xhigh: true,
+  max: true,
+};
 
 /**
  * 指定された値がエフォートか。
@@ -58,7 +66,7 @@ const EFFORTS: readonly Effort[] = ['off', 'minimal', 'low', 'medium', 'high', '
  * @returns エフォートなら true
  */
 function isEffort(value: string): value is Effort {
-  return EFFORTS.some((effort) => effort === value);
+  return Object.hasOwn(EFFORTS, value);
 }
 
 /**
