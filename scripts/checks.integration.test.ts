@@ -369,12 +369,14 @@ describe('suppression-check cli', () => {
     expect(out.stdout).toContain('a.ts:1:');
   });
 
-  it('(happy) コード2件と対象外と存在しないパスの4件 → 2件だけを並べて出す', () => {
+  it('(error) 対象内外のパスが混在 → 対象の 2 件だけを違反として報告する', () => {
     const root = fakeRoot();
     writeTwoViolations(root);
     writeFile(root, 'c.md', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
     const out = runCli(root, ['a.ts', 'b.ts', 'c.md', 'missing.ts']);
     expect(out.status).toBe(1);
+    expect(out.stdout.indexOf(SUPPRESSION_HEADER_1)).toBe(0);
+    expect(out.stdout).toContain(SUPPRESSION_HEADER_2);
     expect(out.stdout).toContain(
       'a.ts:1: eslint-disable-next-line [eslint] max-params not allowed',
     );
@@ -448,13 +450,14 @@ describe('suppression-check display', () => {
     expect(out.stdout).toContain('a.ts:2: eslint-disable-next-line [eslint] max-params allowed');
   });
 
-  it('(error) 設定が壊れている → stderrを出してexit 1', () => {
+  it('(error) 抑制指令の設定が不正な JSON → 設定を読めない理由を報告する', () => {
     const root = fakeRoot();
     writeFile(root, join('scripts', 'checks', 'suppression-check.json'), '{not json');
     writeFile(root, 'a.ts', 'const x = 1;\n');
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
     expect(out.stderr).toContain('suppression-check:');
+    expect(out.stderr).toContain('is not valid JSON');
   });
 });
 
@@ -509,14 +512,6 @@ describe('suppression-check files', () => {
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
     expect(out.stderr).toContain('rules must be a non-empty array of strings');
-  });
-
-  it('(error) JSONでない → 理由を出してexit 1', () => {
-    const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'suppression-check.json'), '{not json');
-    const out = runCli(root, ['a.ts']);
-    expect(out.status).toBe(1);
-    expect(out.stderr).toContain('is not valid JSON');
   });
 });
 
