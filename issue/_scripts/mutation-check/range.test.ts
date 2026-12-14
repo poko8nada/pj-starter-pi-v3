@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { anIssueBody } from './issue.fixture.ts';
-import { changedLines, judgeRange, recordedCommits, todosOf } from './range.ts';
+import { changedLines, judgeRange, recordedCommits, todosOf, type JudgeInput } from './range.ts';
 
-/** この issue のファイル。作業ツリーの変更から除く対象 */
 const ISSUE_FILE = 'issue/10wip/261130_AAA_01.md';
 
 describe('todosOf', () => {
@@ -27,15 +26,23 @@ describe('recordedCommits', () => {
   });
 });
 
+function rangeInput(overrides: Partial<JudgeInput>): JudgeInput {
+  return {
+    recorded: ['aaaaaaa'],
+    history: ['aaaaaaa'],
+    parent: 'ppppppp',
+    changes: [],
+    ...overrides,
+  };
+}
+
 describe('judgeRange', () => {
   it('(error) 記録した修正が履歴にない → 欠けたコミットを示す', () => {
-    const result = judgeRange({
-      recorded: ['aaaaaaa', 'bbbbbbb'],
-      history: ['aaaaaaa'],
-      parent: 'ppppppp',
-      issueFile: ISSUE_FILE,
-      changes: [],
-    });
+    const result = judgeRange(
+      rangeInput({
+        recorded: ['aaaaaaa', 'bbbbbbb'],
+      }),
+    );
     expect(result).toEqual({
       kind: 'notRun',
       reason: 'the recorded commit is not in the history: bbbbbbb',
@@ -43,65 +50,65 @@ describe('judgeRange', () => {
   });
 
   it('(error) 最初の Todo 以降の修正順が記録と逆 → 実行を止める', () => {
-    const result = judgeRange({
-      recorded: ['aaaaaaa', 'bbbbbbb', 'ccccccc'],
-      history: ['bbbbbbb', 'ccccccc', 'aaaaaaa'],
-      parent: 'ppppppp',
-      issueFile: ISSUE_FILE,
-      changes: [],
-    });
+    const result = judgeRange(
+      rangeInput({
+        recorded: ['aaaaaaa', 'bbbbbbb', 'ccccccc'],
+        history: ['bbbbbbb', 'ccccccc', 'aaaaaaa'],
+      }),
+    );
     expect(result).toEqual({
       kind: 'notRun',
       reason: 'the recorded commits are in a different order',
     });
   });
   it('(happy) 短いハッシュの記録と full の履歴 → 同じコミットとして通す', () => {
-    const range = judgeRange({
-      recorded: ['aaaaaaa'],
-      parent: 'ppppppp',
-      history: ['aaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'],
-      changes: [ISSUE_FILE],
-      issueFile: ISSUE_FILE,
-    });
+    const range = judgeRange(
+      rangeInput({
+        history: ['aaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'],
+      }),
+    );
     expect(range).toEqual({ kind: 'ready', since: 'ppppppp' });
   });
 
   it('(error) 履歴に別作業のコミットが混ざる → 混在を理由に未実行', () => {
-    const range = judgeRange({
-      recorded: ['aaaaaaa', 'bbbbbbb'],
-      parent: 'ppppppp',
-      history: ['bbbbbbb', 'ccccccc', 'aaaaaaa'],
-      changes: [ISSUE_FILE],
-      issueFile: ISSUE_FILE,
-    });
+    const range = judgeRange(
+      rangeInput({
+        recorded: ['aaaaaaa', 'bbbbbbb'],
+        history: ['bbbbbbb', 'ccccccc', 'aaaaaaa'],
+      }),
+    );
     expect(range).toEqual({
       kind: 'notRun',
       reason: 'the history has a commit that is not recorded: ccccccc',
     });
   });
 
-  it('(happy) 進捗中の文書だけが未コミット → 実行してよい', () => {
-    const range = judgeRange({
-      recorded: ['aaaaaaa'],
-      parent: 'ppppppp',
-      history: ['aaaaaaa'],
-      changes: [ISSUE_FILE, 'ROADMAP.md', 'DEFINITION.md', 'lib/SPEC.md'],
-      issueFile: ISSUE_FILE,
+  it('(happy) テスト入力ではない Markdown だけが未コミット → 実行してよい', () => {
+    const input = rangeInput({
+      changes: [
+        ISSUE_FILE,
+        'ROADMAP.md',
+        'DEFINITION.md',
+        'lib/SPEC.md',
+        'memo.md',
+        'docs/roadmap.md',
+      ],
     });
-    expect(range).toEqual({ kind: 'ready', since: 'ppppppp' });
+    expect(judgeRange(input)).toEqual({ kind: 'ready', since: input.parent });
   });
 
-  it('(error) issue の記録以外に未追跡ファイルがある → 作業ツリーを理由に未実行', () => {
-    const range = judgeRange({
-      recorded: ['aaaaaaa'],
-      parent: 'ppppppp',
-      history: ['aaaaaaa'],
-      changes: [ISSUE_FILE, 'memo.txt', 'other.ts'],
-      issueFile: ISSUE_FILE,
-    });
-    expect(range).toEqual({
+  it.each(['rules/roadmap.md', 'rules/definition.format.md', 'rules/readme.format.md'])(
+    '(error) テスト入力の %s が未コミット → 検査を止める',
+    (file) => {
+      expect(judgeRange(rangeInput({ changes: [file] }))).toMatchObject({ kind: 'notRun' });
+    },
+  );
+
+  it('(error) 記録文書と複数の非 Markdown ファイルが混在 → 記録文書を除いた全件を報告する', () => {
+    const input = rangeInput({ changes: ['memo.txt', ISSUE_FILE, 'issue/_scripts/other.ts'] });
+    expect(judgeRange(input)).toEqual({
       kind: 'notRun',
-      reason: 'the working tree has changes: memo.txt, other.ts',
+      reason: 'the working tree has changes: memo.txt, issue/_scripts/other.ts',
     });
   });
 });

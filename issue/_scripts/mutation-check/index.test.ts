@@ -43,12 +43,17 @@ function agentJson(): string {
   );
 }
 
+interface GitState {
+  readonly extraCommit?: string;
+  readonly files?: readonly string[];
+  readonly status?: string;
+}
+
 /** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
 function setup(
   exitCode: number,
   stdout: string,
-  extraCommit = '',
-  files: readonly string[] = ['lib/a.ts', 'lib/b.ts'],
+  { extraCommit = '', files = ['lib/a.ts', 'lib/b.ts'], status = ` M ${ISSUE}\0` }: GitState = {},
 ): WrapperIo {
   const root = fakeRoot();
   writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
@@ -60,7 +65,7 @@ function setup(
       [patch + 'lib/b.ts', '@@ -4 +4 @@\n-false\n+true\n'],
       ['rev-parse --verify aaaaaaa^', PARENT + '\n'],
       [`log --format=%H ${PARENT}..HEAD`, [extraCommit, 'bbbbbbb', 'aaaaaaa'].join('\n')],
-      ['status --porcelain', ` M ${ISSUE}\n`],
+      ['status --porcelain -z --no-renames --untracked-files=all', status],
       [
         `diff --name-only -z --no-renames ${PARENT}..HEAD`,
         files.map((file) => file + '\0').join(''),
@@ -131,11 +136,9 @@ describe('mutation-check for an issue', () => {
   });
 
   it('(empty) 文書と対象外の設定だけ → 検査を起動せず issue を変えない', async () => {
-    const io = setup(0, agentJson(), '', [
-      'README.md',
-      '.pi/skills/work/SKILL.md',
-      'vitest.config.ts',
-    ]);
+    const io = setup(0, agentJson(), {
+      files: ['README.md', '.pi/skills/work/SKILL.md', 'vitest.config.ts'],
+    });
     expect(await run(ARGS, io)).toEqual({ kind: 'skipped', exitCode: 0 });
     expect(existsSync(join(io.root, 'args.json'))).toBe(false);
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
@@ -144,11 +147,27 @@ describe('mutation-check for an issue', () => {
   it.each(['.pi/extensions/example/index.ts', 'src/example.test.ts', 'test/example.fixture.ts'])(
     '(happy) %s だけを変更 → 検査を実行して初めて記録欄を作る',
     async (file) => {
-      const io = setup(0, agentJson(), '', [file]);
+      const io = setup(0, agentJson(), { files: [file] });
       expect((await run(ARGS, io)).kind).toBe('result');
       expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(`- Since: ${PARENT}`);
     },
   );
+
+  it('(happy) 作業中の issue と未追跡の別 issue がある → 検査を実行できる', async () => {
+    const io = setup(0, agentJson(), { status: ` M ${ISSUE}\0?? issue/01not_yet/別件.md\0` });
+    expect((await run(ARGS, io)).kind).toBe('result');
+  });
+
+  it('(error) 未追跡のコードの後に別 issue がある → コードの変更を見落とさず起動を止める', async () => {
+    const io = setup(0, agentJson(), {
+      status: '?? issue/01not_yet/tool.ts\0?? issue/01not_yet/別件.md\0',
+    });
+    expect(await run(ARGS, io)).toMatchObject({
+      kind: 'notRun',
+      reason: 'the working tree has changes: issue/01not_yet/tool.ts',
+    });
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+  });
 
   it('(error) ファイル一覧を取得した後に変更行の取得に失敗 → 範囲不明のまま検査しない', async () => {
     const io = setup(0, agentJson());
@@ -187,7 +206,7 @@ describe('mutation-check for an issue', () => {
   });
 
   it('(error) 履歴に別の作業が混ざる → mutator を起動しない', async () => {
-    const io = setup(0, agentJson(), 'eeeeeee');
+    const io = setup(0, agentJson(), { extraCommit: 'eeeeeee' });
     const result = await run(ARGS, io);
     expect(result.kind).toBe('notRun');
     expect(existsSync(join(io.root, 'args.json'))).toBe(false);
@@ -232,7 +251,7 @@ describe('mutation-check for an issue', () => {
     const body = readFileSync(join(check.root, ISSUE), 'utf8')
       .replace('- Commit: -', '- Commit: ccccccc')
       .replace(/- <Fixed[^\n]+/, '- Fixed: k1 入力を改善');
-    const io = setup(0, agentJson(), 'ccccccc');
+    const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
     writeFile(io.root, ISSUE, body);
     expect(await run(VERIFY, io)).toMatchObject({ kind: 'result', since: PARENT });
     const result = readFileSync(join(io.root, ISSUE), 'utf8');
@@ -242,7 +261,7 @@ describe('mutation-check for an issue', () => {
   });
 
   it('(error) 初回と比較起点が異なる → Verify を起動せず記録を残す', async () => {
-    const io = setup(0, agentJson(), 'ccccccc');
+    const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
     const check = setup(0, agentJson());
     await run(ARGS, check);
     const body = readFileSync(join(check.root, ISSUE), 'utf8')

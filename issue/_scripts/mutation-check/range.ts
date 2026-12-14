@@ -2,7 +2,7 @@
  * issue の記録から、今回の変更の範囲を決める。
  *
  * `## Todos` と `## Mutation check` の `Commit:` を読み、最初の Todo コミットの親を比較起点にする。
- * 記録が欠けている、履歴に別作業のコミットが混ざる、issue の記録以外の変更がある、の
+ * 記録が欠けている、履歴に別作業のコミットが混ざる、測定に影響し得る未コミット変更がある、の
  * いずれかなら実行しない理由を返す。部分的な差分にすり替えて実行しない。
  */
 
@@ -45,8 +45,6 @@ export interface JudgeInput {
   readonly history: readonly string[];
   /** 作業ツリーの変更。ルートからのパス */
   readonly changes: readonly string[];
-  /** この issue のファイル。ルートからのパス */
-  readonly issueFile: string;
 }
 
 /** 実行してよいかの判定 */
@@ -60,16 +58,11 @@ const TODO_LINE = /^(\d+)\.\s+.*\s+Commit:\s*(.+?)\s*$/;
 /** 記録がまだ無いことを表す値の始まり */
 const PLACEHOLDER = '<';
 
-/**
- * 未コミットでも実行を止めない文書。テストが読まないので、測った状態は変わらない。
- * `ROADMAP.md` と `DEFINITION.md` はオーナーと work の記録で、レビューまでコミットしない。
- */
-const WORK_DOCS = new Set([
-  'ROADMAP.md',
-  'DEFINITION.md',
-  'SPEC.md',
-  'DESIGN.md',
-  'IMPLEMENTATION.md',
+/** product-ready のテストが作業ツリーから読み込むため、未コミットの変更を許可しない。 */
+const TEST_INPUTS = new Set([
+  'rules/roadmap.md',
+  'rules/definition.format.md',
+  'rules/readme.format.md',
 ]);
 
 /**
@@ -155,19 +148,9 @@ export function judgeRange(input: JudgeInput): Range {
   if (input.recorded.some((short, at) => !sameCommit(history[at] ?? '', short))) {
     return { kind: 'notRun', reason: 'the recorded commits are in a different order' };
   }
-  const others = input.changes.filter((path) => !isRecord(path, input.issueFile));
+  const others = input.changes.filter((path) => !path.endsWith('.md') || TEST_INPUTS.has(path));
   if (others.length > 0) {
     return { kind: 'notRun', reason: `the working tree has changes: ${others.join(', ')}` };
   }
   return { kind: 'ready', since: input.parent };
-}
-
-/**
- * その変更が issue の記録か返す。
- * @param path 変更されたパス
- * @param issueFile この issue のファイル
- * @returns issue のファイルか、未コミットを許す文書なら true
- */
-function isRecord(path: string, issueFile: string): boolean {
-  return path === issueFile || WORK_DOCS.has(path.split('/').pop() ?? path);
 }

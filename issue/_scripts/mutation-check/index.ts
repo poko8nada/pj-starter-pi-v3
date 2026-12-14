@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, join, matchesGlob, relative } from 'node:path';
+import { dirname, join, matchesGlob } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import config from '../../../mutator.config.ts';
@@ -68,7 +68,7 @@ function target(io: WrapperIo, name: string, verify: boolean): Target {
   const record = prepareRecord(body, verify);
   const recorded = recordedCommits(todosOf(body));
   if (recorded.kind === 'notRun') return recorded;
-  const range = decide(io, [...recorded.commits, ...record.commits], relative(io.root, path));
+  const range = decide(io, [...recorded.commits, ...record.commits]);
   if (range.kind === 'notRun') return range;
   if (record.since !== null && record.since !== range.since) {
     return { kind: 'notRun', reason: 'Verify must use the same Since as Check' };
@@ -110,14 +110,9 @@ function target(io: WrapperIo, name: string, verify: boolean): Target {
  * 記録と履歴と作業ツリーから、比較起点を決める。
  * @param io 実行の受け皿
  * @param recorded 記録された Todo と Actions のコミット
- * @param issueFile この issue のファイル
  * @returns 比較起点、または実行しない理由
  */
-function decide(
-  io: WrapperIo,
-  recorded: readonly string[],
-  issueFile: string,
-): ReturnType<typeof judgeRange> {
+function decide(io: WrapperIo, recorded: readonly string[]): ReturnType<typeof judgeRange> {
   const first = recorded[0];
   const parent = io.git(io.root, ['rev-parse', '--verify', `${first}^`]);
   if (parent.status !== 0) {
@@ -131,7 +126,13 @@ function decide(
   if (log.status !== 0) {
     return { kind: 'notRun', reason: `git log failed: ${oneLine(log.stderr)}` };
   }
-  const status = io.git(io.root, ['status', '--porcelain']);
+  const status = io.git(io.root, [
+    'status',
+    '--porcelain',
+    '-z',
+    '--no-renames',
+    '--untracked-files=all',
+  ]);
   if (status.status !== 0) {
     return { kind: 'notRun', reason: `git status failed: ${oneLine(status.stderr)}` };
   }
@@ -139,8 +140,10 @@ function decide(
     recorded,
     parent: since,
     history: linesOf(log.stdout),
-    changes: linesOf(status.stdout).map(changePath),
-    issueFile,
+    changes: status.stdout
+      .split('\0')
+      .filter(Boolean)
+      .map((entry) => entry.slice(3)),
   });
 }
 
@@ -151,17 +154,6 @@ function decide(
  */
 function linesOf(text: string): readonly string[] {
   return text.split('\n').filter((line) => line !== '');
-}
-
-/**
- * `git status --porcelain` の 1 行からパスを取り出す。
- * @param line 1 行
- * @returns ルートからのパス。改名なら新しいパス
- */
-function changePath(line: string): string {
-  const rest = line.slice(3);
-  const arrow = rest.indexOf(' -> ');
-  return arrow === -1 ? rest : rest.slice(arrow + ' -> '.length);
 }
 
 /**
