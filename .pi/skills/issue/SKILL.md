@@ -73,11 +73,13 @@ Steps:
 1. Look for `memo-*` in the repository.
 2. Compare each with the agreed outcomes.
    - When a memo supports them, move it next to the code it describes.
+   - A memo that covers several features goes to the project root instead.
    - Rename it to the document it is: `SPEC.md`, `DESIGN.md`, `IMPLEMENTATION.md`, or another fitting document name.
    - The moved document is what the research reads and cites.
    - When none is usable, move nothing.
 3. Run one `assistant` call with one `research` task per issue, so every issue is researched in parallel.
    - In each task, name the moved document by its new path, or say that no memo was reused.
+   - The task also records the path and the `memo-*` it came from under `Inside`, so that `review` can tell which issue is the last to use it.
    - Use `Look outside and inside` in `references/tasks.md`.
 4. Read every result. Check that `Outside` and `Inside` together cover each outcome ID with sourced facts or an explicit unknown, and that the researcher wrote into those two sections in their shape. Continue an incomplete child with `continue`; do not read an unfinished section as done.
 5. Run a trial only if a fact blocks the scope.

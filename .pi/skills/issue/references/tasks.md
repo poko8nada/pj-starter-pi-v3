@@ -18,6 +18,7 @@ Edit only `Outside` and `Inside` under `### Research & Trial`. Leave `Trial` unc
    - Use it for the outcomes it supports.
    - Investigate only the rest.
    - Cite its path as the source.
+   - Write one bullet in `Inside` for that document: its path, and that it is a `memo-*` renamed into place.
    - Do not read `memo-*` because of no related outcome.
 2. Write facts about this repository in `Inside`. Write facts about the world outside it in `Outside`, using official sources where available. If there is no outside fact needed, say so rather than inventing one.
 3. Write one fact per bullet. End it with the relevant outcome IDs (for example, `[O1, O2]`), then put its source in a child bullet. Record a shared fact once.
