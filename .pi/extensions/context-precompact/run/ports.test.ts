@@ -18,7 +18,6 @@ function resultOf(): CompactionResult {
     summary: 'summary',
     firstKeptEntryId: 'kept-1',
     tokensBefore: 100,
-    usage: undefined,
     details: { readFiles: [], modifiedFiles: [] },
   };
 }

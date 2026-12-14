@@ -39,7 +39,7 @@ export function readyFrom(
       summary: result.summary,
       firstKeptEntryId: result.firstKeptEntryId,
       details: result.details,
-      usage: result.usage,
+      ...(result.usage === undefined ? {} : { usage: result.usage }),
     },
     result,
     prepared,
