@@ -8,13 +8,13 @@ Follow these rules when performing the work. Implementations that do not adhere 
 
 A feature is usually a dir, and its files follow the concern they serve.
 
-| the thing                            | where it lives                           |
-| ------------------------------------ | ---------------------------------------- |
-| a file                               | the dir of the concern the feature needs |
-| a unit test file                     | beside the file it tests                 |
-| a feature's `index`                  | the feature's root                       |
-| a feature whose files are very few   | flat at its root                         |
-| a feature that outgrows its flat set | `dirs`, one per concern                  |
+| the thing                                     | where it lives                           |
+| --------------------------------------------- | ---------------------------------------- |
+| a file                                        | the dir of the concern the feature needs |
+| a unit test file                              | beside the file it tests                 |
+| a feature's `index`                           | the feature's root                       |
+| a feature's files are **10 or fewer** w/tests | flat at its root                         |
+| a feature that outgrows its flat set          | `dirs`, one per concern                  |
 
 The way in is one: the rest of the project comes in through the feature's `index` at its root.
 

@@ -99,11 +99,12 @@ This part runs once, after the last round of every type.
      2. Prepare mocks and data that simulate the real thing, run it in a simulated manner, and check the results.
      3. Create a one-time script and check the results.
      4. Read through the changed part and explain why the change does not prevent the function from functioning.
-4. **Verify each function one by one**.
-   1. explain how you demonstrate the function first.
-   2. Demonstrate the function. If it needs a temporary directory, create it inside the repository.
-   3. Show the owner the repository-relative paths to any demo files. Keep the files until the owner confirms the result.
-   4. Ask the owner if the function is working as expected.
+4. **Verify each function ONE BY ONE**.
+   - This is the step that needed to loop each features.
+     1. explain how you demonstrate the function first.
+     2. Demonstrate the function. If it needs a temporary directory, create it inside the repository.
+     3. Show the owner the repository-relative paths to any demo files. Keep the files until the owner confirms the result.
+     4. Ask the owner if the function is working as expected.
 5. Write the confirmation into `### Confirmation`.
    - Decide and fix each finding. Update `## Files` for any further changes.
    - When this review fixed something, commit it once:
