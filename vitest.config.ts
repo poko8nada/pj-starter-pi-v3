@@ -2,8 +2,6 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 const verbose = process.env.TEST_VERBOSE === '1';
 
-type Reporters = ['verbose'] | [['default', { summary: boolean }]];
-
 /** ハーネスのパッケージ。root の除外と pi project の root で使う */
 const PI = '.pi';
 
@@ -20,7 +18,7 @@ export default defineConfig({
     unstubEnvs: true, // vi.stubEnv を各テスト後に戻す
     // product-ready が全テストを外したとき、0 件でも失敗しない。
     passWithNoTests: true,
-    reporters: (verbose ? ['verbose'] : [['default', { summary: false }]]) as Reporters,
+    reporters: verbose ? ['verbose'] : [['default', { summary: false }]],
     projects: [
       {
         extends: true,
