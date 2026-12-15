@@ -87,6 +87,7 @@ describe('extractReport', () => {
     ['空の警告要素', { warnings: [null] }],
     ['変異前のコードの欠落', { gaps: [{ ...gap('a.ts', 'k'), original: undefined }] }],
     ['判定できない重要度', { gaps: [{ ...gap('a.ts', 'k'), critical: 'true' }] }],
+    ['不明な簡素化の種類', { gaps: [{ ...gap('a.ts', 'k'), simplify: 'unknown' }] }],
     ['不明な比較状態', { comparison: 'other' }],
     ['変異を特定できない検出能力の低下', { findings: [{ kind: 'detectionRegression' }] }],
   ] as const)('(error) %s → 結果として扱わない', (_name, fields) => {
@@ -95,13 +96,20 @@ describe('extractReport', () => {
     );
   });
 
-  it('(happy) 同じ行に複数の変異 → 抽出理由ごとにまとめ、件数は変異単位で数える', () => {
+  it('(happy) 同じ行に抽出理由の異なる変異と参考扱いの変異がある → 対応対象だけが判断材料を保ったまま抽出理由別にまとまり、件数は変異単位になる', () => {
     const file = 'src/a.ts';
     const input = raw(
       [
         gap(file, 'k1'),
         { ...gap(file, 'k2'), critical: true },
-        { ...gap(file, 'k3'), column: 8, original: '2', replacement: '3', childProcess: false },
+        {
+          ...gap(file, 'k3'),
+          column: 8,
+          original: '2',
+          replacement: '3',
+          childProcess: false,
+          simplify: 'condition',
+        },
         gap('src/b.ts', 'k4'),
       ],
       [],
@@ -133,6 +141,7 @@ describe('extractReport', () => {
             original: '2',
             replacement: '3',
             coveredByCount: 1,
+            simplify: 'condition',
           },
         ],
       },

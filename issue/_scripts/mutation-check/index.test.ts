@@ -13,26 +13,27 @@ const ARGS = ['--issue', ID];
 const ISSUE = `issue/10wip/${ID}.md`;
 const VERIFY = [...ARGS, '--verify'];
 const REPORT = '.mutator/agent.json';
+const CANDIDATES = '.mutator/candidates.md';
+const PREVIOUS = '| 01a | old.ts | 1 | old | changed | `a` → `b` | notDetected | - | 0 |\n';
+const DEFAULT_GAP = {
+  key: 'k1',
+  file: 'lib/b.ts',
+  line: 4,
+  column: 1,
+  original: 'true',
+  replacement: 'false',
+  coveredByCount: 0,
+  gap: 'notDetected',
+};
 
-function agentJson(): string {
+function agentJson(gaps: readonly unknown[] = [DEFAULT_GAP]): string {
   return (
     JSON.stringify(
       {
         version: 1,
-        score: 0,
-        counts: { Survived: 1 },
-        gaps: [
-          {
-            key: 'k1',
-            file: 'lib/b.ts',
-            line: 4,
-            column: 1,
-            original: 'true',
-            replacement: 'false',
-            coveredByCount: 0,
-            gap: 'notDetected',
-          },
-        ],
+        score: gaps.length > 0 ? 0 : null,
+        counts: gaps.length > 0 ? { Survived: gaps.length } : {},
+        gaps,
         warnings: [],
         findings: [],
         scope: 'diff',
@@ -171,7 +172,19 @@ describe('mutation-check for an issue', () => {
     expect(readFileSync(progress, 'utf8')).toBe('progress\n');
   });
 
-  it('(error) 品質基準未達 → 終了コード 2 と今回の対応対象を返す', async () => {
+  it('(empty) 前回の表に候補が残っている → 今回の表に前回の候補が残らない', async () => {
+    const io = setup(0, agentJson([]));
+    writeFile(io.root, CANDIDATES, PREVIOUS);
+    expect(await run(ARGS, io)).toMatchObject({
+      kind: 'result',
+      report: { actionableCount: 0 },
+    });
+    const table = readFileSync(join(io.root, CANDIDATES), 'utf8');
+    expect(table).not.toContain('old.ts');
+    expect(table.split('\n').filter((line) => line.startsWith('|'))).toHaveLength(2);
+  });
+
+  it('(error) 品質基準未達で今回の候補を含むレポートが返る → 今回の対応対象が一時表に反映される', async () => {
     const io = setup(2, agentJson());
     const result = await run(ARGS, io);
     const body = readFileSync(join(io.root, ISSUE), 'utf8');
@@ -186,6 +199,9 @@ describe('mutation-check for an issue', () => {
         actionable: [{ reasons: ['changed'], variants: [{ key: 'k1' }] }],
       },
     });
+    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).toContain(
+      '| 01a | lib/b.ts | 4 | k1 | changed | `true` → `false` | notDetected | - | 0 |',
+    );
   });
 
   it('(happy) Fixed のコミット後に再検査 → 初回の結果と対応を残し Verify だけに追記する', async () => {
@@ -251,11 +267,13 @@ describe('mutation-check for an issue', () => {
     });
   });
 
-  it('(error) 前回の保存結果があり今回のレポートが壊れている → 古い結果で成功にしない', async () => {
+  it('(error) 前回の候補が残っている → 前回の候補を今回の結果として提示しない', async () => {
     const io = setup(0, '{"version":1}');
     writeFile(io.root, REPORT, agentJson());
+    writeFile(io.root, CANDIDATES, PREVIOUS);
     expect(await run(ARGS, io)).toMatchObject({ kind: 'error', exitCode: 1 });
     expect(existsSync(join(io.root, REPORT))).toBe(false);
+    expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
   });
 });
