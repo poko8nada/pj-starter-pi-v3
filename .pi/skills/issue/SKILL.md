@@ -102,7 +102,7 @@ Steps:
 
 1. **Identify the changes before looking for kinds.**
    - For each agreed outcome, use `Research & Trial` to name what this issue changes and how.
-   - Leave out possible or future work, related paths, and behavior that only needs to stay the same.
+   - **Leave out possible or future work, related paths, and behavior that only needs to stay the same.**
    - Include a benchmark only when the agreed outcome makes it a target in its own right.
    - If a fact needed for classification is missing, return to research rather than guess.
    - If the findings require a change to `Purpose & Description`, agree on it with the owner and update it first.
