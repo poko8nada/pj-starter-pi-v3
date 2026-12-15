@@ -72,10 +72,22 @@ describe('prepareRecord', () => {
   });
 
   it('(happy) 初回結果と Fixed の Result → Check の Since とコミットを再検査に使う', () => {
-    const record = prepareRecord(decided(DECISION, RESULT), true);
+    const body = decided(DECISION, RESULT).replace(
+      '| Check | aaaaaaaa | n/a | 0 | 2 |',
+      '| Check | aaaaaaaa | 83.6% | 100 | 34 |',
+    );
+    const record = prepareRecord(body, true);
     expect(record.since).toBe('aaaaaaaa');
     expect(record.commits).toEqual(['ccccccc']);
     expect(record.complete('aaaaaaaa', summary)).toContain('| Verify | aaaaaaaa | n/a | 0 | 2 |');
+  });
+
+  it.each(['84%', '83.65%'])('(happy) Check のスコアが %s → 再検査に使う', (score) => {
+    const body = decided(DECISION, RESULT).replace(
+      '| Check | aaaaaaaa | n/a | 0 | 2 |',
+      `| Check | aaaaaaaa | ${score} | 1 | 0 |`,
+    );
+    expect(prepareRecord(body, true).since).toBe('aaaaaaaa');
   });
 
   it.each([
@@ -201,5 +213,33 @@ describe('prepareRecord', () => {
   it('(error) ## Mutation check の見出しが重複 → Check を拒否する', () => {
     const body = `${addMutationCheck(anIssueBody(['bbbbbbb']))}\n## Mutation check  \n`;
     expect(() => prepareRecord(body, false)).toThrow();
+  });
+
+  it.each([
+    [
+      'Check の行',
+      () =>
+        addMutationCheck(anIssueBody(['bbbbbbb'])).replace(
+          CHECK_PLACEHOLDER,
+          `${CHECK_PLACEHOLDER} extra`,
+        ),
+      false,
+    ],
+    [
+      '区切り',
+      () => addMutationCheck(anIssueBody(['bbbbbbb'])).replace(DIVIDER, `${DIVIDER} extra`),
+      false,
+    ],
+    [
+      'Verify の行',
+      () =>
+        decided(DECISION, RESULT).replace(
+          '| Check | aaaaaaaa | n/a | 0 | 2 |',
+          '| Check | aaaaaaaa | n/a | 0 | 2 | extra',
+        ),
+      true,
+    ],
+  ])('(error) 結果表の%sの後ろに余分な文字がある → 記録を拒否する', (_name, body, verify) => {
+    expect(() => prepareRecord(body(), verify)).toThrow();
   });
 });
