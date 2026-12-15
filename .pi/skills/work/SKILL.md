@@ -208,7 +208,7 @@ View:
 
 Notes:
 
-- The script records the Check row in the results table for applicable changes. The table is temporary: the next check overwrites it and it is never committed.
+- The script records the Check row in the results table for applicable changes. The candidate table in `.mutator/candidates.md` is temporary: the next check overwrites it and it is never committed.
 - Zero `coveredByCount` does not prove a test is missing.
 - Do not treat a mutant as equivalent just because no counterexample was found. State the input range and the reason from constraints or the flow.
 
@@ -216,10 +216,22 @@ Notes:
 
 Steps:
 
-1. Judge each mutation against its specification, implementation and tests, including the effect on callers.
-2. Search a counterexample with explicit input constraints and a comparison point. Check normal, boundary, empty and invalid values. Follow the result to callers: return values, state changes, notifications, exceptions and saved contents.
-3. Group candidates that lead to the same failure, across lines or files. Keep different failures apart. Map every candidate in the table to a decision.
-4. Write the decisions under `### Decisions` in the Issue before fixing.
+1. Check each mutation against its specification, implementation and tests, including the effect on callers.
+2. Search a counterexample with explicit input constraints and a comparison point.
+   - Check normal, boundary, empty and invalid values.
+   - Follow the result to callers: return values, state changes, notifications, exceptions and saved contents.
+3. Classify each mutation and state its grounds:
+   - `Fixed / Test`: show a concrete example of an important behavior the tests miss. Improve existing inputs, setup or assertions before adding a case.
+   - `Fixed / Implementation`: show an input where the implementation contradicts the spec and the expected result. Fix the implementation.
+   - `Fixed / Simplification`: show why the code is unnecessary and the spec holds after removal. Do not remove what hurts type safety or readability.
+   - `Equivalent`: show why behavior does not differ over the input range from constraints and flow. Show why the implementation stays.
+   - `Excluded`: show the difference exists but needs no test under the work rules. Test difficulty is not a reason.
+   - `Deferred`: show what evidence is missing and consult the owner. The owner decides deferral.
+4. Group candidates that lead to the same failure, across lines or files. Keep different failures apart, and map every candidate in the table to a decision.
+5. Write the decisions under `### Decisions` in the Issue before fixing.
+   - Put the classification on the first line and list every candidate ID in `Targets`.
+   - In `Analysis`, state the location and the mutation gist, and the concrete counterexample or the reason there is no difference. Do not rely on the ID alone; the table is overwritten.
+   - In `Proposal`, state the change and how to verify it. When not fixing, state why. Do not write `Result` yet: the proposal is before approval and the result is after.
 
 ```md
 ### Decisions
@@ -228,21 +240,6 @@ Steps:
   - Analysis: The spec allows 2 or more. Both mutants reject 2, while the tests use only 1 and 3.
   - Proposal: Confirm that 2 is accepted in the existing boundary test.
 ```
-
-- Put the classification on the first line: `Fixed / Test`, `Fixed / Implementation`, `Fixed / Simplification`, `Equivalent`, `Excluded` or `Deferred`. List every candidate ID in `Targets`.
-- `Analysis` states the location and the mutation gist, and the concrete counterexample or the reason there is no difference. Do not rely on the ID alone; the table is overwritten.
-- `Proposal` states the change and how to verify it. When not fixing, state why. Do not write `Result` yet: the proposal is before approval and the result is after.
-
-View:
-
-| Classification         | Grounds and action                                                                                                            |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Fixed / Test           | Show a concrete example that misses an important behavior. Improve existing inputs, setup or assertions before adding a case. |
-| Fixed / Implementation | Show an input where the implementation contradicts the spec and the expected result. Fix the implementation.                  |
-| Fixed / Simplification | Show why the code is unnecessary and the spec holds after removal. Do not remove what hurts type safety or readability.       |
-| Equivalent             | Show why behavior does not differ over the input range from constraints and flow. Show why the implementation stays.          |
-| Excluded               | Show the difference exists but needs no test under the work rules. Test difficulty is not a reason.                           |
-| Deferred               | Show what evidence is missing and consult the owner. The owner decides deferral.                                              |
 
 ### 3. Review before fixing
 
@@ -258,7 +255,7 @@ Steps:
 Steps:
 
 1. Carry out the approved actions.
-2. Record the result. For a Fixed decision append `- Result: <change>（commit <short hash>）`.
+2. Record the result. For a Fixed decision append `- Result: <change> (commit <short hash>)`.
    - Commit all fixes together once:
    ```bash
    git commit -F- <<'EOF'

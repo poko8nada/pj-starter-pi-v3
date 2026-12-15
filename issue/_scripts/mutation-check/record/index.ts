@@ -59,7 +59,7 @@ function decisionsOf(lines: readonly string[]): readonly Decision[] | null {
     }
     const found = FIELD_LINE.exec(line);
     if (found?.[1] === undefined || found[2] === undefined || fields === null) return null;
-    if (fields.has(found[1])) return null;
+    if (found[1] !== 'Review' && fields.has(found[1])) return null;
     fields.set(found[1], found[2]);
   }
   if (!close()) return null;

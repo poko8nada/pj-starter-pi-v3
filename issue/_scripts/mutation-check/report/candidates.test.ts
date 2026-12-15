@@ -60,7 +60,10 @@ function rows(table: string): readonly (readonly string[])[] {
 
 describe('candidatesTable', () => {
   it('(empty) 候補がない → 見出しと区切りだけの表になる', () => {
-    expect(candidatesTable(report()).split('\n')).toHaveLength(2);
+    expect(candidatesTable(report()).split('\n')).toEqual([
+      '| ID | File | Line | Key | Reason | Mutation | Gap | Simplify | Cov |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ]);
   });
 
   it('(happy) ファイル・行・抽出理由でまとめた候補 → 候補 ID と省略した列で1変異1行になる', () => {

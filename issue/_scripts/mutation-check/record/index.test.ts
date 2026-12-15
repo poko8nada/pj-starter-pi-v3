@@ -87,7 +87,11 @@ describe('prepareRecord', () => {
       '| Check | aaaaaaaa | n/a | 0 | 2 |',
       `| Check | aaaaaaaa | ${score} | 1 | 0 |`,
     );
-    expect(prepareRecord(body, true).since).toBe('aaaaaaaa');
+    const record = prepareRecord(body, true);
+    expect(record.since).toBe('aaaaaaaa');
+    const verified = record.complete('aaaaaaaa', summary);
+    expect(verified).toContain(`| Check | aaaaaaaa | ${score} | 1 | 0 |`);
+    expect(verified).toContain('| Verify | aaaaaaaa | n/a | 0 | 2 |');
   });
 
   it.each([
@@ -133,7 +137,7 @@ describe('prepareRecord', () => {
       false,
     ],
     [
-      'Verify の行',
+      'Check の結果行',
       () =>
         decided(DECISION, RESULT).replace(
           '| Check | aaaaaaaa | n/a | 0 | 2 |',
@@ -202,6 +206,11 @@ describe('prepareRecord', () => {
     expect(() => prepareRecord(body, false)).toThrow();
   });
 
+  it('(happy) 判断に Review が2行 → 再検査を受け入れる', () => {
+    const body = decided(DECISION, `${RESULT}\n  - Review: 指摘1\n  - Review: 指摘2`);
+    expect(prepareRecord(body, true).since).toBe('aaaaaaaa');
+  });
+
   it('(error) 結果表のヘッダーが違う → Check を拒否する', () => {
     const body = addMutationCheck(anIssueBody(['bbbbbbb'])).replace(
       HEADER,
@@ -231,7 +240,7 @@ describe('prepareRecord', () => {
       false,
     ],
     [
-      'Verify の行',
+      'Check の結果行',
       () =>
         decided(DECISION, RESULT).replace(
           '| Check | aaaaaaaa | n/a | 0 | 2 |',
