@@ -154,6 +154,17 @@ describe('extractReport', () => {
     ]);
   });
 
+  it('(happy) simplify の全種別 → 判断材料として保つ', () => {
+    const kinds = ['statement', 'block', 'condition', 'optionalChain', 'methodCall'] as const;
+    const input = raw(
+      kinds.map((simplify, index) => ({ ...gap('src/a.ts', `k${index}`), simplify })),
+    );
+    const result = extractReport(input, changes);
+    expect(
+      result.actionable.flatMap((group) => group.variants.map((variant) => variant.simplify)),
+    ).toEqual(kinds);
+  });
+
   it('(happy) 警告が混在する → 子プロセスの警告だけを件数に置き換える', () => {
     const child = {
       kind: 'childProcessTest',

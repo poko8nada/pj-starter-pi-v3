@@ -95,10 +95,11 @@ describe('candidatesTable', () => {
       report(
         gap('k1', { original: 'a | b\nc || d', replacement: 'e |\nf' }),
         gap('k2', { original: 'x', replacement: 'y|z' }),
+        gap('k3', { original: 'p\r\nq', replacement: 'r' }),
       ),
     );
     const data = rows(table);
-    expect(data).toHaveLength(2);
+    expect(data).toHaveLength(3);
     for (const row of data) {
       expect(row).toHaveLength(9);
     }
@@ -115,5 +116,24 @@ describe('candidatesTable', () => {
     ]);
     expect(data[1]?.[3]).toBe('k2');
     expect(data[1]?.[5]).toBe('`x` → `y\\|z`');
+    expect(data[2]?.[3]).toBe('k3');
+    expect(data[2]?.[5]).toBe('`p\\nq` → `r`');
+  });
+
+  it('(boundary) 長い変異コード → 40文字はそのまま、41文字は40文字＋…で省く', () => {
+    const table = candidatesTable(
+      report(
+        gap('k1', { original: 'a'.repeat(40), replacement: 'x' }),
+        gap('k2', { original: 'a'.repeat(41), replacement: 'y' }),
+      ),
+    );
+    const data = rows(table);
+    expect(data[0]?.[5]).toBe(`\`${'a'.repeat(40)}\` → \`x\``);
+    expect(data[1]?.[5]).toBe(`\`${'a'.repeat(40)}…\` → \`y\``);
+  });
+
+  it('(boundary) 変異コードにバッククォートが含まれる → 二重バッククォートで囲む', () => {
+    const table = candidatesTable(report(gap('k1', { original: '`a`', replacement: '`b`' })));
+    expect(rows(table)[0]?.[5]).toBe('`` `a` `` → `` `b` ``');
   });
 });

@@ -1,4 +1,12 @@
-import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
@@ -285,5 +293,28 @@ describe('mutation-check for an issue', () => {
     expect(existsSync(join(io.root, REPORT))).toBe(false);
     expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
+  });
+
+  it('(error) 記録の検証で止まる → 前回のレポートと候補表を消さない', async () => {
+    const io = setup(0, agentJson());
+    writeFile(io.root, REPORT, 'previous report');
+    writeFile(io.root, CANDIDATES, PREVIOUS);
+    expect(await run(VERIFY, io)).toMatchObject({ kind: 'error', exitCode: 1 });
+    expect(readFileSync(join(io.root, REPORT), 'utf8')).toBe('previous report');
+    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).toBe(PREVIOUS);
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+  });
+
+  it('(error) 保存先に書き込めない → 後片付けで例外にせずエラー結果を返す', async () => {
+    if (typeof process.getuid === 'function' && process.getuid() === 0) return;
+    const io = setup(0, agentJson());
+    const dir = join(io.root, '.mutator');
+    mkdirSync(dir);
+    chmodSync(dir, 0o500);
+    try {
+      expect(await run(ARGS, io)).toMatchObject({ kind: 'error', exitCode: 1 });
+    } finally {
+      chmodSync(dir, 0o700);
+    }
   });
 });
