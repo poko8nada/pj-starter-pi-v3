@@ -16,8 +16,9 @@ Records Check for the Todo commits of a wip issue, including changed tests.
 With no applicable changes, prints {"skipped":true} without editing the issue.
 The actionable candidates are written to .mutator/candidates.md as one table,
 overwriting the previous table, including when there are none.
-Use --verify once after recording Fixed and the Actions commit.
-Neither command replaces a recorded result.
+Record decisions under ### Decisions before fixing, and each Fixed Result with its commit.
+Use --verify once after committing Fixed fixes to add the Verify row.
+Neither command replaces recorded results or decisions.
 Progress goes to stderr. The work summary goes to stdout.
 The original agent report is saved to .mutator/agent.json.
 For manual runs and accept, use pnpm mutator --help.`;

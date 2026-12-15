@@ -45,6 +45,16 @@ function agentJson(gaps: readonly unknown[] = [DEFAULT_GAP]): string {
   );
 }
 
+const DECISION = `- D01: Fixed / Test — Targets: 01a — lib/b.ts:4
+  - Analysis: 入力 true で false になり、既存テストは検証しない。
+  - Proposal: 既存テストに true の入力を追加する。
+  - Result: 既存テストに true の入力を追加（commit ccccccc）`;
+
+/** Check 後の本文に、判断と修正の実績を入れる。 */
+function decide(body: string): string {
+  return body.replace(/- <D01:[^\n]+\n  - Analysis: [^\n]+\n  - Proposal: [^\n]+/, DECISION);
+}
+
 /** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
 function setup(exitCode: number, stdout: string, state: GitState = {}): WrapperIo {
   const root = fakeRoot();
@@ -108,7 +118,9 @@ describe('mutation-check for an issue', () => {
     async (file) => {
       const io = setup(0, agentJson(), { files: [file] });
       expect((await run(ARGS, io)).kind).toBe('result');
-      expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(`- Since: ${PARENT}`);
+      expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(
+        `| Check | ${PARENT} | 0.0% | 0 | 1 |`,
+      );
     },
   );
 
@@ -188,8 +200,7 @@ describe('mutation-check for an issue', () => {
     const io = setup(2, agentJson());
     const result = await run(ARGS, io);
     const body = readFileSync(join(io.root, ISSUE), 'utf8');
-    expect(body).toContain(`- Since: ${PARENT}`);
-    expect(body.split('### Actions')[0]).toContain('| 0.0% | 1 | 0 |');
+    expect(body).toContain(`| Check | ${PARENT} | 0.0% | 1 | 0 |`);
     expect(result).toMatchObject({
       kind: 'result',
       exitCode: 2,
@@ -204,17 +215,18 @@ describe('mutation-check for an issue', () => {
     );
   });
 
-  it('(happy) Fixed のコミット後に再検査 → 初回の結果と対応を残し Verify だけに追記する', async () => {
+  it('(happy) 初回結果と判断を記録し、Fixed の修正をコミットした → 初回結果と判断を保持して Verify にだけ結果を追記する', async () => {
     const check = setup(0, agentJson());
     await run(ARGS, check);
-    const body = readFileSync(join(check.root, ISSUE), 'utf8')
-      .replace('- Commit: -', '- Commit: ccccccc')
-      .replace(/- <Fixed[^\n]+/, '- Fixed: k1 入力を改善');
+    const body = decide(readFileSync(join(check.root, ISSUE), 'utf8'));
     const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
     writeFile(io.root, ISSUE, body);
     expect(await run(VERIFY, io)).toMatchObject({ kind: 'result', since: PARENT });
     const result = readFileSync(join(io.root, ISSUE), 'utf8');
-    expect(result).toBe(body.replace('\n\n## Pre-review', '\n| 0.0% | 1 | 0 |\n\n## Pre-review'));
+    const checkRow = `| Check | ${PARENT} | 0.0% | 1 | 0 |`;
+    const verifyRow = `| Verify | ${PARENT} | 0.0% | 1 | 0 |`;
+    expect(result).toBe(body.replace(checkRow, `${checkRow}\n${verifyRow}`));
+    expect(result).toContain(DECISION);
     expect((await run(VERIFY, io)).kind).not.toBe('result');
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(result);
   });
@@ -223,9 +235,7 @@ describe('mutation-check for an issue', () => {
     const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
     const check = setup(0, agentJson());
     await run(ARGS, check);
-    const body = readFileSync(join(check.root, ISSUE), 'utf8')
-      .replace(PARENT, '2222222')
-      .replace('- Commit: -', '- Commit: ccccccc\n- Fixed: k1 入力を改善');
+    const body = decide(readFileSync(join(check.root, ISSUE), 'utf8')).replace(PARENT, '2222222');
     writeFile(io.root, ISSUE, body);
     expect(await run(VERIFY, io)).toMatchObject({
       kind: 'notRun',
