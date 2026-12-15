@@ -73,7 +73,7 @@ Node 24 以上と pnpm が必要で、ルートが製品、`.pi` がハーネス
 2. `pnpm product:ready` を一度だけ実行し、クローンを自分のものにする。
 3. リポジトリの直下で `pi` を起動する。
 4. `pnpm mutator --since HEAD --include-test-changes` で、HEAD との差分と、変更したテストに関連する実装を検査する。
-   - テストが変異を見逃したら、まず既存のテストを改善する。元の実装と振る舞いが変わらない場合に限り、`pnpm mutator accept <key> --reason "<理由>"` で等価な変異として記録する。
+   - テストが変異を見逃したら、まず既存のテストを改善する。元の実装と振る舞いが変わらない場合に限り、等価性の根拠を issue に残す。
    - 新規プロダクトでは `pnpm install` で `@mizchi/mutator` が入る。既存プロダクトでは `harness-sync` の後に開発依存として追加し、`mutator.config.ts` を用意する。スクリプトがない場合は `pnpm mutator` の代わりに `pnpm exec mutator` を使う。
 
 ## License

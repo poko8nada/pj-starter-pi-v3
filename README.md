@@ -73,7 +73,7 @@ Requires Node 24 or later and pnpm; the repository is a pnpm workspace where the
 2. Run `pnpm product:ready` once to make the clone yours.
 3. Start `pi` from the repository root.
 4. Run `pnpm mutator --since HEAD --include-test-changes` to check the diff against HEAD and the code affected by changed tests.
-   - If a test misses a mutant, first try to strengthen the test. Only if the mutant preserves the original behavior, record it with `pnpm mutator accept <key> --reason "<why>"`.
+   - If a test misses a mutant, first try to strengthen the test. Only if the mutant preserves the original behavior, record the grounds in the issue.
    - New products get `@mizchi/mutator` through `pnpm install`. In an existing product, add it as a dev dependency and provide `mutator.config.ts` after `harness-sync`. Use `pnpm exec mutator` instead of `pnpm mutator` if the script is missing.
 
 ## License

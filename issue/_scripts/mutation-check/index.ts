@@ -21,7 +21,7 @@ Use --verify once after committing Fixed fixes to add the Verify row.
 Neither command replaces recorded results or decisions.
 Progress goes to stderr. The work summary goes to stdout.
 The original agent report is saved to .mutator/agent.json.
-For manual runs and accept, use pnpm mutator --help.`;
+For manual runs, use pnpm mutator --help.`;
 
 export interface WrapperIo extends GitIo {
   readonly progressFd: number;
