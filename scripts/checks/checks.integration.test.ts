@@ -677,3 +677,28 @@ describe('typecheck-staged', () => {
     expect(out.stdout).not.toContain(join(root, scope));
   });
 });
+
+const GIT_CHECK_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'git-check', 'index.mjs');
+
+describe('git-check', () => {
+  it('(error) 正常なファイルと Git を直接起動するテストファイルを指定する → 失敗の終了コードを返す', () => {
+    const root = fakeRoot();
+    writeFile(root, 'ok.ts', 'export const value = 1;\n');
+    writeFile(
+      root,
+      'bad.test.ts',
+      ["import { spawnSync } from 'node:child_process';", "spawnSync('git', ['status']);"].join(
+        '\n',
+      ),
+    );
+
+    const result = spawnSync('node', [GIT_CHECK_SCRIPT, 'ok.ts', 'bad.test.ts'], {
+      encoding: 'utf8',
+      cwd: root,
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('bad.test.ts:2:1');
+    expect(result.stdout).toContain('lib/git-env.mjs');
+  });
+});

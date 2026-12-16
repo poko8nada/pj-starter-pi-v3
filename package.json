@@ -18,6 +18,7 @@
     "typecheck": "node scripts/checks/typecheck/index.mjs",
     "typecheck:staged": "node scripts/checks/typecheck-staged/index.mjs",
     "suppression-check": "node scripts/checks/suppression-check/index.mjs",
+    "git-check": "node scripts/checks/git-check/index.mjs",
     "prepare": "lefthook install"
   },
   "devDependencies": {
