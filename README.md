@@ -46,11 +46,11 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 - suppression-check: `scripts/checks/suppression-check/index.mjs` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
 - git-execution-check: `scripts/checks/git-check/index.mjs` - Reports Git launched outside `lib/git-env.mjs` and points to the shared runner that drops `GIT_*`.
 - test:
-  - `vitest.config.ts` - Test config with three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one.
+  - `vitest.config.ts` - Test config for the `mode` and `harness` of `harness.config.ts`, using the working tree config. In `starter` it has three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one. In `product` only the product (`root`) remains and harness tests are excluded.
   - `lib/test-launch.mjs` - The `test`, `test:run`, `test:related`, and `mutator` scripts start their tool with `GIT_*` removed from the environment.
 - mutation-check:
-  - `pnpm mutator` - Runs mutator in an isolated temporary clone of the repository, prepared with `git clone --no-hardlinks` and `pnpm install --frozen-lockfile`, so mutated tests cannot change the working tree. Non-mutation subcommands run directly. See `pnpm mutator --help` for commands and options.
-  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue. It runs mutator in the same isolated clone and writes actionable mutants to `.mutator/candidates.md`; see the `work` skill for decisions and `--verify`.
+  - `pnpm mutator` - Runs mutator in an isolated temporary clone of the repository, prepared with `git clone --no-hardlinks` and `pnpm install --frozen-lockfile`, so mutated tests cannot change the working tree. It uses the config of the target commit: `starter` includes harness and `product` excludes it, and a `product-ready` mode change takes effect after it is committed. Non-mutation subcommands run directly. See `pnpm mutator --help` for commands and options.
+  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue in the same isolated clone. It reads the same committed config, skips harness-only changes in `product`, and checks product changes when mixed, then writes actionable mutants to `.mutator/candidates.md`; see the `work` skill for decisions and `--verify`.
 - japanese-check: `scripts/checks/ja-check/index.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check/ja-check.json`.
 - localhook: `lefthook`
   - pre-commit: Runs format, lint, staged typecheck, suppression-check, git-execution-check, related tests, and japanese-check on changed parts.
@@ -60,8 +60,8 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 
 Moving work between starter and product stays explicit and repeatable.
 
-- harness-sync: `scripts/harness-sync/*` - Brings starter parts in and returns project parts back without deleting files, and prints the `pnpm install` step when `.pi` needs it.
-- product-ready: `scripts/product-ready/*` - Replaces roadmap, definition, and readmes with templates, removes the starter's issues, and removes the `harness` and `pi` test projects.
+- harness-sync: `scripts/harness-sync/*` - Reads the starter location and pull/push targets from `sync` in `harness.config.ts`, brings starter parts in and returns project parts back without deleting files, and prints the `pnpm install` step when `.pi` needs it. It never overwrites `harness.config.ts`.
+- product-ready: `scripts/product-ready/*` - Replaces roadmap, definition, and readmes with templates, removes the starter's issues, and switches `mode` in `harness.config.ts` from `starter` to `product` while keeping `harness` and `sync`.
 
 ### CI
 
@@ -72,7 +72,7 @@ _Under construction_
 Requires Node 24 or later and pnpm; the repository is a pnpm workspace where the root is the product and `.pi` is the harness package.
 
 1. Run `pnpm install` to fetch the dependencies of both packages.
-2. Run `pnpm product:ready` once to make the clone yours.
+2. Run `pnpm product:ready` once to switch `mode` in `harness.config.ts` from `starter` to `product` and make the clone yours.
 3. Start `pi` from the repository root.
 4. Run `pnpm mutator --since HEAD --include-test-changes` to check the diff against HEAD and the code affected by changed tests. The mutation run uses an isolated temporary clone.
    - If a test misses a mutant, first try to strengthen the test. Only if the mutant preserves the original behavior, record the grounds in the issue.
