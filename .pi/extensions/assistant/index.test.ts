@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -294,7 +293,10 @@ describe('専用ワークツリー', () => {
     // macOS の /var は /private/var への symlink。git が返す頂点に揃える
     const repo = realpathSync(tempDir());
     const gitIn = (...args: readonly string[]): void => {
-      execFileSync('git', [...args], { cwd: repo, encoding: 'utf8' });
+      const result = runGit(repo, args, process.env);
+      if (result.error !== undefined || result.status !== 0) {
+        throw new Error(`git ${args.join(' ')} failed: ${result.error ?? result.stderr}`);
+      }
     };
     gitIn('init', '-q');
     gitIn('config', 'user.email', 'test@example.com');
