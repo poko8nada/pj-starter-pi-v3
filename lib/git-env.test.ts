@@ -9,10 +9,17 @@ import { describe, expect, it } from 'vitest';
 import { gitEnv } from './git-env.mjs';
 
 describe('gitEnv', () => {
-  it('(happy) フック由来の変数と通常の変数が混在 → 通常の環境だけを引き継ぐ', () => {
-    const index = '/hook/.git/index';
-    const path = '/usr/bin:/bin';
+  it('(happy) フック由来の変数と位置指定以外の Git の変数と通常の変数が混在 → GIT_* 以外をすべて引き継いだコピーになる', () => {
+    const env = {
+      GIT_DIR: '/hook/.git',
+      GIT_INDEX_FILE: '/hook/.git/index',
+      GIT_AUTHOR_NAME: 'hook',
+      PATH: '/usr/bin:/bin',
+      HOME: '/home/tester',
+    };
+    const original = { ...env };
 
-    expect(gitEnv({ GIT_INDEX_FILE: index, PATH: path })).toEqual({ PATH: path });
+    expect(gitEnv(env)).toEqual({ PATH: '/usr/bin:/bin', HOME: '/home/tester' });
+    expect(env).toEqual(original);
   });
 });
