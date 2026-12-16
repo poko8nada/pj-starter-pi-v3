@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Mode } from '../../../harness.config.ts';
+import { HARNESS_CONFIG_FILE, type Mode } from '../../../harness.config.ts';
 import { gitEnv } from '../../../lib/git-env.mjs';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
 import { createFakeGit } from '../../../test/fake-git.fixture.ts';
@@ -195,11 +195,13 @@ describe('mutation-check: arguments and execution scope', () => {
   });
 
   it('(error) 共通設定のモード変更が未コミット → 検査対象の確定前に未コミット変更を理由に停止する', async () => {
-    const io = setup(0, agentJson(), { status: ` M harness.config.ts\0 M ${ISSUE}\0` });
+    const io = setup(0, agentJson(), {
+      status: ` M ${HARNESS_CONFIG_FILE}\0 M ${ISSUE}\0`,
+    });
     expect(await run(ARGS, io)).toEqual({
       kind: 'notRun',
       exitCode: 1,
-      reason: 'the working tree has changes: harness.config.ts',
+      reason: `the working tree has changes: ${HARNESS_CONFIG_FILE}`,
     });
     expect(existsSync(join(io.root, 'args.json'))).toBe(false);
   });

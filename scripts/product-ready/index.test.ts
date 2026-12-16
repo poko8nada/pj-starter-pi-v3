@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { configPath } from '../../harness.config.ts';
 import {
   ONLY_FLAG,
   RUN_FLAG,
@@ -16,6 +17,7 @@ import {
   writeFile,
   writeJson,
 } from '../../test/scripts.fixture.ts';
+import { harnessConfigText, writeHarnessConfig } from '../../test/harness-config.fixture.ts';
 import { configLine, makeIssueDirs } from './product-ready.fixture.ts';
 
 // 入口は子プロセスで直に呼ぶ。`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない。
@@ -23,7 +25,6 @@ import { configLine, makeIssueDirs } from './product-ready.fixture.ts';
 const INDEX = join(process.cwd(), 'scripts', 'product-ready', 'index.mjs');
 const RULES = join(process.cwd(), 'rules');
 const VITEST_CONFIG_AT = 'vitest.config.ts';
-const HARNESS_CONFIG_AT = 'harness.config.ts';
 const ISSUE_DIR = 'issue';
 const ISSUES_LABEL = 'issues';
 const REPLACE_LABEL = 'replace';
@@ -103,30 +104,6 @@ const VITEST_CONFIG_WITH_PROJECTS = [
   '});',
   '',
 ].join('\n');
-
-/** テスト用の既定のハーネス範囲と同期設定 */
-const DEFAULT_HARNESS = "{ dirs: ['.pi'], files: ['lib/git-env.mjs'] }";
-const DEFAULT_SYNC = "{ starter: '~/starter', copy: ['.pi'], push: ['.pi'] }";
-
-/** テスト用の共通設定の全文 */
-function harnessConfigText(
-  mode: 'starter' | 'product',
-  harness = DEFAULT_HARNESS,
-  sync = DEFAULT_SYNC,
-): string {
-  return [
-    'export default {',
-    `  mode: '${mode}',`,
-    `  harness: ${harness},`,
-    `  sync: ${sync},`,
-    '};',
-    '',
-  ].join('\n');
-}
-
-function writeHarnessConfig(root: string, mode: 'starter' | 'product' = 'starter'): void {
-  writeFile(root, HARNESS_CONFIG_AT, harnessConfigText(mode));
-}
 
 function writeVitestConfig(root: string): void {
   writeFile(root, VITEST_CONFIG_AT, VITEST_CONFIG_WITH_PROJECTS);
@@ -264,7 +241,7 @@ function runOnTree(
 function snapshot(tree: Tree): Before {
   return {
     pkg: readFileSync(join(tree.root, 'package.json'), 'utf8'),
-    harness: readFileSync(join(tree.root, HARNESS_CONFIG_AT), 'utf8'),
+    harness: readFileSync(configPath(tree.root), 'utf8'),
     vitest: readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8'),
     targets: readTargets(tree.root),
   };
@@ -274,7 +251,7 @@ function expectUnchanged(tree: Tree, before: Before): void {
   expect(existsSync(tree.issueDir)).toBe(true);
   expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
   expect(readFileSync(join(tree.root, 'package.json'), 'utf8')).toBe(before.pkg);
-  expect(readFileSync(join(tree.root, HARNESS_CONFIG_AT), 'utf8')).toBe(before.harness);
+  expect(readFileSync(configPath(tree.root), 'utf8')).toBe(before.harness);
   expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.vitest);
   expect(readTargets(tree.root)).toEqual(before.targets);
 }
@@ -288,7 +265,7 @@ describe('product-ready index', () => {
       expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
     }
     expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
-    expect(readFileSync(join(tree.root, HARNESS_CONFIG_AT), 'utf8')).toBe(
+    expect(readFileSync(configPath(tree.root), 'utf8')).toBe(
       before.harness.replace("mode: 'starter'", "mode: 'product'"),
     );
     expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.vitest);
@@ -348,7 +325,7 @@ describe('product-ready index', () => {
     expect(result.status).toBe(0);
     expect(result.output).toContain('product:ready — dry run. Add --run to apply.');
     expect(result.output).toContain('mode: starter → product');
-    expect(result.output).toContain(configLine(join(tree.root, HARNESS_CONFIG_AT)));
+    expect(result.output).toContain(configLine(configPath(tree.root)));
     expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
     expect(result.output).toContain(countLine(REPLACE_LABEL, 4));
     expectUnchanged(tree, before);
@@ -430,32 +407,24 @@ describe('product-ready index', () => {
 });
 
 describe('product-ready mode', () => {
-  const CUSTOM_HARNESS = "  harness: { dirs: ['.pi', 'src/harness'], files: ['src/harness.ts'] },";
-  const CUSTOM_SYNC =
-    "  sync: { starter: '~/custom-starter', copy: ['src/harness'], push: ['src/harness'] },";
+  const CUSTOM = {
+    harness: { dirs: ['.pi', 'src/harness'], files: ['src/harness.ts'] },
+    sync: { starter: '~/custom-starter', copy: ['src/harness'], push: ['src/harness'] },
+  } as const;
 
   it('(happy) starter で独自の検査範囲と同期設定を指定している → 検査範囲と同期設定を保ったままモードだけが product に変わる', () => {
-    const custom = [
-      'export default {',
-      "  mode: 'starter',",
-      CUSTOM_HARNESS,
-      CUSTOM_SYNC,
-      '};',
-      '',
-    ].join('\n');
+    const custom = harnessConfigText(CUSTOM);
     const { tree, result } = runOnTree([RUN_FLAG], (t) => {
-      writeFile(t.root, HARNESS_CONFIG_AT, custom);
+      writeHarnessConfig(t.root, custom);
     });
     expect(result.status).toBe(0);
-    const text = readFileSync(join(tree.root, HARNESS_CONFIG_AT), 'utf8');
-    expect(text).toBe(custom.replace("mode: 'starter'", "mode: 'product'"));
-    expect(text).toContain(CUSTOM_HARNESS);
-    expect(text).toContain(CUSTOM_SYNC);
+    const text = readFileSync(configPath(tree.root), 'utf8');
+    expect(text).toBe(harnessConfigText({ ...CUSTOM, mode: 'product' }));
   });
 
   it('(error) モードを切り替えられない設定で初期化対象がある → Issue と文書を初期化する前に停止する', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      writeFile(t.root, HARNESS_CONFIG_AT, harnessConfigText('product'));
+      writeHarnessConfig(t.root, harnessConfigText({ mode: 'product' }));
     });
     expect(result.status).toBe(1);
     expect(result.errors.trim().split('\n')).toHaveLength(1);

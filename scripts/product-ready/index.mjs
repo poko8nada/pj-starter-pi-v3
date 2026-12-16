@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { prepareModeSwitch, writeModeSwitch } from '../../harness.config.ts';
 import { labels, plan, remove, skeletonFor } from './targets.mjs';
 import { parseArgs, planLines } from './cli.mjs';
 import { blockUnder, sectionOf } from './blocks.mjs';
@@ -252,22 +253,6 @@ export function applyJobs(jobs) {
 }
 
 /**
- * `harness.config.ts` のモードを starter から product に切り替えた本文を返す（副作用なし）。
- * 切り替えられなければ投げる。
- *
- * @param {string} text 設定ファイルの中身
- * @param {string} file 設定ファイルのパス
- * @returns {{ readonly from: string, readonly text: string }}
- */
-function switchMode(text, file) {
-  const found = /^(\s*mode:\s*)(['"])([a-z]+)\2/m.exec(text);
-  if (found === null || found[3] !== 'starter') {
-    throw new Error(`cannot switch the mode: ${file}`);
-  }
-  return { from: found[3], text: text.replace(found[0], `${found[1]}'product'`) };
-}
-
-/**
  * スターターだけの物を消し、テンプレートに差し替え、共通設定のモードを starter から product に切り替える入口。引数なしは表示だけ、`--run` で実行する。
  *
  * @param {readonly string[]} argv `process.argv.slice(2)` の形
@@ -296,13 +281,9 @@ export function main(argv) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
-  const configFile = path.join(root, 'harness.config.ts');
-  let mode;
-  let switched;
+  let change;
   try {
-    const next = switchMode(fs.readFileSync(configFile, 'utf8'), configFile);
-    mode = next.from;
-    switched = next.text;
+    change = prepareModeSwitch(root);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
@@ -311,8 +292,8 @@ export function main(argv) {
   console.log(
     args.run ? 'product:ready — applying.' : 'product:ready — dry run. Add --run to apply.',
   );
-  console.log(`mode: ${mode} → product`);
-  console.log(`config: ${configFile}`);
+  console.log(`mode: ${change.from} → product`);
+  console.log(`config: ${change.file}`);
   for (const line of planLines(labels(args.only), entries, headings)) {
     console.log(line);
   }
@@ -320,8 +301,7 @@ export function main(argv) {
     return 0;
   }
   try {
-    // 先に切り替える。切り替えられない設定なら、初期化を始めずに投げる。
-    fs.writeFileSync(configFile, switched);
+    writeModeSwitch(change);
     remove(entries.filter((entry) => entry.action === 'remove'));
     applyJobs(jobs);
   } catch (error) {
