@@ -157,6 +157,18 @@ describe('fingerprint', () => {
 });
 
 describe('早期検査の配線', () => {
+  it('(happy) 変更検出の Git 呼び出し → インデックスを更新しない引数で status とルート取得を実行する', async () => {
+    const setup = wiringSetup();
+
+    await setup.wiring.onAgentStart(setup.ctx);
+
+    const gitCalls = setup.calls.filter((call) => call.command === 'git');
+    expect(gitCalls.map((call) => call.args)).toEqual([
+      ['--no-optional-locks', 'status', '--porcelain', '-z', '-uall'],
+      ['rev-parse', '--show-toplevel'],
+    ]);
+  });
+
   it('(happy) Git 差分とツールの編集記録が異なる → 早期検査に両方の対象が届く', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
@@ -294,6 +306,10 @@ describe('早期検査の配線', () => {
       );
       expect(typechecks).toHaveLength(1);
       expect(typechecks[0]?.args).toContain(file);
+      setup.wiring.onAgentSettled(setup.ctx);
+      expect(
+        setup.notified.some((note) => note.message.includes('git could not list changes')),
+      ).toBe(true);
     },
   );
 

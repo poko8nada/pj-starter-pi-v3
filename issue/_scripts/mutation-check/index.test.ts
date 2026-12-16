@@ -1,6 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { gitEnv } from '../../../lib/git-env.mjs';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
 import { createFakeGit } from '../../../test/fake-git.fixture.ts';
 import { mutationGit, PARENT, type GitState } from './git.fixture.ts';
@@ -44,13 +46,34 @@ function agentJson(): string {
   );
 }
 
+/** 隔離の代わりに fake の root で代役 mutator を起動する。 */
+function fakeIsolate(): WrapperIo['isolate'] {
+  return ({ root, args, env, stdout, stderr }) => {
+    const result = spawnSync(join(root, 'node_modules', '.bin', 'mutator'), [...args], {
+      cwd: root,
+      env: gitEnv(env),
+      stdio: ['ignore', stdout, stderr],
+    });
+    if (result.error !== undefined) {
+      throw result.error;
+    }
+    return Promise.resolve(result.status ?? 1);
+  };
+}
+
 /** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
 function setup(exitCode: number, stdout: string, state: GitState = {}): WrapperIo {
   const root = fakeRoot();
   writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
   const fake = mutationGit({ status: ` M ${ISSUE}\0`, ...state });
   stubMutator(root, exitCode, stdout);
-  return { root, progressFd: process.stderr.fd, env: process.env, git: fake.git };
+  return {
+    root,
+    progressFd: process.stderr.fd,
+    env: process.env,
+    git: fake.git,
+    isolate: fakeIsolate(),
+  };
 }
 
 describe('mutation-check for an issue', () => {
@@ -219,6 +242,46 @@ describe('mutation-check for an issue', () => {
     expect(result).toBe(body.replace('\n\n## Pre-review', '\n| 0.0% | 1 | 0 |\n\n## Pre-review'));
     expect((await run(VERIFY, io)).kind).not.toBe('result');
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(result);
+  });
+
+  it('(happy) Check と Verify → mutator はどちらも隔離処理を通して起動される', async () => {
+    const check = setup(0, agentJson());
+    const checkCalls: Parameters<WrapperIo['isolate']>[0][] = [];
+    const checkIsolate: WrapperIo['isolate'] = (options) => {
+      checkCalls.push(options);
+      return check.isolate(options);
+    };
+
+    expect((await run(ARGS, { ...check, isolate: checkIsolate })).kind).toBe('result');
+    expect(checkCalls).toHaveLength(1);
+    expect(checkCalls[0]).toMatchObject({
+      root: check.root,
+      args: ['--since', PARENT, '--include-test-changes', '--reporter', 'agent'],
+      env: check.env,
+      stdout: expect.any(Number),
+      stderr: check.progressFd,
+    });
+
+    const body = readFileSync(join(check.root, ISSUE), 'utf8')
+      .replace('- Commit: -', '- Commit: ccccccc')
+      .replace(/- <Fixed[^\n]+/, '- Fixed: k1 入力を改善');
+    const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
+    writeFile(io.root, ISSUE, body);
+    const verifyCalls: Parameters<WrapperIo['isolate']>[0][] = [];
+    const verifyIsolate: WrapperIo['isolate'] = (options) => {
+      verifyCalls.push(options);
+      return io.isolate(options);
+    };
+
+    expect((await run(VERIFY, { ...io, isolate: verifyIsolate })).kind).toBe('result');
+    expect(verifyCalls).toHaveLength(1);
+    expect(verifyCalls[0]).toMatchObject({
+      root: io.root,
+      args: ['--since', PARENT, '--include-test-changes', '--reporter', 'agent'],
+      env: io.env,
+      stdout: expect.any(Number),
+      stderr: io.progressFd,
+    });
   });
 
   it('(error) 初回と比較起点が異なる → Verify を起動せず記録を残す', async () => {
