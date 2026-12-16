@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../test/scripts.fixture.ts';
@@ -201,6 +201,46 @@ describe('test-launch', () => {
     const result = runScript(root, 'test:run', [], { ...process.env });
 
     expect(result.status).toBe(7);
+  });
+
+  it('(happy) mutator accept → 変異を実行しないサブコマンドは隔離せず直接起動する', () => {
+    const { root, binDir } = setupRoot(0);
+    const outDir = fakeRoot();
+    const env = {
+      ...process.env,
+      PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}`,
+      STUB_OUT_DIR: outDir,
+      GIT_DIR: '/hook/.git',
+      KEEP_ME: 'accept',
+    };
+
+    const result = runScript(root, 'mutator', ['accept', 'k1', '--reason', 'why'], env);
+
+    expect(result.status).toBe(0);
+    expect(readJson(join(root, 'args.json'))).toEqual(['accept', 'k1', '--reason', 'why']);
+    const seen = readRecord(join(root, 'env.json'));
+    expect(seen.KEEP_ME).toBe('accept');
+    expect(seen.GIT_DIR).toBeUndefined();
+    expect(existsSync(join(outDir, 'env.json'))).toBe(false);
+  });
+
+  it('(error) mutator の隔離に失敗する → 元ツリーで代替実行せず失敗する', () => {
+    const { root, binDir } = setupRoot(0);
+    rmSync(join(root, '.git'), { recursive: true, force: true });
+    const outDir = fakeRoot();
+    const env = {
+      ...process.env,
+      PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}`,
+      STUB_OUT_DIR: outDir,
+      KEEP_ME: 'fallback-no',
+    };
+
+    const result = runScript(root, 'mutator', [], env);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('test-launch:');
+    expect(existsSync(join(root, 'env.json'))).toBe(false);
+    expect(existsSync(join(outDir, 'env.json'))).toBe(false);
   });
 
   it('(happy) mutator の手動実行 → 隔離された clone で起動し、元ツリーの未コミット変更を写さない', () => {

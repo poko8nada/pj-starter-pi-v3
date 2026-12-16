@@ -48,7 +48,8 @@ function agentJson(): string {
 
 /** 隔離の代わりに fake の root で代役 mutator を起動する。 */
 function fakeIsolate(): WrapperIo['isolate'] {
-  return ({ root, args, env, stdout, stderr }) => {
+  return async ({ root, args, env, stdout, stderr }) => {
+    await Promise.resolve();
     const result = spawnSync(join(root, 'node_modules', '.bin', 'mutator'), [...args], {
       cwd: root,
       env: gitEnv(env),
@@ -57,7 +58,7 @@ function fakeIsolate(): WrapperIo['isolate'] {
     if (result.error !== undefined) {
       throw result.error;
     }
-    return Promise.resolve(result.status ?? 1);
+    return result.status ?? 1;
   };
 }
 

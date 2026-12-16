@@ -177,9 +177,22 @@ function hookEnv(repo: RepoSetup, trace: string, binDir: string): NodeJS.Process
     GIT_INDEX_FILE: join(repo.origin, '.git', 'index'),
     GIT_WORK_TREE: repo.origin,
     INIT_CWD: repo.origin,
+    OLDPWD: repo.origin,
+    NODE_PATH: join(repo.origin, 'node_modules'),
     npm_package_json: join(repo.origin, 'package.json'),
     KEEP_ME: 'keep',
   };
+}
+
+/** 指定した bin を先頭にし、元の PATH から pnpm を含むディレクトリを除く */
+function pathWithoutPnpm(binDir: string): string {
+  const segments = (process.env.PATH ?? '')
+    .split(delimiter)
+    .filter(
+      (part) =>
+        part !== '' && !existsSync(join(part, 'pnpm')) && !existsSync(join(part, 'pnpm.cmd')),
+    );
+  return [binDir, ...segments].join(delimiter);
 }
 
 /** 実行結果のファイルを用意して隔離実行を呼ぶ */
@@ -290,6 +303,8 @@ describe('mutator-sandbox', () => {
     expect(seen).not.toHaveProperty('GIT_INDEX_FILE');
     expect(seen).not.toHaveProperty('GIT_WORK_TREE');
     expect(seen).not.toHaveProperty('INIT_CWD');
+    expect(seen).not.toHaveProperty('OLDPWD');
+    expect(seen).not.toHaveProperty('NODE_PATH');
     expect(seen).not.toHaveProperty('npm_package_json');
     expect(String(seen['PATH'])).not.toContain(repo.origin);
     expect(recordField(mutatorRecord, 'env')).toMatchObject({
@@ -329,14 +344,43 @@ describe('mutator-sandbox', () => {
 
   it('(error) 隔離失敗と後片付け → install 失敗では代替実行せず、中断時も一時ディレクトリを残さない', async () => {
     const notRepo = tempDir();
-    await expect(runSandbox(notRepo)).rejects.toThrow();
+    await expect(runSandbox(notRepo)).rejects.toThrow('resolve HEAD failed');
+
+    const abortedRepo = setupRepo();
+    const abortedTrace = join(tempDir(), 'trace.jsonl');
+    const controllerBeforeStart = new AbortController();
+    controllerBeforeStart.abort();
+    await expect(
+      runSandbox(abortedRepo.origin, {
+        env: { ...process.env, SANDBOX_TRACE: abortedTrace },
+        signal: controllerBeforeStart.signal,
+      }),
+    ).rejects.toThrow('mutation run aborted');
+    expect(readRecords(abortedTrace)).toEqual([]);
+    expect(repoState(abortedRepo.origin)).toEqual(abortedRepo.before);
+
+    const spawnRepo = setupRepo();
+    const spawnBin = tempDir();
+    writeFileSync(join(spawnBin, 'pnpm'), '#!/usr/bin/env node\nprocess.exit(0);\n');
+    const spawnTrace = join(tempDir(), 'trace.jsonl');
+    const spawnEnv = {
+      ...hookEnv(spawnRepo, spawnTrace, spawnBin),
+      PATH: pathWithoutPnpm(spawnBin),
+    };
+    await expect(runSandbox(spawnRepo.origin, { env: spawnEnv })).rejects.toThrow(
+      'pnpm failed to start',
+    );
+    expect(readRecords(spawnTrace)).toEqual([]);
+    expect(repoState(spawnRepo.origin)).toEqual(spawnRepo.before);
 
     const repo = setupRepo();
     const binDir = tempDir();
     writeExecutable(binDir, 'pnpm', pnpmScript());
     const trace = join(tempDir(), 'trace.jsonl');
     const env = { ...hookEnv(repo, trace, binDir), FAKE_PNPM_FAIL: '1' };
-    await expect(runSandbox(repo.origin, { env })).rejects.toThrow('pnpm install');
+    await expect(runSandbox(repo.origin, { env })).rejects.toThrow(
+      'pnpm install --frozen-lockfile exited with 1',
+    );
     const failedRecords = readRecords(trace);
     const failedPnpm = failedRecords.find((record) => record['kind'] === 'pnpm');
     if (failedPnpm === undefined) {
@@ -357,7 +401,7 @@ describe('mutator-sandbox', () => {
       expect(readRecords(trace2).some((record) => record['kind'] === 'mutator')).toBe(true);
     });
     controller.abort();
-    await expect(running).rejects.toThrow('aborted');
+    await expect(running).rejects.toThrow('mutation run aborted');
     const abortedRecord = readRecords(trace2).find((record) => record['kind'] === 'mutator');
     if (abortedRecord === undefined) {
       throw new Error('mutator was not called');
