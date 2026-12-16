@@ -4,9 +4,6 @@ import { labels, plan, remove, skeletonFor } from './targets.mjs';
 import { parseArgs, planLines } from './cli.mjs';
 import { blockUnder, sectionOf } from './blocks.mjs';
 
-/** 製品期に落とす project の名前 */
-const HARNESS_PROJECTS = ['harness', 'pi'];
-
 /**
  * 見出しごとに、本文だけをテンプレートの本文で置き換える（副作用なし）。見出しが無ければ投げる。
  *
@@ -255,57 +252,23 @@ export function applyJobs(jobs) {
 }
 
 /**
- * `vitest.config.ts` の `projects` から、ハーネスの project の entry を消す（副作用）。
- * entry は名前の行から対応する `}` までとし、1行でも複数行でも消す。
- * `harness` と `pi` の両方が見つからなければ投げる。
+ * `harness.config.ts` のモードを starter から product に切り替えた本文を返す（副作用なし）。
+ * 切り替えられなければ投げる。
  *
- * @param {string} root リポジトリのルート
- * @returns {readonly string[]} 消した project の名前
+ * @param {string} text 設定ファイルの中身
+ * @param {string} file 設定ファイルのパス
+ * @returns {{ readonly from: string, readonly text: string }}
  */
-export function removeProjects(root) {
-  const file = path.join(root, 'vitest.config.ts');
-  let lines = fs.readFileSync(file, 'utf8').split('\n');
-  /** @type {string[]} */
-  const removed = [];
-  for (const name of HARNESS_PROJECTS) {
-    const at = lines.findIndex((line) => line.includes(`name: '${name}'`));
-    if (at === -1) {
-      throw new Error(`no harness project: ${name}: ${file}`);
-    }
-    let start = at;
-    while (start > 0 && !lines[start].trim().startsWith('{')) {
-      start -= 1;
-    }
-    if (!lines[start].trim().startsWith('{')) {
-      throw new Error(`no harness project entry: ${name}: ${file}`);
-    }
-    let depth = 0;
-    let end = -1;
-    for (let i = start; i < lines.length; i += 1) {
-      for (const ch of lines[i]) {
-        if (ch === '{') {
-          depth += 1;
-        } else if (ch === '}') {
-          depth -= 1;
-        }
-      }
-      if (depth === 0) {
-        end = i;
-        break;
-      }
-    }
-    if (end === -1) {
-      throw new Error(`no harness project entry: ${name}: ${file}`);
-    }
-    lines = [...lines.slice(0, start), ...lines.slice(end + 1)];
-    removed.push(name);
+function switchMode(text, file) {
+  const found = /^(\s*mode:\s*)(['"])([a-z]+)\2/m.exec(text);
+  if (found === null || found[3] !== 'starter') {
+    throw new Error(`cannot switch the mode: ${file}`);
   }
-  fs.writeFileSync(file, lines.join('\n'));
-  return removed;
+  return { from: found[3], text: text.replace(found[0], `${found[1]}'product'`) };
 }
 
 /**
- * スターターだけの物を消し、テンプレートに差し替え、ハーネスの project を `vitest.config.ts` から外す入口。引数なしは表示だけ、`--run` で実行する。
+ * スターターだけの物を消し、テンプレートに差し替え、共通設定のモードを starter から product に切り替える入口。引数なしは表示だけ、`--run` で実行する。
  *
  * @param {readonly string[]} argv `process.argv.slice(2)` の形
  * @returns {number} 終了コード（0 か 1）
@@ -333,11 +296,22 @@ export function main(argv) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
-  const configFile = path.join(root, 'vitest.config.ts');
+  const configFile = path.join(root, 'harness.config.ts');
+  let mode;
+  let switched;
+  try {
+    const next = switchMode(fs.readFileSync(configFile, 'utf8'), configFile);
+    mode = next.from;
+    switched = next.text;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
   const headings = headingsOf(jobs);
   console.log(
     args.run ? 'product:ready — applying.' : 'product:ready — dry run. Add --run to apply.',
   );
+  console.log(`mode: ${mode} → product`);
   console.log(`config: ${configFile}`);
   for (const line of planLines(labels(args.only), entries, headings)) {
     console.log(line);
@@ -346,8 +320,8 @@ export function main(argv) {
     return 0;
   }
   try {
-    // 先に外す。project の行が無ければ何も変えずに投げる。
-    removeProjects(root);
+    // 先に切り替える。切り替えられない設定なら、初期化を始めずに投げる。
+    fs.writeFileSync(configFile, switched);
     remove(entries.filter((entry) => entry.action === 'remove'));
     applyJobs(jobs);
   } catch (error) {
