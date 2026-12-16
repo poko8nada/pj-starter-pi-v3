@@ -66,4 +66,22 @@ describe('readList', () => {
     expect(message).toContain(file);
     expect(message.trim().split('\n')).toHaveLength(1);
   });
+
+  it('(error) 共通設定を読み取れない → ファイルパス入りの1行エラーで投げる', () => {
+    const root = fakeRoot();
+    const file = join(root, 'harness.config.ts');
+    writeFile(root, 'harness.config.ts', 'export default {');
+    const message = errorMessage(() => readList(root));
+    expect(message).toContain(file);
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
+
+  it('(error) 共通設定に sync が無い → ファイルパス入りの1行エラーで投げる', () => {
+    const root = fakeRoot();
+    const file = join(root, 'harness.config.ts');
+    writeFile(root, 'harness.config.ts', 'export default {};\n');
+    const message = errorMessage(() => readList(root));
+    expect(message).toContain(file);
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
 });

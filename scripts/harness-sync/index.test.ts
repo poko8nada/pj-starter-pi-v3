@@ -116,6 +116,16 @@ describe('harness main', () => {
     expect(out.stdout).toContain('missing: none');
   });
 
+  it('(empty) 同じ中身の同じパス → copy に出ず exit 0', () => {
+    const { origin, local } = pair();
+    const rel = '.pi/a.ts';
+    writeFile(origin, rel, 'same\n');
+    writeFile(local, rel, 'same\n');
+    const out = run(['pull'], local);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain('copy: none');
+  });
+
   it('(happy) 元に無いパス → missing に出て exit 1', () => {
     const rel = '.pi/a.ts';
     const { local } = pair([rel], [rel]);

@@ -21,6 +21,7 @@ import { anIssueBody } from './issue.fixture.ts';
 
 const ID = '261130_AAA_01';
 const ARGS = ['--issue', ID];
+const CLI = join(process.cwd(), 'issue', '_scripts', 'mutation-check', 'index.ts');
 const ISSUE = `issue/10wip/${ID}.md`;
 const VERIFY = [...ARGS, '--verify'];
 const REPORT = '.mutator/agent.json';
@@ -106,6 +107,14 @@ function setup(
 describe('mutation-check: arguments and execution scope', () => {
   it('(happy) --help → 検査を実行せず使い方を案内する', async () => {
     expect(await run(['--help'], setup(0, agentJson()))).toEqual({ kind: 'help', exitCode: 0 });
+  });
+
+  it('(happy) CLI を --help で起動 → 使い方を出力して exit 0', () => {
+    const result = spawnSync('node', [CLI, '--help'], { encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      'usage: node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]',
+    );
   });
 
   it.each([['--help', ID], [ID], ['--other', ID], [...ARGS, '--help'], ['--issue', '']])(
