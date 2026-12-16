@@ -1,8 +1,9 @@
 {
   "shortcut": "",
   "presets": [
-    { "name": "default", "model": "opencode-go/deepseek-v4.1-flash:max" },
-    { "name": "plan", "model": "openai-codex/gpt-6.3-astra:low" },
-    { "name": "deep-plan", "model": "openai-codex/gpt-6.3-astra:medium" }
+    { "name": "default", "model": "opencode-go/deepseek-v4.1-flash:high" },
+    { "name": "high-task", "model": "opencode-go/deepseek-v4.1-flash:max" },
+    { "name": "plan", "model": "openai-codex/gpt-6.3-astra:medium" },
+    { "name": "one-shot", "model": "openai-codex/gpt-6.3-astra:low" }
   ]
 }
