@@ -96,14 +96,16 @@ describe('runCheck（runChecks 越しに見る）', () => {
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
 
     const labels = run.outcomes.map((outcome) => outcome.label);
-    expect(labels).toEqual(['lint', 'suppression', 'typecheck']);
+    expect(labels).toEqual(['lint', 'suppression', 'git-check', 'typecheck']);
     const expectedOutput = `${stdout}\n${stderr}`;
     expect(run.outcomes.map((outcome) => outcome.status)).toEqual([
       'violated',
       'violated',
       'violated',
+      'violated',
     ]);
     expect(run.outcomes.map((outcome) => outcome.output)).toEqual([
+      expectedOutput,
       expectedOutput,
       expectedOutput,
       expectedOutput,
@@ -122,8 +124,13 @@ describe('runChecks（2 フェーズ）', () => {
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
 
     const labels = run.outcomes.map((outcome) => outcome.label);
-    expect(labels).toEqual(['lint', 'suppression', 'typecheck']);
-    expect(run.outcomes.map((outcome) => outcome.status)).toEqual(['passed', 'passed', 'passed']);
+    expect(labels).toEqual(['lint', 'suppression', 'git-check', 'typecheck']);
+    expect(run.outcomes.map((outcome) => outcome.status)).toEqual([
+      'passed',
+      'passed',
+      'passed',
+      'passed',
+    ]);
   });
 });
 
@@ -313,13 +320,19 @@ describe('早期検査の配線', () => {
       'format',
       'lint',
       'suppression-check',
+      'git-check',
       'typecheck:staged',
     ]);
+    const early = setup.calls.slice(0, afterTurn).filter((call) => call.command === 'pnpm');
+    expect(early.some((call) => call.args[1] === 'git-check')).toBe(false);
     const finals = setup.calls.slice(afterTurn).filter((call) => call.command === 'pnpm');
-    expect(finals).toHaveLength(5);
+    expect(finals).toHaveLength(6);
     for (const call of finals) {
       expect(call.args).toContain(a);
     }
+    const gitChecks = finals.filter((call) => call.args[1] === 'git-check');
+    expect(gitChecks).toHaveLength(1);
+    expect(gitChecks[0]?.args).toContain(a);
   });
 });
 

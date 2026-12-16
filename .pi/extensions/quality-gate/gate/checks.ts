@@ -69,6 +69,14 @@ const CHECK_SPECS: readonly CheckSpec[] = [
   },
   {
     phase: 'verify',
+    label: 'git-check',
+    script: 'git-check',
+    flags: [],
+    targets: 'lint',
+    early: false,
+  },
+  {
+    phase: 'verify',
     label: 'typecheck',
     script: 'typecheck:staged',
     flags: [],

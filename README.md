@@ -44,6 +44,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
   - `scripts/checks/typecheck/index.mjs` - Checks every package with a `tsconfig.json` on push.
   - `scripts/checks/typecheck-staged/index.mjs` - Checks only staged files with the nearest `tsconfig.json` on commit.
 - suppression-check: `scripts/checks/suppression-check/index.mjs` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
+- git-execution-check: `scripts/checks/git-check/index.mjs` - Reports Git launched outside `lib/git-env.mjs` and points to the shared runner that drops `GIT_*`.
 - test:
   - `vitest.config.ts` - Test config with three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one.
   - `lib/test-launch.mjs` - The `test`, `test:run`, `test:related`, and `mutator` scripts start their tool with `GIT_*` removed from the environment.
@@ -52,7 +53,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
   - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue. With no applicable source, test or test helper changes, it returns `{"skipped":true}` without running mutator or adding a section. Otherwise it records Check. Use `--verify` only after recording the Fixed commit to record Verify. It groups actionable mutants by file, line and selection reasons and saves the full report to `.mutator/agent.json`.
 - japanese-check: `scripts/checks/ja-check/index.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check/ja-check.json`.
 - localhook: `lefthook`
-  - pre-commit: Runs format, lint, staged typecheck, suppression-check, related tests, and japanese-check on changed parts.
+  - pre-commit: Runs format, lint, staged typecheck, suppression-check, git-execution-check, related tests, and japanese-check on changed parts.
   - pre-push: Runs full typecheck and tests.
 
 ### Handover
