@@ -1,6 +1,6 @@
 // ja-check: report banned Japanese words in staged files.
-// Usage: node scripts/checks/ja-check.mjs <file1> <file2> ...
-// Mechanism: reads scripts/checks/ja-check.json with fs.readFileSync and JSON.parse,
+// Usage: node scripts/checks/ja-check/index.mjs <file1> <file2> ...
+// Mechanism: reads scripts/checks/ja-check/ja-check.json with fs.readFileSync and JSON.parse,
 // outputs header, per-hit context lines, No findings or No config lines, closing counts.
 // Skips files matching exclude without reading.
 import * as fs from 'node:fs';
@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = process.cwd();
-const configPath = path.join(root, 'scripts', 'checks', 'ja-check.json');
+const configPath = path.join(root, 'scripts', 'checks', 'ja-check', 'ja-check.json');
 
 const HEADER_1 =
   'ja-check: Report to the owner. warn needs judgement (commit continues); error must be fixed (commit stops).';

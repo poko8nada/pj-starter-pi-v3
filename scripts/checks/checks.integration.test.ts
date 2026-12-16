@@ -2,18 +2,25 @@
  * `scripts/checks/` の統合テストを、子プロセスとして実行して試す。
  *
  * fake root は共有の `fakeRoot()`、ファイルと設定は共有の `writeFile` と `writeJson` で作る。
- * Unit のケースは実装の隣（`scripts/checks/suppression-check.test.ts`）に置く。
+ * Unit のケースは実装の隣（`scripts/checks/suppression-check/index.test.ts`）に置く。
  */
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FAILED, OK, fakeRoot, statusLine, writeFile, writeJson } from '../test/scripts.fixture.ts';
-import { stubTsc } from '../test/tsc.fixture.ts';
-import { aDirective, aReason, anAllow } from './checks/checks.fixture.ts';
+import {
+  FAILED,
+  OK,
+  fakeRoot,
+  statusLine,
+  writeFile,
+  writeJson,
+} from '../../test/scripts.fixture.ts';
+import { stubTsc } from '../../test/tsc.fixture.ts';
+import { aDirective, aReason, anAllow } from '../../test/checks.fixture.ts';
 
-const JA_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'ja-check.mjs');
+const JA_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'ja-check', 'index.mjs');
 
 const WARN_WORD = '骨';
 const ERROR_WORD = '雛形';
@@ -43,7 +50,7 @@ function runJa(root: string, args: readonly string[]): JaRunOut {
 }
 
 function writeJaConfig(root: string, value: unknown): void {
-  writeJson(root, join('scripts', 'checks', 'ja-check.json'), value);
+  writeJson(root, join('scripts', 'checks', 'ja-check', 'ja-check.json'), value);
 }
 
 function validJaConfig(): JaTestConfig {
@@ -119,7 +126,7 @@ describe('ja-check', () => {
       ...validJaConfig(),
       error: { [ERROR_WORD]: `x${ERROR_WORD}y` },
     });
-    const self = join(root, 'scripts', 'checks', 'ja-check.json');
+    const self = join(root, 'scripts', 'checks', 'ja-check', 'ja-check.json');
     const out = runJa(root, [self]);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(JA_HEADER_1);
@@ -204,7 +211,7 @@ describe('ja-check', () => {
 
   it('(error) 壊れた設定 → exit 1', () => {
     const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'ja-check.json'), '{not json');
+    writeFile(root, join('scripts', 'checks', 'ja-check', 'ja-check.json'), '{not json');
     const file = writeFile(root, 'a.md', 'ok\n');
     const out = runJa(root, [file]);
     expect(out.status).toBe(1);
@@ -217,7 +224,7 @@ describe('ja-check', () => {
 
   it('(error) 頂点がnullの設定 → 冒頭2行を出してexit 1', () => {
     const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'ja-check.json'), JSON.stringify(null));
+    writeFile(root, join('scripts', 'checks', 'ja-check', 'ja-check.json'), JSON.stringify(null));
     const file = writeFile(root, 'a.md', 'ok\n');
     const out = runJa(root, [file]);
     expect(out.status).toBe(1);
@@ -298,7 +305,13 @@ describe('ja-check exclude', () => {
   });
 });
 
-const SUPPRESSION_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'suppression-check.mjs');
+const SUPPRESSION_SCRIPT = join(
+  process.cwd(),
+  'scripts',
+  'checks',
+  'suppression-check',
+  'index.mjs',
+);
 
 function runCli(
   root: string,
@@ -309,7 +322,9 @@ function runCli(
 }
 
 function writeAllow(root: string, entries: unknown): void {
-  writeJson(root, join('scripts', 'checks', 'suppression-check.json'), { allow: entries });
+  writeJson(root, join('scripts', 'checks', 'suppression-check', 'suppression-check.json'), {
+    allow: entries,
+  });
 }
 
 function writeAllowedTree(root: string): void {
@@ -439,7 +454,11 @@ describe('suppression-check display', () => {
 
   it('(error) 抑制指令の設定が不正な JSON → 設定を読めない理由を報告する', () => {
     const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'suppression-check.json'), '{not json');
+    writeFile(
+      root,
+      join('scripts', 'checks', 'suppression-check', 'suppression-check.json'),
+      '{not json',
+    );
     writeFile(root, 'a.ts', 'const x = 1;\n');
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
@@ -484,7 +503,10 @@ describe('suppression-check files', () => {
 
   it('(error) allow以外の鍵 → 理由を出してexit 1', () => {
     const root = fakeRoot();
-    writeJson(root, join('scripts', 'checks', 'suppression-check.json'), { allow: [], extra: 1 });
+    writeJson(root, join('scripts', 'checks', 'suppression-check', 'suppression-check.json'), {
+      allow: [],
+      extra: 1,
+    });
     writeFile(root, 'a.ts', 'ok\n');
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
@@ -493,7 +515,7 @@ describe('suppression-check files', () => {
 
   it('(error) rulesが空 → 理由を出してexit 1', () => {
     const root = fakeRoot();
-    writeJson(root, join('scripts', 'checks', 'suppression-check.json'), {
+    writeJson(root, join('scripts', 'checks', 'suppression-check', 'suppression-check.json'), {
       allow: [anAllow('src/*.ts', [])],
     });
     const out = runCli(root, ['a.ts']);
@@ -502,7 +524,7 @@ describe('suppression-check files', () => {
   });
 });
 
-const TYPECHECK_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'typecheck.mjs');
+const TYPECHECK_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'typecheck', 'index.mjs');
 
 interface TypecheckRunOut {
   readonly status: number;
@@ -583,7 +605,7 @@ describe('typecheck', () => {
   });
 });
 
-const STAGED_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'typecheck-staged.mjs');
+const STAGED_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'typecheck-staged', 'index.mjs');
 const STUB_MARK = 'stub -p';
 
 interface StagedRunOut {

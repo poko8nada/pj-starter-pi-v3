@@ -71,7 +71,7 @@ Notes:
 - A constraint the compiler cannot check: a brand, a template literal built from a runtime string, or a value that must be validated.
 - Assertions are a last resort. Prefer type guards, generics, or overloads first
   1. Allowed only with the **owner's explicit approval**, recorded as an allow entry in
-     `scripts/checks/suppression-check.json`, with a suppression comment and `Reason: <日本語>` above it.
+     `scripts/checks/suppression-check/suppression-check.json`, with a suppression comment and `Reason: <日本語>` above it.
      - After runtime validation at boundaries (`JSON.parse`, `fetch`)
      - DOM access with a known element type (handle `null`)
      - Wrong third-party typings

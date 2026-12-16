@@ -1,6 +1,6 @@
 // suppression-check: リンターと型チェックの抑制コメントを列挙する。
-// 使い方: node scripts/checks/suppression-check.mjs [--report] [file...]
-// 仕組み: コメントの指令を走査し、scripts/checks/suppression-check.json の allow と直前の // Reason: で判定する。
+// 使い方: node scripts/checks/suppression-check/index.mjs [--report] [file...]
+// 仕組み: コメントの指令を走査し、scripts/checks/suppression-check/suppression-check.json の allow と直前の // Reason: で判定する。
 // .pi のようなドットで始まるディレクトリは、** が当たらない。設定に書くときは .pi/** と明示する。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -275,7 +275,13 @@ export function findAll(root) {
  */
 
 export function loadAllow(root) {
-  const configPath = path.join(root, 'scripts', 'checks', 'suppression-check.json');
+  const configPath = path.join(
+    root,
+    'scripts',
+    'checks',
+    'suppression-check',
+    'suppression-check.json',
+  );
   let text;
   try {
     text = fs.readFileSync(configPath, 'utf8');

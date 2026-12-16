@@ -12,6 +12,7 @@
     "test/fake-git.fixture.ts",
     "test/child-process.fixture.ts",
     "test/tsc.fixture.ts",
+    "test/checks.fixture.ts",
     "AGENTS.md",
     "lefthook.yaml",
     "tsconfig.json",
@@ -39,6 +40,7 @@
     "test/scripts.fixture.ts",
     "test/fake-git.fixture.ts",
     "test/child-process.fixture.ts",
-    "test/tsc.fixture.ts"
+    "test/tsc.fixture.ts",
+    "test/checks.fixture.ts"
   ]
 }

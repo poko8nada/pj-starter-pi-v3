@@ -138,7 +138,7 @@ Trial は再検出の確認であり、全件の判断が完了したわけで�
 
 ### 検査範囲と同期対象
 
-- ハーネスには `.pi/`、`issue/_scripts/`、`scripts/checks/`、`scripts/product-ready/`、`scripts/harness-sync/`、`scripts/checks.integration.test.ts`、`lib/git-env.mjs` とそのテストを含める。共通設定自体のテストもハーネスとして扱う。
+- ハーネスには `.pi/`、`issue/_scripts/`、`scripts/checks/`、`scripts/product-ready/`、`scripts/harness-sync/`、`scripts/checks/checks.integration.test.ts`、`lib/git-env.mjs` とそのテストを含める。共通設定自体のテストもハーネスとして扱う。
 - `scripts/` と `lib/` を一律に除外しない。プロダクト独自の実装・テストを残す。Vitest と mutator は同じ所属判定を使い、テストと変異対象の違いは各ツールの設定で扱う。
 - `product` では手動・Issue 経由のいずれでもハーネスを変異対象から外す。ハーネスのテストや補助ファイルだけの変更では Issue 用検査を起動しない。プロダクトの対象変更が混在する場合はプロダクトを検査する。
 - product-ready は検査範囲と同期設定を保ったままモードだけを変更する。切り替えられない場合は Issue の整理や文書の差し替えに進まない。

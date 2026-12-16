@@ -1,5 +1,5 @@
 // 触ったファイルのみを型チェックするスクリプト（tsc-files の pnpm 非互換を解消する代替）
-// 使い方: node scripts/checks/typecheck-staged.mjs <file1> <file2> ...
+// 使い方: node scripts/checks/typecheck-staged/index.mjs <file1> <file2> ...
 // 仕組み: staged のパスから上へ辿って最寄りの tsconfig.json を決め、それを extends する
 // 一時 tsconfig を隣に作り、対象ファイルだけを tsc -p で検査する
 import { spawnSync } from 'node:child_process';

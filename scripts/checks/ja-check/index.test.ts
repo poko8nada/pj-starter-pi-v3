@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCovered } from './ja-check.mjs';
+import { isCovered } from './index.mjs';
 
 describe('isCovered', () => {
   it('(happy) 例外語と同じ語 → 覆う', () => {

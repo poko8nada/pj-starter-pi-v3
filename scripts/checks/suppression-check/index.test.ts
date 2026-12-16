@@ -1,13 +1,13 @@
 /**
- * `scripts/checks/suppression-check.mjs` の検出・収集・照合を試す（Unit）。
+ * `scripts/checks/suppression-check/index.mjs` の検出・収集・照合を試す（Unit）。
  *
- * 検出と照合は文字列を `findSuppressions` に渡して試す。入口は `scripts/checks.integration.test.ts` で試す。
- * ディレクティブと `Reason:` 行は `checks.fixture.ts` の factory から作る。
+ * 検出と照合は文字列を `findSuppressions` に渡して試す。入口は `scripts/checks/checks.integration.test.ts` で試す。
+ * ディレクティブと `Reason:` 行は `test/checks.fixture.ts` の factory から作る。
  */
 
 import { describe, expect, it } from 'vitest';
-import { aDirective, aReason, anAllow } from './checks.fixture.ts';
-import { findSuppressions, hasReason, judge } from './suppression-check.mjs';
+import { aDirective, aReason, anAllow } from '../../../test/checks.fixture.ts';
+import { findSuppressions, hasReason, judge } from './index.mjs';
 
 describe('suppression-check scan', () => {
   it('(boundary) 文字列の中の//と指令 → コメントとして読まず報告しない', () => {
