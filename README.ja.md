@@ -46,6 +46,7 @@ English: [README.md](README.md)
 - suppression-check: `scripts/checks/suppression-check.mjs` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
 - test:
   - `vitest.config.ts` - テストの設定で、製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回す。`--project` で1つを選べる。
+  - `lib/test-launch.mjs` - `test`・`test:run`・`test:related`・`mutator` の各スクリプトは、`GIT_*` を環境から除いてツールを起動する。
 - mutation-check:
   - `pnpm mutator` - mutator を直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
   - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を対象にする。実装・テスト・テスト補助コードに対象の変更がなければ、検査も記録欄の追加もせず `{"skipped":true}` を返す。対象があれば結果を Check に記録する。Fixed の対応コミットを記録した後だけ `--verify` で再検査し、Verify に記録する。対応対象の変異をファイル・行・抽出理由ごとに表示し、レポート全体を `.mutator/agent.json` に保存する。

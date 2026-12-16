@@ -46,6 +46,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 - suppression-check: `scripts/checks/suppression-check.mjs` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
 - test:
   - `vitest.config.ts` - Test config with three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one.
+  - `lib/test-launch.mjs` - The `test`, `test:run`, `test:related`, and `mutator` scripts start their tool with `GIT_*` removed from the environment.
 - mutation-check:
   - `pnpm mutator` - Runs mutator directly. See `pnpm mutator --help` for commands and options.
   - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue. With no applicable source, test or test helper changes, it returns `{"skipped":true}` without running mutator or adding a section. Otherwise it records Check. Use `--verify` only after recording the Fixed commit to record Verify. It groups actionable mutants by file, line and selection reasons and saves the full report to `.mutator/agent.json`.
