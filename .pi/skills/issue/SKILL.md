@@ -100,29 +100,20 @@ Its remaining steps may overlap with discussions on the next issue.
 
 Steps:
 
-1. **Identify the changes before looking for kinds.**
-   - For each agreed outcome, use `Research & Trial` to name what this issue changes and how.
-   - **Leave out possible or future work, related paths, and behavior that only needs to stay the same.**
-   - Include a benchmark only when the agreed outcome makes it a target in its own right.
-   - If a fact needed for classification is missing, return to research rather than guess.
-   - If the findings require a change to `Purpose & Description`, agree on it with the owner and update it first.
-2. Match each change or benchmark to the definitions in the Scope Table, not to the kind names alone.
-   - For each `In`, identify the specific change or benchmark that meets its definition.
-   - Mark all remaining kinds `Out`.
-3. Show one row per kind in chat: `Kind | In or Out | What changes or why not`.
-   - For `In`, state what changes and how, or name the benchmark and its target.
-   - For `Out`, state why the definition does not apply.
-4. Get the owner's approval of the classifications.
-5. Write `## Scope` in the issue after approval.
-   - List each kind once.
-   - For each `In` kind, base the approaches on `Research & Trial`.
-     - Describe what to do without specifying code.
-     - End each approach with the outcome IDs it addresses, such as `[O1, O2]`.
-   - For each `Out` kind, give the reason.
-6. Check that the approaches together satisfy every numbered outcome.
-7. Get the owner's approval of the written scope before Feature Acceptance.
+1. Compare each numbered outcome with the current behavior in `Research & Trial` to identify the changes it requires.
+2. Use all 14 definitions in the Scope Table to look for changes you missed.
+   - For each kind, ask what would prevent an outcome or break an existing obligation if nothing of that kind changed.
+   - When you find another change, check whether it affects earlier decisions about other kinds.
+   - Return to research for missing facts. If the findings require a change to `Purpose & Description`, agree on it with the owner and update it first.
+3. Show one row per kind in chat: `Kind | In or Out | Reason`.
+   - `In`: Name the change and explain why it is needed. For a benchmark, state the target and the outcome that requires it.
+   - `Out`: Explain why no change is needed in this issue. **Absence from the initial list is not a reason.**
+4. Ask the owner what is missing or unnecessary. Resolve corrections and wait for approval of the scope before proceeding to Approach.
 
 Scope Table:
+
+- Possible future work, a related path or behavior that must stay unchanged does not by itself make a kind `In`.
+- Count a benchmark only when an agreed outcome makes it a target in its own right.
 
 | Kind                | What qualifies as `In`                                                                                    |
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -141,7 +132,26 @@ Scope Table:
 | release             | Roll out or roll back a distribution or application.                                                      |
 | other               | Make a concrete change that fits none of the kinds above.                                                 |
 
-### 2. Feature acceptance
+### 2. Approach
+
+Steps:
+
+1. For each approved `In` change, ask what someone given only the desired result would still have to decide before designing the implementation.
+2. Answer those questions from the owner's decisions and `Research & Trial`.
+   - Recover the chosen method and the reasons for it. Where a choice remains open, distinguish your proposal from prior agreements.
+   - If the approach adds or removes a change, **return to Scope** to reassess the affected kinds and get approval of the revised scope.
+3. Write `## Scope` in the issue. List each kind once and keep the reason for each `Out`.
+   - For each `In`, state what changes, how and why. Keep the decisions, not the full research record.
+   - Where interpretations could differ, **specify the relevant responsibilities, constraints, conditions, exceptions, processing order or boundaries with existing behavior.**
+   - Give a before-and-after example if the result is unclear from words alone.
+   - Leave function boundaries, arguments, return values and algorithms to `work` unless they are part of the agreed specification or approach.
+   - End each approach with its outcome IDs, such as `[O1, O2]`.
+4. Trace each outcome to its approaches and check that they satisfy it in full.
+   - Revisit the questions from step 1. Restore any decision that someone with only the issue and repository would have to make again.
+   - Multiple ways to implement the agreed approach are not a gap.
+5. Show the owner the written approaches and their reasons. Ask whether to adopt them, incorporate corrections and wait for approval before Feature acceptance.
+
+### 3. Feature acceptance
 
 Steps:
 
@@ -173,7 +183,7 @@ View:
 
 Note: For test rules, refer to `work.rules.md`
 
-### 3. Definition
+### 4. Definition
 
 Steps:
 
