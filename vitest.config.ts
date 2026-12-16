@@ -1,12 +1,17 @@
 import { configDefaults, defineConfig } from 'vitest/config';
+import config from './harness.config.ts';
 
 const verbose = process.env.TEST_VERBOSE === '1';
 
-/** ハーネスのパッケージ。root の除外と pi project の root で使う */
-const PI = '.pi';
-
-/** ルート側のハーネステスト。root の除外と harness project の include で使う */
-const HARNESS_TESTS = ['scripts/**/*.test.ts', 'issue/_scripts/**/*.test.ts'];
+/** ハーネスの範囲。root の除外と harness project の include で使う */
+const HARNESS = config.harness;
+/** ハーネスのテスト。`.pi` は独立した pi project が走らせる */
+const HARNESS_TESTS = [
+  ...HARNESS.dirs.filter((dir) => dir !== '.pi').map((dir) => `${dir}/**/*.test.ts`),
+  ...HARNESS.files.filter((file) => file.includes('.test.')),
+];
+/** root から外すハーネスの範囲。`.pi` を含む */
+const HARNESS_EXCLUDES = [...HARNESS.dirs.map((dir) => `${dir}/**`), ...HARNESS.files];
 
 export default defineConfig({
   test: {
@@ -16,7 +21,7 @@ export default defineConfig({
     restoreMocks: true, // vi.spyOn を各テスト前に元へ戻す
     unstubGlobals: true, // vi.stubGlobal を各テスト後に戻す
     unstubEnvs: true, // vi.stubEnv を各テスト後に戻す
-    // product-ready が全テストを外したとき、0 件でも失敗しない。
+    // product でプロダクト側のテストが 0 件でも失敗しない。
     passWithNoTests: true,
     reporters: verbose ? ['verbose'] : [['default', { summary: false }]],
     projects: [
@@ -24,11 +29,15 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'root',
-          exclude: [...configDefaults.exclude, `${PI}/**`, ...HARNESS_TESTS],
+          exclude: [...configDefaults.exclude, ...HARNESS_EXCLUDES],
         },
       },
-      { test: { name: 'harness', include: HARNESS_TESTS } },
-      { test: { name: 'pi', root: PI } },
+      ...(config.mode === 'starter'
+        ? [
+            { test: { name: 'harness', include: HARNESS_TESTS } },
+            { test: { name: 'pi', root: '.pi' } },
+          ]
+        : []),
     ],
   },
 });

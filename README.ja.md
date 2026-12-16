@@ -46,11 +46,11 @@ English: [README.md](README.md)
 - suppression-check: `scripts/checks/suppression-check/index.mjs` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
 - git-execution-check: `scripts/checks/git-check/index.mjs` - `lib/git-env.mjs` の外で起動された Git を報告し、`GIT_*` を落とす共通処理を案内する。
 - test:
-  - `vitest.config.ts` - テストの設定で、製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回す。`--project` で1つを選べる。
+  - `vitest.config.ts` - `harness.config.ts` の `mode` と `harness` を読むテスト設定で、作業ツリーの設定を使う。`starter` では製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回し、`--project` で1つを選べる。`product` では製品（`root`）だけが残り、ハーネスのテストは除外される。
   - `lib/test-launch.mjs` - `test`・`test:run`・`test:related`・`mutator` の各スクリプトは、`GIT_*` を環境から除いてツールを起動する。
 - mutation-check:
-  - `pnpm mutator` - リポジトリの隔離した一時 clone（`git clone --no-hardlinks` と `pnpm install --frozen-lockfile` で用意）で mutator を実行し、変異したテストから作業ツリーを守る。変異を実行しないサブコマンドは直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
-  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を同じ隔離環境で検査し、対応対象の変異を `.mutator/candidates.md` に書き出す。判断と `--verify` は work スキルを参照する。
+  - `pnpm mutator` - リポジトリの隔離した一時 clone（`git clone --no-hardlinks` と `pnpm install --frozen-lockfile` で用意）で mutator を実行し、変異したテストから作業ツリーを守る。対象コミットの設定を使うため、`starter` はハーネスを含み `product` は除外し、`product-ready` によるモード変更はコミット後に反映される。変異を実行しないサブコマンドは直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
+  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を同じ隔離環境で検査する。同じコミット済み設定を読み、`product` ではハーネスだけの変更を飛ばし、混在するときはプロダクトの変更を検査して、対応対象の変異を `.mutator/candidates.md` に書き出す。判断と `--verify` は work スキルを参照する。
 - japanese-check: `scripts/checks/ja-check/index.mjs` - 禁止語の出現を数え、error と warn で報告し、`scripts/checks/ja-check/ja-check.json` の `exclude` に書いたパスは検査しない。
 - localhook: `lefthook`
   - pre-commit: 変更分に書式と lint と型と抑制検査と Git 直接起動の検査と関連テストと日本語検査を実行する。
@@ -60,8 +60,8 @@ English: [README.md](README.md)
 
 スターターとプロダクトの間の移動は、明示的で再現可能な形で行う。
 
-- harness-sync: `scripts/harness-sync/*` - スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`.pi` の install が要るときはその手順を出す。
-- product-ready: `scripts/product-ready/*` - roadmap と定義と readme をテンプレートに置き換え、issue を消し、`harness` と `pi` のテスト project を外す。
+- harness-sync: `scripts/harness-sync/*` - `harness.config.ts` の `sync` からスターターの場所と pull/push の対象を読み、スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`.pi` の install が要るときはその手順を出す。`harness.config.ts` は上書きしない。
+- product-ready: `scripts/product-ready/*` - roadmap と定義と readme をテンプレートに置き換え、issue を消し、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。`harness` と `sync` は保つ。
 
 ### CI
 
@@ -72,7 +72,7 @@ _Under construction_
 Node 24 以上と pnpm が必要で、ルートが製品、`.pi` がハーネスのパッケージである pnpm ワークスペースになっている。
 
 1. `pnpm install` で両方のパッケージの依存を取得する。
-2. `pnpm product:ready` を一度だけ実行し、クローンを自分のものにする。
+2. `pnpm product:ready` を一度だけ実行し、`harness.config.ts` の `mode` を `starter` から `product` に切り替えてクローンを自分のものにする。
 3. リポジトリの直下で `pi` を起動する。
 4. `pnpm mutator --since HEAD --include-test-changes` で、HEAD との差分と、変更したテストに関連する実装を検査する。変異実行は隔離した一時 clone で行われる。
    - テストが変異を見逃したら、まず既存のテストを改善する。元の実装と振る舞いが変わらない場合に限り、等価性の根拠を issue に残す。

@@ -1,9 +1,15 @@
 import { matchesGlob } from 'node:path';
+import { isChecked, type Mode } from '../../../../harness.config.ts';
 import config from '../../../../mutator.config.ts';
 import { decide, diffOf, type GitIo } from './git.ts';
 import { recordedCommits, todosOf, type ChangedLines } from './judge.ts';
 export type { GitIo } from './git.ts';
 export type { ChangedLines } from './judge.ts';
+
+/** モードを含む実行の受け皿。 */
+export interface ScopeIo extends GitIo {
+  readonly mode: Mode;
+}
 
 type Scope =
   | {
@@ -14,8 +20,9 @@ type Scope =
   | { readonly kind: 'skipped' }
   | { readonly kind: 'notRun'; readonly reason: string };
 
-/** テストとその補助コードは変異させないが、変更時の再評価には必要。 */
-function applicable(file: string): boolean {
+/** 検査対象のテストとその補助コードは変異させないが、変更時の再評価には必要。 */
+function applicable(file: string, mode: Mode): boolean {
+  if (!isChecked(file, mode)) return false;
   if (!config.include) return true;
   if (!config.include.some((pattern) => matchesGlob(file, pattern))) return false;
   if (/(^|\/)(__tests__|test)\/|\.(test|spec|fixture)\./.test(file)) return true;
@@ -26,7 +33,7 @@ interface RecordInput {
   readonly commits: readonly string[];
   readonly since: string | null;
 }
-export function scopeOf(io: GitIo, body: string, record: RecordInput, verify: boolean): Scope {
+export function scopeOf(io: ScopeIo, body: string, record: RecordInput, verify: boolean): Scope {
   const recorded = recordedCommits(todosOf(body));
   if (recorded.kind === 'notRun') return recorded;
   const range = decide(io, [...recorded.commits, ...record.commits]);
@@ -35,6 +42,6 @@ export function scopeOf(io: GitIo, body: string, record: RecordInput, verify: bo
     return { kind: 'notRun', reason: 'Verify must use the same Since as Check' };
   }
 
-  const diff = diffOf(io, range.since, applicable, verify);
+  const diff = diffOf(io, range.since, (file) => applicable(file, io.mode), verify);
   return diff.kind === 'ready' ? { ...range, changes: diff.changes } : diff;
 }

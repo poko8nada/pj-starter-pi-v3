@@ -1,5 +1,5 @@
 /**
- * `scripts/product-ready/` の入口 `index.mjs` を子プロセスで呼び、差し替えと project の削除を通しで試す。
+ * `scripts/product-ready/` の入口 `index.mjs` を子プロセスで呼び、差し替えとモードの切り替えを通しで試す。
  *
  * ツリーは `fakeRoot()` で作る。`index.mjs` は import すると底の 1 行がそのまま走るので、ここでは読まない。
  * `plan` と `skeletonFor` の単体は `targets.test.ts` で試す。
@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { configPath } from '../../harness.config.ts';
 import {
   ONLY_FLAG,
   RUN_FLAG,
@@ -16,6 +17,7 @@ import {
   writeFile,
   writeJson,
 } from '../../test/scripts.fixture.ts';
+import { harnessConfigText, writeHarnessConfig } from '../../test/harness-config.fixture.ts';
 import { configLine, makeIssueDirs } from './product-ready.fixture.ts';
 
 // 入口は子プロセスで直に呼ぶ。`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない。
@@ -56,7 +58,8 @@ type Targets = {
 
 type Before = {
   readonly pkg: string;
-  readonly config: string;
+  readonly harness: string;
+  readonly vitest: string;
   readonly targets: Targets;
 };
 
@@ -96,29 +99,6 @@ const VITEST_CONFIG_WITH_PROJECTS = [
   '        },',
   '      },',
   "      { test: { name: 'pi', root: PI } },",
-  '    ],',
-  '  },',
-  '});',
-  '',
-].join('\n');
-
-/** その設定から harness と pi の entry だけを除いた、既知の全文 */
-const VITEST_CONFIG_WITHOUT_PROJECTS = [
-  "import { configDefaults, defineConfig } from 'vitest/config';",
-  '',
-  "const PI = '.pi';",
-  "const HARNESS_TESTS = ['scripts/**/*.test.ts', 'issue/_scripts/**/*.test.ts'];",
-  '',
-  'export default defineConfig({',
-  '  test: {',
-  '    projects: [',
-  '      {',
-  '        extends: true,',
-  '        test: {',
-  "          name: 'root',",
-  '          exclude: [...configDefaults.exclude, `${PI}/**`, ...HARNESS_TESTS],',
-  '        },',
-  '      },',
   '    ],',
   '  },',
   '});',
@@ -236,6 +216,7 @@ function makeTree(): Tree {
   }
   writeFile(root, join(ISSUE_DIR, '_scripts', 'issue-management', 'index.ts'));
   writePackageJson(root, baseScripts());
+  writeHarnessConfig(root);
   writeVitestConfig(root);
   writeReplaceTargets(root);
   return { root, issueDir: join(root, ISSUE_DIR, first) };
@@ -260,7 +241,8 @@ function runOnTree(
 function snapshot(tree: Tree): Before {
   return {
     pkg: readFileSync(join(tree.root, 'package.json'), 'utf8'),
-    config: readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8'),
+    harness: readFileSync(configPath(tree.root), 'utf8'),
+    vitest: readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8'),
     targets: readTargets(tree.root),
   };
 }
@@ -269,22 +251,24 @@ function expectUnchanged(tree: Tree, before: Before): void {
   expect(existsSync(tree.issueDir)).toBe(true);
   expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
   expect(readFileSync(join(tree.root, 'package.json'), 'utf8')).toBe(before.pkg);
-  expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.config);
+  expect(readFileSync(configPath(tree.root), 'utf8')).toBe(before.harness);
+  expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.vitest);
   expect(readTargets(tree.root)).toEqual(before.targets);
 }
 
 describe('product-ready index', () => {
-  it('(happy) 削除対象のプロジェクトが複数行にわたる → 製品用の設定だけが残る', () => {
-    const { tree, result } = runOnTree([RUN_FLAG]);
+  it('(happy) starter の既定設定で --run → モードだけが product になり、vitest 設定は編集しない', () => {
+    const { tree, before, result } = runOnTree([RUN_FLAG]);
     const names = makeIssueDirs();
     expect(result.status).toBe(0);
     for (const name of names) {
       expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
     }
     expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
-    expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(
-      VITEST_CONFIG_WITHOUT_PROJECTS,
+    expect(readFileSync(configPath(tree.root), 'utf8')).toBe(
+      before.harness.replace("mode: 'starter'", "mode: 'product'"),
     );
+    expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.vitest);
   });
 
   it('(happy) 別の見出しにもコードブロックがある → 指定した本文だけに差し替える', () => {
@@ -340,7 +324,8 @@ describe('product-ready index', () => {
     const names = makeIssueDirs();
     expect(result.status).toBe(0);
     expect(result.output).toContain('product:ready — dry run. Add --run to apply.');
-    expect(result.output).toContain(configLine(join(tree.root, VITEST_CONFIG_AT)));
+    expect(result.output).toContain('mode: starter → product');
+    expect(result.output).toContain(configLine(configPath(tree.root)));
     expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
     expect(result.output).toContain(countLine(REPLACE_LABEL, 4));
     expectUnchanged(tree, before);
@@ -395,6 +380,7 @@ describe('product-ready index', () => {
   it('(empty) 差し替える対象が無い → no replace…を出してexit 0', () => {
     const root = fakeRoot();
     writePackageJson(root, baseScripts());
+    writeHarnessConfig(root);
     writeVitestConfig(root);
     const result = run(INDEX, [RUN_FLAG], root);
     expect(result.status).toBe(0);
@@ -420,30 +406,29 @@ describe('product-ready index', () => {
   });
 });
 
-describe('product-ready index project errors', () => {
-  it('(error) harness と pi の project が無い config で --run → エラー1行で exit 1、issue は残る', () => {
-    const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      writeFile(
-        t.root,
-        VITEST_CONFIG_AT,
-        "import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { projects: [] } });\n",
-      );
+describe('product-ready mode', () => {
+  const CUSTOM = {
+    harness: { dirs: ['.pi', 'src/harness'], files: ['src/harness.ts'] },
+    sync: { starter: '~/custom-starter', copy: ['src/harness'], push: ['src/harness'] },
+  } as const;
+
+  it('(happy) starter で独自の検査範囲と同期設定を指定している → 検査範囲と同期設定を保ったままモードだけが product に変わる', () => {
+    const custom = harnessConfigText(CUSTOM);
+    const { tree, result } = runOnTree([RUN_FLAG], (t) => {
+      writeHarnessConfig(t.root, custom);
     });
-    expect(result.status).toBe(1);
-    expect(result.errors.trim().split('\n')).toHaveLength(1);
-    expect(result.errors).toContain('no harness project:');
-    expectUnchanged(tree, before);
+    expect(result.status).toBe(0);
+    const text = readFileSync(configPath(tree.root), 'utf8');
+    expect(text).toBe(harnessConfigText({ ...CUSTOM, mode: 'product' }));
   });
 
-  it('(error) pi の project だけが無い config で --run → エラー1行で exit 1', () => {
+  it('(error) モードを切り替えられない設定で初期化対象がある → Issue と文書を初期化する前に停止する', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      const config = readFileSync(join(t.root, VITEST_CONFIG_AT), 'utf8');
-      const kept = config.split('\n').filter((line) => !line.includes("name: 'pi'"));
-      writeFile(t.root, VITEST_CONFIG_AT, kept.join('\n'));
+      writeHarnessConfig(t.root, harnessConfigText({ mode: 'product' }));
     });
     expect(result.status).toBe(1);
     expect(result.errors.trim().split('\n')).toHaveLength(1);
-    expect(result.errors).toContain('no harness project: pi:');
+    expect(result.errors).toContain('cannot switch the mode:');
     expectUnchanged(tree, before);
   });
 });

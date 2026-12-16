@@ -10,6 +10,8 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { HARNESS_CONFIG_FILE, type Mode } from '../../../harness.config.ts';
+import { harnessConfigText, writeHarnessConfig } from '../../../test/harness-config.fixture.ts';
 import { gitEnv } from '../../../lib/git-env.mjs';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
 import { createFakeGit } from '../../../test/fake-git.fixture.ts';
@@ -20,6 +22,7 @@ import { anIssueBody } from './issue.fixture.ts';
 
 const ID = '261130_AAA_01';
 const ARGS = ['--issue', ID];
+const CLI = join(process.cwd(), 'issue', '_scripts', 'mutation-check', 'index.ts');
 const ISSUE = `issue/10wip/${ID}.md`;
 const VERIFY = [...ARGS, '--verify'];
 const REPORT = '.mutator/agent.json';
@@ -82,13 +85,19 @@ function decide(body: string): string {
 }
 
 /** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
-function setup(exitCode: number, stdout: string, state: GitState = {}): WrapperIo {
+function setup(
+  exitCode: number,
+  stdout: string,
+  state: GitState = {},
+  mode: Mode = 'starter',
+): WrapperIo {
   const root = fakeRoot();
   writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
   const fake = mutationGit({ status: ` M ${ISSUE}\0`, ...state });
   stubMutator(root, exitCode, stdout);
   return {
     root,
+    mode,
     progressFd: process.stderr.fd,
     env: process.env,
     git: fake.git,
@@ -99,6 +108,14 @@ function setup(exitCode: number, stdout: string, state: GitState = {}): WrapperI
 describe('mutation-check: arguments and execution scope', () => {
   it('(happy) --help → 検査を実行せず使い方を案内する', async () => {
     expect(await run(['--help'], setup(0, agentJson()))).toEqual({ kind: 'help', exitCode: 0 });
+  });
+
+  it('(happy) CLI を --help で起動 → 使い方を出力して exit 0', () => {
+    const result = spawnSync('node', [CLI, '--help'], { encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      'usage: node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]',
+    );
   });
 
   it.each([['--help', ID], [ID], ['--other', ID], [...ARGS, '--help'], ['--issue', '']])(
@@ -145,7 +162,53 @@ describe('mutation-check: arguments and execution scope', () => {
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
   });
 
-  it.each(['.pi/extensions/example/index.ts', 'src/example.test.ts', 'test/example.fixture.ts'])(
+  it('(empty) product でハーネスの実装・結合テスト・補助ファイルだけを変更 → mutator を起動しない', async () => {
+    const io = setup(
+      0,
+      agentJson(),
+      {
+        files: [
+          'lib/git-env.mjs',
+          'lib/git-env.integration.test.ts',
+          'issue/_scripts/mutation-check/issue.fixture.ts',
+        ],
+      },
+      'product',
+    );
+    expect(await run(ARGS, io)).toEqual({ kind: 'skipped', exitCode: 0 });
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
+  });
+
+  it('(happy) product でハーネスとプロダクトの変更が混在 → プロダクトの変更を対象に変異検査を実行する', async () => {
+    const io = setup(0, agentJson(), { files: ['lib/git-env.mjs', 'lib/b.ts'] }, 'product');
+    expect((await run(ARGS, io)).kind).toBe('result');
+    expect(existsSync(join(io.root, 'args.json'))).toBe(true);
+    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(
+      `| Check | ${PARENT} | 0.0% | 1 | 0 |`,
+    );
+  });
+
+  it('(happy) starter で pi の実装だけを変更 → 変異検査を実行する', async () => {
+    const io = setup(0, agentJson(), { files: ['.pi/extensions/example/index.ts'] }, 'starter');
+    expect((await run(ARGS, io)).kind).toBe('result');
+    expect(existsSync(join(io.root, 'args.json'))).toBe(true);
+  });
+
+  it('(error) 共通設定のモード変更が未コミット → 検査対象の確定前に未コミット変更を理由に停止する', async () => {
+    const io = setup(0, agentJson(), {
+      status: ` M ${HARNESS_CONFIG_FILE}\0 M ${ISSUE}\0`,
+    });
+    writeHarnessConfig(io.root, harnessConfigText({ mode: 'product' }));
+    expect(await run(ARGS, io)).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: `the working tree has changes: ${HARNESS_CONFIG_FILE}`,
+    });
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+  });
+
+  it.each(['src/example.test.ts', 'test/example.fixture.ts'])(
     '(happy) %s だけを変更 → 検査を実行して初めて記録欄を作る',
     async (file) => {
       const io = setup(0, agentJson(), { files: [file] });

@@ -1,13 +1,14 @@
 /**
  * `harness-sync` の入口 `index.mjs` を子プロセスとして実行し、通し（copy、missing、終了コード、3 種のエラー、same、install、`--run`）を試す。
  *
- * 細かい分岐は `collect`、`list`、`path`、`diff`、`display` の単体で見る。
+ * 細かい分岐は `collect`、`path`、`diff`、`display` の単体と `harness.config.test.ts` で見る。
  */
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import config, { HARNESS_CONFIG_FILE, configPath } from '../../harness.config.ts';
 import {
   COPY,
   MISSING,
@@ -19,8 +20,8 @@ import {
   pushLine,
   sameLine,
   writeFile,
-  writeJson,
 } from '../../test/scripts.fixture.ts';
+import { writeHarnessConfig, writeSyncConfig } from '../../test/harness-config.fixture.ts';
 import { installLine } from './harness-sync.fixture.ts';
 
 const SCRIPT = join(process.cwd(), 'scripts', 'harness-sync', 'index.mjs');
@@ -40,23 +41,23 @@ function run(args: readonly string[], cwd?: string, env?: Record<string, string>
   return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
-function writeList(
+function writeSync(
   root: string,
   starter: string,
   copy: readonly string[] = ['.pi'],
   push: readonly string[] = ['.pi'],
 ): void {
-  writeJson(root, 'scripts/harness-sync/setting.json', { starter, copy, push });
+  writeSyncConfig(root, { starter, copy, push });
 }
 
-/** 元と先の 2 つを作り、先に一覧と相手のパスを置く */
+/** 元と先の 2 つを作り、先に同期設定と相手のパスを置く */
 function pair(
   copy: readonly string[] = ['.pi'],
   push: readonly string[] = ['.pi'],
 ): { readonly origin: string; readonly local: string } {
   const origin = fakeRoot();
   const local = fakeRoot();
-  writeList(local, origin, copy, push);
+  writeSync(local, origin, copy, push);
   return { origin, local };
 }
 
@@ -98,6 +99,16 @@ describe('harness main', () => {
     expect(out.stdout).toContain(countLine(COPY, [rel].length));
     expect(out.stdout).toContain(indented(rel));
     expect(out.stdout).toContain('missing: none');
+  });
+
+  it('(empty) 同じ中身の同じパス → copy に出ず exit 0', () => {
+    const { origin, local } = pair();
+    const rel = '.pi/a.ts';
+    writeFile(origin, rel, 'same\n');
+    writeFile(local, rel, 'same\n');
+    const out = run(['pull'], local);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain('copy: none');
   });
 
   it('(happy) 元に無いパス → missing に出て exit 1', () => {
@@ -144,11 +155,7 @@ describe('harness errors', () => {
   it('(error) copy が配列でない → 1 行で exit 1', () => {
     const origin = fakeRoot();
     const local = fakeRoot();
-    writeJson(local, 'scripts/harness-sync/setting.json', {
-      starter: origin,
-      copy: 'x',
-      push: [],
-    });
+    writeSyncConfig(local, { starter: origin, copy: 'x', push: [] });
     const out = run(['pull'], local);
     expect(out.status).toBe(1);
     expect(out.stdout).toBe('');
@@ -157,7 +164,7 @@ describe('harness errors', () => {
 
   it('(error) starter の指すパスが無い → 1 行で exit 1', () => {
     const local = fakeRoot();
-    writeList(local, join(local, 'no-such-starter'));
+    writeSync(local, join(local, 'no-such-starter'));
     writeFile(local, '.pi/a.ts', 'A\n');
     const out = run(['pull'], local);
     expect(out.status).toBe(1);
@@ -178,7 +185,7 @@ describe('harness starter', () => {
   it('(happy) starter が自身を指す → same の 1 行が出る', () => {
     const local = fakeRoot();
     const origin = fakeRoot();
-    writeList(local, local);
+    writeSync(local, local);
     writeFile(local, '.pi/a.ts', 'A\n');
     writeFile(origin, '.pi/a.ts', 'B\n');
     const beforeLocal = snapTree(local);
@@ -193,44 +200,46 @@ describe('harness starter', () => {
 });
 
 describe('harness setting', () => {
-  it('(happy) 実設定の一覧で pull --run → 依存と設定は写さない', () => {
-    const setting: Record<string, unknown> = JSON.parse(
-      readFileSync(join(process.cwd(), 'scripts', 'harness-sync', 'setting.json'), 'utf8'),
-    );
-    const copy = stringsOf(setting['copy']);
-    const { origin, local } = pair(copy, stringsOf(setting['push']));
+  it('(happy) 実設定の pull 対象とプロダクト固有の設定がある → 同期しても依存関係と共通設定を含むプロダクト固有の設定は変わらない', () => {
+    const copy = config.sync.copy;
+    const { origin, local } = pair(copy, config.sync.push);
     for (const pattern of copy) {
       writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
     }
-    const kept = ['package.json', 'pnpm-lock.yaml', 'mutator.config.ts'];
+    writeFile(origin, 'package.json', '{"name":"starter"}\n');
+    writeFile(local, 'package.json', '{"name":"product","type":"module"}\n');
+    const kept = ['pnpm-lock.yaml', 'mutator.config.ts'];
     for (const rel of kept) {
       writeFile(origin, rel, `starter ${rel}\n`);
       writeFile(local, rel, `product ${rel}\n`);
     }
+    const localConfig = readFileSync(configPath(local), 'utf8');
+    writeHarnessConfig(origin, 'starter harness.config.ts\n');
     const out = run(['pull', RUN_FLAG], local);
     expect(out.status).toBe(0);
     for (const pattern of copy) {
       expect(readFileSync(join(local, aPathFor(pattern)), 'utf8')).toBe(`from ${pattern}\n`);
     }
+    expect(readFileSync(join(local, 'package.json'), 'utf8')).toBe(
+      '{"name":"product","type":"module"}\n',
+    );
     for (const rel of kept) {
       expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
     }
+    expect(readFileSync(configPath(local), 'utf8')).toBe(localConfig);
+  });
+
+  it('(boundary) push の指定が共通設定と通常の同期対象に一致する → 通常の対象を同期してもスターター側の共通設定は変わらない', () => {
+    const { origin, local } = pair(['.pi'], [HARNESS_CONFIG_FILE, '.pi']);
+    writeFile(local, '.pi/a.ts', 'L\n');
+    writeFile(origin, '.pi/a.ts', 'O\n');
+    writeHarnessConfig(origin, 'starter config\n');
+    const out = run(['push', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    expect(readFileSync(join(origin, '.pi', 'a.ts'), 'utf8')).toBe('L\n');
+    expect(readFileSync(configPath(origin), 'utf8')).toBe('starter config\n');
   });
 });
-
-/** 設定の 1 項目から、文字列だけを取り出す */
-function stringsOf(value: unknown): string[] {
-  const out: string[] = [];
-  if (!Array.isArray(value)) {
-    return out;
-  }
-  for (const entry of value) {
-    if (typeof entry === 'string') {
-      out.push(entry);
-    }
-  }
-  return out;
-}
 
 /** 一覧の 1 項目から、偽ツリーに置く 1 つのパスを作る */
 function aPathFor(pattern: string): string {

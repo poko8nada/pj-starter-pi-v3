@@ -16,7 +16,7 @@ describe('scopeOf', () => {
       );
       expect(
         scopeOf(
-          { root: '.', git: fake.git },
+          { root: '.', git: fake.git, mode: 'starter' },
           anIssueBody(['aaaaaaa', 'bbbbbbb']),
           { since: null, commits: [] },
           false,

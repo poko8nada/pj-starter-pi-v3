@@ -1,15 +1,15 @@
 // ハーネスを運ぶ（スターターとプロダクトの間で差分で合わせる）。
 // 使い方: node scripts/harness-sync/index.mjs pull|push [--run]
-// 仕組み: scripts/harness-sync/setting.json の一覧の内側のファイルを両側で集め、
-// 元にある物は写す。既定は表示だけ、`--run` で実行する
+// 仕組み: 共通設定の sync の一覧の内側のファイルを両側で集め、
+// 元にある物は写す（共通設定は除く）。既定は表示だけ、`--run` で実行する
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isConfigFile, readSync } from '../../harness.config.ts';
 import { collect } from './collect/index.mjs';
 import { diffPaths, sameFile } from './diff/index.mjs';
 import { formatLines } from './display/index.mjs';
-import { readList } from './list/index.mjs';
 import { resolveStarter, toHome } from './path/index.mjs';
 
 /**
@@ -85,10 +85,10 @@ export function main(argv, home) {
     return 1;
   }
   const root = process.cwd();
-  /** @type {import('./list/index.mjs').HarnessList} */
+  /** @type {import('../../harness.config.ts').Sync} */
   let list;
   try {
-    list = readList(root);
+    list = readSync(root);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
@@ -109,7 +109,9 @@ export function main(argv, home) {
   const toRoot = args.direction === 'pull' ? root : starter.path;
   const fromSide = collect(fromRoot, patterns);
   const toSide = collect(toRoot, patterns);
-  const copy = diffPaths(fromSide.paths, toSide.paths, (rel) => sameFile(fromRoot, toRoot, rel));
+  const copy = diffPaths(fromSide.paths, toSide.paths, (rel) =>
+    sameFile(fromRoot, toRoot, rel),
+  ).filter((rel) => !isConfigFile(rel));
   const diff = { copy, missing: fromSide.missing };
   const harness = '.pi';
   const install = fs.existsSync(path.join(fromRoot, harness, 'package.json')) ? harness : null;
