@@ -148,8 +148,10 @@ Trial は再検出の確認であり、全件の判断が完了したわけで�
 
 ### 検査範囲と同期対象
 
-- ハーネスには `.pi/`、`issue/_scripts/`、`scripts/checks/`、`scripts/product-ready/`、`scripts/harness-sync/`、`scripts/checks.integration.test.ts`、`lib/git-env.mjs` とそのテストを含める。共通設定自体のテストもハーネスとして扱う。
+- ハーネスには `.pi/`、`issue/_scripts/`、`scripts/checks/`、`scripts/product-ready/`、`scripts/harness-sync/` を含める。`scripts/checks/checks.integration.test.ts` と共通設定のテストもハーネスとして扱う。
+- `lib/git-env.mjs`、`lib/test-launch.mjs`、`lib/mutator-sandbox.mjs` と各処理の単体・結合テストもハーネスに含める。
 - `scripts/` と `lib/` を一律に除外しない。プロダクト独自の実装・テストを残す。Vitest と mutator は同じ所属判定を使い、テストと変異対象の違いは各ツールの設定で扱う。
-- `product` では手動・Issue 経由のいずれでもハーネスを変異対象から外す。ハーネスのテストや補助ファイルだけの変更では Issue 用検査を起動しない。プロダクトの対象変更が混在する場合はプロダクトを検査する。
+- `product` では手動・Issue 経由のいずれでもハーネスを変異対象から外す。ハーネスの実装・テスト・補助ファイルだけの変更では Issue 用検査を起動しない。プロダクトの対象変更が混在する場合はプロダクトを検査する。
+- Vitest は作業ツリーの設定を使う。手動・Issue 経由の変異検査は対象 HEAD の独立した一時 clone で実行するため、モード変更はコミット後に反映される。共通設定に未コミットの変更がある場合、Issue 用検査は変異実行前に停止する。
 - product-ready は検査範囲と同期設定を保ったままモードだけを変更する。切り替えられない場合は Issue の整理や文書の差し替えに進まない。
 - pull・push ともに、同期対象の指定に一致しても同期先の `harness.config.ts` を上書きしない。同期設定が読めない場合や形式が不正な場合は、対象パスを示してコピー前に停止する。
