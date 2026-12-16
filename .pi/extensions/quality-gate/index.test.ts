@@ -19,6 +19,8 @@ import { runChecks } from './gate/checks.ts';
 import { fingerprint } from './gate/targets.ts';
 import { agentEnd, turnEnd, wiringSetup } from './wiring.fixture.ts';
 
+const GIT_FAILURES: readonly ('status' | 'root')[] = ['status', 'root'];
+
 describe('prepareTargets（runChecks 越しに見る）', () => {
   it('(happy) 削除済みの対象 → 検査から外れ、skipped に入る', async () => {
     const setup = checksSetup();
@@ -264,6 +266,29 @@ describe('早期検査の配線', () => {
     );
     expect(afterSettle[0]?.message).toContain('The final check and the commit hook still run.');
   });
+
+  it.each(GIT_FAILURES)(
+    '(error) %s の取得に失敗する → 編集記録から特定したファイルが早期検査に渡る',
+    async (failure) => {
+      const setup = wiringSetup();
+      setup.breakGit(failure);
+      await setup.wiring.onAgentStart(setup.ctx);
+      const file = setup.file('a.ts');
+      setup.setStatus(['a.ts']);
+      setup.wiring.onToolResult(
+        { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+        setup.ctx,
+      );
+
+      await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+
+      const typechecks = setup.calls.filter(
+        (call) => call.command === 'pnpm' && call.args[1] === 'typecheck:staged',
+      );
+      expect(typechecks).toHaveLength(1);
+      expect(typechecks[0]?.args).toContain(file);
+    },
+  );
 
   it('(happy) 早期検査後のコミットで差分が消える → 編集したファイルが最終検査に渡る', async () => {
     const setup = wiringSetup();

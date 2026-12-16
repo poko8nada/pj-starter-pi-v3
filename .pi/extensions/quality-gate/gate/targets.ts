@@ -1,6 +1,5 @@
 import { statSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
 /** oxfmt が扱える拡張子である（整形対象）。 */
 const FORMATTABLE_EXTENSIONS = new Set([
@@ -24,6 +23,17 @@ const FORMATTABLE_EXTENSIONS = new Set([
 
 /** oxlint --deny-warnings が扱える拡張子である。 */
 const LINTABLE_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mts', '.cts', '.mjs', '.cjs']);
+
+/** git の実行結果である。 */
+export interface GitResult {
+  readonly status: number;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly error?: string;
+}
+
+/** git を非同期に起動する窓口である。 */
+export type GitExec = (cwd: string, args: readonly string[]) => Promise<GitResult>;
 
 /**
  * 対象拡張子で絞り込む。
@@ -137,22 +147,18 @@ export function turnTargets(
  * （サブディレクトリから実行してもルートからの相対で返る）。
  */
 export async function snapshot(
-  pi: Pick<ExtensionAPI, 'exec'>,
+  git: GitExec,
   cwd: string,
 ): Promise<Map<string, string> | undefined> {
   // --no-optional-locks: インデックスの更新でロックを取らないようにする（エージェントの git と衝突させない）。
-  const status = await pi.exec(
-    'git',
-    ['--no-optional-locks', 'status', '--porcelain', '-z', '-uall'],
-    { cwd },
-  );
-  if (status.code !== 0) {
+  const status = await git(cwd, ['--no-optional-locks', 'status', '--porcelain', '-z', '-uall']);
+  if (status.status !== 0) {
     return undefined;
   }
 
   // ルートが取れないと status の相対パスを絶対パスに直せない。推測せずに代替手段に切り替わる。
-  const root = await pi.exec('git', ['rev-parse', '--show-toplevel'], { cwd });
-  if (root.code !== 0) {
+  const root = await git(cwd, ['rev-parse', '--show-toplevel']);
+  if (root.status !== 0) {
     return undefined;
   }
 

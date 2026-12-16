@@ -23,7 +23,7 @@ At `agent_end` the changes of the whole run are checked, and the suite runs agai
 
 A check that could not run — killed, or its output cut off — is reported as `COULD NOT RUN`, not as a violation. The early check stays quiet about it, since the agent cannot fix a check that did not run; the final report says so.
 
-Targets come from git. The working tree is fingerprinted when a run starts, at every turn, and when the run ends, so what differs is checked — a file written by a script or a formatter counts, not just one written through `edit` or `write`. Paths those tools reported are added on top, so a mid-run `git commit` cannot hide them. Git-ignored paths never appear in the list, and deleted files are not handed to the tools.
+Targets come from git, launched through the async entry of `lib/git-env.mjs` with `GIT_*` removed from the environment, so a hook cannot redirect it. The working tree is fingerprinted when a run starts, at every turn, and when the run ends, so what differs is checked — a file written by a script or a formatter counts, not just one written through `edit` or `write`. Paths those tools reported are added on top, so a mid-run `git commit` cannot hide them. Git-ignored paths never appear in the list, and deleted files are not handed to the tools.
 
 | Phase  | Check         | Script                       | On failure                                     |
 | ------ | ------------- | ---------------------------- | ---------------------------------------------- |

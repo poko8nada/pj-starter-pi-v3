@@ -52,8 +52,8 @@ export interface WiringSetup {
   readonly file: (name: string) => string;
   /** `git status` が答えるパスを決める。 */
   readonly setStatus: (paths: readonly string[]) => void;
-  /** git を答えられなくする。 */
-  readonly breakGit: () => void;
+  /** git を答えられなくする。引数を渡すとその取得だけを失敗させる。 */
+  readonly breakGit: (part?: 'status' | 'root') => void;
   /** スクリプトごとの結果を決める。 */
   readonly setScript: (script: string, result: ScriptResult) => void;
   readonly calls: readonly ExecCall[];
@@ -76,27 +76,34 @@ export function wiringSetup(): WiringSetup {
   const sent: SentFollowUp[] = [];
   const overrides = new Map<string, ScriptResult>();
   let status = '';
-  let gitBroken = false;
+  let broken: 'all' | 'status' | 'root' | undefined;
+
+  const git: GatePort['git'] = (_cwd, args) => {
+    calls.push({ command: 'git', args });
+    if (
+      broken === 'all' ||
+      (broken === 'status' && args.includes('status')) ||
+      (broken === 'root' && args.includes('rev-parse'))
+    ) {
+      return Promise.resolve({ status: 1, stdout: '', stderr: 'not a git repository' });
+    }
+    if (args.includes('status')) {
+      return Promise.resolve({ status: 0, stdout: status, stderr: '' });
+    }
+    if (args.includes('rev-parse')) {
+      return Promise.resolve({ status: 0, stdout: `${dir}\n`, stderr: '' });
+    }
+    // check-ignore は「無視されたファイルなし」を返す。
+    return Promise.resolve({ status: 1, stdout: '', stderr: '' });
+  };
 
   const pi: GatePort = {
     exec: (command, args) => {
       calls.push({ command, args });
-      if (command !== 'git') {
-        const result = overrides.get(args[1] ?? '') ?? { code: 0, stdout: '', stderr: '' };
-        return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
-      }
-      if (gitBroken) {
-        return Promise.resolve(execResult(1, '', 'not a git repository'));
-      }
-      if (args.includes('status')) {
-        return Promise.resolve(execResult(0, status));
-      }
-      if (args.includes('rev-parse')) {
-        return Promise.resolve(execResult(0, `${dir}\n`));
-      }
-      // check-ignore は「無視されたファイルなし」を返す。
-      return Promise.resolve(execResult(1));
+      const result = overrides.get(args[1] ?? '') ?? { code: 0, stdout: '', stderr: '' };
+      return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
     },
+    git,
     sendMessage: (message) => {
       if (typeof message.content === 'string') {
         sent.push({ content: message.content, attempt: attemptOf(message.details) });
@@ -127,8 +134,8 @@ export function wiringSetup(): WiringSetup {
     setStatus: (paths) => {
       status = paths.map((path) => `?? ${path}\0`).join('');
     },
-    breakGit: () => {
-      gitBroken = true;
+    breakGit: (part) => {
+      broken = part ?? 'all';
     },
     setScript: (script, result) => {
       overrides.set(script, result);
