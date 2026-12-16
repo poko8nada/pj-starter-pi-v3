@@ -165,11 +165,11 @@ Notes:
 
 View:
 
-| Check            | What to verify                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| Automatic checks | `pnpm test:run`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm suppression-check`              |
-| Japanese text    | `node scripts/checks/ja-check.mjs <changed Japanese files>` when Japanese changes                              |
-| Configuration    | After each dependency change, inspect `overrides`, `allowBuilds`, release-age exclusions, and audit exceptions |
+| Check            | What to verify                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Automatic checks | `pnpm test:run`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm suppression-check`, and `pnpm git-check` |
+| Japanese text    | `node scripts/checks/ja-check/index.mjs <changed Japanese files>` when Japanese changes                             |
+| Configuration    | After each dependency change, inspect `overrides`, `allowBuilds`, release-age exclusions, and audit exceptions      |
 
 Notes:
 

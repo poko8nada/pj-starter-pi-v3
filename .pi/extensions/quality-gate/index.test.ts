@@ -1,8 +1,8 @@
 /**
  * 品質ゲートの I/O を持つ単体テストを、機能の入口の位置で確かめる。
  *
- * `runChecks` は一時ディレクトリの実ファイルと偽の `exec` で、`fingerprint` は実ファイルの stat で確かめる。
- * pnpm と git は起動しない。`exec` に渡された command と args を記録し、戻り値はテストが決める。
+ * `runChecks` は一時ディレクトリの実ファイルと偽の `exec`・`git` で、`fingerprint` は実ファイルの stat で確かめる。
+ * pnpm と git は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
  * 前提は `checks.fixture.ts` の `checksSetup()` が組み立てる。
  *
  * 配線（`turn_end` と `agent_end` と `agent_settled`）は、`wiring.fixture.ts` の `wiringSetup()` が組み立てる
@@ -18,6 +18,8 @@ import { checksSetup } from './checks.fixture.ts';
 import { runChecks } from './gate/checks.ts';
 import { fingerprint } from './gate/targets.ts';
 import { agentEnd, turnEnd, wiringSetup } from './wiring.fixture.ts';
+
+const GIT_FAILURES: readonly ('status' | 'root')[] = ['status', 'root'];
 
 describe('prepareTargets（runChecks 越しに見る）', () => {
   it('(happy) 削除済みの対象 → 検査から外れ、skipped に入る', async () => {
@@ -94,14 +96,16 @@ describe('runCheck（runChecks 越しに見る）', () => {
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
 
     const labels = run.outcomes.map((outcome) => outcome.label);
-    expect(labels).toEqual(['lint', 'suppression', 'typecheck']);
+    expect(labels).toEqual(['lint', 'suppression', 'git-check', 'typecheck']);
     const expectedOutput = `${stdout}\n${stderr}`;
     expect(run.outcomes.map((outcome) => outcome.status)).toEqual([
       'violated',
       'violated',
       'violated',
+      'violated',
     ]);
     expect(run.outcomes.map((outcome) => outcome.output)).toEqual([
+      expectedOutput,
       expectedOutput,
       expectedOutput,
       expectedOutput,
@@ -120,8 +124,13 @@ describe('runChecks（2 フェーズ）', () => {
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
 
     const labels = run.outcomes.map((outcome) => outcome.label);
-    expect(labels).toEqual(['lint', 'suppression', 'typecheck']);
-    expect(run.outcomes.map((outcome) => outcome.status)).toEqual(['passed', 'passed', 'passed']);
+    expect(labels).toEqual(['lint', 'suppression', 'git-check', 'typecheck']);
+    expect(run.outcomes.map((outcome) => outcome.status)).toEqual([
+      'passed',
+      'passed',
+      'passed',
+      'passed',
+    ]);
   });
 });
 
@@ -148,6 +157,18 @@ describe('fingerprint', () => {
 });
 
 describe('早期検査の配線', () => {
+  it('(happy) 変更検出の Git 呼び出し → インデックスを更新しない引数で status とルート取得を実行する', async () => {
+    const setup = wiringSetup();
+
+    await setup.wiring.onAgentStart(setup.ctx);
+
+    const gitCalls = setup.calls.filter((call) => call.command === 'git');
+    expect(gitCalls.map((call) => call.args)).toEqual([
+      ['--no-optional-locks', 'status', '--porcelain', '-z', '-uall'],
+      ['rev-parse', '--show-toplevel'],
+    ]);
+  });
+
   it('(happy) Git 差分とツールの編集記録が異なる → 早期検査に両方の対象が届く', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
@@ -265,6 +286,33 @@ describe('早期検査の配線', () => {
     expect(afterSettle[0]?.message).toContain('The final check and the commit hook still run.');
   });
 
+  it.each(GIT_FAILURES)(
+    '(error) %s の取得に失敗する → 編集記録から特定したファイルが早期検査に渡る',
+    async (failure) => {
+      const setup = wiringSetup();
+      setup.breakGit(failure);
+      await setup.wiring.onAgentStart(setup.ctx);
+      const file = setup.file('a.ts');
+      setup.setStatus(['a.ts']);
+      setup.wiring.onToolResult(
+        { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+        setup.ctx,
+      );
+
+      await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+
+      const typechecks = setup.calls.filter(
+        (call) => call.command === 'pnpm' && call.args[1] === 'typecheck:staged',
+      );
+      expect(typechecks).toHaveLength(1);
+      expect(typechecks[0]?.args).toContain(file);
+      setup.wiring.onAgentSettled(setup.ctx);
+      expect(
+        setup.notified.some((note) => note.message.includes('git could not list changes')),
+      ).toBe(true);
+    },
+  );
+
   it('(happy) 早期検査後のコミットで差分が消える → 編集したファイルが最終検査に渡る', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
@@ -288,13 +336,19 @@ describe('早期検査の配線', () => {
       'format',
       'lint',
       'suppression-check',
+      'git-check',
       'typecheck:staged',
     ]);
+    const early = setup.calls.slice(0, afterTurn).filter((call) => call.command === 'pnpm');
+    expect(early.some((call) => call.args[1] === 'git-check')).toBe(false);
     const finals = setup.calls.slice(afterTurn).filter((call) => call.command === 'pnpm');
-    expect(finals).toHaveLength(5);
+    expect(finals).toHaveLength(6);
     for (const call of finals) {
       expect(call.args).toContain(a);
     }
+    const gitChecks = finals.filter((call) => call.args[1] === 'git-check');
+    expect(gitChecks).toHaveLength(1);
+    expect(gitChecks[0]?.args).toContain(a);
   });
 });
 

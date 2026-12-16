@@ -15,6 +15,7 @@ const root = ${JSON.stringify(root)};
 const fs = require('node:fs');
 if (fs.realpathSync(process.cwd()) !== fs.realpathSync(root)) throw new Error('wrong working directory');
 fs.writeFileSync(${JSON.stringify(join(root, 'args.json'))}, JSON.stringify(process.argv.slice(2)));
+fs.writeFileSync(${JSON.stringify(join(root, 'env.json'))}, JSON.stringify(process.env));
 process.stderr.write('progress\\n');
 process.stdout.write(${JSON.stringify(stdout)});
 process.exitCode = ${exitCode};

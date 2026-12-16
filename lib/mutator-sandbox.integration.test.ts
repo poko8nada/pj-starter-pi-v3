@@ -1,0 +1,473 @@
+/**
+ * ミューテーション実行の隔離を、一時リポジトリと代役の pnpm・mutator で確かめる。
+ *
+ * 元リポジトリにはコミット、未コミット変更、node_modules を用意し、
+ * clone の HEAD・内容・環境変数・後片付け・元リポジトリの不変を確かめる。
+ */
+
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
+import { delimiter, dirname, join, sep } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { tempDir } from '../test/temp-dir.ts';
+import { git } from './git-env.mjs';
+import { runIsolatedMutator } from './mutator-sandbox.mjs';
+
+interface RepoState {
+  readonly config: string;
+  readonly head: string;
+  readonly index: string;
+  readonly status: string;
+  readonly files: Readonly<Record<string, string>>;
+}
+
+interface RepoSetup {
+  readonly origin: string;
+  readonly head: string;
+  readonly before: RepoState;
+}
+
+/** 共通処理で git を実行し、失敗したら投げる */
+function gitIn(cwd: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env): string {
+  const result = git(cwd, args, env);
+  if (result.error !== undefined || result.status !== 0) {
+    throw new Error(`git ${args.join(' ')} failed: ${result.error ?? result.stderr}`);
+  }
+  return result.stdout;
+}
+
+/** 作業ツリーのファイルを相対パスの写像で返す */
+function filesOf(dir: string, prefix = ''): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '.git') {
+      continue;
+    }
+    const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+    const abs = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      Object.assign(files, filesOf(abs, rel));
+    } else if (entry.isFile()) {
+      files[rel] = readFileSync(abs, 'utf8');
+    }
+  }
+  return files;
+}
+
+/** 元リポジトリの設定・HEAD・index・状態・作業内容を記録する */
+function repoState(dir: string): RepoState {
+  return {
+    config: readFileSync(join(dir, '.git', 'config'), 'utf8'),
+    head: gitIn(dir, ['rev-parse', '--verify', 'HEAD']),
+    index: gitIn(dir, ['ls-files', '--stage']),
+    status: gitIn(dir, ['status', '--porcelain', '-z', '--untracked-files=all']),
+    files: filesOf(dir),
+  };
+}
+
+/** コミット・未コミット変更・node_modules を持つ一時リポジトリを作る */
+function setupRepo(): RepoSetup {
+  const origin = tempDir();
+  gitIn(origin, ['init', '-q']);
+  gitIn(origin, ['config', 'user.email', 'test@example.com']);
+  gitIn(origin, ['config', 'user.name', 'test']);
+  writeFileSync(join(origin, 'tracked.txt'), 'committed\n');
+  gitIn(origin, ['add', 'tracked.txt']);
+  gitIn(origin, ['commit', '-q', '-m', 'base']);
+  writeFileSync(join(origin, 'tracked.txt'), 'uncommitted\n');
+  writeFileSync(join(origin, 'untracked.txt'), 'untracked\n');
+  mkdirSync(join(origin, 'node_modules'));
+  writeFileSync(join(origin, 'node_modules', 'origin-marker'), 'origin\n');
+  return {
+    origin,
+    head: gitIn(origin, ['rev-parse', '--verify', 'HEAD']).trim(),
+    before: repoState(origin),
+  };
+}
+
+/** 実行可能なファイルを書く */
+function writeExecutable(dir: string, name: string, content: string): void {
+  const target = join(dir, name);
+  writeFileSync(target, content);
+  chmodSync(target, 0o755);
+}
+
+/** 代役 mutator のスクリプトを返す */
+function mutatorScript(): string {
+  return [
+    '#!/usr/bin/env node',
+    "const fs = require('node:fs');",
+    "const path = require('node:path');",
+    "const { spawnSync } = require('node:child_process');",
+    'const trace = process.env.SANDBOX_TRACE;',
+    'const record = {',
+    "  kind: 'mutator',",
+    '  cwd: process.cwd(),',
+    '  args: process.argv.slice(2),',
+    '  env: process.env,',
+    "  headBefore: spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim(),",
+    '};',
+    "fs.appendFileSync(trace, JSON.stringify(record) + '\\n');",
+    "process.stdout.write('MUTATOR_OUT\\n');",
+    "process.stderr.write('mutator-progress\\n');",
+    "if (process.env.MUTATOR_HANG === '1') {",
+    '  setInterval(() => {}, 1000);',
+    '} else {',
+    "  fs.writeFileSync('tracked.txt', 'mutated\\n');",
+    "  fs.writeFileSync('mutated.txt', 'mutated\\n');",
+    "  spawnSync('git', ['config', 'user.email', 'mutated@example.com']);",
+    "  spawnSync('git', ['config', 'user.name', 'mutated']);",
+    "  spawnSync('git', ['add', '-A']);",
+    "  spawnSync('git', ['commit', '-q', '-m', 'mutated']);",
+    "  record.headAfter = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();",
+    "  fs.appendFileSync(trace, JSON.stringify(record) + '\\n');",
+    "  process.exitCode = Number(process.env.MUTATOR_EXIT_CODE || '0');",
+    '}',
+  ].join('\n');
+}
+
+/** 代役 pnpm のスクリプトを返す。install の代わりに clone へ代役 mutator を置く */
+function pnpmScript(): string {
+  return [
+    '#!/usr/bin/env node',
+    "const fs = require('node:fs');",
+    "const path = require('node:path');",
+    "const { spawnSync } = require('node:child_process');",
+    'const trace = process.env.SANDBOX_TRACE;',
+    'const record = {',
+    "  kind: 'pnpm',",
+    '  cwd: process.cwd(),',
+    '  args: process.argv.slice(2),',
+    '  env: process.env,',
+    "  head: spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim(),",
+    "  gitDirIsDirectory: fs.lstatSync(path.join(process.cwd(), '.git')).isDirectory(),",
+    "  nodeModulesExisted: fs.existsSync(path.join(process.cwd(), 'node_modules')),",
+    "  tracked: fs.readFileSync(path.join(process.cwd(), 'tracked.txt'), 'utf8'),",
+    "  untrackedExisted: fs.existsSync(path.join(process.cwd(), 'untracked.txt')),",
+    '};',
+    "fs.appendFileSync(trace, JSON.stringify(record) + '\\n');",
+    "process.stdout.write('install-progress\\n');",
+    "if (process.env.FAKE_PNPM_FAIL === '1') {",
+    '  process.exitCode = 1;',
+    '} else {',
+    "  const dir = path.join(process.cwd(), 'node_modules', '.bin');",
+    '  fs.mkdirSync(dir, { recursive: true });',
+    "  const bin = path.join(dir, 'mutator');",
+    `  fs.writeFileSync(bin, ${JSON.stringify(mutatorScript())});`,
+    '  fs.chmodSync(bin, 0o755);',
+    '}',
+  ].join('\n');
+}
+
+/** 元リポジトリを指す変数と通常の変数を持つ環境を作る */
+function hookEnv(repo: RepoSetup, trace: string, binDir: string): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    PATH: `${binDir}${delimiter}${join(repo.origin, 'node_modules', '.bin')}${delimiter}${process.env.PATH ?? ''}`,
+    SANDBOX_TRACE: trace,
+    GIT_DIR: join(repo.origin, '.git'),
+    GIT_INDEX_FILE: join(repo.origin, '.git', 'index'),
+    GIT_WORK_TREE: repo.origin,
+    INIT_CWD: repo.origin,
+    OLDPWD: repo.origin,
+    NODE_PATH: join(repo.origin, 'node_modules'),
+    npm_package_json: join(repo.origin, 'package.json'),
+    KEEP_ME: 'keep',
+  };
+}
+
+/** 指定した bin を先頭にし、元の PATH から pnpm を含むディレクトリを除く */
+function pathWithoutPnpm(binDir: string): string {
+  const segments = (process.env.PATH ?? '')
+    .split(delimiter)
+    .filter(
+      (part) =>
+        part !== '' && !existsSync(join(part, 'pnpm')) && !existsSync(join(part, 'pnpm.cmd')),
+    );
+  return [binDir, ...segments].join(delimiter);
+}
+
+/** 実行結果のファイルを用意して隔離実行を呼ぶ */
+async function runSandbox(
+  origin: string,
+  options: {
+    readonly args?: readonly string[];
+    readonly env?: NodeJS.ProcessEnv;
+    readonly signal?: AbortSignal;
+  } = {},
+): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
+  const outFile = join(tempDir(), 'stdout.txt');
+  const errFile = join(tempDir(), 'stderr.txt');
+  const outFd = openSync(outFile, 'w');
+  const errFd = openSync(errFile, 'w');
+  try {
+    const code = await runIsolatedMutator({
+      root: origin,
+      args: options.args ?? [],
+      env: options.env ?? process.env,
+      stdout: outFd,
+      stderr: errFd,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
+    return { code, stdout: readFileSync(outFile, 'utf8'), stderr: readFileSync(errFile, 'utf8') };
+  } finally {
+    closeSync(outFd);
+    closeSync(errFd);
+  }
+}
+
+/** JSON の値がオブジェクトか返す */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** trace の 1 行を読み、オブジェクトであることを確かめる */
+function readRecords(path: string): readonly Record<string, unknown>[] {
+  if (!existsSync(path)) {
+    return [];
+  }
+  return readFileSync(path, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line): Record<string, unknown> => {
+      const value: unknown = JSON.parse(line);
+      if (!isRecord(value)) {
+        throw new Error('trace line must be an object');
+      }
+      return value;
+    });
+}
+
+/** trace のレコードから文字列の項目を読む */
+function stringField(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  if (typeof value !== 'string') {
+    throw new Error(`${key} must be a string`);
+  }
+  return value;
+}
+
+/** trace のレコードからオブジェクトの項目を読む */
+function recordField(record: Record<string, unknown>, key: string): Record<string, unknown> {
+  const value = record[key];
+  if (!isRecord(value)) {
+    throw new Error(`${key} must be an object`);
+  }
+  return value;
+}
+
+/** PATH 上の git の実体パスを返す */
+function realGitPath(): string {
+  for (const part of (process.env.PATH ?? '').split(delimiter)) {
+    if (part === '') {
+      continue;
+    }
+    const candidate = join(part, process.platform === 'win32' ? 'git.exe' : 'git');
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error('git not found in PATH');
+}
+
+/** clone だけ失敗する偽の git を置く */
+function writeFakeGitForCloneFailure(binDir: string): void {
+  writeExecutable(
+    binDir,
+    'git',
+    [
+      '#!/bin/sh',
+      'if [ "$1" = "clone" ]; then',
+      '  printf "%s\\n" "$5" > "$CLONE_TRACE"',
+      '  echo "simulated clone failure" >&2',
+      '  exit 1',
+      'fi',
+      `exec "${realGitPath()}" "$@"`,
+    ].join('\n'),
+  );
+}
+
+describe('mutator-sandbox', () => {
+  it('(happy) 隔離したミューテーション実行 → 対象 HEAD の独立 clone で install と mutator を実行し、未コミット変更と node_modules を写さない', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = hookEnv(repo, trace, binDir);
+
+    const result = await runSandbox(repo.origin, { args: ['--since', 'HEAD'], env });
+
+    expect(result.code).toBe(0);
+    const records = readRecords(trace);
+    const pnpmRecord = records.find((record) => record['kind'] === 'pnpm');
+    if (pnpmRecord === undefined) {
+      throw new Error('pnpm was not called');
+    }
+    const cloneDir = stringField(pnpmRecord, 'cwd');
+    expect(cloneDir).not.toBe(repo.origin);
+    expect(cloneDir.startsWith(`${repo.origin}${sep}`)).toBe(false);
+    expect(pnpmRecord).toMatchObject({
+      args: ['install', '--frozen-lockfile'],
+      head: repo.head,
+      gitDirIsDirectory: true,
+      nodeModulesExisted: false,
+      tracked: 'committed\n',
+      untrackedExisted: false,
+    });
+    const mutatorRecord = records.find((record) => record['kind'] === 'mutator');
+    if (mutatorRecord === undefined) {
+      throw new Error('mutator was not called');
+    }
+    expect(mutatorRecord).toMatchObject({ cwd: cloneDir, args: ['--since', repo.head] });
+    const seen = recordField(pnpmRecord, 'env');
+    expect(seen['KEEP_ME']).toBe('keep');
+    expect(seen['PWD']).toBe(cloneDir);
+    expect(seen).not.toHaveProperty('GIT_DIR');
+    expect(seen).not.toHaveProperty('GIT_INDEX_FILE');
+    expect(seen).not.toHaveProperty('GIT_WORK_TREE');
+    expect(seen).not.toHaveProperty('INIT_CWD');
+    expect(seen).not.toHaveProperty('OLDPWD');
+    expect(seen).not.toHaveProperty('NODE_PATH');
+    expect(seen).not.toHaveProperty('npm_package_json');
+    expect(String(seen['PATH'])).not.toContain(repo.origin);
+    expect(recordField(mutatorRecord, 'env')).toMatchObject({
+      KEEP_ME: 'keep',
+      PWD: cloneDir,
+    });
+    expect(repoState(repo.origin)).toEqual(repo.before);
+    expect(existsSync(cloneDir)).toBe(false);
+    expect(result.stdout).toBe('MUTATOR_OUT\n');
+    expect(result.stderr).toContain('install-progress');
+    expect(result.stderr).toContain('mutator-progress');
+  });
+
+  it('(happy) 変異で cwd を失う場合 → 変更は clone 内だけに閉じ、元リポジトリは変わらず終了コードと出力を返す', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = { ...hookEnv(repo, trace, binDir), MUTATOR_EXIT_CODE: '7' };
+
+    const result = await runSandbox(repo.origin, { env });
+
+    expect(result.code).toBe(7);
+    const records = readRecords(trace);
+    const mutatorRecord = records.find((record) => record['kind'] === 'mutator');
+    if (mutatorRecord === undefined) {
+      throw new Error('mutator was not called');
+    }
+    const cloneDir = stringField(mutatorRecord, 'cwd');
+    expect(mutatorRecord['headBefore']).toBe(repo.head);
+    expect(mutatorRecord['headAfter']).not.toBe(repo.head);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+    expect(existsSync(cloneDir)).toBe(false);
+    expect(result.stdout).toBe('MUTATOR_OUT\n');
+    expect(result.stderr).toContain('mutator-progress');
+  });
+
+  it('(error) HEAD を解決できない → 隔離を中止する', async () => {
+    const notRepo = tempDir();
+
+    await expect(runSandbox(notRepo)).rejects.toThrow('resolve HEAD failed');
+  });
+
+  it('(error) clone を作成できない → 隔離を中止し一時ディレクトリを削除する', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeFakeGitForCloneFailure(binDir);
+    const cloneTrace = join(tempDir(), 'clone.txt');
+    const env = {
+      ...hookEnv(repo, join(tempDir(), 'trace.jsonl'), binDir),
+      CLONE_TRACE: cloneTrace,
+    };
+
+    await expect(runSandbox(repo.origin, { env })).rejects.toThrow('git clone failed');
+
+    const cloneDir = readFileSync(cloneTrace, 'utf8').trim();
+    expect(existsSync(cloneDir)).toBe(false);
+    expect(existsSync(dirname(cloneDir))).toBe(false);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+  });
+
+  it('(error) 開始前に中断する → 隔離を開始せず元リポジトリを変更しない', async () => {
+    const repo = setupRepo();
+    const trace = join(tempDir(), 'trace.jsonl');
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      runSandbox(repo.origin, {
+        env: { ...process.env, SANDBOX_TRACE: trace },
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow('mutation run aborted');
+
+    expect(readRecords(trace)).toEqual([]);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+  });
+
+  it('(error) pnpm を起動できない → 隔離を中止し元リポジトリを変更しない', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeFileSync(join(binDir, 'pnpm'), '#!/usr/bin/env node\nprocess.exit(0);\n');
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = { ...hookEnv(repo, trace, binDir), PATH: pathWithoutPnpm(binDir) };
+
+    await expect(runSandbox(repo.origin, { env })).rejects.toThrow('pnpm failed to start');
+
+    expect(readRecords(trace)).toEqual([]);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+  });
+
+  it('(error) install が失敗する → 隔離を中止し一時ディレクトリを削除する', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = { ...hookEnv(repo, trace, binDir), FAKE_PNPM_FAIL: '1' };
+
+    await expect(runSandbox(repo.origin, { env })).rejects.toThrow(
+      'pnpm install --frozen-lockfile exited with 1',
+    );
+
+    const records = readRecords(trace);
+    const pnpmRecord = records.find((record) => record['kind'] === 'pnpm');
+    if (pnpmRecord === undefined) {
+      throw new Error('pnpm was not called');
+    }
+    expect(records.some((record) => record['kind'] === 'mutator')).toBe(false);
+    expect(existsSync(stringField(pnpmRecord, 'cwd'))).toBe(false);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+  });
+
+  it('(error) 実行中に中断する → 一時ディレクトリを削除し元リポジトリを変更しない', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = { ...hookEnv(repo, trace, binDir), MUTATOR_HANG: '1' };
+    const controller = new AbortController();
+    const running = runSandbox(repo.origin, { env, signal: controller.signal });
+    await vi.waitFor(() => {
+      expect(readRecords(trace).some((record) => record['kind'] === 'mutator')).toBe(true);
+    });
+
+    controller.abort();
+
+    await expect(running).rejects.toThrow('mutation run aborted');
+    const mutatorRecord = readRecords(trace).find((record) => record['kind'] === 'mutator');
+    if (mutatorRecord === undefined) {
+      throw new Error('mutator was not called');
+    }
+    expect(existsSync(stringField(mutatorRecord, 'cwd'))).toBe(false);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+  });
+});

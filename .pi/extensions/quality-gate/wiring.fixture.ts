@@ -4,7 +4,7 @@
  * `wiringSetup()` は、一時ディレクトリ、実ファイルを作る関数、偽の `pi`、偽の `ctx` を返す。
  * 一時ディレクトリの実ファイルを使うのは、フィンガープリントが stat を見るためである。
  * `git status` がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
- * `pnpm` と `git` は起動しない。`exec` に渡された command と args を記録し、戻り値はテストが決める。
+ * `pnpm` と `git` は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
  *
  * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.ts` の `afterEach` が
  * `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
@@ -30,7 +30,7 @@ interface ScriptResult {
   readonly stderr: string;
 }
 
-/** 1 回の `exec` 呼び出しである。 */
+/** 1 回の `exec` または `git` 呼び出しである。 */
 interface ExecCall {
   readonly command: string;
   readonly args: readonly string[];
@@ -52,8 +52,8 @@ export interface WiringSetup {
   readonly file: (name: string) => string;
   /** `git status` が答えるパスを決める。 */
   readonly setStatus: (paths: readonly string[]) => void;
-  /** git を答えられなくする。 */
-  readonly breakGit: () => void;
+  /** git を答えられなくする。引数を渡すとその取得だけを失敗させる。 */
+  readonly breakGit: (part?: 'status' | 'root') => void;
   /** スクリプトごとの結果を決める。 */
   readonly setScript: (script: string, result: ScriptResult) => void;
   readonly calls: readonly ExecCall[];
@@ -76,27 +76,34 @@ export function wiringSetup(): WiringSetup {
   const sent: SentFollowUp[] = [];
   const overrides = new Map<string, ScriptResult>();
   let status = '';
-  let gitBroken = false;
+  let broken: 'all' | 'status' | 'root' | undefined;
+
+  const git: GatePort['git'] = (_cwd, args) => {
+    calls.push({ command: 'git', args });
+    if (
+      broken === 'all' ||
+      (broken === 'status' && args.includes('status')) ||
+      (broken === 'root' && args.includes('rev-parse'))
+    ) {
+      return Promise.resolve({ status: 1, stdout: '', stderr: 'not a git repository' });
+    }
+    if (args.includes('status')) {
+      return Promise.resolve({ status: 0, stdout: status, stderr: '' });
+    }
+    if (args.includes('rev-parse')) {
+      return Promise.resolve({ status: 0, stdout: `${dir}\n`, stderr: '' });
+    }
+    // check-ignore は「無視されたファイルなし」を返す。
+    return Promise.resolve({ status: 1, stdout: '', stderr: '' });
+  };
 
   const pi: GatePort = {
     exec: (command, args) => {
       calls.push({ command, args });
-      if (command !== 'git') {
-        const result = overrides.get(args[1] ?? '') ?? { code: 0, stdout: '', stderr: '' };
-        return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
-      }
-      if (gitBroken) {
-        return Promise.resolve(execResult(1, '', 'not a git repository'));
-      }
-      if (args.includes('status')) {
-        return Promise.resolve(execResult(0, status));
-      }
-      if (args.includes('rev-parse')) {
-        return Promise.resolve(execResult(0, `${dir}\n`));
-      }
-      // check-ignore は「無視されたファイルなし」を返す。
-      return Promise.resolve(execResult(1));
+      const result = overrides.get(args[1] ?? '') ?? { code: 0, stdout: '', stderr: '' };
+      return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
     },
+    git,
     sendMessage: (message) => {
       if (typeof message.content === 'string') {
         sent.push({ content: message.content, attempt: attemptOf(message.details) });
@@ -127,8 +134,8 @@ export function wiringSetup(): WiringSetup {
     setStatus: (paths) => {
       status = paths.map((path) => `?? ${path}\0`).join('');
     },
-    breakGit: () => {
-      gitBroken = true;
+    breakGit: (part) => {
+      broken = part ?? 'all';
     },
     setScript: (script, result) => {
       overrides.set(script, result);

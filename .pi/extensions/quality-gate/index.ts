@@ -7,9 +7,11 @@ import type {
   InputSource,
   SessionBoundaryDraft,
 } from '@earendil-works/pi-coding-agent';
+import { gitAsync } from '../../../lib/git-env.mjs';
 import { runChecks, runEarlyChecks, toRelative } from './gate/checks.ts';
 import type { CheckRun } from './gate/report.ts';
 import { buildEarlyMessage, buildGateMessage } from './gate/report.ts';
+import type { GitExec } from './gate/targets.ts';
 import { snapshot, turnTargets } from './gate/targets.ts';
 
 /**
@@ -28,6 +30,7 @@ const MUTATING_TOOLS = new Set(['edit', 'write']);
 export interface GatePort {
   readonly exec: ExtensionAPI['exec'];
   readonly sendMessage: ExtensionAPI['sendMessage'];
+  readonly git: GitExec;
 }
 
 /** 作業の場所と通知に使う context である。配線が使うものだけで足りる。 */
@@ -245,7 +248,7 @@ async function resolveTargets(
 ): Promise<string[]> {
   // await の前に控える。待っている間に agent_start が来ても取り違えない。
   const before = state.baseline;
-  const after = await snapshot(pi, cwd);
+  const after = await snapshot(pi.git, cwd);
   // 待っている間に次のランが始まっていたら、そちらの基準を残す（早い方を持つ方が安全である）。
   if (state.baseline === before) {
     state.baseline = after;
@@ -342,7 +345,7 @@ async function handleTurnEnd(
 
   // await の前に控える。待っている間に次のターンが始まっても取り違えない。
   const before = state.turnBaseline;
-  const after = await snapshot(pi, ctx.cwd);
+  const after = await snapshot(pi.git, ctx.cwd);
   if (state.turnBaseline === before) {
     state.turnBaseline = after;
   }
@@ -424,7 +427,7 @@ export function createQualityGateWiring(pi: GatePort): GateWiring {
     onAgentStart: async (ctx) => {
       baselineEpoch += 1;
       const epoch = baselineEpoch;
-      const current = await snapshot(pi, ctx.cwd);
+      const current = await snapshot(pi.git, ctx.cwd);
       if (epoch !== baselineEpoch) {
         return;
       }
@@ -464,7 +467,14 @@ export function createQualityGateWiring(pi: GatePort): GateWiring {
 }
 
 export default function (pi: ExtensionAPI) {
-  const wiring = createQualityGateWiring(pi);
+  const port: GatePort = {
+    exec: (command, args, options) => pi.exec(command, args, options),
+    sendMessage: (message, options) => {
+      pi.sendMessage(message, options);
+    },
+    git: (cwd, args) => gitAsync(cwd, args, process.env),
+  };
+  const wiring = createQualityGateWiring(port);
 
   pi.on('session_start', async () => {
     wiring.onSessionStart();

@@ -1,10 +1,9 @@
 /** work 専用。issue の履歴を確認してから mutator を実行する。 */
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
+import { runIsolatedMutator } from '../../../lib/mutator-sandbox.mjs';
 import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
 import { scopeOf, type GitIo, type ChangedLines } from './range/index.ts';
 import { prepareRecord } from './record/index.ts';
@@ -20,8 +19,20 @@ Progress goes to stderr. The work summary goes to stdout.
 The original agent report is saved to .mutator/agent.json.
 For manual runs and accept, use pnpm mutator --help.`;
 
+/** 隔離して mutator を起動する窓口である。 */
+export type MutatorSandbox = (options: {
+  readonly root: string;
+  readonly args: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly stdout: number | 'inherit';
+  readonly stderr: number | 'inherit';
+  readonly signal?: AbortSignal;
+}) => Promise<number>;
+
 export interface WrapperIo extends GitIo {
   readonly progressFd: number;
+  readonly env: NodeJS.ProcessEnv;
+  readonly isolate: MutatorSandbox;
 }
 
 export type WrapperOutcome =
@@ -114,12 +125,13 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
 async function execute(io: WrapperIo, file: string, args: readonly string[]): Promise<number> {
   const fd = openSync(file, 'w');
   try {
-    const child = spawn(join(io.root, 'node_modules', '.bin', 'mutator'), args, {
-      cwd: io.root,
-      stdio: ['ignore', fd, io.progressFd],
+    return await io.isolate({
+      root: io.root,
+      args,
+      env: io.env,
+      stdout: fd,
+      stderr: io.progressFd,
     });
-    await once(child, 'close');
-    return child.exitCode ?? 1;
   } finally {
     closeSync(fd);
   }
@@ -132,7 +144,9 @@ if (isMain) {
   const outcome = await run(process.argv.slice(2), {
     root,
     progressFd: process.stderr.fd,
+    env: process.env,
     git: (cwd, args) => runGit(cwd, args, process.env),
+    isolate: runIsolatedMutator,
   });
   if (outcome.kind === 'result') {
     console.log(JSON.stringify({ since: outcome.since, ...outcome.report }));

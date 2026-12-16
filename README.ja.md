@@ -41,17 +41,19 @@ English: [README.md](README.md)
 - lint: `oxlint` - 変更した JavaScript と TypeScript に対し、警告があれば失敗とする。
 - format: `oxfmt` - JavaScript、TypeScript、Markdown、JSON の書式をそろえる。
 - typecheck:
-  - `scripts/checks/typecheck.mjs` - push 時に、`tsconfig.json` を持つ各パッケージの型を確認する。
-  - `scripts/checks/typecheck-staged.mjs` - commit 時に、変更分を最寄りの `tsconfig.json` で確認する。
-- suppression-check: `scripts/checks/suppression-check.mjs` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
+  - `scripts/checks/typecheck/index.mjs` - push 時に、`tsconfig.json` を持つ各パッケージの型を確認する。
+  - `scripts/checks/typecheck-staged/index.mjs` - commit 時に、変更分を最寄りの `tsconfig.json` で確認する。
+- suppression-check: `scripts/checks/suppression-check/index.mjs` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
+- git-execution-check: `scripts/checks/git-check/index.mjs` - `lib/git-env.mjs` の外で起動された Git を報告し、`GIT_*` を落とす共通処理を案内する。
 - test:
   - `vitest.config.ts` - テストの設定で、製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回す。`--project` で1つを選べる。
+  - `lib/test-launch.mjs` - `test`・`test:run`・`test:related`・`mutator` の各スクリプトは、`GIT_*` を環境から除いてツールを起動する。
 - mutation-check:
-  - `pnpm mutator` - mutator を直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
-  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を対象にする。実装・テスト・テスト補助コードに対象の変更がなければ、検査も記録欄の追加もせず `{"skipped":true}` を返す。対象があれば結果を Check に記録する。Fixed の対応コミットを記録した後だけ `--verify` で再検査し、Verify に記録する。対応対象の変異をファイル・行・抽出理由ごとに表示し、レポート全体を `.mutator/agent.json` に保存する。
-- japanese-check: `scripts/checks/ja-check.mjs` - 禁止語の出現を数え、error と warn で報告し、`scripts/checks/ja-check.json` の `exclude` に書いたパスは検査しない。
+  - `pnpm mutator` - リポジトリの隔離した一時 clone（`git clone --no-hardlinks` と `pnpm install --frozen-lockfile` で用意）で mutator を実行し、変異したテストから作業ツリーを守る。変異を実行しないサブコマンドは直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
+  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を対象にする。mutator は同じ隔離処理で実行する。実装・テスト・テスト補助コードに対象の変更がなければ、検査も記録欄の追加もせず `{"skipped":true}` を返す。対象があれば結果を Check に記録する。Fixed の対応コミットを記録した後だけ `--verify` で再検査し、Verify に記録する。対応対象の変異をファイル・行・抽出理由ごとに表示し、レポート全体を `.mutator/agent.json` に保存する。
+- japanese-check: `scripts/checks/ja-check/index.mjs` - 禁止語の出現を数え、error と warn で報告し、`scripts/checks/ja-check/ja-check.json` の `exclude` に書いたパスは検査しない。
 - localhook: `lefthook`
-  - pre-commit: 変更分に書式と lint と型と抑制検査と関連テストと日本語検査を実行する。
+  - pre-commit: 変更分に書式と lint と型と抑制検査と Git 直接起動の検査と関連テストと日本語検査を実行する。
   - pre-push: 全体の型とテストを実行する。
 
 ### Handover
@@ -72,7 +74,7 @@ Node 24 以上と pnpm が必要で、ルートが製品、`.pi` がハーネス
 1. `pnpm install` で両方のパッケージの依存を取得する。
 2. `pnpm product:ready` を一度だけ実行し、クローンを自分のものにする。
 3. リポジトリの直下で `pi` を起動する。
-4. `pnpm mutator --since HEAD --include-test-changes` で、HEAD との差分と、変更したテストに関連する実装を検査する。
+4. `pnpm mutator --since HEAD --include-test-changes` で、HEAD との差分と、変更したテストに関連する実装を検査する。変異実行は隔離した一時 clone で行われる。
    - テストが変異を見逃したら、まず既存のテストを改善する。元の実装と振る舞いが変わらない場合に限り、`pnpm mutator accept <key> --reason "<理由>"` で等価な変異として記録する。
    - 新規プロダクトでは `pnpm install` で `@mizchi/mutator` が入る。既存プロダクトでは `harness-sync` の後に開発依存として追加し、`mutator.config.ts` を用意する。スクリプトがない場合は `pnpm mutator` の代わりに `pnpm exec mutator` を使う。
 

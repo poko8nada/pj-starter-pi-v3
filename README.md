@@ -41,17 +41,19 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 - lint: `oxlint` - Fails on warnings for changed JavaScript and TypeScript.
 - format: `oxfmt` - Formats and verifies JavaScript, TypeScript, Markdown, and JSON.
 - typecheck:
-  - `scripts/checks/typecheck.mjs` - Checks every package with a `tsconfig.json` on push.
-  - `scripts/checks/typecheck-staged.mjs` - Checks only staged files with the nearest `tsconfig.json` on commit.
-- suppression-check: `scripts/checks/suppression-check.mjs` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
+  - `scripts/checks/typecheck/index.mjs` - Checks every package with a `tsconfig.json` on push.
+  - `scripts/checks/typecheck-staged/index.mjs` - Checks only staged files with the nearest `tsconfig.json` on commit.
+- suppression-check: `scripts/checks/suppression-check/index.mjs` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
+- git-execution-check: `scripts/checks/git-check/index.mjs` - Reports Git launched outside `lib/git-env.mjs` and points to the shared runner that drops `GIT_*`.
 - test:
   - `vitest.config.ts` - Test config with three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one.
+  - `lib/test-launch.mjs` - The `test`, `test:run`, `test:related`, and `mutator` scripts start their tool with `GIT_*` removed from the environment.
 - mutation-check:
-  - `pnpm mutator` - Runs mutator directly. See `pnpm mutator --help` for commands and options.
-  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue. With no applicable source, test or test helper changes, it returns `{"skipped":true}` without running mutator or adding a section. Otherwise it records Check. Use `--verify` only after recording the Fixed commit to record Verify. It groups actionable mutants by file, line and selection reasons and saves the full report to `.mutator/agent.json`.
-- japanese-check: `scripts/checks/ja-check.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check.json`.
+  - `pnpm mutator` - Runs mutator in an isolated temporary clone of the repository, prepared with `git clone --no-hardlinks` and `pnpm install --frozen-lockfile`, so mutated tests cannot change the working tree. Non-mutation subcommands run directly. See `pnpm mutator --help` for commands and options.
+  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue. It runs mutator through the same isolation. With no applicable source, test or test helper changes, it returns `{"skipped":true}` without running mutator or adding a section. Otherwise it records Check. Use `--verify` only after recording the Fixed commit to record Verify. It groups actionable mutants by file, line and selection reasons and saves the full report to `.mutator/agent.json`.
+- japanese-check: `scripts/checks/ja-check/index.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check/ja-check.json`.
 - localhook: `lefthook`
-  - pre-commit: Runs format, lint, staged typecheck, suppression-check, related tests, and japanese-check on changed parts.
+  - pre-commit: Runs format, lint, staged typecheck, suppression-check, git-execution-check, related tests, and japanese-check on changed parts.
   - pre-push: Runs full typecheck and tests.
 
 ### Handover
@@ -72,7 +74,7 @@ Requires Node 24 or later and pnpm; the repository is a pnpm workspace where the
 1. Run `pnpm install` to fetch the dependencies of both packages.
 2. Run `pnpm product:ready` once to make the clone yours.
 3. Start `pi` from the repository root.
-4. Run `pnpm mutator --since HEAD --include-test-changes` to check the diff against HEAD and the code affected by changed tests.
+4. Run `pnpm mutator --since HEAD --include-test-changes` to check the diff against HEAD and the code affected by changed tests. The mutation run uses an isolated temporary clone.
    - If a test misses a mutant, first try to strengthen the test. Only if the mutant preserves the original behavior, record it with `pnpm mutator accept <key> --reason "<why>"`.
    - New products get `@mizchi/mutator` through `pnpm install`. In an existing product, add it as a dev dependency and provide `mutator.config.ts` after `harness-sync`. Use `pnpm exec mutator` instead of `pnpm mutator` if the script is missing.
 

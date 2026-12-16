@@ -39,7 +39,7 @@ interface FakePi {
   setAllPnpm: (result: ScriptResult) => void;
 }
 
-/** exec を記録するだけの偽である。pnpm と git は起動しない。 */
+/** exec と git の呼び出しを記録するだけの偽である。pnpm と git は起動しない。 */
 function fakePi(): FakePi {
   const calls: ExecCall[] = [];
   let checkIgnoreCode = 1;
@@ -49,21 +49,20 @@ function fakePi(): FakePi {
   const pi: ExecPort = {
     exec: (command, args) => {
       calls.push({ command, args });
-      if (command === 'git') {
-        return Promise.resolve({
-          stdout: ignoredStdout,
-          stderr: '',
-          code: checkIgnoreCode,
-          killed: false,
-          truncated: false,
-        });
-      }
       const script = args[1] ?? '';
       const result = overrides.get(script) ?? defaultPnpm;
       return Promise.resolve({
         ...result,
         killed: result.killed ?? false,
         truncated: result.truncated ?? false,
+      });
+    },
+    git: (_cwd, args) => {
+      calls.push({ command: 'git', args });
+      return Promise.resolve({
+        status: checkIgnoreCode,
+        stdout: ignoredStdout,
+        stderr: '',
       });
     },
   };

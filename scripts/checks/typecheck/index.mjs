@@ -1,5 +1,5 @@
 // すべての型チェックを回す。
-// 使い方: node scripts/checks/typecheck.mjs
+// 使い方: node scripts/checks/typecheck/index.mjs
 // 仕組み: ルートの下で tsconfig.json を持つディレクトリを探し（node_modules と .git を除く）、
 // それぞれに tsc -p --noEmit を回す。ルートは最初に回す
 import { spawnSync } from 'node:child_process';
