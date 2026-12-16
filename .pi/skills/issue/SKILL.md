@@ -210,17 +210,46 @@ Operations:
 | `(dropped)` | nothing                    |
 | `(kept)`    | the reason the line stands |
 
-## Affected and proofreading
+## Affected
 
-This part runs once, after every issue is through `Definition`.
+Start after every issue has completed `Definition`.
 
 Steps:
 
-1. Run one `assistant` call with one `research` task per issue, so `## Affected` is written in parallel.
-   - Do not start proofreading until every issue's `## Affected` is filled. Continue an incomplete researcher with `continue`.
-2. Run one `assistant` call with one `proofreader` task per issue, in parallel. Give each task the issue path, not a copy of the text, then check the file.
+1. Run one `assistant` call with one parallel `research` task per issue. Use `Look at the affected` in `references/tasks.md`.
+2. Check each report and the corresponding `## Affected` section. Use `continue` for incomplete research.
+3. Proceed only when `## Affected` is complete in every issue.
 
-Note: Use `Look at the affected` and `Proofread the issue` in `references/tasks.md`.
+## Handoff check
+
+Start after `Affected` is complete for all issues. The impact research may reveal dependencies that were unknown when the owner approved the scope and approach.
+
+Steps:
+
+1. Run one `assistant` call with a fresh, read-only `review` task per issue in parallel. Use `Handoff check` in `references/tasks.md`.
+   - Add **only the issue path** to the shared instructions. Do not supply conversation history, summaries or hints.
+   - Use one round by default.
+2. For each finding, verify the cited facts against the repository and compare the issue with the original agreement.
+   - If the evidence rules out the finding, leave the issue unchanged.
+   - If the agreement already settles the question, correct the omission or error yourself.
+3. Ask the owner only for decisions that are new or would change the agreement.
+   - Present the proposed approach and its rationale. If the scope changes, also show what to add or remove and why the affected `In` or `Out` decisions change.
+   - Apply the agreed decision to the issue.
+4. Check the effects of each correction here, without restarting earlier stages.
+   - Reconcile other `Scope` entries with the correction. Check whether it changes the behavior to test, what users can do or which dependencies are affected.
+   - Update the relevant parts of `Feature Acceptance`, `Definition` and `Affected` using their existing criteria. Handle any further decision under steps 2–3.
+5. Recheck each finding against the evidence and the final issue. Can the next worker resolve the original question without inventing a specification or approach?
+   - Start proofreading only when no such question or contradiction remains in any issue.
+
+## Proofread
+
+Start after `Handoff check` is complete for all issues.
+
+Steps:
+
+1. Run one `assistant` call with one parallel `proofreader` task per issue. Use `Proofread the issue` in `references/tasks.md`.
+   - Give each task the issue path, not a copy of the text.
+2. Check each report against the edited file. Proceed only when every issue has been proofread.
 
 ## Every issue, together
 

@@ -2,7 +2,7 @@
 
 - Give the subagent the task and the issue path.
 - Have the subagent edit the named issue file directly when its task calls for an edit.
-- Its report confirms the edit or explains what stopped it.
+- For editing tasks, the report confirms the edit or explains what stopped it.
 
 ## Look outside and inside (a `research` subagent)
 
@@ -84,9 +84,31 @@ Do not read another issue or a memo: the answers are there, and the facts come f
 - The agent checks the worksheet. A cell filled by `ls` or `find` alone is not accepted.
 - The researcher keeps the shape: no new heading, field, or note.
 
+## Handoff check (a `review` subagent)
+
+After every issue's `## Affected` is complete.
+
+```text
+Use only the named issue and the repository. Do not edit the issue.
+
+What would you still have to decide about the specification or approach before you could start designing the implementation?
+
+1. Read the outcomes, the changes and approaches under `In`, and the reasons for `Out`.
+2. Check what the later impact research revealed. Trace each dependency in `## Affected` to its use in the repository.
+   - If the dependency stayed unchanged, would the proposed approach still work and meet the outcomes? Compare the answer with both `In` and `Out`.
+   - A listed path alone does not imply a change. For example, check whether a configuration discovers new components automatically or requires explicit registration. If registration is required, does the issue say what to register and where?
+3. For each `In` change, locate the method and rationale in the issue. Check the method against the constraints you found in step 2.
+   - If the issue states only a result, do not supply a method of your own. Identify which decision is missing and when it matters.
+   - Check whether missing conditions or exceptions leave the required behavior unclear. Multiple ways to implement the stated approach, such as different function boundaries, are not a gap.
+4. For each finding, tell the parent what the issue says and where, what the repository shows and where, and what is missing or inconsistent. State the decision a worker would have to make as a result.
+   - If there are no gaps or contradictions, report no findings.
+
+Do not reconsider agreed requirements, suggest implementation improvements or proofread the Japanese.
+```
+
 ## Proofread the issue (a `proofreader` subagent)
 
-After the researcher has written `## Affected` into the issue file.
+After the parent has resolved the handoff findings for every issue.
 
 ```text
 Proofread the Japanese of one issue file, and nothing else.
