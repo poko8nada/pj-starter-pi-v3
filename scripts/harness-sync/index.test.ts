@@ -41,7 +41,7 @@ function run(args: readonly string[], cwd?: string, env?: Record<string, string>
   return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
-function writeList(
+function writeSync(
   root: string,
   starter: string,
   copy: readonly string[] = ['.pi'],
@@ -57,7 +57,7 @@ function pair(
 ): { readonly origin: string; readonly local: string } {
   const origin = fakeRoot();
   const local = fakeRoot();
-  writeList(local, origin, copy, push);
+  writeSync(local, origin, copy, push);
   return { origin, local };
 }
 
@@ -164,7 +164,7 @@ describe('harness errors', () => {
 
   it('(error) starter の指すパスが無い → 1 行で exit 1', () => {
     const local = fakeRoot();
-    writeList(local, join(local, 'no-such-starter'));
+    writeSync(local, join(local, 'no-such-starter'));
     writeFile(local, '.pi/a.ts', 'A\n');
     const out = run(['pull'], local);
     expect(out.status).toBe(1);
@@ -185,7 +185,7 @@ describe('harness starter', () => {
   it('(happy) starter が自身を指す → same の 1 行が出る', () => {
     const local = fakeRoot();
     const origin = fakeRoot();
-    writeList(local, local);
+    writeSync(local, local);
     writeFile(local, '.pi/a.ts', 'A\n');
     writeFile(origin, '.pi/a.ts', 'B\n');
     const beforeLocal = snapTree(local);

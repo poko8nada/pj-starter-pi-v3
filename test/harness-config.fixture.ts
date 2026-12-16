@@ -10,19 +10,12 @@
  * - 書く先は渡された root の下だけ。プロセスもソケットも開かない。
  */
 import { writeFileSync } from 'node:fs';
-import { configPath, type Mode } from '../harness.config.ts';
+import { configPath, type HarnessRange, type Mode, type Sync } from '../harness.config.ts';
 
 export interface HarnessConfigOptions {
   readonly mode?: Mode;
-  readonly harness?: {
-    readonly dirs: readonly string[];
-    readonly files: readonly string[];
-  };
-  readonly sync?: {
-    readonly starter: string;
-    readonly copy: readonly string[];
-    readonly push: readonly string[];
-  };
+  readonly harness?: HarnessRange;
+  readonly sync?: Sync;
 }
 
 const DEFAULT_HARNESS = { dirs: ['.pi'], files: ['lib/git-env.mjs'] } as const;

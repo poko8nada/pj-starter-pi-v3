@@ -11,6 +11,7 @@ import {
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HARNESS_CONFIG_FILE, type Mode } from '../../../harness.config.ts';
+import { harnessConfigText, writeHarnessConfig } from '../../../test/harness-config.fixture.ts';
 import { gitEnv } from '../../../lib/git-env.mjs';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
 import { createFakeGit } from '../../../test/fake-git.fixture.ts';
@@ -198,6 +199,7 @@ describe('mutation-check: arguments and execution scope', () => {
     const io = setup(0, agentJson(), {
       status: ` M ${HARNESS_CONFIG_FILE}\0 M ${ISSUE}\0`,
     });
+    writeHarnessConfig(io.root, harnessConfigText({ mode: 'product' }));
     expect(await run(ARGS, io)).toEqual({
       kind: 'notRun',
       exitCode: 1,

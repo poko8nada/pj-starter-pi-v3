@@ -20,7 +20,7 @@ type Scope =
   | { readonly kind: 'skipped' }
   | { readonly kind: 'notRun'; readonly reason: string };
 
-/** テストとその補助コードは変異させないが、変更時の再評価には必要。 */
+/** 検査対象のテストとその補助コードは変異させないが、変更時の再評価には必要。 */
 function applicable(file: string, mode: Mode): boolean {
   if (!isChecked(file, mode)) return false;
   if (!config.include) return true;
