@@ -50,7 +50,7 @@ function setup(exitCode: number, stdout: string, state: GitState = {}): WrapperI
   writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
   const fake = mutationGit({ status: ` M ${ISSUE}\0`, ...state });
   stubMutator(root, exitCode, stdout);
-  return { root, progressFd: process.stderr.fd, git: fake.git };
+  return { root, progressFd: process.stderr.fd, env: process.env, git: fake.git };
 }
 
 describe('mutation-check for an issue', () => {
@@ -146,6 +146,24 @@ describe('mutation-check for an issue', () => {
     await run(ARGS, io);
     const args: unknown = JSON.parse(readFileSync(join(io.root, 'args.json'), 'utf8'));
     expect(args).toEqual(['--since', PARENT, '--include-test-changes', '--reporter', 'agent']);
+  });
+
+  it('(happy) フック由来の変数と通常の変数を持つ環境で検査対象のある issue → mutator の代役は通常の変数だけを受け取る', async () => {
+    const io = setup(0, agentJson());
+    const env = {
+      ...process.env,
+      GIT_DIR: '/hook/.git',
+      GIT_INDEX_FILE: '/hook/.git/index',
+      KEEP_ME: 'keep',
+    };
+
+    const result = await run(ARGS, { ...io, env });
+
+    expect(result.kind).toBe('result');
+    const seen: unknown = JSON.parse(readFileSync(join(io.root, 'env.json'), 'utf8'));
+    expect(seen).toMatchObject({ KEEP_ME: 'keep' });
+    expect(seen).not.toHaveProperty('GIT_DIR');
+    expect(seen).not.toHaveProperty('GIT_INDEX_FILE');
   });
 
   it('(error) 履歴に別の作業が混ざる → mutator を起動しない', async () => {

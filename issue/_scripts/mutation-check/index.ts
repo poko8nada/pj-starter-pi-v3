@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { git as runGit } from '../../../lib/git-env.mjs';
+import { git as runGit, gitEnv } from '../../../lib/git-env.mjs';
 import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
 import { scopeOf, type GitIo, type ChangedLines } from './range/index.ts';
 import { prepareRecord } from './record/index.ts';
@@ -22,6 +22,7 @@ For manual runs and accept, use pnpm mutator --help.`;
 
 export interface WrapperIo extends GitIo {
   readonly progressFd: number;
+  readonly env: NodeJS.ProcessEnv;
 }
 
 export type WrapperOutcome =
@@ -116,6 +117,7 @@ async function execute(io: WrapperIo, file: string, args: readonly string[]): Pr
   try {
     const child = spawn(join(io.root, 'node_modules', '.bin', 'mutator'), args, {
       cwd: io.root,
+      env: gitEnv(io.env),
       stdio: ['ignore', fd, io.progressFd],
     });
     await once(child, 'close');
@@ -132,6 +134,7 @@ if (isMain) {
   const outcome = await run(process.argv.slice(2), {
     root,
     progressFd: process.stderr.fd,
+    env: process.env,
     git: (cwd, args) => runGit(cwd, args, process.env),
   });
   if (outcome.kind === 'result') {
