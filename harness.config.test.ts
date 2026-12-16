@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import config, { isChecked } from './harness.config.ts';
+import config, { configPath, isChecked, readSync } from './harness.config.ts';
+import { fakeRoot } from './test/scripts.fixture.ts';
+import { writeHarnessConfig, writeSyncConfig } from './test/harness-config.fixture.ts';
 
 /** ハーネスに属する実装・結合テスト・補助ファイルと共通設定のテスト */
 const HARNESS_FILES = [
@@ -49,5 +51,65 @@ describe('isChecked', () => {
     for (const file of PRODUCT_FILES) {
       expect(isChecked(file, 'product')).toBe(true);
     }
+  });
+});
+
+/** 投げたエラーの文を返す（投げなければ空） */
+function errorMessage(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return '';
+}
+
+describe('readSync', () => {
+  it('(empty) copy と push を書かない → 空として返す', () => {
+    const starter = '~/Desktop/main/_pj-starter-pi-v3';
+    const root = fakeRoot();
+    writeSyncConfig(root, { starter });
+    expect(readSync(root)).toEqual({ starter, copy: [], push: [] });
+  });
+
+  it('(error) 共通設定のファイルが無い → パスを入れた誤りで投げる', () => {
+    const root = fakeRoot();
+    expect(() => readSync(root)).toThrow(configPath(root));
+  });
+
+  it('(error) 同期元の starter が無い → ファイルパス入りの1行エラーで投げる', () => {
+    const root = fakeRoot();
+    const file = configPath(root);
+    writeSyncConfig(root, { copy: [] });
+    const message = errorMessage(() => readSync(root));
+    expect(message).toContain(file);
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
+
+  it('(error) 同期設定の copy が配列でない → ファイルパス入りの1行エラーで投げる', () => {
+    const root = fakeRoot();
+    const file = configPath(root);
+    writeSyncConfig(root, { starter: '~/x', copy: 'x' });
+    const message = errorMessage(() => readSync(root));
+    expect(message).toContain(file);
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
+
+  it('(error) 共通設定を読み取れない → ファイルパス入りの1行エラーで投げる', () => {
+    const root = fakeRoot();
+    const file = configPath(root);
+    writeHarnessConfig(root, 'export default {');
+    const message = errorMessage(() => readSync(root));
+    expect(message).toContain(file);
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
+
+  it('(error) 共通設定に sync が無い → ファイルパス入りの1行エラーで投げる', () => {
+    const root = fakeRoot();
+    const file = configPath(root);
+    writeHarnessConfig(root, 'export default {};\n');
+    const message = errorMessage(() => readSync(root));
+    expect(message).toContain(file);
+    expect(message.trim().split('\n')).toHaveLength(1);
   });
 });

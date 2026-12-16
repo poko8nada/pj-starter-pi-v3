@@ -1,14 +1,14 @@
 /**
  * `harness-sync` の入口 `index.mjs` を子プロセスとして実行し、通し（copy、missing、終了コード、3 種のエラー、same、install、`--run`）を試す。
  *
- * 細かい分岐は `collect`、`list`、`path`、`diff`、`display` の単体で見る。
+ * 細かい分岐は `collect`、`path`、`diff`、`display` の単体と `harness.config.test.ts` で見る。
  */
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import config from '../../harness.config.ts';
+import config, { HARNESS_CONFIG_FILE, configPath } from '../../harness.config.ts';
 import {
   COPY,
   MISSING,
@@ -21,6 +21,7 @@ import {
   sameLine,
   writeFile,
 } from '../../test/scripts.fixture.ts';
+import { writeHarnessConfig, writeSyncConfig } from '../../test/harness-config.fixture.ts';
 import { installLine } from './harness-sync.fixture.ts';
 
 const SCRIPT = join(process.cwd(), 'scripts', 'harness-sync', 'index.mjs');
@@ -40,29 +41,13 @@ function run(args: readonly string[], cwd?: string, env?: Record<string, string>
   return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
-/** `harness.config.ts` に同期設定を書く */
-function writeSync(root: string, sync: unknown): void {
-  writeFile(
-    root,
-    'harness.config.ts',
-    [
-      'export default {',
-      "  mode: 'starter',",
-      '  harness: { dirs: [], files: [] },',
-      `  sync: ${JSON.stringify(sync, null, 2)},`,
-      '};',
-      '',
-    ].join('\n'),
-  );
-}
-
 function writeList(
   root: string,
   starter: string,
   copy: readonly string[] = ['.pi'],
   push: readonly string[] = ['.pi'],
 ): void {
-  writeSync(root, { starter, copy, push });
+  writeSyncConfig(root, { starter, copy, push });
 }
 
 /** 元と先の 2 つを作り、先に同期設定と相手のパスを置く */
@@ -170,7 +155,7 @@ describe('harness errors', () => {
   it('(error) copy が配列でない → 1 行で exit 1', () => {
     const origin = fakeRoot();
     const local = fakeRoot();
-    writeSync(local, { starter: origin, copy: 'x', push: [] });
+    writeSyncConfig(local, { starter: origin, copy: 'x', push: [] });
     const out = run(['pull'], local);
     expect(out.status).toBe(1);
     expect(out.stdout).toBe('');
@@ -228,8 +213,8 @@ describe('harness setting', () => {
       writeFile(origin, rel, `starter ${rel}\n`);
       writeFile(local, rel, `product ${rel}\n`);
     }
-    const localConfig = readFileSync(join(local, 'harness.config.ts'), 'utf8');
-    writeFile(origin, 'harness.config.ts', 'starter harness.config.ts\n');
+    const localConfig = readFileSync(configPath(local), 'utf8');
+    writeHarnessConfig(origin, 'starter harness.config.ts\n');
     const out = run(['pull', RUN_FLAG], local);
     expect(out.status).toBe(0);
     for (const pattern of copy) {
@@ -241,18 +226,18 @@ describe('harness setting', () => {
     for (const rel of kept) {
       expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
     }
-    expect(readFileSync(join(local, 'harness.config.ts'), 'utf8')).toBe(localConfig);
+    expect(readFileSync(configPath(local), 'utf8')).toBe(localConfig);
   });
 
   it('(boundary) push の指定が共通設定と通常の同期対象に一致する → 通常の対象を同期してもスターター側の共通設定は変わらない', () => {
-    const { origin, local } = pair(['.pi'], ['harness.config.ts', '.pi']);
+    const { origin, local } = pair(['.pi'], [HARNESS_CONFIG_FILE, '.pi']);
     writeFile(local, '.pi/a.ts', 'L\n');
     writeFile(origin, '.pi/a.ts', 'O\n');
-    writeFile(origin, 'harness.config.ts', 'starter config\n');
+    writeHarnessConfig(origin, 'starter config\n');
     const out = run(['push', RUN_FLAG], local);
     expect(out.status).toBe(0);
     expect(readFileSync(join(origin, '.pi', 'a.ts'), 'utf8')).toBe('L\n');
-    expect(readFileSync(join(origin, 'harness.config.ts'), 'utf8')).toBe('starter config\n');
+    expect(readFileSync(configPath(origin), 'utf8')).toBe('starter config\n');
   });
 });
 

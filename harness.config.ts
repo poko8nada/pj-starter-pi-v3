@@ -4,6 +4,7 @@
  * スターターとの同期設定を harness-sync が読む。
  */
 import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
 import * as path from 'node:path';
 
 /** 検査のモード。starter はプロダクトとハーネスの両方を検査し、product はハーネスを外す */
@@ -120,6 +121,11 @@ export function configPath(root: string): string {
   return path.join(root, HARNESS_CONFIG_FILE);
 }
 
+/** 同期で上書きしない共通設定の相対パスか */
+export function isConfigFile(rel: string): boolean {
+  return rel === HARNESS_CONFIG_FILE;
+}
+
 /** モード切替の準備結果 */
 export interface ModeSwitch {
   readonly file: string;
@@ -150,4 +156,44 @@ export function prepareModeSwitch(root: string): ModeSwitch {
 /** モード切替の結果を書き込む */
 export function writeModeSwitch(change: ModeSwitch): void {
   fs.writeFileSync(change.file, change.text);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function stringsOf(value: unknown, file: string): readonly string[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value) || !value.every((item): item is string => typeof item === 'string')) {
+    throw new Error(`the sync configuration is invalid: ${file}`);
+  }
+  return value;
+}
+
+/**
+ * ルートの共通設定の `sync` を読む。無い / 読めない / 形式が不正 → パスを入れた 1 つのエラーで投げる。
+ */
+export function readSync(root: string): Sync {
+  const file = configPath(root);
+  if (!fs.existsSync(file)) {
+    throw new Error(`no such file: ${file}`);
+  }
+  let data: unknown;
+  try {
+    const require = createRequire(import.meta.url);
+    const loaded: unknown = require(file);
+    data = isRecord(loaded) && isRecord(loaded.default) ? loaded.default.sync : undefined;
+  } catch (error) {
+    throw new Error(`the sync configuration cannot be read: ${file}`, { cause: error });
+  }
+  if (!isRecord(data)) {
+    throw new Error(`the sync configuration is invalid: ${file}`);
+  }
+  const starter = data.starter;
+  if (typeof starter !== 'string' || starter === '') {
+    throw new Error(`the sync configuration is invalid: ${file}`);
+  }
+  return { starter, copy: stringsOf(data.copy, file), push: stringsOf(data.push, file) };
 }
