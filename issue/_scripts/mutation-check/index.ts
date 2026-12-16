@@ -2,10 +2,11 @@
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import config from '../../../harness.config.ts';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import { runIsolatedMutator } from '../../../lib/mutator-sandbox.mjs';
 import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
-import { scopeOf, type GitIo, type ChangedLines } from './range/index.ts';
+import { scopeOf, type ChangedLines, type ScopeIo } from './range/index.ts';
 import { prepareRecord } from './record/index.ts';
 import { candidatesTable, extractReport, type WorkReport } from './report/index.ts';
 
@@ -32,7 +33,7 @@ export type MutatorSandbox = (options: {
   readonly signal?: AbortSignal;
 }) => Promise<number>;
 
-export interface WrapperIo extends GitIo {
+export interface WrapperIo extends ScopeIo {
   readonly progressFd: number;
   readonly env: NodeJS.ProcessEnv;
   readonly isolate: MutatorSandbox;
@@ -152,6 +153,7 @@ if (isMain) {
   const root = process.cwd();
   const outcome = await run(process.argv.slice(2), {
     root,
+    mode: config.mode,
     progressFd: process.stderr.fd,
     env: process.env,
     git: (cwd, args) => runGit(cwd, args, process.env),
