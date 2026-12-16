@@ -23,3 +23,26 @@ Answer one question over one issue, and nothing else: does this plan carry every
 
 - The agent puts the issue's path in the task.
 - A plan that is wrong here is cheaper to fix than the code it starts.
+
+## Review the mutation decisions (a `review` subagent)
+
+When the issue's `### Decisions` under `## Mutation check` are written, before any fix.
+
+```text
+Answer one question over one issue, and nothing else: does every candidate in `.mutator/candidates.md` match a decision in the issue, and are the decisions sound?
+
+1. Read the issue's `## Mutation check` (results table and `### Decisions`), `.mutator/candidates.md` (all candidates in this run), and `.mutator/agent.json` by `Key` when a decision needs it. Read the implementation and tests the decisions name.
+2. Answer these viewpoints, one finding per line, with the line or candidate ID each one points at:
+   - the coverage — does every candidate in `.mutator/candidates.md` appear in a decision's Targets? A candidate no decision carries is a finding.
+   - the grouping — does a decision group variants of the same failure across lines and files, and keep different failures apart? Splitting one failure or mixing failures is a finding.
+   - the data — does Analysis read the mutation (`original`/`replacement`, gap, simplify, coveredBy, childProcess) correctly against `.mutator/agent.json`, the implementation and the tests?
+   - the grounds — for Fixed, is the necessity shown with a concrete failing input, behavior or unnecessary code? For Equivalent and Excluded, is the reason only the absence of a counterexample? Search a counterexample and check the input constraints and comparison point; a missing or wrong ground is a finding.
+   - the over-fix — does a Fixed change more than the specification and work rules require?
+   - the proposal — does Proposal say what to change and how to verify it, or why not to change?
+3. On a second round, check only the decisions changed since the first round and the findings that changed them.
+4. Report the findings only. `なし` when a viewpoint finds nothing.
+5. Do not change the issue. Do not write code or a file, `bash` redirection included.
+```
+
+- The agent puts the issue's path in the task.
+- A decision that misreads the table or misses a candidate reaches the code as a missed bug.

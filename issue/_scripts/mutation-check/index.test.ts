@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gitEnv } from '../../../lib/git-env.mjs';
@@ -15,26 +23,27 @@ const ARGS = ['--issue', ID];
 const ISSUE = `issue/10wip/${ID}.md`;
 const VERIFY = [...ARGS, '--verify'];
 const REPORT = '.mutator/agent.json';
+const CANDIDATES = '.mutator/candidates.md';
+const PREVIOUS = '| 01a | old.ts | 1 | old | changed | `a` → `b` | notDetected | - | 0 |\n';
+const DEFAULT_GAP = {
+  key: 'k1',
+  file: 'lib/b.ts',
+  line: 4,
+  column: 1,
+  original: 'true',
+  replacement: 'false',
+  coveredByCount: 0,
+  gap: 'notDetected',
+};
 
-function agentJson(): string {
+function agentJson(gaps: readonly unknown[] = [DEFAULT_GAP]): string {
   return (
     JSON.stringify(
       {
         version: 1,
-        score: 0,
-        counts: { Survived: 1 },
-        gaps: [
-          {
-            key: 'k1',
-            file: 'lib/b.ts',
-            line: 4,
-            column: 1,
-            original: 'true',
-            replacement: 'false',
-            coveredByCount: 0,
-            gap: 'notDetected',
-          },
-        ],
+        score: gaps.length > 0 ? 0 : null,
+        counts: gaps.length > 0 ? { Survived: gaps.length } : {},
+        gaps,
         warnings: [],
         findings: [],
         scope: 'diff',
@@ -62,6 +71,16 @@ function fakeIsolate(): WrapperIo['isolate'] {
   };
 }
 
+const DECISION = `- D01: Fixed / Test — Targets: 01a — lib/b.ts:4
+  - Analysis: 入力 true で false になり、既存テストは検証しない。
+  - Proposal: 既存テストに true の入力を追加する。
+  - Result: 既存テストに true の入力を追加（commit ccccccc）`;
+
+/** Check 後の本文に、判断と修正の実績を入れる。 */
+function decide(body: string): string {
+  return body.replace(/- <D01:[^\n]+\n  - Analysis: [^\n]+\n  - Proposal: [^\n]+/, DECISION);
+}
+
 /** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
 function setup(exitCode: number, stdout: string, state: GitState = {}): WrapperIo {
   const root = fakeRoot();
@@ -77,7 +96,7 @@ function setup(exitCode: number, stdout: string, state: GitState = {}): WrapperI
   };
 }
 
-describe('mutation-check for an issue', () => {
+describe('mutation-check: arguments and execution scope', () => {
   it('(happy) --help → 検査を実行せず使い方を案内する', async () => {
     expect(await run(['--help'], setup(0, agentJson()))).toEqual({ kind: 'help', exitCode: 0 });
   });
@@ -131,7 +150,9 @@ describe('mutation-check for an issue', () => {
     async (file) => {
       const io = setup(0, agentJson(), { files: [file] });
       expect((await run(ARGS, io)).kind).toBe('result');
-      expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(`- Since: ${PARENT}`);
+      expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(
+        `| Check | ${PARENT} | 0.0% | 0 | 1 |`,
+      );
     },
   );
 
@@ -196,7 +217,9 @@ describe('mutation-check for an issue', () => {
     expect(result.kind).toBe('notRun');
     expect(existsSync(join(io.root, 'args.json'))).toBe(false);
   });
+});
 
+describe('mutation-check: reports and verification', () => {
   it('(happy) 進捗とレポートが別々に届く → 元の JSON だけが保存される', async () => {
     const raw = agentJson();
     const io = setup(0, raw);
@@ -213,12 +236,23 @@ describe('mutation-check for an issue', () => {
     expect(readFileSync(progress, 'utf8')).toBe('progress\n');
   });
 
-  it('(error) 品質基準未達 → 終了コード 2 と今回の対応対象を返す', async () => {
+  it('(empty) 前回の表に候補が残っている → 今回の表に前回の候補が残らない', async () => {
+    const io = setup(0, agentJson([]));
+    writeFile(io.root, CANDIDATES, PREVIOUS);
+    expect(await run(ARGS, io)).toMatchObject({
+      kind: 'result',
+      report: { actionableCount: 0 },
+    });
+    const table = readFileSync(join(io.root, CANDIDATES), 'utf8');
+    expect(table).not.toContain('old.ts');
+    expect(table.split('\n').filter((line) => line.startsWith('|'))).toHaveLength(2);
+  });
+
+  it('(error) 品質基準未達で今回の候補を含むレポートが返る → 今回の対応対象が一時表に反映される', async () => {
     const io = setup(2, agentJson());
     const result = await run(ARGS, io);
     const body = readFileSync(join(io.root, ISSUE), 'utf8');
-    expect(body).toContain(`- Since: ${PARENT}`);
-    expect(body.split('### Actions')[0]).toContain('| 0.0% | 1 | 0 |');
+    expect(body).toContain(`| Check | ${PARENT} | 0.0% | 1 | 0 |`);
     expect(result).toMatchObject({
       kind: 'result',
       exitCode: 2,
@@ -228,19 +262,23 @@ describe('mutation-check for an issue', () => {
         actionable: [{ reasons: ['changed'], variants: [{ key: 'k1' }] }],
       },
     });
+    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).toContain(
+      '| 01a | lib/b.ts | 4 | k1 | changed | `true` → `false` | notDetected | - | 0 |',
+    );
   });
 
-  it('(happy) Fixed のコミット後に再検査 → 初回の結果と対応を残し Verify だけに追記する', async () => {
+  it('(happy) 初回結果と判断を記録し、Fixed の修正をコミットした → 初回結果と判断を保持して Verify にだけ結果を追記する', async () => {
     const check = setup(0, agentJson());
     await run(ARGS, check);
-    const body = readFileSync(join(check.root, ISSUE), 'utf8')
-      .replace('- Commit: -', '- Commit: ccccccc')
-      .replace(/- <Fixed[^\n]+/, '- Fixed: k1 入力を改善');
+    const body = decide(readFileSync(join(check.root, ISSUE), 'utf8'));
     const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
     writeFile(io.root, ISSUE, body);
     expect(await run(VERIFY, io)).toMatchObject({ kind: 'result', since: PARENT });
     const result = readFileSync(join(io.root, ISSUE), 'utf8');
-    expect(result).toBe(body.replace('\n\n## Pre-review', '\n| 0.0% | 1 | 0 |\n\n## Pre-review'));
+    const checkRow = `| Check | ${PARENT} | 0.0% | 1 | 0 |`;
+    const verifyRow = `| Verify | ${PARENT} | 0.0% | 1 | 0 |`;
+    expect(result).toBe(body.replace(checkRow, `${checkRow}\n${verifyRow}`));
+    expect(result).toContain(DECISION);
     expect((await run(VERIFY, io)).kind).not.toBe('result');
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(result);
   });
@@ -263,9 +301,7 @@ describe('mutation-check for an issue', () => {
       stderr: check.progressFd,
     });
 
-    const body = readFileSync(join(check.root, ISSUE), 'utf8')
-      .replace('- Commit: -', '- Commit: ccccccc')
-      .replace(/- <Fixed[^\n]+/, '- Fixed: k1 入力を改善');
+    const body = decide(readFileSync(join(check.root, ISSUE), 'utf8'));
     const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
     writeFile(io.root, ISSUE, body);
     const verifyCalls: Parameters<WrapperIo['isolate']>[0][] = [];
@@ -289,9 +325,7 @@ describe('mutation-check for an issue', () => {
     const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
     const check = setup(0, agentJson());
     await run(ARGS, check);
-    const body = readFileSync(join(check.root, ISSUE), 'utf8')
-      .replace(PARENT, '2222222')
-      .replace('- Commit: -', '- Commit: ccccccc\n- Fixed: k1 入力を改善');
+    const body = decide(readFileSync(join(check.root, ISSUE), 'utf8')).replace(PARENT, '2222222');
     writeFile(io.root, ISSUE, body);
     expect(await run(VERIFY, io)).toMatchObject({
       kind: 'notRun',
@@ -333,11 +367,36 @@ describe('mutation-check for an issue', () => {
     });
   });
 
-  it('(error) 前回の保存結果があり今回のレポートが壊れている → 古い結果で成功にしない', async () => {
+  it('(error) 前回の候補が残っている → 前回の候補を今回の結果として提示しない', async () => {
     const io = setup(0, '{"version":1}');
     writeFile(io.root, REPORT, agentJson());
+    writeFile(io.root, CANDIDATES, PREVIOUS);
     expect(await run(ARGS, io)).toMatchObject({ kind: 'error', exitCode: 1 });
     expect(existsSync(join(io.root, REPORT))).toBe(false);
+    expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
+  });
+
+  it('(error) 記録の検証で止まる → 前回のレポートと候補表を消さない', async () => {
+    const io = setup(0, agentJson());
+    writeFile(io.root, REPORT, 'previous report');
+    writeFile(io.root, CANDIDATES, PREVIOUS);
+    expect(await run(VERIFY, io)).toMatchObject({ kind: 'error', exitCode: 1 });
+    expect(readFileSync(join(io.root, REPORT), 'utf8')).toBe('previous report');
+    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).toBe(PREVIOUS);
+    expect(existsSync(join(io.root, 'args.json'))).toBe(false);
+  });
+
+  it('(error) 保存先に書き込めない → 後片付けで例外にせずエラー結果を返す', async () => {
+    if (typeof process.getuid === 'function' && process.getuid() === 0) return;
+    const io = setup(0, agentJson());
+    const dir = join(io.root, '.mutator');
+    mkdirSync(dir);
+    chmodSync(dir, 0o500);
+    try {
+      expect(await run(ARGS, io)).toMatchObject({ kind: 'error', exitCode: 1 });
+    } finally {
+      chmodSync(dir, 0o700);
+    }
   });
 });

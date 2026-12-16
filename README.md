@@ -50,7 +50,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
   - `lib/test-launch.mjs` - The `test`, `test:run`, `test:related`, and `mutator` scripts start their tool with `GIT_*` removed from the environment.
 - mutation-check:
   - `pnpm mutator` - Runs mutator in an isolated temporary clone of the repository, prepared with `git clone --no-hardlinks` and `pnpm install --frozen-lockfile`, so mutated tests cannot change the working tree. Non-mutation subcommands run directly. See `pnpm mutator --help` for commands and options.
-  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue. It runs mutator through the same isolation. With no applicable source, test or test helper changes, it returns `{"skipped":true}` without running mutator or adding a section. Otherwise it records Check. Use `--verify` only after recording the Fixed commit to record Verify. It groups actionable mutants by file, line and selection reasons and saves the full report to `.mutator/agent.json`.
+  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue. It runs mutator in the same isolated clone and writes actionable mutants to `.mutator/candidates.md`; see the `work` skill for decisions and `--verify`.
 - japanese-check: `scripts/checks/ja-check/index.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check/ja-check.json`.
 - localhook: `lefthook`
   - pre-commit: Runs format, lint, staged typecheck, suppression-check, git-execution-check, related tests, and japanese-check on changed parts.
@@ -75,7 +75,7 @@ Requires Node 24 or later and pnpm; the repository is a pnpm workspace where the
 2. Run `pnpm product:ready` once to make the clone yours.
 3. Start `pi` from the repository root.
 4. Run `pnpm mutator --since HEAD --include-test-changes` to check the diff against HEAD and the code affected by changed tests. The mutation run uses an isolated temporary clone.
-   - If a test misses a mutant, first try to strengthen the test. Only if the mutant preserves the original behavior, record it with `pnpm mutator accept <key> --reason "<why>"`.
+   - If a test misses a mutant, first try to strengthen the test. Only if the mutant preserves the original behavior, record the grounds in the issue.
    - New products get `@mizchi/mutator` through `pnpm install`. In an existing product, add it as a dev dependency and provide `mutator.config.ts` after `harness-sync`. Use `pnpm exec mutator` instead of `pnpm mutator` if the script is missing.
 
 ## License

@@ -270,25 +270,26 @@ function confirmationViewpoints(verification: string, finding: string): readonly
   ];
 }
 
-/** 初回検査の結果を記録する表。 */
-const MUTATION_TABLE = ['| Score | Actionable | Reference |', '| ----- | ---------- | --------- |'];
+/** 判断の分類。Fixed は内訳を必須にする。 */
+const MUTATION_CLASSES =
+  'Fixed / Test | Fixed / Implementation | Fixed / Simplification | Equivalent | Excluded | Deferred';
+
+/** Check と Verify の結果を1つの表にまとめる。 */
+const MUTATION_TABLE = [
+  '| Run | Since | Score | Actionable | Reference |',
+  '| ----- | --------- | ----- | ---------- | --------- |',
+  '| Check | <ref> | <score> | <actionable> | <reference> |',
+];
 const MUTATION_CHECK = [
   '## Mutation check',
   '',
-  '- Since: <ref>',
-  '',
-  '### Check',
-  '',
   ...MUTATION_TABLE,
   '',
-  '### Actions',
+  '### Decisions',
   '',
-  '- Commit: -',
-  '- <Fixed/Accepted/Excluded/Deferred>: <対象・変異キー・対応内容または理由>',
-  '',
-  '### Verify',
-  '',
-  ...MUTATION_TABLE,
+  `- <D01: ${MUTATION_CLASSES} — Targets: <候補 ID> — <Location>>`,
+  '  - Analysis: <変異の要点と根拠>',
+  '  - Proposal: <対応案と検証方法>',
 ].join('\n');
 
 /** 検査対象がある場合だけ、通常 issue のレビュー前確認欄の直前に記録欄を用意する。 */

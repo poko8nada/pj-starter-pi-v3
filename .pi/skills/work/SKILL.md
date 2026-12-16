@@ -179,7 +179,7 @@ Notes:
 
 ## Mutation check
 
-This part runs once, after all Todos are committed.
+This part runs once, after all Todos are committed. The script records facts, the agent judges and proposes, a reviewer checks every candidate against the decisions, and the owner approves before any fix.
 
 ### 1. Check
 
@@ -190,65 +190,88 @@ Steps:
    node issue/_scripts/mutation-check/index.ts --issue <YYMMDD_VOO_NN>
    ```
 2. **If it returns `{"skipped":true}`, go straight to Pre-review confirmation.**
-3. Check `warnings` for missed tests. If `comparison` is `unavailable`, tell the owner and inspect the test diff for lost coverage.
-4. Review only `actionable`. Use the View below to compare each variant's `original` and `replacement`.
-   - Group variants by observable failure, not by line. Apply **Work rules → Test**.
-   - If needed, look up `coveredBy` by `key` in this run's `.mutator/agent.json`.
+3. For Check and Verify, exit 0 or 2 gives a usable report. On any other exit, stop and report the reason. Retry only the unfinished step after resolving it.
+4. Check `warnings` for missed tests. If `comparison` is `unavailable`, tell the owner and inspect the test diff for lost coverage.
+5. Read this run's candidates from `.mutator/candidates.md`. The script overwrites the table on every check. Use the View below and `.mutator/agent.json` (by `Key`) as needed.
+   - Group variants by the failure they cause, not by the table's file, line or reason groups. Apply **Work rules → Test**.
 
 View:
 
 | Evidence           | What to check                                                                            |
 | ------------------ | ---------------------------------------------------------------------------------------- |
 | `reasons`          | Is this a change, a detection regression since a previous snapshot or a critical region? |
-| `gap: notReached`  | Can real inputs reach the code?                                                          |
-| `gap: notInfected` | Would different inputs expose the change?                                                |
-| `gap: notDetected` | Does another condition mask the change, or does an assertion miss it?                    |
+| `gap: notReached`  | Can real inputs reach the code? What restricts the input before it?                      |
+| `gap: notInfected` | Would boundary values or other inputs separate the original from the mutant?             |
+| `gap: notDetected` | Does later code mask the difference, or does the test miss it?                           |
 | `childProcess`     | What does the child test outside the runner's view?                                      |
+| `Simplify`         | Is the code unnecessary, or does a test miss the difference? A hint, not proof.          |
 
 Notes:
 
-- The script adds the section and records `Since` and `Check` for applicable changes.
-- For Check and Verify, exit 0 or 2 gives a usable report. On any other exit, stop and report the reason. Retry only the unfinished step after resolving it.
+- The script records the Check row in the results table for applicable changes. The candidate table in `.mutator/candidates.md` is temporary: the next check overwrites it and it is never committed.
 - Zero `coveredByCount` does not prove a test is missing.
+- Do not treat a mutant as equivalent just because no counterexample was found. State the input range and the reason from constraints or the flow.
 
-### 2. Actions
+### 2. Judge and propose
 
 Steps:
 
-1. Classify each action using the View below and propose actions by file.
-2. **Get the owner's approval before acting.**
-3. Carry out the approved actions. Record one line per action in `Actions` with the target, keys and change or reason. Write `なし` for none.
-4. If only the issue changed, leave `Commit` as `-` and skip the commit. Otherwise, commit all fixes and any `mutator.accepted.json` change together once.
+1. Check each mutation against its specification, implementation and tests, including the effect on callers.
+2. Search a counterexample with explicit input constraints and a comparison point.
+   - Check normal, boundary, empty and invalid values.
+   - Follow the result to callers: return values, state changes, notifications, exceptions and saved contents.
+3. Classify each mutation and state its grounds:
+   - `Fixed / Test`: show a concrete example of an important behavior the tests miss. Improve existing inputs, setup or assertions before adding a case.
+   - `Fixed / Implementation`: show an input where the implementation contradicts the spec and the expected result. Fix the implementation.
+   - `Fixed / Simplification`: show why the code is unnecessary and the spec holds after removal. Do not remove what hurts type safety or readability.
+   - `Equivalent`: show why behavior does not differ over the input range from constraints and flow. Show why the implementation stays.
+   - `Excluded`: show the difference exists but needs no test under the work rules. Test difficulty is not a reason.
+   - `Deferred`: show what evidence is missing and consult the owner. The owner decides deferral.
+4. Group candidates that lead to the same failure, across lines or files. Keep different failures apart, and map every candidate in the table to a decision.
+5. Write the decisions under `### Decisions` in the Issue before fixing.
+   - Put the classification on the first line and list every candidate ID in `Targets`.
+   - In `Analysis`, state the location and the mutation gist, and the concrete counterexample or the reason there is no difference. Do not rely on the ID alone; the table is overwritten.
+   - In `Proposal`, state the change and how to verify it. When not fixing, state why. Do not write `Result` yet: the proposal is before approval and the result is after.
+
+```md
+### Decisions
+
+- D01: Fixed / Test — Targets: 01a, 01b — src/limit.ts:18
+  - Analysis: The spec allows 2 or more. Both mutants reject 2, while the tests use only 1 and 3.
+  - Proposal: Confirm that 2 is accepted in the existing boundary test.
+```
+
+### 3. Review before fixing
+
+Steps:
+
+1. Send the `review` subagent the task in `references/tasks.md` (Review the mutation decisions), naming the issue.
+2. Read its findings. Record findings and decision changes in the Issue: append `- Review: <finding and change or unresolved point>` under the affected decision.
+3. **Re-review only when a first-round finding changed a decision**, to the same reviewer, at most 2 rounds.
+4. Present the decisions, findings and unresolved points to the owner. Do not fix before approval.
+
+### 4. Result and Verify
+
+Steps:
+
+1. Carry out the approved actions.
+2. Record the result. For a Fixed decision append `- Result: <change> (commit <short hash>)`.
+   - Commit all fixes together once:
    ```bash
    git commit -F- <<'EOF'
    YYMMDD_VOO_NN mutation: <one liner description in English>
    EOF
    ```
-5. After the commit, write the short hash in `Actions` → `Commit`.
-
-View:
-
-| Action   | When                                         | What to do                                                |
-| -------- | -------------------------------------------- | --------------------------------------------------------- |
-| Fixed    | Tests miss an important failure              | Improve inputs, setup or assertions before adding a case. |
-| Accepted | No input can distinguish the mutant          | Run `pnpm mutator accept <key> --reason "<why>"`.         |
-| Excluded | The difference needs no test under the rules | Record why in this issue only.                            |
-| Deferred | The owner postpones the decision or fix      | Record why in this issue only.                            |
-
-### 3. Verify
-
-Steps:
-
-1. Only after Fixed, run once:
+   - Write the short hash in each Fixed decision's `Result`. If no decision is Fixed, skip the commit and Verify.
+3. Only after a Fixed Result with its commit is recorded, run Verify once:
    ```bash
    node issue/_scripts/mutation-check/index.ts --issue <YYMMDD_VOO_NN> --verify
    ```
-2. Check that the intended failures are caught and no important guarantee was lost.
-3. Report unresolved problems to the owner. Do not start another round.
+4. Check that the intended failures are caught and no important guarantee was lost. Report unresolved problems to the owner. Do not start another round.
 
 Notes:
 
-- The script records `Verify`.
+- The script keeps the Check row and the decisions and appends the Verify row.
 - A low score alone does not block review.
 - Include remaining issue edits in the pre-review commit.
 

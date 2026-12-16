@@ -1,6 +1,6 @@
 import { classifyGaps } from './classify.ts';
 import type { ChangedLines } from '../range/index.ts';
-import type { AgentGap, Reason, Variant } from './types.ts';
+import type { AgentGap, Reason, Simplify, Variant } from './types.ts';
 
 interface Warning {
   readonly kind: string;
@@ -42,6 +42,18 @@ function records(value: unknown, valid: (item: Record<string, unknown>) => boole
   return Array.isArray(value) && value.every((item: unknown) => record(item) && valid(item));
 }
 
+const SIMPLIFY_KINDS: ReadonlySet<string> = new Set([
+  'statement',
+  'block',
+  'condition',
+  'optionalChain',
+  'methodCall',
+]);
+
+function isSimplify(value: unknown): value is Simplify {
+  return typeof value === 'string' && SIMPLIFY_KINDS.has(value);
+}
+
 function validReport(value: unknown): value is AgentReport {
   return (
     record(value) &&
@@ -69,6 +81,7 @@ function validReport(value: unknown): value is AgentReport {
         typeof item.coveredByCount === 'number' &&
         Number.isInteger(item.coveredByCount) &&
         item.coveredByCount >= 0 &&
+        (item.simplify === undefined || isSimplify(item.simplify)) &&
         (item.childProcess === undefined || typeof item.childProcess === 'boolean') &&
         (item.critical === undefined || typeof item.critical === 'boolean'),
     ) &&
@@ -90,7 +103,17 @@ function validReport(value: unknown): value is AgentReport {
 function groupGaps(selected: ReturnType<typeof classifyGaps>): readonly GapGroup[] {
   const groups = new Map<string, GapGroup & { readonly variants: Variant[] }>();
   for (const { gap, reasons } of selected) {
-    const { file, line, key, column, original, replacement, coveredByCount, childProcess } = gap;
+    const {
+      file,
+      line,
+      key,
+      column,
+      original,
+      replacement,
+      coveredByCount,
+      simplify,
+      childProcess,
+    } = gap;
     const id = JSON.stringify([file, line, reasons]);
     const variant: Variant = {
       key,
@@ -99,6 +122,7 @@ function groupGaps(selected: ReturnType<typeof classifyGaps>): readonly GapGroup
       original,
       replacement,
       coveredByCount,
+      ...(simplify ? { simplify } : {}),
       ...(childProcess ? { childProcess } : {}),
     };
     const group = groups.get(id);
@@ -132,4 +156,42 @@ export function extractReport(
     childProcessTest: report.warnings.length - warnings.length,
     warnings,
   };
+}
+
+const TABLE_HEADER = [
+  '| ID | File | Line | Key | Reason | Mutation | Gap | Simplify | Cov |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+];
+
+const CODE_LIMIT = 40;
+
+/** 表のセルを崩さないよう、改行と縦棒を逃がす。長いコードは末尾を省く。 */
+function code(value: string): string {
+  const escaped = value.replaceAll('\r\n', '\n').replaceAll('\n', '\\n').replaceAll('|', '\\|');
+  const text = escaped.length > CODE_LIMIT ? `${escaped.slice(0, CODE_LIMIT)}…` : escaped;
+  return text.includes('`') ? `\`\` ${text} \`\`` : `\`${text}\``;
+}
+
+/** 候補を1変異1行の表にする。ID はグループ番号と変異の英字で、表の上書き後も判断を照合する。 */
+export function candidatesTable(report: WorkReport): string {
+  const lines = [...TABLE_HEADER];
+  let previousFile: string | null = null;
+  for (const [groupIndex, group] of report.actionable.entries()) {
+    const number = String(groupIndex + 1).padStart(2, '0');
+    for (const [variantIndex, variant] of group.variants.entries()) {
+      const first = variantIndex === 0;
+      const id = `${number}${String.fromCharCode(97 + variantIndex)}`;
+      const file = first && group.file !== previousFile ? group.file : '';
+      const line = first ? String(group.line) : '';
+      const reason = first ? group.reasons.join(', ') : '';
+      const mutation = `${code(variant.original)} → ${code(variant.replacement)}`;
+      const simplify = variant.simplify ?? '-';
+      const cov = `${variant.coveredByCount}${variant.childProcess ? ' (childProcess)' : ''}`;
+      lines.push(
+        `| ${id} | ${file} | ${line} | ${variant.key} | ${reason} | ${mutation} | ${variant.gap} | ${simplify} | ${cov} |`,
+      );
+    }
+    previousFile = group.file;
+  }
+  return lines.join('\n');
 }

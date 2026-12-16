@@ -1,5 +1,5 @@
 /** work 専用。issue の履歴を確認してから mutator を実行する。 */
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git as runGit } from '../../../lib/git-env.mjs';
@@ -7,17 +7,20 @@ import { runIsolatedMutator } from '../../../lib/mutator-sandbox.mjs';
 import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
 import { scopeOf, type GitIo, type ChangedLines } from './range/index.ts';
 import { prepareRecord } from './record/index.ts';
-import { extractReport, type WorkReport } from './report/index.ts';
+import { candidatesTable, extractReport, type WorkReport } from './report/index.ts';
 
 const USAGE = `usage: node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]
 
 Records Check for the Todo commits of a wip issue, including changed tests.
 With no applicable changes, prints {"skipped":true} without editing the issue.
-Use --verify once after recording Fixed and the Actions commit.
-Neither command replaces a recorded result.
+The actionable candidates are written to .mutator/candidates.md as one table,
+overwriting the previous table, including when there are none.
+Record decisions under ### Decisions before fixing, and each Fixed Result with its commit.
+Use --verify once after committing Fixed fixes to add the Verify row.
+Neither command replaces recorded results or decisions.
 Progress goes to stderr. The work summary goes to stdout.
 The original agent report is saved to .mutator/agent.json.
-For manual runs and accept, use pnpm mutator --help.`;
+For manual runs, use pnpm mutator --help.`;
 
 /** 隔離して mutator を起動する窓口である。 */
 export type MutatorSandbox = (options: {
@@ -78,6 +81,7 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     return { kind: 'notRun', exitCode: 1, reason: USAGE };
   }
   const file = join(io.root, '.mutator', 'agent.json');
+  const candidates = join(io.root, '.mutator', 'candidates.md');
   const name = argv[1];
   let started = false;
   try {
@@ -87,6 +91,7 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     if (scope.kind === 'notRun') return { ...scope, exitCode: 1 };
     mkdirSync(dir, { recursive: true });
     rmSync(file, { force: true });
+    rmSync(candidates, { force: true });
     started = true;
     const exitCode = await execute(io, file, [
       '--since',
@@ -109,10 +114,14 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     ) {
       throw new Error('issue moved or changed during mutation check');
     }
+    writeFileSync(candidates, `${candidatesTable(report)}\n`);
     write(place, name, scope.record.complete(scope.since, report));
     return { kind: 'result', exitCode, since: scope.since, report };
   } catch (error) {
-    if (started) rmSync(file, { force: true });
+    if (started) {
+      rmSync(file, { force: true });
+      rmSync(candidates, { force: true });
+    }
     return {
       kind: 'error',
       exitCode: 1,
