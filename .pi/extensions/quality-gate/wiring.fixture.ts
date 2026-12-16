@@ -4,7 +4,7 @@
  * `wiringSetup()` は、一時ディレクトリ、実ファイルを作る関数、偽の `pi`、偽の `ctx` を返す。
  * 一時ディレクトリの実ファイルを使うのは、フィンガープリントが stat を見るためである。
  * `git status` がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
- * `pnpm` と `git` は起動しない。`exec` に渡された command と args を記録し、戻り値はテストが決める。
+ * `pnpm` と `git` は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
  *
  * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.ts` の `afterEach` が
  * `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
@@ -30,7 +30,7 @@ interface ScriptResult {
   readonly stderr: string;
 }
 
-/** 1 回の `exec` 呼び出しである。 */
+/** 1 回の `exec` または `git` 呼び出しである。 */
 interface ExecCall {
   readonly command: string;
   readonly args: readonly string[];

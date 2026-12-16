@@ -62,7 +62,7 @@ Three consecutive failures. Beyond that the agent is told to stop and report wha
 
 ## Relation to lefthook
 
-lefthook.yaml runs format, lint, typecheck, suppression-check, git-check and test at commit time. This extension runs lint, typecheck, format, suppression and git-check earlier, while the agent still has the turn open, so the agent fixes its own mistakes instead of the user finding them at commit.
+lefthook.yaml runs format, lint, typecheck, suppression-check, git-check, ja-check and test at commit time. This extension runs lint, typecheck, format, suppression and git-check earlier, while the agent still has the turn open, so the agent fixes its own mistakes instead of the user finding them at commit.
 
 `pnpm test` is not in the list, and nothing in the code says why. It runs at commit time through `lefthook`, so a broken test is caught before the change lands, but the agent does not see the failure while it still has the turn open.
 

@@ -15,7 +15,7 @@ import {
   readdirSync,
   writeFileSync,
 } from 'node:fs';
-import { delimiter, join, sep } from 'node:path';
+import { delimiter, dirname, join, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../test/temp-dir.ts';
 import { git } from './git-env.mjs';
@@ -264,6 +264,37 @@ function recordField(record: Record<string, unknown>, key: string): Record<strin
   return value;
 }
 
+/** PATH 上の git の実体パスを返す */
+function realGitPath(): string {
+  for (const part of (process.env.PATH ?? '').split(delimiter)) {
+    if (part === '') {
+      continue;
+    }
+    const candidate = join(part, process.platform === 'win32' ? 'git.exe' : 'git');
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error('git not found in PATH');
+}
+
+/** clone だけ失敗する偽の git を置く */
+function writeFakeGitForCloneFailure(binDir: string): void {
+  writeExecutable(
+    binDir,
+    'git',
+    [
+      '#!/bin/sh',
+      'if [ "$1" = "clone" ]; then',
+      '  printf "%s\\n" "$5" > "$CLONE_TRACE"',
+      '  echo "simulated clone failure" >&2',
+      '  exit 1',
+      'fi',
+      `exec "${realGitPath()}" "$@"`,
+    ].join('\n'),
+  );
+}
+
 describe('mutator-sandbox', () => {
   it('(happy) 隔離したミューテーション実行 → 対象 HEAD の独立 clone で install と mutator を実行し、未コミット変更と node_modules を写さない', async () => {
     const repo = setupRepo();
@@ -342,71 +373,101 @@ describe('mutator-sandbox', () => {
     expect(result.stderr).toContain('mutator-progress');
   });
 
-  it('(error) 隔離失敗と後片付け → install 失敗では代替実行せず、中断時も一時ディレクトリを残さない', async () => {
+  it('(error) HEAD を解決できない → 隔離を中止する', async () => {
     const notRepo = tempDir();
-    await expect(runSandbox(notRepo)).rejects.toThrow('resolve HEAD failed');
 
-    const abortedRepo = setupRepo();
-    const abortedTrace = join(tempDir(), 'trace.jsonl');
-    const controllerBeforeStart = new AbortController();
-    controllerBeforeStart.abort();
+    await expect(runSandbox(notRepo)).rejects.toThrow('resolve HEAD failed');
+  });
+
+  it('(error) clone を作成できない → 隔離を中止し一時ディレクトリを削除する', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeFakeGitForCloneFailure(binDir);
+    const cloneTrace = join(tempDir(), 'clone.txt');
+    const env = {
+      ...hookEnv(repo, join(tempDir(), 'trace.jsonl'), binDir),
+      CLONE_TRACE: cloneTrace,
+    };
+
+    await expect(runSandbox(repo.origin, { env })).rejects.toThrow('git clone failed');
+
+    const cloneDir = readFileSync(cloneTrace, 'utf8').trim();
+    expect(existsSync(cloneDir)).toBe(false);
+    expect(existsSync(dirname(cloneDir))).toBe(false);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+  });
+
+  it('(error) 開始前に中断する → 隔離を開始せず元リポジトリを変更しない', async () => {
+    const repo = setupRepo();
+    const trace = join(tempDir(), 'trace.jsonl');
+    const controller = new AbortController();
+    controller.abort();
+
     await expect(
-      runSandbox(abortedRepo.origin, {
-        env: { ...process.env, SANDBOX_TRACE: abortedTrace },
-        signal: controllerBeforeStart.signal,
+      runSandbox(repo.origin, {
+        env: { ...process.env, SANDBOX_TRACE: trace },
+        signal: controller.signal,
       }),
     ).rejects.toThrow('mutation run aborted');
-    expect(readRecords(abortedTrace)).toEqual([]);
-    expect(repoState(abortedRepo.origin)).toEqual(abortedRepo.before);
 
-    const spawnRepo = setupRepo();
-    const spawnBin = tempDir();
-    writeFileSync(join(spawnBin, 'pnpm'), '#!/usr/bin/env node\nprocess.exit(0);\n');
-    const spawnTrace = join(tempDir(), 'trace.jsonl');
-    const spawnEnv = {
-      ...hookEnv(spawnRepo, spawnTrace, spawnBin),
-      PATH: pathWithoutPnpm(spawnBin),
-    };
-    await expect(runSandbox(spawnRepo.origin, { env: spawnEnv })).rejects.toThrow(
-      'pnpm failed to start',
-    );
-    expect(readRecords(spawnTrace)).toEqual([]);
-    expect(repoState(spawnRepo.origin)).toEqual(spawnRepo.before);
+    expect(readRecords(trace)).toEqual([]);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+  });
 
+  it('(error) pnpm を起動できない → 隔離を中止し元リポジトリを変更しない', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeFileSync(join(binDir, 'pnpm'), '#!/usr/bin/env node\nprocess.exit(0);\n');
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = { ...hookEnv(repo, trace, binDir), PATH: pathWithoutPnpm(binDir) };
+
+    await expect(runSandbox(repo.origin, { env })).rejects.toThrow('pnpm failed to start');
+
+    expect(readRecords(trace)).toEqual([]);
+    expect(repoState(repo.origin)).toEqual(repo.before);
+  });
+
+  it('(error) install が失敗する → 隔離を中止し一時ディレクトリを削除する', async () => {
     const repo = setupRepo();
     const binDir = tempDir();
     writeExecutable(binDir, 'pnpm', pnpmScript());
     const trace = join(tempDir(), 'trace.jsonl');
     const env = { ...hookEnv(repo, trace, binDir), FAKE_PNPM_FAIL: '1' };
+
     await expect(runSandbox(repo.origin, { env })).rejects.toThrow(
       'pnpm install --frozen-lockfile exited with 1',
     );
-    const failedRecords = readRecords(trace);
-    const failedPnpm = failedRecords.find((record) => record['kind'] === 'pnpm');
-    if (failedPnpm === undefined) {
+
+    const records = readRecords(trace);
+    const pnpmRecord = records.find((record) => record['kind'] === 'pnpm');
+    if (pnpmRecord === undefined) {
       throw new Error('pnpm was not called');
     }
-    expect(failedRecords.some((record) => record['kind'] === 'mutator')).toBe(false);
-    expect(existsSync(stringField(failedPnpm, 'cwd'))).toBe(false);
+    expect(records.some((record) => record['kind'] === 'mutator')).toBe(false);
+    expect(existsSync(stringField(pnpmRecord, 'cwd'))).toBe(false);
     expect(repoState(repo.origin)).toEqual(repo.before);
+  });
 
-    const repo2 = setupRepo();
-    const binDir2 = tempDir();
-    writeExecutable(binDir2, 'pnpm', pnpmScript());
-    const trace2 = join(tempDir(), 'trace.jsonl');
-    const env2 = { ...hookEnv(repo2, trace2, binDir2), MUTATOR_HANG: '1' };
+  it('(error) 実行中に中断する → 一時ディレクトリを削除し元リポジトリを変更しない', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = { ...hookEnv(repo, trace, binDir), MUTATOR_HANG: '1' };
     const controller = new AbortController();
-    const running = runSandbox(repo2.origin, { env: env2, signal: controller.signal });
+    const running = runSandbox(repo.origin, { env, signal: controller.signal });
     await vi.waitFor(() => {
-      expect(readRecords(trace2).some((record) => record['kind'] === 'mutator')).toBe(true);
+      expect(readRecords(trace).some((record) => record['kind'] === 'mutator')).toBe(true);
     });
+
     controller.abort();
+
     await expect(running).rejects.toThrow('mutation run aborted');
-    const abortedRecord = readRecords(trace2).find((record) => record['kind'] === 'mutator');
-    if (abortedRecord === undefined) {
+    const mutatorRecord = readRecords(trace).find((record) => record['kind'] === 'mutator');
+    if (mutatorRecord === undefined) {
       throw new Error('mutator was not called');
     }
-    expect(existsSync(stringField(abortedRecord, 'cwd'))).toBe(false);
-    expect(repoState(repo2.origin)).toEqual(repo2.before);
+    expect(existsSync(stringField(mutatorRecord, 'cwd'))).toBe(false);
+    expect(repoState(repo.origin)).toEqual(repo.before);
   });
 });

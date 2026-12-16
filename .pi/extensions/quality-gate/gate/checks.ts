@@ -90,7 +90,7 @@ export function toRelative(cwd: string, path: string): string {
   return rel === '' ? path : rel;
 }
 
-/** コマンドを実行する窓口である。`ExtensionAPI` の `exec` だけで足りるため、決まった形で受ける。 */
+/** コマンドを実行する窓口である。pnpm の `exec` と共通の Git 実行 `git` を、決まった形で受ける。 */
 export interface ExecPort {
   exec(command: string, args: string[], options?: { cwd?: string }): Promise<ExecResult>;
   readonly git: GitExec;

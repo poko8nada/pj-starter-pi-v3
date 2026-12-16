@@ -1,8 +1,8 @@
 /**
  * 品質ゲートの I/O を持つ単体テストを、機能の入口の位置で確かめる。
  *
- * `runChecks` は一時ディレクトリの実ファイルと偽の `exec` で、`fingerprint` は実ファイルの stat で確かめる。
- * pnpm と git は起動しない。`exec` に渡された command と args を記録し、戻り値はテストが決める。
+ * `runChecks` は一時ディレクトリの実ファイルと偽の `exec`・`git` で、`fingerprint` は実ファイルの stat で確かめる。
+ * pnpm と git は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
  * 前提は `checks.fixture.ts` の `checksSetup()` が組み立てる。
  *
  * 配線（`turn_end` と `agent_end` と `agent_settled`）は、`wiring.fixture.ts` の `wiringSetup()` が組み立てる

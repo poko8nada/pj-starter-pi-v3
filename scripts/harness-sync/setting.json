@@ -23,8 +23,7 @@
     "scripts/harness-sync/*.mjs",
     "scripts/harness-sync/*.test.ts",
     "scripts/harness-sync/*/*.mjs",
-    "scripts/harness-sync/*/*.test.ts",
-    "scripts/*.integration.test.ts"
+    "scripts/harness-sync/*/*.test.ts"
   ],
   "push": [
     "lib",
@@ -34,7 +33,6 @@
     "scripts/harness-sync/*.test.ts",
     "scripts/harness-sync/*/*.mjs",
     "scripts/harness-sync/*/*.test.ts",
-    "scripts/*.integration.test.ts",
     "test/temp-dir.ts",
     "test/settings.fixture.ts",
     "test/scripts.fixture.ts",
