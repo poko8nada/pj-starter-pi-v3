@@ -13,6 +13,7 @@ Answer one question over one issue, and nothing else: does this plan carry every
 2. Answer these viewpoints, one finding per line, with the line each one points at:
    - the scope — is every `In` item carried by a Todo? An `In` no Todo carries is a finding.
    - the scope, the other way — does a Todo build something the scope puts in `Out`? That is a finding.
+   - the design — check placement, ownership and dependencies against Structure, Responsibility and Dependencies in `rules/work.rules.md`. Are affected tests and documents accounted for, including ones the plan may have missed?
    - the files — does every path a Todo touches sit in `## Files` with a badge? A path without a badge is a finding.
    - the files, the other way — does every badged path sit in a Todo, or in the `DEFINITION.md` change the work makes before the Todos? A badge that neither uses is a finding.
    - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?

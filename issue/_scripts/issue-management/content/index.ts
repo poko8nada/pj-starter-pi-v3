@@ -41,6 +41,16 @@ const REVIEW_TYPES = [
   { key: 'A', title: 'Structure', viewpoints: [['Structure', '構造のルール違反、またはなし']] },
   {
     key: 'B',
+    title: 'Responsibility',
+    viewpoints: [['Responsibility', '責務の分離・公開操作・共通化のルール違反、またはなし']],
+  },
+  {
+    key: 'C',
+    title: 'Dependencies',
+    viewpoints: [['Dependencies', '参照経路・依存方向・依存注入のルール違反、またはなし']],
+  },
+  {
+    key: 'D',
     title: 'Coding and code comments',
     viewpoints: [
       ['Coding', 'コーディングのルール違反、またはなし'],
@@ -48,14 +58,14 @@ const REVIEW_TYPES = [
     ],
   },
   {
-    key: 'C',
+    key: 'E',
     title: 'Test and test comments',
     viewpoints: [
       ['Test', 'テストのルール違反、またはなし'],
       ['Test comments', 'テストコメントのルール違反、またはなし'],
     ],
   },
-  { key: 'D', title: 'Docs', viewpoints: [['Docs', 'ドキュメントのルール違反、またはなし']] },
+  { key: 'F', title: 'Docs', viewpoints: [['Docs', 'ドキュメントのルール違反、またはなし']] },
 ] as const;
 
 /** レビューのタイプ */
@@ -476,19 +486,22 @@ function roundBlock(type: ReviewType, round: number): string {
 /**
  * レビューのタイプを決める。
  * @param body issue の本文
- * @returns A と、`## Files` のバッジから決まる B・C・D
+ * @returns 常に行う構造レビューと、変更の種類に応じたレビュー（各種別につき1回）
  */
-export function reviewTypes(body: string): readonly ('A' | 'B' | 'C' | 'D')[] {
+export function reviewTypes(body: string): readonly ReviewType['key'][] {
   const kinds = changedKinds(body);
-  const types: ('A' | 'B' | 'C' | 'D')[] = ['A'];
+  const types: ReviewType['key'][] = ['A'];
+  if (kinds.has('code') || kinds.has('test')) {
+    types.push('B', 'C');
+  }
   if (kinds.has('code')) {
-    types.push('B');
+    types.push('D');
   }
   if (kinds.has('test')) {
-    types.push('C');
+    types.push('E');
   }
   if (kinds.has('doc')) {
-    types.push('D');
+    types.push('F');
   }
   return types;
 }
@@ -526,7 +539,7 @@ function kindOf(name: string): 'code' | 'test' | 'doc' {
   if (name.endsWith('.md') || name.endsWith('.mdx')) {
     return 'doc';
   }
-  if (/\.(test|spec)\./.test(name)) {
+  if (/\.(test|spec|fixture)\./.test(name)) {
     return 'test';
   }
   return 'code';

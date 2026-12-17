@@ -166,11 +166,13 @@ describe('入口', () => {
     expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
     expect(body).toContain(`${confirmed}\n\n## Purpose & Description`);
     expect(lines.indexOf('## Review')).toBeLessThan(lines.indexOf('## Files'));
-    expect(lines.filter((line) => /^### [A-D]\. /.test(line))).toEqual([
+    expect(lines.filter((line) => /^### [A-F]\. /.test(line))).toEqual([
       '### A. Structure',
-      '### B. Coding and code comments',
+      '### B. Responsibility',
+      '### C. Dependencies',
+      '### D. Coding and code comments',
     ]);
-    expect(lines.filter((line) => line.startsWith('#### Round '))).toHaveLength(4);
+    expect(lines.filter((line) => line.startsWith('#### Round '))).toHaveLength(8);
   });
 
   it('(happy) in_review から done へ移す → 30done に移る', () => {
@@ -293,10 +295,14 @@ describe('upgrade 専用 issue', () => {
     const review = read(root, name);
     expect(locate(root, name)).toBe(join(root, '20in_review', `${name}.md`));
     expect(review.split('\n')[2]).toBe(marker);
-    expect(review).toMatch(
-      /^## Review\n\n### A\. Structure[\s\S]+### B\. Coding and code comments/m,
-    );
-    expect(review.match(/^#### Round /gm)).toHaveLength(4);
+    expect(review).toMatch(/^## Review\n\n### A\. Structure$/m);
+    expect(review.match(/^### [A-F]\. .+$/gm)).toEqual([
+      '### A. Structure',
+      '### B. Responsibility',
+      '### C. Dependencies',
+      '### D. Coding and code comments',
+    ]);
+    expect(review.match(/^#### Round /gm)).toHaveLength(8);
     expect(review).toMatch(
       /^### Confirmation\n[\s\S]+^3\. Owner approval:[\s\S]+^## Audit\n[\s\S]+^  - Reassessment: /m,
     );

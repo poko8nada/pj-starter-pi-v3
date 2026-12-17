@@ -80,6 +80,7 @@ Answer one question over one issue, and nothing else: does this plan carry every
 2. Answer these viewpoints, one finding per line, with the line each one points at:
    - the scope — is every `In` item carried by a Todo? An `In` no Todo carries is a finding.
    - the scope, the other way — does a Todo build something the scope puts in `Out`? That is a finding.
+   - the design — check placement, ownership and dependencies against Structure, Responsibility and Dependencies in `rules/work.rules.md`. Are affected tests and documents accounted for, including ones the plan may have missed?
    - the files — does every path a Todo touches sit in `## Files` with a badge? A path without a badge is a finding.
    - the files, the other way — does every badged path sit in a Todo, or in the `DEFINITION.md` change the work makes before the Todos? A badge that neither uses is a finding.
    - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?
@@ -106,10 +107,12 @@ Read `git diff <the commit the diff starts from>` against the shared working tre
 1. Read the issue in full: `Purpose & Description`, `Scope`, `Feature Acceptance`, `Definition`, `Affected`, `Files` and `Todos`.
 2. Read `rules/work.rules.md`.
 3. Answer the viewpoints of the type the task names:
-   - `A. Structure` — how the change divides, orders, nests and places: the paths, the modules, the dirs, the names, the schema. Include the dependency paths and the workspace policy even when no source changes.
-   - `B. Coding and code comments` — the rules under `## Coding`, and what the code comments say against the code they sit beside.
-   - `C. Test and test comments` — the rules under `## Test`, and what the test descriptions say against the tests they name.
-   - `D. Docs` — the rules under `## Docs`, and what the documents say against the implementation.
+   - `A. Structure` — apply `## Structure` to paths, modules, directories, names and schema, including test placement. Include dependency paths and workspace policy even without source changes. Check for omissions: compare changed behavior with Feature Acceptance, existing tests, Definition and related docs, including unchanged files. When E or F is absent, report any uncovered important failure or stale documentation for that absent type under Structure. An unchanged file alone is not a finding.
+   - `B. Responsibility` — apply `## Responsibility`. Trace what callers must know or assemble. Check ownership, public operations and reuse even when all imports use the public entry point.
+   - `C. Dependencies` — apply `## Dependencies`. Trace imports in both directions, cycles, substitution needs and where dependencies are wired, including tests.
+   - `D. Coding and code comments` — apply `## Coding`; check the implementation and the accuracy and language of its comments separately.
+   - `E. Test and test comments` — apply `## Test`. Compare changed behavior with existing guarantees, including unchanged tests. Check descriptions and comments separately.
+   - `F. Docs` — apply `## Docs`. Compare the implementation with affected documents, including any left unchanged.
 4. Return the type, round, and findings in your reply. Use one line per finding, with its viewpoint, path, line, and reason. Report `なし` for a viewpoint with no findings.
 5. Do not assign a verdict. The parent agent records the findings and the owner's decisions.
 6. Do not edit any file, including the issue. Do not write through `bash` either: no redirect, no `tee`.

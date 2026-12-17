@@ -142,29 +142,66 @@ describe('reviewTypes', () => {
     expect(reviewTypes(withFiles(['src/a.ts']))).toEqual(['A']);
   });
 
-  it('(happy) コードにバッジ → A と B', () => {
-    expect(reviewTypes(withFiles(['src/a.ts        update']))).toEqual(['A', 'B']);
+  it('(happy) コードの更新 → 構造・責務・依存関係・実装を選ぶ', () => {
+    expect(reviewTypes(withFiles(['src/a.ts        update']))).toEqual(['A', 'B', 'C', 'D']);
   });
 
-  it('(happy) テストにバッジ → A と C', () => {
-    expect(reviewTypes(withFiles(['src/a.test.ts   add']))).toEqual(['A', 'C']);
+  it.each(['a.test.ts', 'a.spec.ts', 'a.fixture.ts'])(
+    '(happy) %s の追加だけ → 責務と依存関係を含め、実装ではなくテストを選ぶ',
+    (name) => {
+      expect(reviewTypes(withFiles([`src/${name}   add`, 'src/a.ts']))).toEqual([
+        'A',
+        'B',
+        'C',
+        'E',
+      ]);
+    },
+  );
+
+  it('(happy) 文書の削除だけ → 構造と文書を選ぶ', () => {
+    expect(reviewTypes(withFiles(['README.md       drop']))).toEqual(['A', 'F']);
   });
 
-  it('(happy) doc にバッジ → A と D', () => {
-    expect(reviewTypes(withFiles(['README.md       drop']))).toEqual(['A', 'D']);
-  });
-
-  it('(happy) コードとテストと doc → A と B と C と D', () => {
+  it('(happy) 文書・テスト・コードの混在 → 変更の記載順によらず全6種を重複なく選ぶ', () => {
     const body = withFiles([
-      'src/a.ts        update',
+      'README.mdx      drop',
       'src/a.test.ts   add',
-      'README.md       drop',
+      'src/a.ts        update',
     ]);
-    expect(reviewTypes(body)).toEqual(['A', 'B', 'C', 'D']);
+    expect(reviewTypes(body)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
   });
 });
 
 describe('addReview', () => {
+  it('(happy) 全6種のレビュー → 各2ラウンドに担当の観点を置き、最後に確認欄を置く', () => {
+    const issue = withFiles(['a.ts update', 'a.test.ts add', 'README.md drop']);
+    const blocks = addReview(issue).split('\n### ').slice(1);
+    expect(blocks.map((block) => block.split('\n')[0])).toEqual([
+      'A. Structure',
+      'B. Responsibility',
+      'C. Dependencies',
+      'D. Coding and code comments',
+      'E. Test and test comments',
+      'F. Docs',
+      'Confirmation',
+    ]);
+    const viewpoints = [
+      ['1. Structure:'],
+      ['1. Responsibility:'],
+      ['1. Dependencies:'],
+      ['1. Coding:', '2. Code comments:'],
+      ['1. Test:', '2. Test comments:'],
+      ['1. Docs:'],
+    ];
+    for (const [index, block] of blocks.slice(0, -1).entries()) {
+      const rounds = block.split('\n#### ').slice(1);
+      expect(rounds.map((round) => round.split('\n')[0])).toEqual(['Round 1', 'Round 2']);
+      for (const round of rounds) {
+        expect(round.match(/^\d+\. .+:$/gm)).toEqual(viewpoints[index]);
+      }
+    }
+  });
+
   it('(happy) A だけ → Structure の 2 ラウンドと確認の塊', () => {
     const lines = addReview(withFiles(['src/a.ts'])).split('\n');
     expect(lines.filter((line) => line.startsWith('### '))).toEqual([

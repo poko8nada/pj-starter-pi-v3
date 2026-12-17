@@ -6,55 +6,80 @@ Follow these rules when performing the work. Implementations that do not adhere 
 
 ### Features
 
-A feature is usually a dir, and its files follow the concern they serve.
+- Use the operations under `Users can do` in `DEFINITION.md` as a guide to feature size. A directory for an internal step is not a separate feature.
+- Put the feature's `index` at its root. If the feature has 10 files or fewer, including tests, keep them flat there. Otherwise, group files into directories by concern.
 
-| the thing                                     | where it lives                           |
-| --------------------------------------------- | ---------------------------------------- |
-| a file                                        | the dir of the concern the feature needs |
-| a unit test file                              | beside the file it tests                 |
-| a feature's `index`                           | the feature's root                       |
-| a feature's files are **10 or fewer** w/tests | flat at its root                         |
-| a feature that outgrows its flat set          | `dirs`, one per concern                  |
+### Placement
 
-The way in is one: the rest of the project comes in through the feature's `index` at its root.
+- Keep a feature's own work inside that feature. For an independent responsibility, follow the project's layout. If the project has not decided where it belongs, **ask the owner, or make a suggestion.**
+- Do not create a shared directory or move a part into its last consumer based on consumer count alone. Remove unused parts.
 
-### Reuse and placement
+### Test files and support
 
-- Look before adding.
-  - Check shared directories and features that handle the same concern.
-  - **Search by behavior, not just by name.**
-- Reuse or extract.
-  - Reuse a shared part as-is if its behavior and assumptions fit.
-  - Extract from a feature only if both features need the same rule or contract and should change together.
-  - Keep feature-specific behavior local. Similar code alone is not enough.
-- Place newly shared parts.
-  1. Use an appropriate shared directory, or create one if it fits the project structure.
-  2. Otherwise, use the consumers' nearest common parent directory.
-  3. Use the project root as a last resort.
-- Recheck when usage changes.
-  - Count consuming features, not references.
-  - If only one feature still uses the part, move it into that feature.
-  - If nothing uses it, remove it.
+| File                                          | Placement                                             |
+| --------------------------------------------- | ----------------------------------------------------- |
+| Unit test                                     | Beside the file it tests                              |
+| Integration test for one feature's I/O        | Feature root (`index.test.ts`, etc.)                  |
+| Integration test across features              | Nearest common parent, even if it is the project root |
+| Support for one test file                     | Beside that test file                                 |
+| Support for several test files in one feature | Feature root                                          |
+| Support for several features in one area      | `test-support/` under their nearest common parent     |
+| Support across areas                          | The project's shared test support location            |
 
-For fixture and double placement, see **Test → Fixture or double**.
+- Place fixtures, doubles and helpers by actual use, including doubles for the OS or host. Create a shared test directory only when needed.
+- Name fixtures `<name>.fixture.ts` and helpers that are not doubles `<name>.ts`.
+
+## Responsibility
+
+### What belongs to a feature
+
+- Would removing the feature leave no reason to keep the operation? Does the operation require that feature's specific rules? Either makes it internal to the feature.
+- When adding an operation on something a feature already manages, add it to that feature.
+
+### What stands on its own
+
+An implementation responsibility need not map to a user-visible Unit in `DEFINITION.md`.
+Treat it as independent, regardless of consumer count, if you can answer both questions concretely:
+
+1. What rule or purpose remains if a particular caller goes away?
+2. What operation can it provide without knowing the caller's internals?
+
+### Public operations
+
+- Check what the entry point exposes, not just the import path. Do not re-export internals that force callers to reconstruct the feature's operations.
+- The feature that owns the data handles storage paths, formats, validation, reads and updates. Callers decide what to do with the result and when.
+- When a feature manages an external tool, it builds arguments, interprets exit codes and validates and parses output. Callers supply the goal and conditions and receive validated results.
+
+### Reuse and extraction
+
+1. Before adding code or fixing duplication or hardcoding, search features and shared parts **by behavior, not just by name**.
+2. Reuse an operation if its behavior and assumptions fit. If the responsible feature lacks the operation, add it there. Sharing a constant alone does not fix duplicated knowledge of the procedure.
+3. Extract code to remove duplication only when several features need the same rule or contract and should change together. Similarity alone is not enough.
+
+## Dependencies
+
+### Imports and direction
+
+- Use another feature only through its root `index`. Within a feature, internal files may import each other directly.
+- Do not introduce dependency cycles.
+
+### Injection and composition
+
+- Inject a dependency when tests or execution environments need to substitute it. A thin adapter can serve as the injection point. Otherwise, direct imports are fine within the boundaries above.
+- Wire injected dependencies at the application or feature entry point. Callers supply the dependencies a feature needs; the feature assembles its own internals.
 
 ## Coding
 
-### Basic rules
+### Implementation and comments
 
-1. Define the types **beforehand**. Also, specify the return types for functions.
-2. When function's return value is a state or occurs at an I/O boundary:
-   - Represent them as an object (such as `Result`) to facilitate testing.
-3. **Avoid storing values that can be derived;** keep the use of hardcoded values to a minimum.
-4. Do not mix pure calculation with side effects in the same function.
-5. Prefer **dependency injection (DI)** or a thin adapter that can be faked.
-6. Follow **Structure → Reuse and placement** when adding or reusing parts.
-7. **Keep existing tests consistent with the implementation:** update or remove them as part of the same change. Follow the Test rules when adding new tests.
-8. Docs and comments should follow the implementation.
+- Avoid storing values that can be derived. Keep hardcoded values to a minimum.
+- Do not mix pure calculations and side effects in one function.
+- Write code comments in Japanese and keep them consistent with the implementation.
 
-### Type
+### Types and state
 
-How a declaration is written.
+- Define types beforehand and specify function return types.
+- Return an object (such as `Result`) when returning state or crossing an I/O boundary.
 
 | the declaration                        | what it holds                                                 |
 | -------------------------------------- | ------------------------------------------------------------- |
@@ -64,9 +89,6 @@ How a declaration is written.
 | an array                               | `readonly T[]`                                                |
 | an argument object                     | not written to                                                |
 | a constraint the compiler cannot check | one factory, and the check inside it                          |
-| a failure                              | a state or a throw, never a silent success                    |
-
-Notes:
 
 - A constraint the compiler cannot check: a brand, a template literal built from a runtime string, or a value that must be validated.
 - Assertions are a last resort. Prefer type guards, generics, or overloads first
@@ -80,99 +102,72 @@ Notes:
      - `as any`, `as unknown as T`
      - Asserting what may not hold at runtime
 
-### Error
+### Errors
 
-- At the boundary, verify that both internal and external are as expected; if they differ, throw an error.
-- Catch error at the outer layer or I/O, and convert them into logs or responses based on their kind.
+- Represent failure as a state or throw an error. Never silently report success.
+- At a boundary, check that internal and external values match expectations. Throw on a mismatch.
+- Catch errors at the outer layer or I/O boundary and convert them into logs or responses according to their kind.
 
 ## Test
 
-**Add a test only for an important failure that existing tests do not catch.**
+### Cases and guarantees
+
+Add a test only for an important failure that existing tests do not catch.
 Do not mirror the implementation or write tests just to increase coverage or mutation scores.
 
-### Basic rules
-
+- Update or remove affected tests in the same change as the implementation.
+- Write test descriptions and comments in Japanese and keep them consistent with the tests.
 - A case is `(happy|error|empty|boundary) <given> → <result>`.
 - `<given>` names a premise that can be built one way.
 - `(empty)` is for the empty input or the empty result.
 - Choose inputs that would expose a failure in the behavior under test.
-- **Improve an existing case before adding a new one.**
-  - Revisit its inputs, setup and assertions first.
+- **Improve an existing case before adding a new one.** Revisit its inputs, setup and assertions first.
 - Remove or consolidate cases that cover the same risk.
   - Different inputs or case labels alone do not justify separate cases.
   - Preserve existing guarantees when improving or consolidating cases.
 - Do not test behavior that is unlikely to occur and whose failure nobody would notice.
 
-### Unit test
+### Unit tests
 
 1. Test case
    - **One case tests one risk or one concern.** Split a case that can fail for two independent reasons.
    - Pure logic and values with behavior. Happy and common error paths.
-     - Calculation errors, missed conditional branches and flawed exception handling.
-     - Especially, values at and immediately around boundaries.
+   - Calculation errors, missed conditional branches and flawed exception handling. Especially, values at and immediately around boundaries.
    - For transformations and removals, check what must survive as well as what must change.
    - Be order-independent and safe to run in parallel.
 2. Not to test
-   - Simple primitive values, booleans, order or presence/absence.
-     - Especially, proof of what has been added, changed or removed.
-   - Determine the correctness of a state or process—or whether an error has occurred—by inspecting a returned string.
-     - **Inspecting a string is fundamentally different from checking the actual state.**
+   - Simple primitive values, booleans, order or presence/absence. Especially, proof of what has been added, changed or removed.
+   - Determine the correctness of a state or process—or whether an error has occurred—by inspecting a returned string. Inspecting a string is fundamentally different from checking the actual state.
    - Premises already guaranteed by types, the spec, a schema or a DB constraint.
 
-### Integration test
+### Integration tests
 
-1. Test case
-   - Only data transfer and sequencing (including I/O).
-   - Data type mismatches, discrepancies in field names and issues with invocation order or integration.
-   - **A case that walks several states asserts the hand-off and that what it carries survives.**
-   - **Test I/O within a single feature through its entry point, in a test file at the feature root (`index.test.ts`, etc.).**
-   - Place tests that span multiple features in their nearest common parent dir, which may be the project root.
-2. Not to test
-   - The internal logic and branches of each part. Test them in that part's unit tests.
+- Test only data transfer and sequencing, including I/O. Check types, field names, invocation order and hand-offs between parts.
+- When a case spans several states, assert that the data survives each hand-off.
+- Test a feature's I/O through its entry point. Test each part's internal logic and branches in its unit tests.
 
-### Mock and dummy data
+### Test data and doubles
 
-- A mock is made only where the outside gives the types of its input and its output.
+- Create a mock only when the external source defines both input and output types. Never guess a mock's shape.
 - Dummy data comes from a factory function, not from a literal written at each test.
 - Avoid mutating global/external state (env, `Date`, `fetch`, etc.) directly in tests.
   - If global mocking is unavoidable, use the framework's auto-restoring helpers (e.g. `vi.stubGlobal`) and keep the scope minimal.
-- No using mock whose shape is guessed is not made, and not tested.
-
-### Fixture or double
-
 - A fixture provides a shape the feature does not own: the host, the OS, or a format several units share.
-- Where it lives follows its consumers, not the owner of the shape.
-
-| the thing                                   | where it lives             |
-| ------------------------------------------- | -------------------------- |
-| a fixture one unit uses                     | beside that unit           |
-| a fixture several units of one feature use  | the feature's root         |
-| a fixture several features use              | `test/`                    |
-| a fixture that fakes an OS or host boundary | `test/`, even for one unit |
-
-- Colocated means beside the unit that uses it.
-  When several units inside one feature share it, its colocated place is that feature's root.
-- `test/` is for shared fixtures only, not one feature's own. The boundary exception above is the one case a single unit's fixture may sit there.
-- The exception covers boundaries that are not a feature's: process, git, time, fs.
-  Ask: if every feature were removed, would it still have a reason to exist? Yes → `test/`.
-- Name a fixture `<name>.fixture.ts`, wherever it sits. A helper that is not a double keeps its own name.
 - Use fixtures when sharing the same prerequisites.
   - Initial test data, mock objects, fixed states for databases or files, and setup/teardown procedures performed before and after test execution.
 - Say how a double or a fixture behaves when it is run outside its test: refuse, do not hang.
 
 ## Docs
 
-### Kinds
+### Language and coverage
 
+Keep documents consistent with the implementation.
 As a general rule, use English for docs intended for agents, and Japanese for docs intended for owner or human users.
 
 - DEFINITION: Japanese
 - ROADMAP: Japanese
 - README: must have README and README.ja
 - Harness docs (skills, rules, AGENTS): English
-- Test description: Japanese
-- Code comments: Japanese
-- Others: following the general rule
 
 ### Writing
 

@@ -79,7 +79,7 @@ A `_w/owner_` Todo means you will work with the owner interactively.
 
 Steps:
 
-1. Read the `## Structure` section of `rules/work.rules.md` again.
+1. Reread `## Structure`, `## Responsibility` and `## Dependencies` in `rules/work.rules.md`.
 2. Decide whether the paths merge, split or move, and rewrite `## Files` with the result.
    - **Make a judgment based on the structure of the results according to the Todo you created.**
 3. Put `add`, `update` or `drop` on the paths the work changes.
@@ -322,7 +322,7 @@ This part runs once, after the pre-review confirmation.
 Steps:
 
 1. Repeat until no point is left in dispute. The owner has the only right to finish them.
-2. Run `--set in_review <YYMMDD_VOO_NN>`.
+2. Reconcile `## Files` with the actual issue diff, including untracked files, deletions and any fixes. Check for missing test and documentation updates before running `--set in_review <YYMMDD_VOO_NN>`.
 3. Commit the move:
 
 ```bash

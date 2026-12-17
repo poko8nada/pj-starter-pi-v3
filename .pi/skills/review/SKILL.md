@@ -33,16 +33,11 @@ Notes: The diff is what the review looks at, not the chat.
 
 Run one round at a time. Within a round, run the applicable review types in parallel.
 
-The types come from `## Files`: A always, and B, C or D when a badged path is code, a test or a doc.
+For each review diff, reconcile the badged paths in `## Files` with the actual changes, including untracked files and deletions. Exclude the issue record and unrelated changes.
+Use the issue-management CLI's `--help` selection rules and each applicable type once. A always runs; code or tests add B and C, code adds D, tests add E, and documents add F.
+For test helpers not identifiable by file name, include E as well. Give each reviewer the list of active types so A knows which omissions to check.
 
-View:
-
-| type | what the reviewer looks at |
-| ---- | -------------------------- |
-| A    | `Structure`                |
-| B    | `Coding and code comments` |
-| C    | `Test and test comments`   |
-| D    | `Docs`                     |
+Use the generated `## Review` blocks. Match existing records by title, not a legacy letter. Keep findings and round numbers. Add missing blocks in A–F order before Confirmation, including after fixes. Start each new type at round 1.
 
 ### 1. Review
 
@@ -74,7 +69,6 @@ Steps:
 Notes:
 
 - Include new issue paths that are still untracked. Keep unchanged reference paths unbadged, and exclude unrelated changes and demo files.
-- If a fix introduces a new review type, add its standard block. Run its first round before its second.
 - Do not commit in a round. The commit comes once, after the Confirmation.
 
 ## Confirmation with the owner
@@ -113,8 +107,7 @@ This part runs once, after the last round of every type.
 git commit -F- <<'EOF'
 YYMMDD_VOO_NN review and fixed: <one liner description in English>
 
-<Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
-<Structure|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
+<Structure|Responsibility|Dependencies|Coding|Test|Docs>: <what was fixed, in Japanese, for that concern>
 ...
 Confirmation: <what the confirmation found and fixed, in Japanese>
 EOF

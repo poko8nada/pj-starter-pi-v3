@@ -47,7 +47,14 @@ A Path in Affected that is still a placeholder is an error, since Files would ca
 
 --set in_review adds Review, right after the title (and marker, when present):
 One block per type, and two rounds in each.
-The types come from the badges in Files: A always, and B, C or D when a changed path is code, a test or a doc.
+Use the add/update/drop badges in Files. Select each applicable type once:
+  A. Structure: always
+  B. Responsibility and C. Dependencies: code or tests
+  D. Coding and code comments: code
+  E. Test and test comments: tests
+  F. Docs: documents
+Documents end in .md or .mdx. Tests contain .test., .spec. or .fixture. in the file name.
+Other badged paths count as code.
 A block's first viewpoint carries two lines, so that a viewpoint can hold more than one finding.
 Review ends with Confirmation: verification and findings, plus Owner approval for upgrade issues.
 
