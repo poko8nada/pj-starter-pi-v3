@@ -19,7 +19,7 @@ Read `git diff <the commit the diff starts from>` against the shared working tre
    - `C. Dependencies` — apply `## Dependencies`. Trace imports in both directions, cycles, substitution needs and where dependencies are wired, including tests.
    - `D. Coding and code comments` — apply `## Coding`; check the implementation and the accuracy and language of its comments separately.
    - `E. Test and test comments` — apply `## Test`. Compare changed behavior with existing guarantees, including unchanged tests. Check descriptions and comments separately.
-   - `F. Docs` — apply `## Docs`. Compare the implementation with affected documents, including any left unchanged.
+   - `F. Docs` — apply `## Docs`. Compare the implementation with affected documents, including any left unchanged. Check the issue's Definition entries (including kept items) against `DEFINITION.md` and `rules/definition.rules.md`. Verify current Capabilities, not attainment of Feature Goals.
 4. Return the type, round, and findings in your reply. Use one line per finding, with its viewpoint, path, line, and reason. Report `なし` for a viewpoint with no findings.
 5. Do not assign a verdict. The parent agent records the findings and the owner's decisions.
 6. Do not edit any file, including the issue. Do not write through `bash` either: no redirect, no `tee`.

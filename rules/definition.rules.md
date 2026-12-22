@@ -1,100 +1,158 @@
 # Definition rules
 
-Read this when a line is added, moved or dropped. It holds what may be a Unit or a Sub of `DEFINITION.md`, and how the Units, the Subs, the `Who` and the `Stack` are named and written; the shape of the file and its fields are in `rules/definition.format.md`.
+Use these rules for both `Product` and `Development` in `DEFINITION.md`. See [Definition format](definition.format.md) for the skeleton and fields.
 
-## What may be a Unit
+## Design order and reference direction
 
-### One noun
+Design in this order: **Who → Feature → Capability**. Do not derive Features from a directory tree or an inventory of operations.
 
-- The `Who` calls the thing by one noun. A capability, a state or an internal mechanism has no noun of its own: it is not a Unit.
-- One noun is one Unit. More verbs on the same noun stay inside it, on its line or on a Sub's line.
-- A new noun that stands on its own is another Unit.
-- A Sub keeps the Unit's noun and adds its own word after an underscore: it is not a new Unit.
-- A Unit may span many directories. A directory is not a Unit.
+| Aspect      | Feature                      | Capability                     |
+| ----------- | ---------------------------- | ------------------------------ |
+| Nature      | Defined                      | Built and provided             |
+| Focus       | What do we aim to achieve?   | What do we offer today?        |
+| Abstraction | High: purpose and principles | Low: a concrete user benefit   |
+| Update when | Goals or Principles change   | Benefits change, appear or end |
+| References  | No Capability lists or links | Its Feature                    |
 
-### Reach and result
+```text
+Feature
+  Goal
+  Principles
+      ↑
+      │ Contributes to the Goal and follows the Principles
+      │
+Capability
+  ID
+  Who
+  Description
+```
 
-- The `Who` can reach it and do one thing with it. Another Unit's capability is not a precondition. Data or content is fine as a precondition.
-- Using it changes something the `Who` can see, and the `Who` can stop there. If the work has to continue, the rest is inside the same Unit.
+Changing Capabilities alone does not change the Feature, even when the last Capability is removed.
 
-### One loss
+| Feature | Capabilities | Goal status           |
+| ------- | ------------ | --------------------- |
+| Defined | None         | No means provided yet |
+| Defined | One or more  | Partly met or unmet   |
+| Defined | One or more  | Met                   |
 
-- Taking the Unit's line away removes exactly one thing the `Who` could do: its main function.
-- Two losses at the same level: two Units. No loss: it is not a Unit.
-- A thing that cannot exist without the Unit is a Sub, and its own line carries its one loss.
+All three states are valid. **Do not require Goal attainment for a consistent definition.** Do not invent a Capability to fill a gap or weaken the Goal to match what exists.
 
-### Internal work
+## What makes a Feature
 
-- Aligning, refactoring, syncing are not Units. When they happen, the Unit they touch moves.
+A Feature has one purpose. Its Goal and Principles must make sense before any Capability exists.
 
-The kinds below are how the Units of this product happen to appear. They are examples, not a rule: an extension, a skill, a gate, a document, a command.
+### Goal
 
-## What may be a Sub
+- Name the Who and the intended outcome. Describe the result without listing operations, tools or implementation steps.
+- Which outcome for the Who would we stop pursuing if we removed this Feature? If only one way to reach the same outcome disappears, that way is not a separate Feature.
 
-A Sub is one thing the `Who` can do with a Unit, below the Unit's main function. It is held to `Reach and result` and `One loss` as a Unit is, and to these:
+### Principles
 
-1. **No life without the Unit** — taking the Unit away takes the Sub with it. A thing that stands without the Unit is a Unit, not a Sub.
-2. **Not the route, not a check** — the route to a function (the implementation, the steps, the command, the settings, the file layout) and the checks that hold it up do not become Subs.
-3. **Any number** — a Unit has no Sub, one Sub, or more. A Unit without Subs is written with its line alone.
+- State what to prioritize or preserve when pursuing the Goal. Do not restate the Goal.
+- Use each principle to judge a proposed Capability: would you accept it, reject it or change its scope? If it cannot inform a decision, make it more specific.
+- Keep principles that hold when the implementation changes. Leave individual acceptance criteria and work plans in the issue.
 
-## How a line is written
+### Where to draw the boundary
 
-### A line is the function it carries
+| Question                            | If yes                           |
+| ----------------------------------- | -------------------------------- |
+| Same Goal, even by different means? | Apply the Capability criteria.   |
+| Different Goal for the Who?         | Consider a separate Feature.     |
+| Existing Principles insufficient?   | Check for a distinct Goal first. |
 
-- A Unit's line is its main function. A Sub's line is its own.
-- The route to that function does not go in it: the implementation, the steps, the command, the settings, the file layout.
-- The checks that hold it up do not go in it either: whatever runs to prove it.
-- So a line moves only when the function it carries changes. A change to the route or to a check leaves the line as it is.
+A different Goal justifies a separate Feature even when both concern the same object. If only the guidance is missing, refine the existing Principles. Neither a lack of a category nor a difference in implementation justifies a split. The number of Capabilities does not set the boundary.
 
-### A line is written from the `Who`'s side
+## What makes a Capability
 
-- The form is `<Who> が、xxx する`.
-- The name is the thing's name; the description is not.
-- A Sub's line takes the same form, and its `Who` may be a role other than the Unit's.
+Identify the specific benefit the Who gets today.
 
-## How the list is grouped
+- **Identify the value.** Describe the operation if using it matters in itself. If the point is a result or guarantee, describe that instead. Do not count the trigger and its effect twice for the same benefit.
+- **No explicit request is required.** A result delivered automatically or in response to another operation counts. For reference material, identify what the Who can learn, not just which file exists.
+- **One loss per row.** What would the Who lose if this disappeared? Separate independently useful benefits. Keep them at the same level, even when one requires another.
+- **Exclude implementation details.** Do not list an internal step or mechanism as a Capability unless it provides an independent benefit to the Who.
 
-- `Users can do` may stay flat, or be grouped under `####` headings. The hierarchy is at most 2: `### Users can do` and `####`. The limit counts the headings; a Sub is an indented line, not a heading.
-- A heading names what the `Who` does with the Units below it.
-- A heading is not a Unit: taking it away loses more than one thing, and a Unit carries exactly one loss.
-- A heading does not use a kind word (extension, skill, gate, document, command) as its axis.
+### Which Feature does a Capability serve?
 
-## Naming
+Reference exactly one Feature: the one whose Goal the Capability serves most directly. Ask which Feature's Principles guide changes to the Capability and which Goal would be most affected if it disappeared.
 
-### Name
+A secondary benefit is a reason to recheck the Features' Goals, Principles and boundaries, not to add another reference. If their purposes overlap, clarify the boundary before assigning the Capability. If the purposes are distinct, leave the Features unchanged.
 
-- The name is the `Who`'s word for the thing.
-- The name says what the Unit is: it is the only place that says it.
+### Who belongs on the row?
 
-### A Unit's name
+Include a role if the Capability is designed for that role to perform the operation, receive information or a result, or rely on a guarantee. A required report counts even when another role delivers it. A role that only benefits from someone else's use does not count.
 
-- A Unit's name is two or more words joined with hyphens. Two shapes:
-  - a thing and its kind: `lefthook-gate`, `issue-skill`, `agent-rules`
-  - an object and its work: `thinking-scrub`
-- A bare word is not written: `lint`, `test`, `readme`.
-- The tool's name belongs to the `Stack`: `oxlint` is written there, and the Unit is named for what the `Who` uses.
+When in doubt, remove the provision for that role alone. Would this change what the Capability promises? If so, include the role. Approval of a work step alone is not evidence that the approver receives the Capability.
 
-### A Sub's name
+### One Capability or several?
 
-- A Sub's name is the Unit's name, an underscore, and the Sub's own name: `subagent-assistant_continue`. The underscore appears once, and only in a Sub's name.
-- A Sub's own name is one word, or words joined with hyphens. One word is allowed: the Unit's name already makes the whole name two or more words.
+Judge whether each benefit is worth providing separately, not whether it can be invoked separately.
 
-### Spelling lists
+| Question                                     | If yes                      |
+| -------------------------------------------- | --------------------------- |
+| Does each serve a distinct purpose?          | Consider splitting.         |
+| Would either still matter without the other? | Consider splitting.         |
+| Are these steps toward one result?           | Keep one Capability.        |
+| Only commands, options or invocation differ? | Do not split on that basis. |
 
-- The lists below are the spelling. They are not a gate: a name that is not in them is decided in the issue, and written in `DEFINITION.md` by the work. The list gains the name later, in a later issue.
-- `Who` and `Stack` themselves are defined in `rules/definition.format.md`.
+### New Capability or existing one?
+
+Replace the way a result is produced and ask what the Who loses.
+
+| What changes?                           | Decision                           |
+| --------------------------------------- | ---------------------------------- |
+| Only the means, not the benefit         | Keep the row unchanged.            |
+| Scope or conditions of the same benefit | Update the description if needed.  |
+| A method valuable in its own right      | Assess the alternative separately. |
+
+Keep both methods only if both remain available and independently valuable.
+
+Remove the row when the Who loses the Capability. If a replacement provides an independently valuable benefit, add it only if it meets the Capability criteria and no existing row covers it.
+
+For example, changing how a document is stored does not change the ability to save it. Automatic saving can add a separate guarantee against losing unsaved work even when manual saving remains available.
+
+## Names and references
+
+- Scope Who, Feature and Capability IDs to their section (`Product` or `Development`). Resolve references in that same section.
+- Name a Feature with a verb and its object. Choose three uppercase letters that make the name recognizable. For example, use the verb's initial and two letters of the object (`Manage Issues` → `MIS`) or word initials (`Configure Agent Environment` → `CAE`). These are examples, not a fixed algorithm.
+- Keep Feature IDs unique. If a recognizable alternative cannot avoid a collision, consider renaming one of the Features.
+- Use `<Feature ID>.<verb>-<object>` for a Capability, such as `MIS.create-issue`. Use lowercase kebab-case after the dot. The name must be unique within the Feature.
+- Hide the Feature ID and description: the name should still identify the operation, information, result or guarantee. Do not substitute a file, command or tool name.
+- Keep the description short. Supply scope, conditions or a result the name does not convey rather than translating the name.
+
+### Issue references
+
+In an issue's `Definition`, join the section, headings and item identifiers with `>`. Use the Feature or Capability ID, not its display name or an implementation path. For Stack, include the table label, group and role.
+
+- `Product > Features > ABC > Goal`
+- `Development > Capabilities > MIS.create-issue`
+- `Stack > Development > Quality > Test runner`
+
+Record affected Capabilities even when unchanged (`kept`, with the reason). Trace their behavior to actual paths in `Affected` and `Files`. Do not invent a Capability for purely internal work.
+
+### Who and Stack spellings
+
+Use these spellings when they fit. The lists are not exhaustive. Decide a new name in the issue, use it in the definition during work, and extend the list in a later issue.
+
 - `Who`:
   - people: owner / administrator / operator / moderator / staff / member / user / customer / subscriber / guest / visitor / author / editor / reader / viewer / buyer / seller / player / student / teacher
   - developers, for a library, a framework, an API or a CLI: developer / integrator / plugin author
   - not a person: another service / the side that sends a webhook / agent / a team
 - `Stack`:
-  - Ground: Language / Runtime / Package manager / Deploy
-  - Checks: Typechecker / Test runner / Linter / Formatter / Git hooks / Build
-  - Agent: Host / Schema
-  - Product: Full-stack framework / Web framework / View / Router / Styling / State / Data / Auth / Server / API / Job / Mail / Search / Payments / Analytics / i18n
+  - Foundation: Language / Runtime / Package manager
+  - Framework: Full-stack framework / Web framework
+  - Frontend: View / Router / Styling / State
+  - Backend: Server / API / Job
+  - Data: Database / ORM / Schema / Cache
+  - Quality: Typechecker / Linter / Formatter / Test runner / Mutation test runner
+  - Delivery: Build / Deploy / CI / Git hooks
+  - Agent: Host / Model
+  - Services: Auth / Mail / Payments / Analytics / Search / i18n
 
-## What does not come here
+Use the same groups and roles for Product and Development. Groups help readers find technologies; they do not define Module responsibilities or dependencies.
 
-- The argument, the options, the research, the trials: the issue's.
-- What is not decided yet. The definition holds what is decided.
-- The work: the issue's `Todos` and git hold it.
+## What stays outside the definition
+
+- Keep planned work in the roadmap, not in the Capability list. An agreed Goal is not an implementation plan.
+- Keep options, research, trials and the reasons for decisions in the issue.
+- Keep work history in Todos and git.
+- Do not maintain a Capability-to-path table or require Capability IDs in code. An internal Module is not a Capability just because it has a public entry point.

@@ -1,7 +1,7 @@
 /**
  * `issue-management` の入口を、`--add` から `--set done` まで通す。
  *
- * `run` は I/O を持つので、feature の入口の試験としてここに置く。
+ * `run` は I/O を持つので、Module の入口の試験としてここに置く。
  * store の I/O（list・locate・create・read・write・remove）も、単体の I/O 試験としてここに集める。
  * 通常 issue と upgrade 専用 issue の作成・状態移動を通して、本文と保存場所の組み合わせを確認する。
  */
@@ -217,6 +217,7 @@ describe('入口', () => {
     expect(help).toContain('<VOO> <title> <high|mid|low> [<title> <high|mid|low> ...]');
     expect(help).toContain('--set <state> <YYMMDD_VOO_NN>');
     expect(help).toContain('--remove <YYMMDD_VOO_NN>');
+    expect(help).toContain('Development > Capabilities > MIS.create-issue');
   });
 });
 

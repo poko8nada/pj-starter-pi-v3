@@ -12,7 +12,7 @@ A starter where a project and its **agent harness** are in place from the start.
 
 Product direction and issue decisions stay traceable from intent to record.
 
-- [DEFINITION.md](DEFINITION.md): Holds the product picture; issue decisions record intent against its parts and keep the picture current.
+- [DEFINITION.md](DEFINITION.md): Describes the goals, principles, current capabilities and technology stack of the product and development environment. Issues reference the affected entries.
 - [ROADMAP.md](ROADMAP.md): Holds versioned items; an issue picks items with owner agreement.
 - rules: `rules/*` - Holds shapes and wording rules for definition, roadmap, and readme.
 
@@ -61,7 +61,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 Moving work between starter and product stays explicit and repeatable.
 
 - harness-sync: `scripts/harness-sync/*` - Reads the starter location and pull/push targets from `sync` in `harness.config.ts`, brings starter parts in and returns project parts back without deleting files, and prints the `pnpm install` step when `.pi` needs it. It never overwrites `harness.config.ts`.
-- product-ready: `scripts/product-ready/*` - Replaces roadmap, definition, and readmes with templates, removes the starter's issues, and switches `mode` in `harness.config.ts` from `starter` to `product` while keeping `harness` and `sync`.
+- product-ready: `scripts/product-ready/*` - Leaves `DEFINITION.md` intact, replaces the roadmap and both READMEs with templates, removes the starter's issues, and switches `mode` in `harness.config.ts` from `starter` to `product` while keeping `harness` and `sync`.
 
 ### CI
 
@@ -72,7 +72,7 @@ _Under construction_
 Requires Node 24 or later and pnpm; the repository is a pnpm workspace where the root is the product and `.pi` is the harness package.
 
 1. Run `pnpm install` to fetch the dependencies of both packages.
-2. Run `pnpm product:ready` once to switch `mode` in `harness.config.ts` from `starter` to `product` and make the clone yours.
+2. Preview the changes with `pnpm product:ready`. Run `pnpm product:ready --run` once to apply them and switch `mode` in `harness.config.ts` from `starter` to `product`.
 3. Start `pi` from the repository root.
 4. Run `pnpm mutator --since HEAD --include-test-changes` to check the diff against HEAD and the code affected by changed tests. The mutation run uses an isolated temporary clone.
    - If a test misses a mutant, first try to strengthen the test. Only if the mutant preserves the original behavior, record the grounds in the issue.

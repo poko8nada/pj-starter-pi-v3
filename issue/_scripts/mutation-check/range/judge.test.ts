@@ -89,6 +89,7 @@ describe('judgeRange', () => {
         ISSUE_FILE,
         'ROADMAP.md',
         'DEFINITION.md',
+        'rules/definition.format.md',
         'lib/SPEC.md',
         'memo.md',
         'docs/roadmap.md',
@@ -97,7 +98,7 @@ describe('judgeRange', () => {
     expect(judgeRange(input)).toEqual({ kind: 'ready', since: input.parent });
   });
 
-  it.each(['rules/roadmap.md', 'rules/definition.format.md', 'rules/readme.format.md'])(
+  it.each(['rules/roadmap.md', 'rules/readme.format.md'])(
     '(error) テスト入力の %s が未コミット → 検査を止める',
     (file) => {
       expect(judgeRange(rangeInput({ changes: [file] }))).toMatchObject({ kind: 'notRun' });

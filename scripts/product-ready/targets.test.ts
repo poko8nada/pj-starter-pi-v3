@@ -63,19 +63,14 @@ describe('replace', () => {
     expect(skeletonFor(root, 'ROADMAP.md')).toEqual({
       file: 'rules/roadmap.md',
       heading: '## Skeleton',
-      part: { kind: 'whole' },
     });
   });
 
-  it('(happy) DEFINITION.mdとテンプレートあり → sectionsでProduct/Whatのskeleton', () => {
+  it('(happy) DEFINITION.md があっても差し替え対象に含めない', () => {
     const root = tempDir();
-    writeFile(root, 'DEFINITION.md', '');
-    writeFile(root, 'rules/definition.format.md', '');
-    expect(skeletonFor(root, 'DEFINITION.md')).toEqual({
-      file: 'rules/definition.format.md',
-      heading: '## Skeleton',
-      part: { kind: 'sections', headings: ['## Product', '### What'] },
-    });
+    writeFile(root, 'DEFINITION.md', '記入済み');
+    expect(plan(root, 'replace')).toEqual([]);
+    expect(() => skeletonFor(root, 'DEFINITION.md')).toThrow('no skeleton for: DEFINITION.md');
   });
 
   it('(happy) issue1件とROADMAPありでonlyがreplace → ROADMAP行だけ', () => {

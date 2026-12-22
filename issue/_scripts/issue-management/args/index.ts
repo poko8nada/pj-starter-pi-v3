@@ -39,6 +39,8 @@ With --continue, a used prefix starts at the next number instead.
 --add writes each issue's scaffold:
 Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, and Affected.
 Description includes numbered Outcomes and Out of scope.
+Definition uses scoped paths such as Development > Capabilities > MIS.create-issue.
+Record affected Capabilities even when kept, with the reason.
 With --upgrade, the same scaffold also includes the upgrade marker and Update Candidates.
 
 --set wip adds parts, right after the title (and marker, when present):

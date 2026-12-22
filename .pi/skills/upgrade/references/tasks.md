@@ -45,7 +45,7 @@ Give it the installed and candidate versions, manifests, lockfile, workspace pol
 2. Report changes to contracts, defaults, configuration, outputs, and operation.
 3. Check eligibility and Node, pnpm, CI, and peer requirements.
 4. Trace direct and transitive changes to callers and workspaces.
-5. For each change, say whether it hits here. Cite the source and the path or Unit.
+5. For each change, say whether it hits here. Cite the source and the path or scoped Capability ID.
 6. Name the behavior to preserve and how to verify it.
 7. List unknowns and which a trial could answer. Do not apply the update.
 ```
@@ -83,6 +83,7 @@ Answer one question over one issue, and nothing else: does this plan carry every
    - the design — check placement, ownership and dependencies against Structure, Responsibility and Dependencies in `rules/work.rules.md`. Are affected tests and documents accounted for, including ones the plan may have missed?
    - the files — does every path a Todo touches sit in `## Files` with a badge? A path without a badge is a finding.
    - the files, the other way — does every badged path sit in a Todo, or in the `DEFINITION.md` change the work makes before the Todos? A badge that neither uses is a finding.
+   - the definition — do the planned changes match the issue's Definition entries, including the reasons for keeping affected Capabilities unchanged? Check the referenced behavior in Affected and Files, not just ID matches.
    - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?
    - the acceptance — does every `Add` and `Update` line have a Todo whose implementation moves the test, and does that Todo's title or description name the test? A line no Todo names is a finding; a Todo number missing from the `Add` or `Update` line is not.
    - the versions — do the versions, declarations, unit order, and paths match the agreed target and policy, and the trial evidence?
@@ -112,7 +113,7 @@ Read `git diff <the commit the diff starts from>` against the shared working tre
    - `C. Dependencies` — apply `## Dependencies`. Trace imports in both directions, cycles, substitution needs and where dependencies are wired, including tests.
    - `D. Coding and code comments` — apply `## Coding`; check the implementation and the accuracy and language of its comments separately.
    - `E. Test and test comments` — apply `## Test`. Compare changed behavior with existing guarantees, including unchanged tests. Check descriptions and comments separately.
-   - `F. Docs` — apply `## Docs`. Compare the implementation with affected documents, including any left unchanged.
+   - `F. Docs` — apply `## Docs`. Compare the implementation with affected documents, including any left unchanged. Check the issue's Definition entries (including kept items) against `DEFINITION.md` and `rules/definition.rules.md`. Verify current Capabilities, not attainment of Feature Goals.
 4. Return the type, round, and findings in your reply. Use one line per finding, with its viewpoint, path, line, and reason. Report `なし` for a viewpoint with no findings.
 5. Do not assign a verdict. The parent agent records the findings and the owner's decisions.
 6. Do not edit any file, including the issue. Do not write through `bash` either: no redirect, no `tee`.

@@ -1,13 +1,8 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** 全体／部分の別。全体はファイルを丸ごと、部分は見出しの範囲の本文だけを差し替える */
-/** @typedef {{ readonly kind: 'whole' }} Whole */
-/** @typedef {{ readonly kind: 'sections', readonly headings: readonly string[] }} Sections */
-/** @typedef {Whole | Sections} Part */
-
 /** テンプレートの出所 */
-/** @typedef {{ readonly file: string, readonly heading: string, readonly part: Part }} Skeleton */
+/** @typedef {{ readonly file: string, readonly heading: string }} Skeleton */
 
 /** 消す対象の 1 行 */
 /** @typedef {{ readonly action: 'remove', readonly label: string, readonly at: string, readonly pick: 'dirs' | 'files', readonly keep?: readonly string[] }} RemoveTarget */
@@ -29,7 +24,6 @@ export const REMOVE_TARGETS = [
 /** スターターだけの物のうち、テンプレートに差し替える物 */
 export const REPLACE_TARGETS = [
   { action: 'replace', label: 'replace', at: 'ROADMAP.md' },
-  { action: 'replace', label: 'replace', at: 'DEFINITION.md' },
   { action: 'replace', label: 'replace', at: 'README.md' },
   { action: 'replace', label: 'replace', at: 'README.ja.md' },
 ];
@@ -52,35 +46,24 @@ export const LABELS = [
 const FALLBACK_VERB = 'remove';
 
 /**
- * テンプレートを組み立てる（副作用なし）。`file` か `heading` が空、または `sections` の見出しが空なら投げる。
+ * テンプレートを組み立てる（副作用なし）。`file` か `heading` が空なら投げる。
  *
  * @param {string} file テンプレートを持つファイル（ルートからのパス）
  * @param {string} heading その中の見出し
- * @param {Part} part 全体か部分か
  * @returns {Skeleton}
  */
-export function skeleton(file, heading, part) {
+export function skeleton(file, heading) {
   if (file === '' || heading === '') {
     throw new Error(`a skeleton needs a file and a heading: ${file} / ${heading}`);
   }
-  if (part.kind === 'sections' && part.headings.length === 0) {
-    throw new Error(`a sections skeleton needs a heading: ${file}`);
-  }
-  return { file, heading, part };
+  return { file, heading };
 }
 
 /** 差し替える対象ごとのテンプレート */
 const SKELETONS = new Map([
-  ['ROADMAP.md', skeleton('rules/roadmap.md', '## Skeleton', { kind: 'whole' })],
-  [
-    'DEFINITION.md',
-    skeleton('rules/definition.format.md', '## Skeleton', {
-      kind: 'sections',
-      headings: ['## Product', '### What'],
-    }),
-  ],
-  ['README.md', skeleton('rules/readme.format.md', '## Skeleton', { kind: 'whole' })],
-  ['README.ja.md', skeleton('rules/readme.format.md', '## Skeleton', { kind: 'whole' })],
+  ['ROADMAP.md', skeleton('rules/roadmap.md', '## Skeleton')],
+  ['README.md', skeleton('rules/readme.format.md', '## Skeleton')],
+  ['README.ja.md', skeleton('rules/readme.format.md', '## Skeleton')],
 ]);
 
 /**

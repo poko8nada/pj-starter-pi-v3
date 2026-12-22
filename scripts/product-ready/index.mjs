@@ -3,36 +3,7 @@ import * as path from 'node:path';
 import { prepareModeSwitch, writeModeSwitch } from '../../harness.config.ts';
 import { labels, plan, remove, skeletonFor } from './targets.mjs';
 import { parseArgs, planLines } from './cli.mjs';
-import { blockUnder, sectionOf } from './blocks.mjs';
-
-/**
- * 見出しごとに、本文だけをテンプレートの本文で置き換える（副作用なし）。見出しが無ければ投げる。
- *
- * @param {string} text 差し替えるファイル
- * @param {string} block テンプレートのブロック
- * @param {readonly string[]} headings 差し替える見出し
- * @returns {string}
- */
-export function replaceSections(text, block, headings) {
-  const source = block.split('\n');
-  let lines = text.split('\n');
-  for (const heading of headings) {
-    const into = sectionOf(lines, heading);
-    if (into === null) {
-      throw new Error(`no such heading: ${heading}`);
-    }
-    const from = sectionOf(source, heading);
-    if (from === null) {
-      throw new Error(`no such heading in the skeleton: ${heading}`);
-    }
-    lines = [
-      ...lines.slice(0, into.from),
-      ...source.slice(from.from, from.to),
-      ...lines.slice(into.to),
-    ];
-  }
-  return lines.join('\n');
-}
+import { blockUnder } from './blocks.mjs';
 
 /** 置き換える前の README の `###` 1つ分の行 */
 /** @typedef {{ readonly heading: string, readonly paragraph: string }} DefaultLine */
@@ -220,19 +191,9 @@ export function jobsFor(root, entries) {
     if (block === null) {
       throw new Error(`no block under ${skeleton.heading}: ${skeleton.file}`);
     }
-    if (skeleton.part.kind === 'whole') {
-      const current = fs.readFileSync(entry.path, 'utf8');
-      const { text, filled } = fillDefaults(block, current);
-      jobs.push({ at: entry.at, path: entry.path, text: `${text}\n`, filled });
-      continue;
-    }
     const current = fs.readFileSync(entry.path, 'utf8');
-    jobs.push({
-      at: entry.at,
-      path: entry.path,
-      text: replaceSections(current, block, skeleton.part.headings),
-      filled: [],
-    });
+    const { text, filled } = fillDefaults(block, current);
+    jobs.push({ at: entry.at, path: entry.path, text: `${text}\n`, filled });
   }
   return jobs;
 }

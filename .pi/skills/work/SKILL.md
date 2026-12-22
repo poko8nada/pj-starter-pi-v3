@@ -110,7 +110,7 @@ Notes:
 
 ## Definition change before Todos
 
-If the issue has `## Definition` items to change into `added`, `updated` or `dropped`, **rewrite `DEFINITION.md` with the agreed lines at this time.** Do not commit it here: the last commit of the review skill carries it.
+For `added`, `updated` and `dropped` entries in `## Definition`, apply only the agreed changes to `DEFINITION.md` using `rules/definition.rules.md` and `rules/definition.format.md`. Leave `kept` items intact. Do not commit here: the final review commit carries the change.
 
 The Todos carry this change as `0. DEFINITION.mdの更新`, alone and without a `Commit:`.
 
@@ -159,7 +159,7 @@ Notes:
 Steps:
 
 1. Stop the work, and explain the situation to the owner as a whole flow: what came up, why it is outside the issue, and what it would take.
-   - What belongs here is a change the issue's scope does not hold, and that is heavy: the stack, or a file of another feature outside `## Files`.
+   - What belongs here is a change the issue's scope does not hold, and that is heavy: the stack, or a file of another Module outside `## Files`.
 2. When the owner approves it, do it here, and write it under `OutOfScope` as `Approved`.
 3. When the owner stops it:
    - Put back what this issue changed and did not commit: the lines it wrote to `DEFINITION.md`, and the change the Todo had in hand.
@@ -281,12 +281,12 @@ This part runs once, after the mutation check and before `in_review`.
 
 Steps:
 
-1. Verify the actual feature the change introduced, one feature at a time.
-   - **A feature means the whole actual functionality the change introduced, not the outcome of the issue's intent.**
+1. Verify each changed behavior in full, one at a time.
+   - **Verify what the change actually does, not whether the issue's purpose or a Feature's Goal was achieved.**
    - **A passing test is not a substitute for the confirmation.**
    - Explain the method before you run it, and record what it showed.
-2. When the actual feature cannot be confirmed as it is, explain why and which alternative you take.
-   - The feature cannot be confirmed as it is when:
+2. When the actual behavior cannot be confirmed as it is, explain why and which alternative you take.
+   - The behavior cannot be confirmed as it is when:
      1. It is not possible to arrange the conditions on the spot.
      2. There is an impact on the production environment.
      3. The expected monetary or time costs are large.
@@ -295,12 +295,12 @@ Steps:
      1. Start the dev environment and inspect it.
      2. Prepare mocks and data that simulate the real thing, run them, and check the result.
      3. Write a one-time script and check the result.
-     4. Read the changed part, and explain why it does not keep the feature from working.
+     4. Read the changed part, and explain why it does not keep the behavior from working.
 3. Judge every result yourself. Do not ask the owner for a verdict.
    - Fix a problem inside the change, and verify it again.
    - Do not move to `in_review` while a problem is left open.
 4. Write the result in `## Pre-review Confirmation`, on the numbered `Verification` and `Findings` of `review`'s `### Confirmation`.
-   - `Verification`: the method and result per feature, and the reason for an alternative.
+   - `Verification`: the method and result per behavior, and the reason for an alternative.
    - `Findings`: each finding with `Fixed` or `Rejected`, and the fix and the re-verification, or the reason for rejecting. Write `なし` when nothing was found.
    - Append the section when the issue does not have it yet.
 5. Show the result to the owner, and take their approval before the commit of this part and the move to `in_review`.

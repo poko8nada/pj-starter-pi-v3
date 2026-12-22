@@ -12,7 +12,7 @@ English: [README.md](README.md)
 
 プロダクトの方向と issue の判断は、意図から記録まで追跡できるように残る。
 
-- [DEFINITION.md](DEFINITION.md): プロダクト像を保ち、issue の判断をその中の項目と対応付けて残す。
+- [DEFINITION.md](DEFINITION.md): プロダクトと開発環境の目的・方針、現在の提供内容、採用技術をまとめる。issue には関連する項目を記録する。
 - [ROADMAP.md](ROADMAP.md): バージョンごとの項目を持ち、issue がオーナーの合意のもとで選ぶ。
 - rules: `rules/*` - 定義と roadmap と readme の形と言葉の規則をまとめる。
 
@@ -61,7 +61,7 @@ English: [README.md](README.md)
 スターターとプロダクトの間の移動は、明示的で再現可能な形で行う。
 
 - harness-sync: `scripts/harness-sync/*` - `harness.config.ts` の `sync` からスターターの場所と pull/push の対象を読み、スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`.pi` の install が要るときはその手順を出す。`harness.config.ts` は上書きしない。
-- product-ready: `scripts/product-ready/*` - roadmap と定義と readme をテンプレートに置き換え、issue を消し、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。`harness` と `sync` は保つ。
+- product-ready: `scripts/product-ready/*` - `DEFINITION.md` はそのまま残し、ロードマップと日英の README をテンプレートに置き換え、issue を消し、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。`harness` と `sync` は保つ。
 
 ### CI
 
@@ -72,7 +72,7 @@ _Under construction_
 Node 24 以上と pnpm が必要で、ルートが製品、`.pi` がハーネスのパッケージである pnpm ワークスペースになっている。
 
 1. `pnpm install` で両方のパッケージの依存を取得する。
-2. `pnpm product:ready` を一度だけ実行し、`harness.config.ts` の `mode` を `starter` から `product` に切り替えてクローンを自分のものにする。
+2. `pnpm product:ready` で変更予定を確認する。`pnpm product:ready --run` を一度だけ実行して変更を適用し、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。
 3. リポジトリの直下で `pi` を起動する。
 4. `pnpm mutator --since HEAD --include-test-changes` で、HEAD との差分と、変更したテストに関連する実装を検査する。変異実行は隔離した一時 clone で行われる。
    - テストが変異を見逃したら、まず既存のテストを改善する。元の実装と振る舞いが変わらない場合に限り、等価性の根拠を issue に残す。

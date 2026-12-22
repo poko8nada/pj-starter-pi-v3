@@ -26,15 +26,15 @@ Notes:
 
 View:
 
-| Field        | What to record                                                                                 |
-| ------------ | ---------------------------------------------------------------------------------------------- |
-| Target       | Approved workspaces, selected dependencies, and reachable paths outside the target             |
-| Versions     | Before and after: declared range or pin and exact locked version                               |
-| Eligibility  | Publication date, policy, runtime and peer requirements, and sources                           |
-| Impact       | In or out of range, change upstream, hit or unknown here, reachable paths, and source          |
-| Verification | Affected Units, behavior to preserve, checks, and what needs a trial or actual operation       |
-| Trial        | Required, not needed with a reason, or blocked; conditions and evidence                        |
-| Decision     | Adopt, decline, or investigate further; order, reasons, and the chosen version and declaration |
+| Field        | What to record                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| Target       | Approved workspaces, selected dependencies, and reachable paths outside the target              |
+| Versions     | Before and after: declared range or pin and exact locked version                                |
+| Eligibility  | Publication date, policy, runtime and peer requirements, and sources                            |
+| Impact       | In or out of range, change upstream, hit or unknown here, reachable paths, and source           |
+| Verification | Affected Capabilities, behavior to preserve, checks, and what needs a trial or actual operation |
+| Trial        | Required, not needed with a reason, or blocked; conditions and evidence                         |
+| Decision     | Adopt, decline, or investigate further; order, reasons, and the chosen version and declaration  |
 
 ## Decide whether to try
 

@@ -1,76 +1,97 @@
 # Definition format
 
-`DEFINITION.md`, at the project root. One file, always current. It has no version: git holds the difference.
-
-Section and field names are English; the content is Japanese.
+Keep one current `DEFINITION.md` at the project root. Git holds its history.
+Use English headings, field labels and IDs, and Japanese descriptions. Follow [Definition rules](definition.rules.md) for boundaries and naming.
 
 ## Skeleton
 
-`product:ready` replaces the `Product` and `What` sections of `DEFINITION.md` with the matching sections of the first fenced block after this heading; the rest of the file stays. A line in `<...>` is a place to fill.
-
-The block is the state a product starts from. `Product` and `What` are the product's own, so they are blank. `Who`, `Users can do` and `Stack` are the starter's, so they are already filled.
+`Product` and `Development` use the same four sections. The starter leaves Product and its Stack table empty and supplies the Development entries and their Stack. The skeleton shows the shape, not the data to replace them with.
 
 ```md
 # DEFINITION
 
 ## Product
 
-<プロダクトの名前>
-
 ### What
 
-<何であるか、何をするか。1 文>
+<!-- プロダクト名と、何をするものかを 1 文で記載。 -->
 
 ### Who
 
-- owner: clone する人。プロジェクトの持ち主
-  - Does: 判断をする（何を作るか、何が要るか、何が要らないか）
-  - Needs: エージェントが 1 人で進められること。判断は自分のところに来ること
-- agent: 同じリポジトリで作業する側
-  - Does: プロダクトを作る（サイクルを回す）
-  - Needs: 規則、検査、基準、記録が最初から揃っていること
+| Who | Does | Needs |
+| --- | ---- | ----- |
 
-### Users can do
+<!-- | Who ID（役割） | 主な行動 | 必要としていること | -->
 
-- definition-file: owner またはエージェントが、プロダクトの全体像を 1 枚で読める
-- definition-rules: エージェントが、全体像の書き方の規則を読める
+### Features
+
+<!--
+- **VOO — Feature名**
+  - Goal: 誰がどんな状態を実現できるか。
+  - Principles:
+    - 目的のために何を優先し、何を守るか。
+-->
+
+### Capabilities
+
+| ID  | Who | Description |
+| --- | --- | ----------- |
+
+<!-- | VOO.verb-object | Who ID | 提供する操作・情報・保証の範囲や条件 | -->
+
+## Development
+
+### What
+
+<!-- 開発環境が何を提供するかを記載。 -->
+
+### Who
+
+| Who | Does | Needs |
+| --- | ---- | ----- |
+
+<!-- | Who ID（役割） | 主な行動 | 必要としていること | -->
+
+### Features
+
+<!--
+- **VOO — Feature名**
+  - Goal: 誰がどんな状態を実現できるか。
+  - Principles:
+    - 目的のために何を優先し、何を守るか。
+-->
+
+### Capabilities
+
+| ID  | Who | Description |
+| --- | --- | ----------- |
+
+<!-- | VOO.verb-object | Who ID | 提供する操作・情報・保証の範囲や条件 | -->
 
 ## Stack
 
-| group  | role            | thing                             |
-| ------ | --------------- | --------------------------------- |
-| Ground | Language        | TypeScript                        |
-| Ground | Runtime         | Node                              |
-| Ground | Package manager | pnpm                              |
-| Checks | Typechecker     | tsc                               |
-| Checks | Test runner     | vitest                            |
-| Checks | Linter          | oxlint                            |
-| Checks | Formatter       | oxfmt                             |
-| Checks | Git hooks       | lefthook                          |
-| Agent  | Host            | `@earendil-works/pi-coding-agent` |
-| Agent  | Schema          | typebox                           |
+**Product**
+
+| group | role | thing |
+| ----- | ---- | ----- |
+
+**Development**
+
+| group | role | thing |
+| ----- | ---- | ----- |
 ```
 
-## Defaults
+## Product and Development
 
-The two lines of `Users can do` in the skeleton are the starter's: every definition has them, and a product keeps them. The `Stack` rows are the starter's too, and a product adds its own below them. A product whose `Who` is different writes its own word for `owner` and `agent`.
+Keep the headings and table headers in this order. The comments are prompts, not entries. Replace them as the corresponding content becomes available.
 
-The harness's other lines — the skills, the checks, `agent-rules`, `usage-readme`, the extensions — are the clone's, and they stay too. They are not written into the skeleton, because a product does not need to read them to start.
+- `What`: identify the product or development environment and state what it does.
+- `Who`: one row per role. Start the first cell with its ID, followed by the role in parentheses. `Does` describes its activity and `Needs` what it requires.
+- `Features`: one top-level bullet per Feature, headed by its bold ID and name separated by an em dash. Nest only `Goal` and `Principles` beneath it. Name the beneficiaries in the Goal. Put each principle on its own nested bullet.
+- `Capabilities`: one row per Capability. The ID prefix identifies its Feature. In `Who`, list the [intended recipients and users](definition.rules.md#who-belongs-on-the-row) by ID, separated by commas. They may differ from the beneficiaries named in the Goal. Use `Description` to clarify what is provided and under which conditions.
 
-The roadmap is outside this picture: its shape and rules are in `rules/roadmap.md`.
+## Stack
 
-## Sections
+Under one `## Stack` heading, use two tables labeled **Product** and **Development** in that order. Use bold labels, not subheadings.
 
-- `Product` — the product's name.
-- `What` — what the product is, in one sentence.
-- `Who` — the roles that act in the product. Each carries `Does` and `Needs`.
-- `Users can do` — what the `Who` can do with each Unit and Sub.
-- `Stack` — what the product stands on: a group, a role, and the thing that fills it.
-
-What may be a Unit or a Sub, and how a Unit or a Sub is named and written, is in `rules/definition.rules.md`.
-
-## Writing
-
-- A section the product does not need is left out.
-- One line is one Unit, or one Sub under its Unit.
-- Do not write what the reader can look up.
+List only technologies in use. Omit unfilled roles. Each row names a group, a role and the technology that fills it. Use separate rows when one technology serves multiple roles. List shared technologies in both tables.

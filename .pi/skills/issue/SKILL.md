@@ -39,9 +39,9 @@ Notes: Do not write the issue yet. The split comes next.
 Steps:
 
 1. Decide how many issues the change needs. Make one issue when the change is one of:
-   - one closed feature or Unit
-   - the same change across features or Units that are loosely coupled
-   - a change to features or Units that are tightly coupled: one has an upstream or a downstream of the other, and the effect reaches both
+   - a self-contained change to one Module or Capability
+   - the same change across loosely coupled Modules or Capabilities
+   - a change that reaches both sides of a dependency between tightly coupled Modules or Capabilities
 2. Otherwise, propose a split.
 3. Give each issue a title, a priority, and its part of the agreed purpose, outcomes, and exclusions.
    - Account for every agreed outcome across the split. If an outcome is shared, say what each issue contributes.
@@ -73,7 +73,7 @@ Steps:
 1. Look for `memo-*` in the repository.
 2. Compare each with the agreed outcomes.
    - When a memo supports them, move it next to the code it describes.
-   - For a memo covering several features, follow `Structure → Placement` in `rules/work.rules.md`. Ask the owner if the project has not decided its location.
+   - For a memo covering several Modules, follow `Structure → Placement` in `rules/work.rules.md`. Ask the owner if the project has not decided its location.
    - Rename it to the document it is: `SPEC.md`, `DESIGN.md`, `IMPLEMENTATION.md`, or another fitting document name.
    - The moved document is what the research reads and cites.
    - When none is usable, move nothing.
@@ -155,8 +155,8 @@ Steps:
 
 Steps:
 
-1. Read the codebase that issue have concern, and find the tests that guarantee the behaviour of the feature this issue touches.
-   - **The test guarantees that the feature still follows its spec. It does not prove that the purpose was achieved.**
+1. Read the affected code and find the tests that protect its behavior.
+   - **Test the specified behavior after the change, not whether the issue's purpose or a Feature's Goal has been achieved.**
    - **It is a test that does not have to be within the issue's acutual concern, but is affected by changes made by the issue.**
 2. Read [work.rules.md](rules/work.rules.md) to follow the repo rules.
 3. Decide each one's mark: `Add`, `Update` or `Keep`.
@@ -187,17 +187,13 @@ Note: For test rules, refer to `work.rules.md`
 
 Steps:
 
-1. Read `rules/definition.rules.md` and the related parts of `DEFINITION.md`.
-   - **Strictly apply the rules of definition.**
-   - Moves only when the function it carries changes. A change to the route or to a check leaves the line as it is.
-2. For each part you considered, record its path and one operation.
-   - Join the actual headings and item names with `>`.
-   - Example: `Users can do > issue を管理し実行する > issue-skill`.
-   - Use as many levels as the item needs.
-3. Change a line only if what it defines changes.
-   - For a Unit or Sub, check what a user can do with it.
-   - Use `(kept)` when only the steps, code, or checks change.
-   - Say why the existing definition still holds.
+1. Read `rules/definition.rules.md`, `rules/definition.format.md` and the relevant parts of `DEFINITION.md`.
+2. Follow the issue reference rules for every affected item, including unchanged Capabilities.
+   - Example: `Development > Capabilities > MIS.create-issue`.
+   - Record one operation per path. Use the agreed content for additions and updates.
+3. Change a Feature only when its purpose or Principles change. For a Capability, compare what the Who can do, receive, learn or rely on before and after the change.
+   - For internal changes alone, record the related Capability as `(kept)` and explain why.
+   - If no definition item is affected, record `なし` and the reason.
 4. Ask the owner to approve the entries.
    - Record them in the issue, not in `DEFINITION.md`.
 

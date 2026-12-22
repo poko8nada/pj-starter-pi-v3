@@ -32,7 +32,7 @@ export const UPGRADE_RESEARCH = `### Update Candidates
   - Versions: <宣言範囲・現在の解決値・候補・変更後の宣言範囲>
   - Eligibility: <公開日・採用条件・Node / pnpm / peer の互換性と出典>
   - Impact: <範囲内外・上流の変更・到達経路・出典>
-  - Verification: <影響する Unit・守る挙動・確認方法>
+  - Verification: <影響する Capability・守る挙動・確認方法>
   - Trial: <要否・更新前の基準と試行条件・結果・残る不明点>
   - Decision: <採用・見送り・追加調査、順序、理由、オーナーの確認>`;
 

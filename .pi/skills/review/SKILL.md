@@ -77,12 +77,12 @@ This part runs once, after the last round of every type.
 
 1. Explain the digest that this issue changed in chat.
    - Before going next step, **STOP** and ask the owner if having any questions or unknown.
-2. Perform agent-led verification of ACTUAL feature. Explain every verification BEFORE agent do it.
+2. Verify the actual changed behavior. Explain each verification before running it.
    - **The agent performs the verification, while the owner determines correctness.**
-   - A "feature" refers not to the outcome of an issue's intent, **but to the WHOLE ACTUAL functionality by the changes introduced.**
-   - A passing test is not a substitute for the confirmation of the owner.
-   - Demonstrating to the owner that a feature is currently working, or that it has worked.
-3. If in the following cases where the feature cannot be confirmed as is, an alternative confirmation method is proposed.
+   - Verify each behavior in full, not whether the issue's purpose or a Feature's Goal was achieved.
+   - A passing test is not a substitute for the owner's confirmation.
+   - Demonstrate that the behavior works now or has worked.
+3. If direct verification is not possible, propose an alternative:
    - **Must first explain why it is not possible to verify the actual one, and which alternative approach will be adopted.**
    1. It is not possible to arrange conditions on the spot.
    2. There is an impact on the production environment
@@ -93,12 +93,11 @@ This part runs once, after the last round of every type.
      2. Prepare mocks and data that simulate the real thing, run it in a simulated manner, and check the results.
      3. Create a one-time script and check the results.
      4. Read through the changed part and explain why the change does not prevent the function from functioning.
-4. **Verify each function ONE BY ONE**.
-   - This is the step that needed to loop each features.
-     1. explain how you demonstrate the function first.
-     2. Demonstrate the function. If it needs a temporary directory, create it inside the repository.
-     3. Show the owner the repository-relative paths to any demo files. Keep the files until the owner confirms the result.
-     4. Ask the owner if the function is working as expected.
+4. **Verify each behavior one at a time**:
+   1. explain how you demonstrate the function first.
+   2. Demonstrate the function. If it needs a temporary directory, create it inside the repository.
+   3. Show the owner the repository-relative paths to any demo files. Keep the files until the owner confirms the result.
+   4. Ask the owner if the function is working as expected.
 5. Write the confirmation into `### Confirmation`.
    - Decide and fix each finding. Update `## Files` for any further changes.
    - When this review fixed something, commit it once:
@@ -117,7 +116,7 @@ EOF
 7. Delete the document this issue is the last to use, when it came from `memo-*`.
    - Only a document an issue records under `Inside` as a `memo-*` renamed into place qualifies. One whose origin cannot be confirmed stays.
    - Search the unfinished states — `01not_yet`, `10wip`, `20in_review` and `40pending` — for its path with `git grep`, leaving out this issue. Delete it only when no other issue names the path.
-8. When nothing is left open, run `--set done <YYMMDD_VOO_NN>`, and commit the move with `DEFINITION.md`, which the work rewrote and left uncommitted, and the deleted document:
+8. When nothing is left open, run `--set done <YYMMDD_VOO_NN>`, and commit the move with the deleted document and any agreed `DEFINITION.md` changes left uncommitted by work:
 
 ```bash
 git commit -F- <<'EOF'

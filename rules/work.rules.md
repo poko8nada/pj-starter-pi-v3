@@ -4,41 +4,43 @@ Follow these rules when performing the work. Implementations that do not adhere 
 
 ## Structure
 
-### Features
+### Modules
 
-- Use the operations under `Users can do` in `DEFINITION.md` as a guide to feature size. A directory for an internal step is not a separate feature.
-- Put the feature's `index` at its root. If the feature has 10 files or fewer, including tests, keep them flat there. Otherwise, group files into directories by concern.
+- A Module is an implementation unit with its own responsibility and public entry point. A Feature describes a user's goal, not a directory.
+- Use the Capabilities in `DEFINITION.md` as a guide to Module size, not a one-to-one mapping. A Module can serve several Capabilities, and several Modules can provide one Capability. A directory for an internal step does not make a new Module.
+- Put the Module's `index` at its root. If the Module has 10 files or fewer, including tests, keep them flat there. Otherwise, group files into directories by concern.
 
 ### Placement
 
-- Keep a feature's own work inside that feature. For an independent responsibility, follow the project's layout. If the project has not decided where it belongs, **ask the owner, or make a suggestion.**
+- Keep a Module's own work inside that Module. For an independent responsibility, follow the project's layout. If the project has not decided where it belongs, **ask the owner, or make a suggestion.**
 - Do not create a shared directory or move a part into its last consumer based on consumer count alone. Remove unused parts.
 
 ### Test files and support
 
-| File                                          | Placement                                             |
-| --------------------------------------------- | ----------------------------------------------------- |
-| Unit test                                     | Beside the file it tests                              |
-| Integration test for one feature's I/O        | Feature root (`index.test.ts`, etc.)                  |
-| Integration test across features              | Nearest common parent, even if it is the project root |
-| Support for one test file                     | Beside that test file                                 |
-| Support for several test files in one feature | Feature root                                          |
-| Support for several features in one area      | `test-support/` under their nearest common parent     |
-| Support across areas                          | The project's shared test support location            |
+| File                                         | Placement                                             |
+| -------------------------------------------- | ----------------------------------------------------- |
+| Unit test                                    | Beside the file it tests                              |
+| Integration test for one Module's I/O        | Module root (`index.test.ts`, etc.)                   |
+| Integration test across Modules              | Nearest common parent, even if it is the project root |
+| Support for one test file                    | Beside that test file                                 |
+| Support for several test files in one Module | Module root                                           |
+| Support for several Modules in one area      | `test-support/` under their nearest common parent     |
+| Support across areas                         | The project's shared test support location            |
 
+- Use the project's own area boundaries. If the project has not defined them, follow **Placement** rather than treating each Module or directory as an area.
 - Place fixtures, doubles and helpers by actual use, including doubles for the OS or host. Create a shared test directory only when needed.
 - Name fixtures `<name>.fixture.ts` and helpers that are not doubles `<name>.ts`.
 
 ## Responsibility
 
-### What belongs to a feature
+### What belongs to a Module
 
-- Would removing the feature leave no reason to keep the operation? Does the operation require that feature's specific rules? Either makes it internal to the feature.
-- When adding an operation on something a feature already manages, add it to that feature.
+- Would removing the Module leave no reason to keep the operation? Does the operation require that Module's specific rules? Either makes it internal to the Module.
+- When adding an operation on something a Module already manages, add it to that Module.
 
 ### What stands on its own
 
-An implementation responsibility need not map to a user-visible Unit in `DEFINITION.md`.
+A supporting Module need not provide a user-visible Capability of its own.
 Treat it as independent, regardless of consumer count, if you can answer both questions concretely:
 
 1. What rule or purpose remains if a particular caller goes away?
@@ -46,27 +48,27 @@ Treat it as independent, regardless of consumer count, if you can answer both qu
 
 ### Public operations
 
-- Check what the entry point exposes, not just the import path. Do not re-export internals that force callers to reconstruct the feature's operations.
-- The feature that owns the data handles storage paths, formats, validation, reads and updates. Callers decide what to do with the result and when.
-- When a feature manages an external tool, it builds arguments, interprets exit codes and validates and parses output. Callers supply the goal and conditions and receive validated results.
+- Check what the entry point exposes, not just the import path. Do not re-export internals that force callers to reconstruct the Module's operations.
+- The Module that owns the data handles storage paths, formats, validation, reads and updates. Callers decide what to do with the result and when.
+- When a Module manages an external tool, it builds arguments, interprets exit codes and validates and parses output. Callers supply the goal and conditions and receive validated results.
 
 ### Reuse and extraction
 
-1. Before adding code or fixing duplication or hardcoding, search features and shared parts **by behavior, not just by name**.
-2. Reuse an operation if its behavior and assumptions fit. If the responsible feature lacks the operation, add it there. Sharing a constant alone does not fix duplicated knowledge of the procedure.
-3. Extract code to remove duplication only when several features need the same rule or contract and should change together. Similarity alone is not enough.
+1. Before adding code or fixing duplication or hardcoding, search Modules and shared parts **by behavior, not just by name**.
+2. Reuse an operation if its behavior and assumptions fit. If the responsible Module lacks the operation, add it there. Sharing a constant alone does not fix duplicated knowledge of the procedure.
+3. Extract code to remove duplication only when several Modules need the same rule or contract and should change together. Similarity alone is not enough.
 
 ## Dependencies
 
 ### Imports and direction
 
-- Use another feature only through its root `index`. Within a feature, internal files may import each other directly.
+- Use another Module only through its root `index`. Within a Module, internal files may import each other directly.
 - Do not introduce dependency cycles.
 
 ### Injection and composition
 
 - Inject a dependency when tests or execution environments need to substitute it. A thin adapter can serve as the injection point. Otherwise, direct imports are fine within the boundaries above.
-- Wire injected dependencies at the application or feature entry point. Callers supply the dependencies a feature needs; the feature assembles its own internals.
+- Wire injected dependencies at the application or Module entry point. Callers supply the dependencies a Module needs; the Module assembles its own internals.
 
 ## Coding
 
@@ -144,7 +146,7 @@ Do not mirror the implementation or write tests just to increase coverage or mut
 
 - Test only data transfer and sequencing, including I/O. Check types, field names, invocation order and hand-offs between parts.
 - When a case spans several states, assert that the data survives each hand-off.
-- Test a feature's I/O through its entry point. Test each part's internal logic and branches in its unit tests.
+- Test a Module's I/O through its entry point. Test each part's internal logic and branches in its unit tests.
 
 ### Test data and doubles
 
@@ -152,7 +154,7 @@ Do not mirror the implementation or write tests just to increase coverage or mut
 - Dummy data comes from a factory function, not from a literal written at each test.
 - Avoid mutating global/external state (env, `Date`, `fetch`, etc.) directly in tests.
   - If global mocking is unavoidable, use the framework's auto-restoring helpers (e.g. `vi.stubGlobal`) and keep the scope minimal.
-- A fixture provides a shape the feature does not own: the host, the OS, or a format several units share.
+- A fixture provides a shape the Module does not own: the host, the OS, or a format shared by multiple Modules.
 - Use fixtures when sharing the same prerequisites.
   - Initial test data, mock objects, fixed states for databases or files, and setup/teardown procedures performed before and after test execution.
 - Say how a double or a fixture behaves when it is run outside its test: refuse, do not hang.
@@ -164,7 +166,7 @@ Do not mirror the implementation or write tests just to increase coverage or mut
 Keep documents consistent with the implementation.
 As a general rule, use English for docs intended for agents, and Japanese for docs intended for owner or human users.
 
-- DEFINITION: Japanese
+- DEFINITION: follow the language and field conventions in [Definition format](definition.format.md).
 - ROADMAP: Japanese
 - README: must have README and README.ja
 - Harness docs (skills, rules, AGENTS): English

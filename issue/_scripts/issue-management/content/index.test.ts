@@ -26,8 +26,19 @@ function withFiles(lines: readonly string[]): string {
 }
 
 describe('scaffold', () => {
+  it('(happy) Definition → セクションからの参照と維持する理由を記入できる', () => {
+    const body = scaffold('題名', 'mid');
+    const definition = body.split('## Definition\n\n')[1]?.split('\n\n## Affected')[0];
+    expect(definition).toContain(
+      'セクションから対象項目までを > でつないだパス。Feature・Capability は ID で指定',
+    );
+    expect(definition).toContain('added|updated|dropped|kept');
+    expect(definition).toContain('維持は理由');
+  });
+
   it('(happy) 依存更新 → 更新と付随改修を成果条件に対応付けて対象外と分ける', () => {
     const body = scaffold('依存更新', 'mid', 'upgrade');
+    expect(body).toContain('影響する Capability・守る挙動・確認方法');
     expect(body.split('## Scope\n\n')[1]?.split('\n\n## Feature Acceptance')[0]).toBe(
       [
         '- In:',

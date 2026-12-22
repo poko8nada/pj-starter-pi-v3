@@ -139,7 +139,7 @@ ${scope}
 
 ## Definition
 
-- \`<見出しと項目名を > でつないだパス>\`(<added|updated|dropped|kept>): <操作に応じた記述>
+- \`<セクションから対象項目までを > でつないだパス。Feature・Capability は ID で指定>\`(<added|updated|dropped|kept>): <追加・更新は新しい内容、削除は空欄、維持は理由>
 
 ## Affected
 
@@ -415,7 +415,7 @@ function todoShape(index: number): string {
     '     - <予定になく実装にも無関係だが、見つけた不整合やバグ要因になり得るもの、ルール外の実装などの発見orなし>',
     '     - ...',
     '   - OutOfScope:',
-    '     - <issueの関心外もしくは、スコープ外でかつ変更強度が大きいものに遭遇したときに記入（スタックの変更、Files外かつ他機能のファイル変更）orなし> : <Approved|Stopped>',
+    '     - <issueの関心外もしくは、スコープ外でかつ変更強度が大きいものに遭遇したときに記入（スタックの変更、Files外かつ他Moduleのファイル変更）orなし> : <Approved|Stopped>',
     '     - ...',
   ].join('\n');
 }

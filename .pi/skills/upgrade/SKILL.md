@@ -103,9 +103,9 @@ Steps:
    - With no update, record that nothing changes and refer to the decision in `Update Candidates`.
 2. Check coverage of every outcome. Show the draft without implementation details, get the owner's approval once, and write the approved scope into the issue.
 3. With no update, record `なし` and the reason for `Feature Acceptance` and `Definition`. Write `なし` under each `Affected` heading. Otherwise:
-   - Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit test (`_uni_`) or an integration test (`_int_`). Identify the whole Units and behavior at risk, not just the lines that may change.
-   - Confirm `Definition` separately: read `rules/definition.rules.md`, and record each line with the path joined by `>` and one of `added`, `updated`, `dropped` or `kept`, with the reason for `kept`.
-   - Fill `Affected` and remove unrelated keywords or lines.
+   - Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit test (`_uni_`) or an integration test (`_int_`). Identify the affected Capabilities and their full behavior at risk, not just the lines that may change.
+   - Confirm `Definition` separately: read `rules/definition.rules.md`, `rules/definition.format.md` and `DEFINITION.md`. Follow the issue reference rules for affected Capabilities and Stack entries in each section. Record `added`, `updated`, `dropped` or `kept` per path, with the reason for `kept`.
+   - Trace the affected behavior to actual paths in `Affected`. Include `DEFINITION.md` if it changes. Remove unrelated keywords or lines.
 4. Have the issue proofread. Check that proofreading did not change any decision.
 5. Show the issue and wait for the owner's final check. Commit it in `not_yet`:
 
@@ -140,7 +140,7 @@ Notes:
 - Use `<YYMMDD_VOO_NN> todos created: <summary>` for the plan commit. Its parent is the review base.
 - Do not apply updates to the main worktree before committing the plan.
 - Never make a dependency change just to produce a diff.
-- If the agreed `Definition` calls for a change, rewrite `DEFINITION.md` before the Todos and leave it uncommitted. The final review commit carries it.
+- If the agreed `Definition` calls for a change, apply only the agreed additions, updates and removals to `DEFINITION.md` before the Todos and leave it uncommitted. The final review commit carries it.
 
 ### 2. One Todo
 
@@ -152,7 +152,7 @@ Steps:
 4. Adapt the implementation to the versions the plan names while preserving the agreed behavior. Run the applicable checks. Record the actual paths, declarations, resolutions, results, and remaining gaps in `Update Execution` for this Todo.
 5. If the Todo is marked `_w/owner_`, show progress and wait for direction during the work.
 6. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone. Write `なし` when there is nothing.
-7. When an `OutOfScope` case comes up (a change the issue's scope does not hold and that is heavy, such as the stack or a file of another feature outside `Files`), stop and explain what came up, why it is outside, and what it would take.
+7. When an `OutOfScope` case comes up (a change the issue's scope does not hold and that is heavy, such as the stack or a file of another Module outside `Files`), stop and explain what came up, why it is outside, and what it would take.
    - When the owner approves it, do it here and record it as `Approved`.
    - When the owner stops it, put back what this issue changed and did not commit, move the issue with `--set pending <YYMMDD_VOO_NN>`, and commit the move with `<YYMMDD_VOO_NN> pending: <summary>`.
 8. Update `Files` when the change adds, moves or drops a path, with the badges aligned. Show the diff and the results before committing. Wait for approval of this Todo, commit it with `<YYMMDD_VOO_NN> todo N done: <summary>`, and write its short hash in the Todo's `Commit:`.

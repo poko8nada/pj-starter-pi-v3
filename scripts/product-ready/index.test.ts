@@ -28,27 +28,11 @@ const VITEST_CONFIG_AT = 'vitest.config.ts';
 const ISSUE_DIR = 'issue';
 const ISSUES_LABEL = 'issues';
 const REPLACE_LABEL = 'replace';
-const RULE_FILES = ['roadmap.md', 'definition.format.md', 'readme.format.md'];
-
 // テンプレートは実物の `rules/` から写す。形が変わったらこのテストが落ちる。
-const SKELETON_WITHOUT_PRODUCT = [
-  '# Definition format',
-  '',
-  '## Skeleton',
-  '',
-  '```md',
-  '# DEFINITION',
-  '',
-  '### Who',
-  '',
-  '- <name>: x',
-  '```',
-  '',
-].join('\n');
-
+const RULE_FILES = ['roadmap.md', 'readme.format.md'];
 type Tree = { readonly root: string; readonly issueDir: string };
 type RunOut = { readonly status: number; readonly output: string; readonly errors: string };
-/** 差し替え対象の 4 文書の、実行前の中身 */
+/** 差し替える 3 文書と、変更しない定義書の内容 */
 type Targets = {
   readonly roadmap: string;
   readonly definition: string;
@@ -188,7 +172,7 @@ function writeReplaceTargets(root: string): void {
   writeFile(
     root,
     'DEFINITION.md',
-    '# DEFINITION\n\n## Product\n\nold name\n\n### What\n\nold what\n\n### Who\n\n- owner: x\n\n### Users can do\n\n- reader: x\n\n## Stack\n\n| a | b | c |\n',
+    '# DEFINITION\n\n## Product\n\n### What\n\n記入済み\n\n## Development\n\n開発環境\n',
   );
   writeFile(root, 'README.md', sourceReadme(SOURCE_PARAGRAPHS_EN));
   writeFile(root, 'README.ja.md', sourceReadme(SOURCE_PARAGRAPHS_JA));
@@ -279,18 +263,10 @@ describe('product-ready index', () => {
     expect(readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8')).toBe(`${KNOWN_ROADMAP}\n`);
   });
 
-  it('(happy) --run → DEFINITION.mdのProductとWhatだけが入れ替わる', () => {
-    const { tree, result } = runOnTree([RUN_FLAG]);
+  it('(happy) --run → 定義書のテンプレートがなくても記入済みの DEFINITION.md をそのまま残す', () => {
+    const { tree, before, result } = runOnTree([RUN_FLAG]);
     expect(result.status).toBe(0);
-    const definition = readFileSync(join(tree.root, 'DEFINITION.md'), 'utf8');
-    expect(definition).not.toContain('old name');
-    expect(definition).not.toContain('old what');
-    expect(definition).toContain('<プロダクトの名前>');
-    expect(definition).toContain('<何であるか、何をするか。1 文>');
-    expect(definition).toContain('- owner: x');
-    expect(definition).toContain('## Stack');
-    expect(definition).toContain('| a | b | c |');
-    expect(definition).toContain('- reader: x');
+    expect(readTargets(tree.root).definition).toBe(before.targets.definition);
   });
 
   it('(happy) --run → README.mdとREADME.ja.mdが1つのテンプレートに置き換わる', () => {
@@ -327,7 +303,8 @@ describe('product-ready index', () => {
     expect(result.output).toContain('mode: starter → product');
     expect(result.output).toContain(configLine(configPath(tree.root)));
     expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
-    expect(result.output).toContain(countLine(REPLACE_LABEL, 4));
+    expect(result.output).toContain(countLine(REPLACE_LABEL, 3));
+    expect(result.output).not.toContain('DEFINITION.md');
     expectUnchanged(tree, before);
   });
 
@@ -396,13 +373,14 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('(error) テンプレートのブロックに## Productが無い → 1行のエラーでexit 1、ツリーは変わらない', () => {
-    const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
-      writeFile(t.root, join('rules', 'definition.format.md'), SKELETON_WITHOUT_PRODUCT);
-    });
-    expect(result.status).toBe(1);
-    expect(result.errors.trim().split('\n')).toHaveLength(1);
-    expectUnchanged(tree, before);
+  it('(happy) --only replace → 文書を差し替えても DEFINITION.md には触れない', () => {
+    const { tree, before, result } = runOnTree([RUN_FLAG, ONLY_FLAG, REPLACE_LABEL]);
+    expect(result.status).toBe(0);
+    const after = readTargets(tree.root);
+    expect(after.definition).toBe(before.targets.definition);
+    expect(after.roadmap).not.toBe(before.targets.roadmap);
+    expect(after.readme).not.toBe(before.targets.readme);
+    expect(after.readmeJa).not.toBe(before.targets.readmeJa);
   });
 });
 

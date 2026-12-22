@@ -58,9 +58,9 @@ Edit only `## Affected`, in its existing format.
 
 Do not read another issue or a memo: the answers are there, and the facts come from the issue and the repository.
 
-1. Read the issue in full: `Purpose & Description`, `Research & Trial` (the fact, not the source part), `Scope`'s `In`, and `Feature Acceptance`.
+1. Read the issue in full: `Purpose & Description`, `Research & Trial` (the fact, not the source part), `Scope`'s `In`, `Feature Acceptance` and `Definition`.
 2. Take every keyword there that is a name in this repository: a path, a directory, a heading, a key, an identifier, a string or a command. Do not take a free sentence, or a common word that names no specific thing. Write the list under `### Keywords`, in one line, separated by commas.
-3. The targets are what the `In` lines change.
+3. The targets are what the `In` lines change. Trace the Capabilities in `Definition` (including kept ones) by behavior to Module entry points, tests and documents. An ID need not appear in code. Include `DEFINITION.md` when the issue changes it.
 4. Widen each keyword to five spellings: the full path, the parent directory, the last element, the identifier, the URL fragment.
 5. The range is the whole repository, always. Search every spelling as a string first, with `git grep`; a path is no exception. `git ls-files` and `find` only answer whether it exists. A heading is `grep '^#\{1,6\} '`; a key is a `grep` of the config; a sentence is a `read`; a command is the `scripts` of `package.json`.
 6. Exclude `issue/` records, `node_modules` and generated files by kind, never by count.

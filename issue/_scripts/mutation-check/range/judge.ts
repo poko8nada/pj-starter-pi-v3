@@ -59,11 +59,7 @@ const TODO_LINE = /^(\d+)\.\s+.*\s+Commit:\s*(.+?)\s*$/;
 const PLACEHOLDER = '<';
 
 /** product-ready のテストが作業ツリーから読み込むため、未コミットの変更を許可しない。 */
-const TEST_INPUTS = new Set([
-  'rules/roadmap.md',
-  'rules/definition.format.md',
-  'rules/readme.format.md',
-]);
+const TEST_INPUTS = new Set(['rules/roadmap.md', 'rules/readme.format.md']);
 
 /**
  * issue の本文から Todos を読む。

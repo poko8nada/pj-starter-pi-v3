@@ -2,7 +2,7 @@
 
 `ROADMAP.md`, at the project root. One file, always current.
 
-It is the layer outside `DEFINITION.md`: the picture says what the product is, and the roadmap says what is done next. It holds no Unit.
+`DEFINITION.md` describes the agreed Goals and current Capabilities of the product and its development environment. The roadmap records planned work, not Capability definitions.
 
 ## Fields
 
