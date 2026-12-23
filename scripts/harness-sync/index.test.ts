@@ -208,6 +208,8 @@ describe('harness setting', () => {
     }
     writeFile(origin, 'tooling/git/index.ts', 'starter git implementation\n');
     writeFile(origin, 'tooling/checks/lint/index.ts', 'starter check implementation\n');
+    writeFile(origin, 'tooling/vitest/index.ts', 'starter vitest implementation\n');
+    writeFile(origin, 'tooling/mutator/index.ts', 'starter mutator implementation\n');
     writeFile(origin, 'tooling/config/ja-check.json', 'starter check config\n');
     writeFile(local, 'tooling/config/ja-check.json', 'product check config\n');
     writeFile(origin, 'package.json', '{"name":"starter"}\n');
@@ -230,6 +232,12 @@ describe('harness setting', () => {
     expect(readFileSync(join(local, 'tooling/checks/lint/index.ts'), 'utf8')).toBe(
       'starter check implementation\n',
     );
+    expect(readFileSync(join(local, 'tooling/vitest/index.ts'), 'utf8')).toBe(
+      'starter vitest implementation\n',
+    );
+    expect(readFileSync(join(local, 'tooling/mutator/index.ts'), 'utf8')).toBe(
+      'starter mutator implementation\n',
+    );
     expect(readFileSync(join(local, 'tooling/config/ja-check.json'), 'utf8')).toBe(
       'product check config\n',
     );
@@ -247,7 +255,12 @@ describe('harness setting', () => {
     for (const pattern of config.sync.push) {
       writeFile(local, aPathFor(pattern), `product ${pattern}\n`);
     }
-    const changes = ['tooling/git/index.ts', 'tooling/checks/lint/index.ts', 'lib/test-launch.mjs'];
+    const changes = [
+      'tooling/git/index.ts',
+      'tooling/checks/lint/index.ts',
+      'tooling/vitest/index.ts',
+      'tooling/mutator/index.ts',
+    ];
     for (const rel of changes) {
       writeFile(local, rel, `product ${rel}\n`);
       writeFile(origin, rel, `starter ${rel}\n`);
