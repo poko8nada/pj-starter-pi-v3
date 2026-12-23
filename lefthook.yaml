@@ -5,24 +5,24 @@ pre-commit:
         parallel: true
         jobs:
           - name: format
-            glob: '*.{js,jsx,ts,tsx,mts,cts,mjs,cjs,md,mdx,json,jsonc,yaml,yml,css,html}'
+            glob: '*'
             run: pnpm format --files {staged_files}
             stage_fixed: true
             fail_text: 'Format auto-fixed. Re-stage and re-commit if needed (stage_fixed usually handles this).'
           - name: lint
-            glob: '*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}'
+            glob: '*'
             run: pnpm lint --files {staged_files}
             fail_text: 'Lint failed. Run: pnpm lint:fix for details. Fix the code, not the config.'
           - name: typecheck
-            glob: '*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'
+            glob: '*'
             run: pnpm typecheck:staged {staged_files}
             fail_text: 'Type check failed. Run: pnpm typecheck:staged for details.'
           - name: suppression-check
-            glob: '*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}'
+            glob: '*'
             run: pnpm suppression-check --files {staged_files}
             fail_text: 'Suppression check failed. Fix the code, or ask the owner to allow it with a Reason line.'
           - name: git-check
-            glob: '*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}'
+            glob: '*'
             run: pnpm git-check --files {staged_files}
             fail_text: 'Git check failed. Use tooling/git/index.ts instead of launching git directly.'
           - name: test

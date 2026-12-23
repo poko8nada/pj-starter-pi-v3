@@ -1,45 +1,24 @@
 // 全体の型検査と指定ファイルの型検査を行う。
 // 使い方: node tooling/checks/typecheck/index.ts [--files] [file...]
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isCodeFile } from '../code-targets/index.ts';
+import { spawnExec } from '../tool-exec/index.ts';
+import type { CheckStatus, Exec, Targets } from '../tool-exec/index.ts';
 
 /** 探索しないディレクトリの名前である。 */
 const SKIP = new Set(['node_modules', '.git']);
-/** 型チェックの対象拡張子である。 */
-const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
 
-/** 外部ツールの実行結果である。 */
-export interface ExecResult {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly killed: boolean;
-  readonly truncated: boolean;
-}
-
-/** 外部ツールを実行する関数である。 */
-export type Exec = (
-  command: string,
-  args: readonly string[],
-  options?: { readonly cwd?: string },
-) => Promise<ExecResult>;
-
-/** 型検査の結果である。 */
+/** 型検査の結果である。 output は stdout と stderr から導出する。 */
 export type TypecheckResult =
   | { readonly kind: 'skipped' }
   | {
-      readonly kind: 'passed' | 'violated' | 'interrupted';
+      readonly kind: CheckStatus;
       readonly output: string;
       readonly stdout: string;
       readonly stderr: string;
     };
-
-type CheckStatus = 'passed' | 'violated' | 'interrupted';
-
-/** 対象の指定方法である。 */
-export type Targets = 'all' | readonly string[];
 
 /** コマンドライン引数の解析結果である。 */
 export interface TypecheckArgs {
@@ -48,8 +27,8 @@ export interface TypecheckArgs {
 }
 
 interface Lines {
-  readonly stdout: string[];
-  readonly stderr: string[];
+  readonly stdout: readonly string[];
+  readonly stderr: readonly string[];
 }
 
 interface RunContext {
@@ -58,11 +37,36 @@ interface RunContext {
   readonly lines: Lines;
 }
 
-/** 1 つの出力を追加する。 */
-function appendLines(target: string[], text: string): void {
-  if (text !== '') {
-    target.push(text.replace(/\n$/, ''));
+interface RunState {
+  readonly status: CheckStatus;
+  readonly lines: Lines;
+}
+
+const EMPTY_LINES: Lines = { stdout: [], stderr: [] };
+
+/** 1 つの出力を追加した新しい配列を返す。 */
+function appendLines(target: readonly string[], text: string): readonly string[] {
+  if (text === '') {
+    return target;
   }
+  return [...target, text.replace(/\n$/, '')];
+}
+
+/** stdout と stderr を表示用の文字列に結合する。 */
+function joinOutput(stdout: string, stderr: string): string {
+  return [stdout, stderr].filter((text) => text !== '').join('\n');
+}
+
+/** 状態と出力から型検査結果を作る。 */
+function resultOf(kind: CheckStatus, stdout: string, stderr: string): TypecheckResult {
+  return {
+    kind,
+    stdout,
+    stderr,
+    get output(): string {
+      return joinOutput(stdout, stderr);
+    },
+  };
 }
 
 /** 状態を合成する。 */
@@ -113,7 +117,7 @@ async function runTypecheckGroup(
   tsconfig: string,
   files: readonly string[],
   ctx: RunContext,
-): Promise<CheckStatus> {
+): Promise<RunState> {
   const configDir = path.dirname(tsconfig);
   const tmp = path.join(configDir, `.typecheck-staged-${Math.random().toString(36).slice(2)}.json`);
   const config = JSON.stringify(
@@ -132,12 +136,14 @@ async function runTypecheckGroup(
       ['-p', tmp, '--noEmit'],
       { cwd: configDir },
     );
-    appendLines(ctx.lines.stdout, result.stdout);
-    appendLines(ctx.lines.stderr, result.stderr);
+    const lines: Lines = {
+      stdout: appendLines(ctx.lines.stdout, result.stdout),
+      stderr: appendLines(ctx.lines.stderr, result.stderr),
+    };
     if (result.killed || result.truncated) {
-      return 'interrupted';
+      return { status: 'interrupted', lines };
     }
-    return result.code === 0 ? 'passed' : 'violated';
+    return { status: result.code === 0 ? 'passed' : 'violated', lines };
   } finally {
     fs.rmSync(tmp, { force: true });
   }
@@ -147,13 +153,14 @@ async function runTypecheckGroup(
 async function runGroups(
   entries: readonly (readonly [string, readonly string[]])[],
   ctx: RunContext,
-): Promise<CheckStatus> {
+): Promise<RunState> {
   const first = entries[0];
   if (first === undefined) {
-    return 'passed';
+    return { status: 'passed', lines: ctx.lines };
   }
-  const status = await runTypecheckGroup(first[0], first[1], ctx);
-  return combineStatus(status, await runGroups(entries.slice(1), ctx));
+  const one = await runTypecheckGroup(first[0], first[1], ctx);
+  const rest = await runGroups(entries.slice(1), { ...ctx, lines: one.lines });
+  return { status: combineStatus(one.status, rest.status), lines: rest.lines };
 }
 
 /** 指定ファイルの型検査を実行する。 */
@@ -164,7 +171,7 @@ async function runFiles(
 ): Promise<TypecheckResult> {
   const files = targets
     .map((file) => (path.isAbsolute(file) ? file : path.join(root, file)))
-    .filter((abs) => fs.existsSync(abs) && CODE_EXTENSIONS.has(path.extname(abs)));
+    .filter((abs) => fs.existsSync(abs) && isCodeFile(abs));
   if (files.length === 0) {
     return { kind: 'skipped' };
   }
@@ -176,22 +183,18 @@ async function runFiles(
     }
   }
   if (groups.size === 0) {
-    return { kind: 'passed', output: '', stdout: '', stderr: '' };
+    return resultOf('passed', '', '');
   }
-  const lines: Lines = { stdout: [], stderr: [] };
-  const status = await runGroups([...groups], { root, exec, lines });
-  const stdout = lines.stdout.join('\n');
-  const stderr = lines.stderr.join('\n');
-  return {
-    kind: status,
-    output: [stdout, stderr].filter((text) => text !== '').join('\n'),
-    stdout,
-    stderr,
-  };
+  const executed = await runGroups([...groups], { root, exec, lines: EMPTY_LINES });
+  return resultOf(
+    executed.status,
+    executed.lines.stdout.join('\n'),
+    executed.lines.stderr.join('\n'),
+  );
 }
 
 /** 1 つの tsconfig を検査する。 */
-async function runPlace(place: string, ctx: RunContext): Promise<CheckStatus> {
+async function runPlace(place: string, ctx: RunContext): Promise<RunState> {
   const tsconfig = path.join(ctx.root, place, 'tsconfig.json');
   const name = place === '' ? 'root' : place;
   const result = await ctx.exec(
@@ -199,50 +202,43 @@ async function runPlace(place: string, ctx: RunContext): Promise<CheckStatus> {
     ['-p', tsconfig, '--noEmit'],
     { cwd: ctx.root },
   );
-  appendLines(ctx.lines.stdout, result.stdout);
-  appendLines(ctx.lines.stderr, result.stderr);
+  const stdout = appendLines(ctx.lines.stdout, result.stdout);
+  const stderr = appendLines(ctx.lines.stderr, result.stderr);
   if (result.killed || result.truncated) {
-    return 'interrupted';
+    return { status: 'interrupted', lines: { stdout, stderr } };
   }
   if (result.code !== 0) {
-    ctx.lines.stdout.push(`${name}: failed`);
-    return 'violated';
+    return {
+      status: 'violated',
+      lines: { stdout: appendLines(stdout, `${name}: failed`), stderr },
+    };
   }
-  ctx.lines.stdout.push(`${name}: ok`);
-  return 'passed';
+  return { status: 'passed', lines: { stdout: appendLines(stdout, `${name}: ok`), stderr } };
 }
 
 /** tsconfig のディレクトリを順番に検査する。 */
-async function runPlaces(places: readonly string[], ctx: RunContext): Promise<CheckStatus> {
+async function runPlaces(places: readonly string[], ctx: RunContext): Promise<RunState> {
   const first = places[0];
   if (first === undefined) {
-    return 'passed';
+    return { status: 'passed', lines: ctx.lines };
   }
-  const status = await runPlace(first, ctx);
-  return combineStatus(status, await runPlaces(places.slice(1), ctx));
+  const one = await runPlace(first, ctx);
+  const rest = await runPlaces(places.slice(1), { ...ctx, lines: one.lines });
+  return { status: combineStatus(one.status, rest.status), lines: rest.lines };
 }
 
 /** 全体の型検査を実行する。 */
 async function runAll(root: string, exec: Exec): Promise<TypecheckResult> {
   const places = findConfigDirs(root, '').toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   if (places.length === 0) {
-    return {
-      kind: 'violated',
-      output: 'no tsconfig.json found',
-      stdout: '',
-      stderr: 'no tsconfig.json found',
-    };
+    return resultOf('violated', '', 'no tsconfig.json found');
   }
-  const lines: Lines = { stdout: [], stderr: [] };
-  const status = await runPlaces(places, { root, exec, lines });
-  const stdout = lines.stdout.join('\n');
-  const stderr = lines.stderr.join('\n');
-  return {
-    kind: status,
-    output: [stdout, stderr].filter((text) => text !== '').join('\n'),
-    stdout,
-    stderr,
-  };
+  const executed = await runPlaces(places, { root, exec, lines: EMPTY_LINES });
+  return resultOf(
+    executed.status,
+    executed.lines.stdout.join('\n'),
+    executed.lines.stderr.join('\n'),
+  );
 }
 
 /**
@@ -278,22 +274,6 @@ export function parseArgs(argv: readonly string[]): TypecheckArgs {
     paths.push(arg);
   }
   return { explicit, paths };
-}
-
-/** CLI 用の実行窓口である。 */
-function spawnExec(
-  command: string,
-  args: readonly string[],
-  options?: { readonly cwd?: string },
-): Promise<ExecResult> {
-  const result = spawnSync(command, args, { cwd: options?.cwd, encoding: 'utf8' });
-  return Promise.resolve({
-    code: result.status ?? 1,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? (result.error ? result.error.message : ''),
-    killed: result.signal !== null && result.signal !== undefined,
-    truncated: false,
-  });
 }
 
 /** コマンドライン引数から型検査を実行する。 */

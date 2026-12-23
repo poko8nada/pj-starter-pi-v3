@@ -4,6 +4,11 @@ import * as path from 'node:path';
 
 /** コードファイルの拡張子である。 */
 const CODE_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mts', '.cts', '.mjs', '.cjs']);
+
+/** コードファイルかどうかを判定する。 */
+export function isCodeFile(file: string): boolean {
+  return CODE_EXTENSIONS.has(path.extname(file).toLowerCase());
+}
 /** 探索しないディレクトリの名前である。 */
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.git']);
 
@@ -34,7 +39,7 @@ export function collectFiles(root: string): readonly string[] {
         if (stat.isDirectory()) {
           continue;
         }
-        if (stat.isFile() && CODE_EXTENSIONS.has(path.extname(name))) {
+        if (stat.isFile() && isCodeFile(name)) {
           out.push(rel);
         }
         continue;
@@ -46,7 +51,7 @@ export function collectFiles(root: string): readonly string[] {
         stack.push({ dir: path.join(cur.dir, name), rel });
         continue;
       }
-      if (entry.isFile() && CODE_EXTENSIONS.has(path.extname(name))) {
+      if (entry.isFile() && isCodeFile(name)) {
         out.push(rel);
       }
     }
@@ -71,7 +76,7 @@ export function resolveTargets(root: string, paths: readonly string[]): readonly
     if (!fs.statSync(abs).isFile()) {
       throw new Error(`not a file: ${p}`);
     }
-    if (!CODE_EXTENSIONS.has(path.extname(abs))) {
+    if (!isCodeFile(abs)) {
       continue;
     }
     out.push(path.relative(root, abs).split(path.sep).join('/'));

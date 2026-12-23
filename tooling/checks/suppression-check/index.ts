@@ -81,15 +81,28 @@ interface Comment {
   readonly line: number;
 }
 
-type ScanStateName = 'code' | 'line' | 'block' | 'single' | 'double' | 'template';
-
-interface ScanState {
-  state: ScanStateName;
-  startLine: number;
-  body: string;
-  line: number;
-  readonly comments: Comment[];
+interface StateBase {
+  readonly line: number;
+  readonly startLine: number;
+  readonly body: string;
+  readonly comments: readonly Comment[];
 }
+
+type ScanState =
+  | (StateBase & { readonly kind: 'code' })
+  | (StateBase & { readonly kind: 'line' })
+  | (StateBase & { readonly kind: 'block' })
+  | (StateBase & { readonly kind: 'single' })
+  | (StateBase & { readonly kind: 'double' })
+  | (StateBase & { readonly kind: 'template' });
+
+const INITIAL_STATE: ScanState = {
+  kind: 'code',
+  line: 1,
+  startLine: 0,
+  body: '',
+  comments: [],
+};
 
 /** 最初の語と残りに分ける。 */
 function splitFirstWord(body: string): { readonly first: string; readonly rest: string } | null {
@@ -162,93 +175,107 @@ function parseDirective(body: string): ParsedDirective | null {
   };
 }
 
-/** 改行時の状態遷移である。 */
-function scanNewline(st: ScanState): void {
-  if (st.state === 'line') {
-    st.comments.push({ body: st.body, line: st.startLine });
-    st.state = 'code';
-  } else if (st.state === 'single' || st.state === 'double') {
-    st.state = 'code';
-  } else if (st.state === 'block') {
-    st.body += '\n';
+/** 改行時の状態遷移を新しい状態として返す。 */
+function advanceLine(state: ScanState): ScanState {
+  if (state.kind === 'line') {
+    return {
+      ...state,
+      kind: 'code',
+      line: state.line + 1,
+      startLine: 0,
+      body: '',
+      comments: [...state.comments, { body: state.body, line: state.startLine }],
+    };
   }
-  st.line += 1;
+  if (state.kind === 'block') {
+    return { ...state, line: state.line + 1, body: `${state.body}\n` };
+  }
+  if (state.kind === 'single' || state.kind === 'double') {
+    return { ...state, kind: 'code', line: state.line + 1 };
+  }
+  return { ...state, line: state.line + 1 };
+}
+
+/** 文字列状態へ遷移する。 */
+function enterString(state: ScanState, kind: 'single' | 'double' | 'template'): ScanState {
+  return { ...state, kind };
 }
 
 /** コメントを走査する。 */
 function scanComments(text: string): readonly Comment[] {
-  const st: ScanState = { state: 'code', startLine: 0, body: '', line: 1, comments: [] };
+  let state: ScanState = INITIAL_STATE;
   let i = 0;
   while (i < text.length) {
     const c = text[i] ?? '';
     const next = i + 1 < text.length ? (text[i + 1] ?? '') : '';
     if (c === '\n') {
-      scanNewline(st);
+      state = advanceLine(state);
       i += 1;
       continue;
     }
-    if (st.state === 'code') {
+    if (state.kind === 'code') {
       if (c === '/' && next === '/') {
-        st.state = 'line';
-        st.startLine = st.line;
-        st.body = '';
+        state = { ...state, kind: 'line', startLine: state.line, body: '' };
         i += 2;
         continue;
       }
       if (c === '/' && next === '*') {
-        st.state = 'block';
-        st.startLine = st.line;
-        st.body = '';
+        state = { ...state, kind: 'block', startLine: state.line, body: '' };
         i += 2;
         continue;
       }
       if (c === "'") {
-        st.state = 'single';
+        state = enterString(state, 'single');
       } else if (c === '"') {
-        st.state = 'double';
+        state = enterString(state, 'double');
       } else if (c === '`') {
-        st.state = 'template';
+        state = enterString(state, 'template');
       }
       i += 1;
       continue;
     }
-    if (st.state === 'line') {
-      st.body += c;
+    if (state.kind === 'line') {
+      state = { ...state, body: state.body + c };
       i += 1;
       continue;
     }
-    if (st.state === 'block') {
+    if (state.kind === 'block') {
       if (c === '*' && next === '/') {
-        st.comments.push({ body: st.body, line: st.startLine });
-        st.state = 'code';
+        state = {
+          ...state,
+          kind: 'code',
+          startLine: 0,
+          body: '',
+          comments: [...state.comments, { body: state.body, line: state.startLine }],
+        };
         i += 2;
         continue;
       }
-      st.body += c;
+      state = { ...state, body: state.body + c };
       i += 1;
       continue;
     }
-    if (st.state === 'single' || st.state === 'double' || st.state === 'template') {
+    if (state.kind === 'single' || state.kind === 'double' || state.kind === 'template') {
       if (c === '\\') {
         if (next === '\n') {
-          st.line += 1;
+          state = { ...state, line: state.line + 1 };
         }
         i += 2;
         continue;
       }
-      const closer = st.state === 'single' ? "'" : st.state === 'double' ? '"' : '`';
+      const closer = state.kind === 'single' ? "'" : state.kind === 'double' ? '"' : '`';
       if (c === closer) {
-        st.state = 'code';
+        state = { ...state, kind: 'code' };
       }
       i += 1;
       continue;
     }
     i += 1;
   }
-  if (st.state === 'line' || st.state === 'block') {
-    st.comments.push({ body: st.body, line: st.startLine });
+  if (state.kind === 'line' || state.kind === 'block') {
+    return [...state.comments, { body: state.body, line: state.startLine }];
   }
-  return st.comments;
+  return state.comments;
 }
 
 /** ファイルの抑制コメントを検出する。 */
@@ -271,20 +298,6 @@ export function findSuppressions(file: string, text: string): readonly Suppressi
       before,
     });
   }
-  return out;
-}
-
-/** ルート全体の抑制コメントを検出する。 */
-export function findAll(root: string): readonly Suppression[] {
-  const out: Suppression[] = [];
-  for (const rel of collectFiles(root)) {
-    const abs = path.join(root, ...rel.split('/'));
-    const text = fs.readFileSync(abs, 'utf8');
-    for (const item of findSuppressions(rel, text)) {
-      out.push(item);
-    }
-  }
-  out.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line));
   return out;
 }
 

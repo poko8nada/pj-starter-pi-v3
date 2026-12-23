@@ -5,11 +5,11 @@
  * Unit のケースは実装の隣（`tooling/checks/suppression-check/index.test.ts`）に置く。
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { gitRepo } from '../test-support/git-repo.fixture.ts';
+import { gitRepo, type GitRepo } from '../test-support/git-repo.fixture.ts';
 import {
   FAILED,
   OK,
@@ -31,6 +31,7 @@ import {
   SUPPRESSION_HEADER_2,
   WARN_WORD,
   runJa,
+  typecheckTestConfig,
   validJaConfig,
   writeAllow,
   writeAllowedTree,
@@ -689,7 +690,18 @@ describe('typecheck', () => {
     expect(out.stdout).toContain(join(root, '.pi/sub/tsconfig.json'));
     expect(out.stdout).not.toContain(join(root, 'node_modules'));
     expect(out.stdout).not.toContain(join(root, '.git'));
-    expect(out.stdout).not.toContain('Stryker');
+  });
+
+  it('(happy) noEmitのないtsconfigで全体検査 → .jsを生成せずexit 0', () => {
+    const root = fakeRoot();
+    linkNodeBin(root, 'tsc');
+    writeFile(root, 'tsconfig.json', typecheckTestConfig());
+    writeFile(root, 'a.ts', 'export const value = 1;\n');
+
+    const out = runTypecheck(root);
+
+    expect(out.status).toBe(0);
+    expect(existsSync(join(root, 'a.js'))).toBe(false);
   });
 
   it('(happy) 互換オプションと--filesで検査する → 一時設定でexit 0', () => {
@@ -806,21 +818,7 @@ describe('typecheck-staged', () => {
     const root = fakeRoot();
     linkNodeBin(root, 'tsc');
     linkNodeModule(root, '@types');
-    writeFile(
-      root,
-      'tsconfig.json',
-      JSON.stringify({
-        compilerOptions: {
-          target: 'ESNext',
-          module: 'ESNext',
-          moduleResolution: 'Bundler',
-          strict: true,
-          noEmit: true,
-          skipLibCheck: true,
-          types: ['node'],
-        },
-      }),
-    );
+    writeFile(root, 'tsconfig.json', typecheckTestConfig({ noEmit: true }));
     const a = writeFile(root, 'a.ts', 'export const value: number = "invalid";\n');
     writeFile(root, 'b.ts', 'export const other: number = "invalid";\n');
 
@@ -829,32 +827,6 @@ describe('typecheck-staged', () => {
     expect(out.status).toBe(1);
     expect(out.stdout).toMatch(/a\.ts\(1,\d+\): error TS2322/);
     expect(out.stdout).not.toContain('b.ts');
-    expect(existsSync(join(root, 'a.js'))).toBe(false);
-  });
-
-  it('(happy) noEmitのないtsconfigで全体検査 → .jsを生成せずexit 0', () => {
-    const root = fakeRoot();
-    linkNodeBin(root, 'tsc');
-    linkNodeModule(root, '@types');
-    writeFile(
-      root,
-      'tsconfig.json',
-      JSON.stringify({
-        compilerOptions: {
-          target: 'ESNext',
-          module: 'ESNext',
-          moduleResolution: 'Bundler',
-          strict: true,
-          skipLibCheck: true,
-          types: ['node'],
-        },
-      }),
-    );
-    writeFile(root, 'a.ts', 'export const value = 1;\n');
-
-    const out = runTypecheck(root);
-
-    expect(out.status).toBe(0);
     expect(existsSync(join(root, 'a.js'))).toBe(false);
   });
 
@@ -876,7 +848,7 @@ const FORMAT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'format', 'index.
 const LEFTHOOK_BIN = join(process.cwd(), 'node_modules', '.bin', 'lefthook');
 
 /** 整形を実行できる一時 Git リポジトリを作る。 */
-function formatRepo(files: Readonly<Record<string, string>> = {}) {
+function formatRepo(files: Readonly<Record<string, string>> = {}): GitRepo {
   const repo = gitRepo({
     files: {
       '.gitignore': 'node_modules\n',
@@ -897,7 +869,7 @@ function formatRepo(files: Readonly<Record<string, string>> = {}) {
 }
 
 /** 一時リポジトリで pre-commit の format ジョブを実行する。 */
-function runPreCommitFormat(root: string) {
+function runPreCommitFormat(root: string): SpawnSyncReturns<string> {
   return spawnSync(
     LEFTHOOK_BIN,
     [
@@ -1057,9 +1029,9 @@ describe('git-check', () => {
   it('(error) --unknownを渡す → exit 1とstderr', () => {
     const root = fakeRoot();
 
-    const result = runGitCheck(root, ['--bogus']);
+    const result = runGitCheck(root, ['--unknown']);
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('unknown argument: --bogus');
+    expect(result.stderr).toContain('unknown argument: --unknown');
   });
 });

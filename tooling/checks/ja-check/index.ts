@@ -1,8 +1,8 @@
-// ja-check: report banned Japanese words in staged files.
-// Usage: node tooling/checks/ja-check/index.ts <file1> <file2> ...
-// Mechanism: reads tooling/config/ja-check.json with fs.readFileSync and JSON.parse,
-// outputs header, per-hit context lines, No findings or No config lines, closing counts.
-// Skips files matching exclude without reading.
+// ja-check: 指定されたファイルの日本語の禁止語を検査する。
+// 使い方: node tooling/checks/ja-check/index.ts <file1> <file2> ...
+// 仕組み: tooling/config/ja-check.json を fs.readFileSync と JSON.parse で読み、
+// ヘッダ・ヒットごとの文脈行・No findings / No config 行・末尾の件数を出力する。
+// exclude に一致するファイルは読まずに飛ばす。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -108,11 +108,7 @@ function parseConfig(raw: unknown): JaCheckConfig | null {
   return { error, warn, exception, exclude };
 }
 
-/**
- * Argument may be relative or absolute.
- * Converts to a relative path from the repo root with `/` separators,
- * then matches against each `exclude` pattern and the config file itself.
- */
+/** 実体パスを返す。存在しなければ元の値を返す。 */
 function realpathOr(value: string): string {
   try {
     return fs.realpathSync(value);
@@ -121,6 +117,10 @@ function realpathOr(value: string): string {
   }
 }
 
+/**
+ * ファイルが設定自身または exclude に一致するかを判定する。
+ * 相対・絶対のどちらでも、ルートからの相対パスに直して照合する。
+ */
 function isExcluded(
   root: string,
   config: JaCheckConfig,
@@ -141,9 +141,7 @@ function isExcluded(
   return false;
 }
 
-// True when the hit at `at` with length `word.length` lies inside an exception word.
-// L is the exception length, N is the hit length; check each k in 0..L-N
-// whether line.slice(at - k, at - k + L) equals the exception word.
+/** 一致位置が例外語の内側にあるかを判定する。 */
 export function isCovered(
   line: string,
   at: number,
@@ -169,8 +167,7 @@ export function isCovered(
   return false;
 }
 
-// Index of word in line outside matching quotes that hold only the word
-// and outside exception words, -1 when absent.
+/** 引用符や例外語の外側で最初に現れる禁止語の位置を返す。無ければ -1。 */
 function findUnquoted(line: string, word: string, exceptions: readonly string[]): number {
   let from = 0;
   while (true) {

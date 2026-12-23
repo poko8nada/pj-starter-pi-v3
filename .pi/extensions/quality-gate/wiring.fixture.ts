@@ -10,7 +10,7 @@
  * `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
  */
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ExecResult, SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
 import { tempDir } from '../../../test/temp-dir.fixture.ts';
@@ -57,6 +57,8 @@ export interface WiringSetup {
   /** 外部ツールごとの結果を決める。 */
   readonly setScript: (script: string, result: ScriptResult) => void;
   readonly calls: readonly ExecCall[];
+  /** 型検査の一時設定に含まれた対象ファイルである。 */
+  readonly typecheckTargets: readonly string[];
   /** 実行した外部ツールの論理名を呼んだ順に返す。 */
   readonly scripts: () => string[];
   readonly notified: { readonly message: string; readonly type: string | undefined }[];
@@ -84,6 +86,26 @@ function toolName(command: string, args: readonly string[]): string {
   return name;
 }
 
+/** 型検査の一時設定から対象ファイルを記録する。 */
+function readTypecheckTargets(command: string, args: readonly string[], out: string[]): void {
+  if (basename(command) !== 'tsc') {
+    return;
+  }
+  const at = args.indexOf('-p');
+  const configPath = at >= 0 ? args[at + 1] : undefined;
+  if (configPath === undefined) {
+    return;
+  }
+  const parsed: unknown = JSON.parse(readFileSync(configPath, 'utf8'));
+  if (typeof parsed !== 'object' || parsed === null || !('files' in parsed)) {
+    return;
+  }
+  const files = parsed.files;
+  if (Array.isArray(files)) {
+    out.push(...files.map(String));
+  }
+}
+
 export function wiringSetup(): WiringSetup {
   const dir = tempDir();
   writeFileSync(join(dir, 'tsconfig.json'), '{}\n');
@@ -91,6 +113,7 @@ export function wiringSetup(): WiringSetup {
   const notified: { message: string; type: string | undefined }[] = [];
   const sent: SentFollowUp[] = [];
   const overrides = new Map<string, ScriptResult>();
+  const typecheckTargets: string[] = [];
   let statusPaths: readonly string[] = [];
   let broken = false;
 
@@ -114,6 +137,7 @@ export function wiringSetup(): WiringSetup {
   const pi: GatePort = {
     exec: (command, args) => {
       calls.push({ command, args });
+      readTypecheckTargets(command, args, typecheckTargets);
       const result = overrides.get(toolName(command, args)) ?? { code: 0, stdout: '', stderr: '' };
       return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
     },
@@ -155,6 +179,7 @@ export function wiringSetup(): WiringSetup {
       overrides.set(script, result);
     },
     calls,
+    typecheckTargets,
     scripts: () =>
       calls
         .filter((call) => call.command !== 'git')

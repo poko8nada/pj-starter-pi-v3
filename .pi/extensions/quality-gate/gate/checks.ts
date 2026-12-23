@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
 import { relative } from 'node:path';
 import { runFormat } from '../../../../tooling/checks/format/index.ts';
-import type { Exec as LintExec } from '../../../../tooling/checks/lint/index.ts';
 import { runLint } from '../../../../tooling/checks/lint/index.ts';
 import { runGitCheck } from '../../../../tooling/checks/git-check/index.ts';
 import { runSuppressionCheck } from '../../../../tooling/checks/suppression-check/index.ts';
+import type { Exec } from '../../../../tooling/checks/tool-exec/index.ts';
 import { runTypecheck } from '../../../../tooling/checks/typecheck/index.ts';
 import type { CheckOutcome, CheckRun, CheckStatus } from './report.ts';
 import type { GateGit } from './targets.ts';
@@ -83,7 +83,7 @@ export function toRelative(cwd: string, path: string): string {
 
 /** コマンドを実行する窓口である。検査 Module の `exec` と Git の公開操作 `git` を、決まった形で受ける。 */
 export interface ExecPort {
-  readonly exec: LintExec;
+  readonly exec: Exec;
   readonly git: GateGit;
 }
 

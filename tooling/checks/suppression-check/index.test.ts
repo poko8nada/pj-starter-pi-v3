@@ -20,54 +20,25 @@ function firstSuppression(file: string, text: string): Suppression {
 
 describe('suppression-check scan', () => {
   it('(boundary) 文字列の中の//と指令 → コメントとして読まず報告しない', () => {
-    for (const quote of ["'", '"', '`']) {
-      const out = findSuppressions(
-        'a.ts',
-        `const s = ${quote}// ${aDirective({ tool: 'eslint', scope: 'next-line' })}${quote};\n`,
-      );
-      expect(out).toEqual([]);
+    const directive = aDirective({ tool: 'eslint', scope: 'next-line' });
+    const cases = ["'", '"', '`'].map((quote) => `const s = ${quote}// ${directive}${quote};\n`);
+    cases.push(
+      `const s = "a\\" // ${directive}";\n`,
+      `const s = "a // ${directive}";`,
+      `const s = 'a" // ${directive}' ;\n`,
+    );
+    for (const text of cases) {
+      expect(findSuppressions('a.ts', text)).toEqual([]);
     }
-    const escaped = findSuppressions(
-      'a.ts',
-      `const s = "a\\" // ${aDirective({ tool: 'eslint', scope: 'next-line' })}";\n`,
-    );
-    expect(escaped).toEqual([]);
   });
 
-  it('(boundary) 文字列の中に文字と//指令 → コメントとして読まず報告しない', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `const s = "a // ${aDirective({ tool: 'eslint', scope: 'next-line' })}";`,
-    );
-    expect(out).toEqual([]);
-  });
-
-  it('(boundary) 閉じた文字列の後の次の行の指令 → 検出する', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `const s = "a";\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]?.line).toBe(2);
-  });
-
-  it('(boundary) 単一引用符の中の二重引用符と//指令 → 検出しない', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `const s = 'a" // ${aDirective({ tool: 'eslint', scope: 'next-line' })}' ;\n`,
-    );
-    expect(out).toEqual([]);
-  });
-
-  it('(boundary) 閉じた文字列の後ろと同じ行の指令 → 検出する', () => {
-    const single = findSuppressions(
-      'a.ts',
-      `const s = 'x'; // ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    const double = findSuppressions(
-      'a.ts',
-      `const s = "x"; // ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
+  it('(boundary) 閉じた文字列の後の指令 → 検出する', () => {
+    const directive = aDirective({ tool: 'eslint', scope: 'next-line' });
+    const next = findSuppressions('a.ts', `const s = "a";\n// ${directive}\n`);
+    const single = findSuppressions('a.ts', `const s = 'x'; // ${directive}\n`);
+    const double = findSuppressions('a.ts', `const s = "x"; // ${directive}\n`);
+    expect(next).toHaveLength(1);
+    expect(next[0]?.line).toBe(2);
     expect(single).toHaveLength(1);
     expect(double).toHaveLength(1);
   });

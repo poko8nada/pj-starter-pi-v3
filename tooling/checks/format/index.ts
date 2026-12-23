@@ -1,9 +1,10 @@
 // 整形対象の選定と oxfmt の実行・結果の解釈を行う。
 // 使い方: node tooling/checks/format/index.ts [--check] [--files] [file...]
-import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { extname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { spawnExec } from '../tool-exec/index.ts';
+import type { CheckResult, Exec, Targets } from '../tool-exec/index.ts';
 
 /** 整形対象の拡張子である。 */
 const FORMATTABLE_EXTENSIONS = new Set([
@@ -24,30 +25,6 @@ const FORMATTABLE_EXTENSIONS = new Set([
   '.css',
   '.html',
 ]);
-
-/** 外部ツールの実行結果である。 */
-export interface ExecResult {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly killed: boolean;
-  readonly truncated: boolean;
-}
-
-/** 外部ツールを実行する関数である。 */
-export type Exec = (
-  command: string,
-  args: readonly string[],
-  options?: { readonly cwd?: string },
-) => Promise<ExecResult>;
-
-/** 検査結果である。 */
-export type CheckResult =
-  | { readonly kind: 'skipped' }
-  | { readonly kind: 'passed' | 'violated' | 'interrupted'; readonly output: string };
-
-/** 対象の指定方法である。 */
-export type Targets = 'all' | readonly string[];
 
 /** コマンドライン引数の解析結果である。 */
 export interface FormatArgs {
@@ -132,25 +109,6 @@ export function parseArgs(argv: readonly string[]): FormatArgs {
     paths.push(arg);
   }
   return { check, explicit, paths };
-}
-
-/** CLI 用の実行窓口である。 */
-function spawnExec(
-  command: string,
-  args: readonly string[],
-  options?: { readonly cwd?: string },
-): Promise<ExecResult> {
-  const result = spawnSync(command, args, {
-    cwd: options?.cwd,
-    encoding: 'utf8',
-  });
-  return Promise.resolve({
-    code: result.status ?? 1,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? (result.error ? result.error.message : ''),
-    killed: result.signal !== null && result.signal !== undefined,
-    truncated: false,
-  });
 }
 
 /** コマンドライン引数から整形または書式検査を実行する。 */

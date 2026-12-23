@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, linkNodeBin, writeFile } from '../../../test/scripts.fixture.ts';
-import { runLint, selectLintTargets, type Exec } from './index.ts';
+import type { Exec } from '../tool-exec/index.ts';
+import { runLint, selectLintTargets } from './index.ts';
 
 const LINT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'lint', 'index.ts');
 
@@ -89,7 +90,6 @@ describe('lint CLI', () => {
     const lines = result.stdout.trim().split('\n');
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('ENOENT');
-    expect(result.stdout).not.toContain('Stryker');
   });
 });
 

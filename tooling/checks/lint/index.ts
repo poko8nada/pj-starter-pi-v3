@@ -1,36 +1,11 @@
 // Lint 対象の選定と oxlint の実行・結果の解釈を行う。
 // 使い方: node tooling/checks/lint/index.ts [--fix] [--files] [file...]
-import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { extname, isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { isCodeFile } from '../code-targets/index.ts';
+import { spawnExec } from '../tool-exec/index.ts';
+import type { CheckResult, Exec, Targets } from '../tool-exec/index.ts';
 import { pathToFileURL } from 'node:url';
-
-/** 検査対象の拡張子である。 */
-const LINTABLE_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mts', '.cts', '.mjs', '.cjs']);
-
-/** 外部ツールの実行結果である。 */
-export interface ExecResult {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly killed: boolean;
-  readonly truncated: boolean;
-}
-
-/** 外部ツールを実行する関数である。 */
-export type Exec = (
-  command: string,
-  args: readonly string[],
-  options?: { readonly cwd?: string },
-) => Promise<ExecResult>;
-
-/** 検査結果である。 */
-export type CheckResult =
-  | { readonly kind: 'skipped' }
-  | { readonly kind: 'passed' | 'violated' | 'interrupted'; readonly output: string };
-
-/** 対象の指定方法である。 */
-export type Targets = 'all' | readonly string[];
 
 /** コマンドライン引数の解析結果である。 */
 export interface LintArgs {
@@ -41,7 +16,7 @@ export interface LintArgs {
 
 /** Lint の対象を選ぶ。 */
 export function selectLintTargets(paths: readonly string[]): readonly string[] {
-  return paths.filter((path) => LINTABLE_EXTENSIONS.has(extname(path).toLowerCase()));
+  return paths.filter((path) => isCodeFile(path));
 }
 
 /** 存在するパスだけに絞る。 */
@@ -111,25 +86,6 @@ export function parseArgs(argv: readonly string[]): LintArgs {
     paths.push(arg);
   }
   return { fix, explicit, paths };
-}
-
-/** CLI 用の実行窓口である。 */
-function spawnExec(
-  command: string,
-  args: readonly string[],
-  options?: { readonly cwd?: string },
-): Promise<ExecResult> {
-  const result = spawnSync(command, args, {
-    cwd: options?.cwd,
-    encoding: 'utf8',
-  });
-  return Promise.resolve({
-    code: result.status ?? 1,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? (result.error ? result.error.message : ''),
-    killed: result.signal !== null && result.signal !== undefined,
-    truncated: false,
-  });
 }
 
 /** コマンドライン引数から Lint を実行する。 */

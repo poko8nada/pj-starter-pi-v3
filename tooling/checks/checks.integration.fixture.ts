@@ -35,6 +35,25 @@ export function writeJaConfig(root: string, value: unknown): void {
   writeJson(root, join('tooling', 'config', 'ja-check.json'), value);
 }
 
+/** 実 tsc のテスト用 tsconfig.json の中身を作る。 */
+export function typecheckTestConfig(options: { readonly noEmit?: boolean } = {}): string {
+  return `${JSON.stringify(
+    {
+      compilerOptions: {
+        target: 'ESNext',
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        strict: true,
+        ...(options.noEmit ? { noEmit: true } : {}),
+        skipLibCheck: true,
+        types: [],
+      },
+    },
+    null,
+    2,
+  )}\n`;
+}
+
 export function validJaConfig(): JaTestConfig {
   return {
     error: { [ERROR_WORD]: 'replacement-error' },

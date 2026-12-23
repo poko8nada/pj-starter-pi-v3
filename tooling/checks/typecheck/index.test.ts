@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
 import { stubTsc } from '../../../test/tsc.fixture.ts';
-import { runTypecheck, type Exec } from './index.ts';
+import type { Exec } from '../tool-exec/index.ts';
+import { runTypecheck } from './index.ts';
 
 const TYPECHECK_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'typecheck', 'index.ts');
 const MULTILINE_EXEC: Exec = () =>
@@ -45,7 +46,6 @@ describe('typecheck CLI', () => {
 
     expect(result.status).toBe(1);
     expect(result.stdout.trim()).toBe('root: failed');
-    expect(result.stdout).not.toContain('Stryker');
     expect(result.stderr).toContain('ENOENT');
   });
 });

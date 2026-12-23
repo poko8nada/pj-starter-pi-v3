@@ -23,7 +23,7 @@ import { agentEnd, turnEnd, wiringSetup } from './wiring.fixture.ts';
 function callsTo(
   calls: readonly { readonly command: string; readonly args: readonly string[] }[],
   tool: string,
-) {
+): readonly { readonly command: string; readonly args: readonly string[] }[] {
   return calls.filter((call) => call.command.split(/[\\/]/).at(-1) === tool);
 }
 
@@ -200,6 +200,7 @@ describe('早期検査の配線', () => {
     for (const path of [a, b, c]) {
       expect(lint[0]?.args).toContain(path);
     }
+    expect(setup.typecheckTargets).toEqual(expect.arrayContaining(['a.ts', 'b.ts', 'c.ts']));
   });
 
   it('(error) 早期検査が違反を返す → 追加の起動要求ではなく、次の呼び出しに渡す entries で返す', async () => {
