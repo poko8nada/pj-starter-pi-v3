@@ -39,6 +39,7 @@ const config: HarnessConfig = {
       'scripts/checks',
       'scripts/product-ready',
       'scripts/harness-sync',
+      'tooling',
     ],
     files: [
       'lib/git-env.mjs',
@@ -59,6 +60,8 @@ const config: HarnessConfig = {
       'rules',
       'lib',
       'issue/_scripts',
+      'tooling/git',
+      'tooling/test-support/git-repo.fixture.ts',
       '.github/workflows',
       'test/temp-dir.fixture.ts',
       'test/settings.fixture.ts',
@@ -82,6 +85,8 @@ const config: HarnessConfig = {
     push: [
       'lib',
       'issue/_scripts',
+      'tooling/git',
+      'tooling/test-support/git-repo.fixture.ts',
       'scripts/checks',
       'scripts/harness-sync/*.mjs',
       'scripts/harness-sync/*.test.ts',

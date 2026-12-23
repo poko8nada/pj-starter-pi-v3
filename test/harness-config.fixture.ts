@@ -18,7 +18,7 @@ export interface HarnessConfigOptions {
   readonly sync?: Sync;
 }
 
-const DEFAULT_HARNESS = { dirs: ['.pi'], files: ['lib/git-env.mjs'] } as const;
+const DEFAULT_HARNESS = { dirs: ['.pi'], files: ['tooling/git/index.ts'] } as const;
 const DEFAULT_SYNC = { starter: '~/starter', copy: ['.pi'], push: ['.pi'] } as const;
 
 /** テスト用の共通設定の全文 */

@@ -14,9 +14,13 @@ const HARNESS_FILES = [
   'scripts/product-ready/index.mjs',
   'scripts/product-ready/index.test.ts',
   'scripts/harness-sync/index.test.ts',
-  'lib/git-env.mjs',
-  'lib/git-env.test.ts',
-  'lib/git-env.integration.test.ts',
+  'tooling/git/index.ts',
+  'tooling/git/index.test.ts',
+  'tooling/git/exec/index.ts',
+  'tooling/git/exec/index.test.ts',
+  'tooling/git/repo/index.ts',
+  'tooling/git/worktrees/index.ts',
+  'tooling/test-support/git-repo.fixture.ts',
   'lib/test-launch.mjs',
   'lib/test-launch.integration.test.ts',
   'lib/mutator-sandbox.mjs',
@@ -37,13 +41,13 @@ const PRODUCT_FILES = [
 ];
 
 describe('isChecked', () => {
-  it('(happy) starter でプロダクトとハーネスの実装とテストが共存する → どちらも検査対象になる', () => {
+  it('(happy) starter に移管後のGit実装・テストとプロダクトが共存する → 両方が検査対象になる', () => {
     for (const file of [...PRODUCT_FILES, ...HARNESS_FILES]) {
       expect(isChecked(file)).toBe(true);
     }
   });
 
-  it('(boundary) product で scripts と lib にハーネスとプロダクトのファイルが混在する → ハーネスを除きプロダクト独自の対象を残す', () => {
+  it('(boundary) product に移管後のGit実装・テストとプロダクトが共存する → プロダクトの対象だけが残る', () => {
     for (const file of HARNESS_FILES) {
       expect(isChecked(file, 'product')).toBe(false);
     }
