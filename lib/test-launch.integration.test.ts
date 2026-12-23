@@ -7,11 +7,19 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../test/scripts.fixture.ts';
-import { git } from './git-env.mjs';
+import { gitRepo } from '../tooling/test-support/git-repo.fixture.ts';
 
 interface RunResult {
   readonly status: number;
@@ -60,15 +68,6 @@ function scriptOf(name: string): string {
   return script;
 }
 
-/** 共通処理で git を実行し、失敗したら投げる */
-function gitIn(cwd: string, args: readonly string[]): string {
-  const result = git(cwd, args, process.env);
-  if (result.error !== undefined || result.status !== 0) {
-    throw new Error(`git ${args.join(' ')} failed: ${result.error ?? result.stderr}`);
-  }
-  return result.stdout;
-}
-
 /** 代役の実行ファイルを書き、実行可能にする */
 function writeStub(root: string, name: string, exitCode: number): void {
   const path = writeFile(
@@ -115,21 +114,19 @@ function pnpmScript(exitCode: number): string {
 
 /** ラッパと代役を置いた一時ルートを作る */
 function setupRoot(exitCode: number): RootSetup {
-  const root = fakeRoot();
+  const repo = gitRepo();
+  const root = repo.dir;
   mkdirSync(join(root, 'lib'), { recursive: true });
   copyFileSync(join(process.cwd(), 'lib', 'test-launch.mjs'), join(root, 'lib', 'test-launch.mjs'));
-  copyFileSync(join(process.cwd(), 'lib', 'git-env.mjs'), join(root, 'lib', 'git-env.mjs'));
   copyFileSync(
     join(process.cwd(), 'lib', 'mutator-sandbox.mjs'),
     join(root, 'lib', 'mutator-sandbox.mjs'),
   );
+  cpSync(join(process.cwd(), 'tooling', 'git'), join(root, 'tooling', 'git'), { recursive: true });
   writeFile(root, 'seed.txt', 'seed\n');
-  gitIn(root, ['init', '-q']);
-  gitIn(root, ['config', 'user.email', 'test@example.com']);
-  gitIn(root, ['config', 'user.name', 'test']);
-  gitIn(root, ['add', '.']);
-  gitIn(root, ['commit', '-q', '-m', 'seed']);
-  const head = gitIn(root, ['rev-parse', 'HEAD']).trim();
+  repo.git.stageAll(root);
+  repo.git.commit(root, 'seed');
+  const head = repo.git.headCommit(root);
   writeStub(root, 'vitest', exitCode);
   writeStub(root, 'mutator', exitCode);
   const binDir = fakeRoot();
@@ -160,7 +157,7 @@ function runScript(
 }
 
 describe('test-launch', () => {
-  it('(happy) 4つの入口から代役を起動 → すべての入口で GIT_* が除かれた環境になる', () => {
+  it('(happy) Gitの環境変数を引き継いだ検査の起動元 → 代役に渡る環境から GIT_* が除かれる', () => {
     const { root, binDir } = setupRoot(0);
     const outDir = fakeRoot();
     for (const entry of ENTRIES) {
@@ -224,7 +221,7 @@ describe('test-launch', () => {
     expect(existsSync(join(outDir, 'env.json'))).toBe(false);
   });
 
-  it('(error) mutator の隔離に失敗する → 元ツリーで代替実行せず失敗する', () => {
+  it('(error) 隔離した実行環境を作れない → 元の作業ツリーで代替実行されない', () => {
     const { root, binDir } = setupRoot(0);
     rmSync(join(root, '.git'), { recursive: true, force: true });
     const outDir = fakeRoot();
