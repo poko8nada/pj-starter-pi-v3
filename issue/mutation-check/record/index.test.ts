@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMutationCheck } from '../../issue-management/index.ts';
+import { addMutationCheck } from '../../management/index.ts';
 import { anIssueBody } from '../issue.fixture.ts';
 import { prepareRecord } from './index.ts';
 

@@ -1,5 +1,5 @@
 /** 対応対象かどうかを、対応する根拠から決める。 */
-import type { MutationGap } from '../../../../tooling/mutator/index.ts';
+import type { MutationGap } from '../../../tooling/mutator/index.ts';
 import type { Reason } from './types.ts';
 import type { ChangedLines } from '../range/index.ts';
 

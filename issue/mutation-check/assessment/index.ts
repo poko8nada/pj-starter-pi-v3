@@ -1,7 +1,7 @@
 import { classifyGaps } from './classify.ts';
 import type { ChangedLines } from '../range/index.ts';
 import type { Reason, Variant } from './types.ts';
-import type { MutationReport, MutationWarning } from '../../../../tooling/mutator/index.ts';
+import type { MutationReport, MutationWarning } from '../../../tooling/mutator/index.ts';
 
 interface GapGroup {
   readonly file: string;

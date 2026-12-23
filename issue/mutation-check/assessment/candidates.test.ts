@@ -1,10 +1,10 @@
 /**
- * `report/index.ts` の候補表を試す。
+ * `assessment/index.ts` の候補表を試す。
  *
  * 候補の並び、ID、省略する列、表を崩さないためのコードの扱いを見る。
  */
 import { describe, expect, it } from 'vitest';
-import { verifyReport } from '../../../../tooling/mutator/index.ts';
+import { verifyReport } from '../../../tooling/mutator/index.ts';
 import { candidatesTable, extractReport } from './index.ts';
 
 /** 候補の1件を作る。 */

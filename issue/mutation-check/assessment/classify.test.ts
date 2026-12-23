@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifyGaps } from './classify.ts';
-import type { MutationGap } from '../../../../tooling/mutator/index.ts';
+import type { MutationGap } from '../../../tooling/mutator/index.ts';
 import type { ChangedLines } from '../range/index.ts';
 
 function gap(parts: Partial<MutationGap> = {}): MutationGap {

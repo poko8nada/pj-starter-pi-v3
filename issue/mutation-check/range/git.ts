@@ -1,4 +1,4 @@
-import type { ChangedLines, Git as GitOperations } from '../../../../tooling/git/index.ts';
+import type { ChangedLines, Git as GitOperations } from '../../../tooling/git/index.ts';
 import { judgeRange } from './judge.ts';
 
 /** 変異検査が使う Git の公開操作である。 */

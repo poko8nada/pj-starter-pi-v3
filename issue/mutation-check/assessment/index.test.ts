@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { verifyReport, type MutationReport } from '../../../../tooling/mutator/index.ts';
+import { verifyReport, type MutationReport } from '../../../tooling/mutator/index.ts';
 import { extractReport } from './index.ts';
 
 function gap(file: string, key: string): Readonly<Record<string, unknown>> {

@@ -1,4 +1,4 @@
-import type { ChangedLines } from '../../../tooling/git/index.ts';
+import type { ChangedLines } from '../../tooling/git/index.ts';
 import type { MutationGit } from './range/git.ts';
 
 export const PARENT = '1111111';

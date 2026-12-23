@@ -6,24 +6,25 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
   writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { HARNESS_CONFIG_FILE, type Mode } from '../../../harness.config.ts';
-import { harnessConfigText, writeHarnessConfig } from '../../../test/harness-config.fixture.ts';
-import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
-import { interpretCheckResult } from '../../../tooling/mutator/index.ts';
+import { HARNESS_CONFIG_FILE, type Mode } from '../../harness.config.ts';
+import { harnessConfigText, writeHarnessConfig } from '../../test/harness-config.fixture.ts';
+import { fakeRoot, writeFile } from '../../test/scripts.fixture.ts';
+import { interpretCheckResult } from '../../tooling/mutator/index.ts';
 import { mutationGit, PARENT, type GitState } from './git.fixture.ts';
 import { run, type MutatorPort, type WrapperIo } from './index.ts';
 import { anIssueBody } from './issue.fixture.ts';
 
 const ID = '261130_AAA_01';
 const ARGS = ['--issue', ID];
-const CLI = join(process.cwd(), 'issue', '_scripts', 'mutation-check', 'index.ts');
-const ISSUE = `issue/10wip/${ID}.md`;
+const CLI = join(process.cwd(), 'issue', 'mutation-check', 'index.ts');
+const ISSUE = `issue/records/10wip/${ID}.md`;
 const VERIFY = [...ARGS, '--verify'];
 const REPORT = '.mutator/agent.json';
 const CANDIDATES = '.mutator/candidates.md';
@@ -133,7 +134,7 @@ describe('mutation-check: arguments and execution scope', () => {
     const result = spawnSync('node', [CLI, '--help'], { encoding: 'utf8' });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      'usage: node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]',
+      'usage: node issue/mutation-check/index.ts --issue <ID> [--verify]',
     );
   });
 
@@ -156,7 +157,7 @@ describe('mutation-check: arguments and execution scope', () => {
 
   it('(error) 完了済みの issue を指定 → 検査の起動前に拒否する', async () => {
     const io = setup(0, agentJson());
-    const done = `issue/30done/${ID}.md`;
+    const done = `issue/records/30done/${ID}.md`;
     const body = anIssueBody(['aaaaaaa', 'bbbbbbb']);
     writeFile(io.root, done, body);
     rmSync(join(io.root, ISSUE));
@@ -238,17 +239,19 @@ describe('mutation-check: arguments and execution scope', () => {
   );
 
   it('(happy) 作業中の issue と未追跡の別 issue がある → 検査を実行できる', async () => {
-    const io = setup(0, agentJson(), { changes: [ISSUE, 'issue/01not_yet/別件.md'] });
+    const io = setup(0, agentJson(), {
+      changes: [ISSUE, 'issue/records/01not_yet/別件.md'],
+    });
     expect((await run(ARGS, io)).kind).toBe('result');
   });
 
   it('(error) 未追跡のコードの後に別のIssue記録が並ぶ → コードの変更を理由に起動を見送る', async () => {
     const io = setup(0, agentJson(), {
-      changes: ['issue/01not_yet/tool.ts', 'issue/01not_yet/別件.md'],
+      changes: ['issue/records/01not_yet/tool.ts', 'issue/records/01not_yet/別件.md'],
     });
     expect(await run(ARGS, io)).toMatchObject({
       kind: 'notRun',
-      reason: 'the working tree has changes: issue/01not_yet/tool.ts',
+      reason: 'the working tree has changes: issue/records/01not_yet/tool.ts',
     });
     expect(io.calls).toHaveLength(0);
   });
@@ -425,6 +428,29 @@ describe('mutation-check: reports and verification', () => {
       reason: expect.stringContaining('issue moved or changed'),
     });
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(edited);
+    expect(existsSync(join(io.root, REPORT))).toBe(false);
+    expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
+  });
+
+  it('(error) 候補表の作成後、記録前にIssueがwipから別の状態へ移動した → 更新拒否後に今回の元レポートと候補表が残らない', async () => {
+    const io = setup(0, agentJson());
+    const fake = mutationGit({
+      changes: [ISSUE],
+      onCommitsSince: () => {
+        const moved = join(io.root, 'issue', 'records', '20in_review');
+        mkdirSync(moved, { recursive: true });
+        renameSync(join(io.root, ISSUE), join(moved, `${ID}.md`));
+      },
+    });
+
+    expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
+      kind: 'error',
+      reason: expect.stringContaining('issue moved or changed'),
+    });
+
+    expect(readFileSync(join(io.root, 'issue', 'records', '20in_review', `${ID}.md`), 'utf8')).toBe(
+      anIssueBody(['aaaaaaa', 'bbbbbbb']),
+    );
     expect(existsSync(join(io.root, REPORT))).toBe(false);
     expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
   });

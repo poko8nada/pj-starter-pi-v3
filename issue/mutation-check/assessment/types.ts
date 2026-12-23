@@ -1,4 +1,4 @@
-import type { Simplify } from '../../../../tooling/mutator/index.ts';
+import type { Simplify } from '../../../tooling/mutator/index.ts';
 
 export type Reason = 'changed' | 'regression' | 'critical';
 

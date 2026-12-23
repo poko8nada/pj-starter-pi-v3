@@ -2,20 +2,20 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import config from '../../../harness.config.ts';
-import { createGit } from '../../../tooling/git/index.ts';
+import config from '../../harness.config.ts';
+import { createGit } from '../../tooling/git/index.ts';
 import {
   discardReport,
   runMutationCheck,
   type MutationCheckConditions,
   type MutationCheckOutcome,
-} from '../../../tooling/mutator/index.ts';
-import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
+} from '../../tooling/mutator/index.ts';
+import { getIssue, saveIssue } from '../management/index.ts';
 import { scopeOf, type ChangedLines, type ScopeIo } from './range/index.ts';
 import { prepareRecord } from './record/index.ts';
-import { candidatesTable, extractReport, type WorkReport } from './report/index.ts';
+import { candidatesTable, extractReport, type WorkReport } from './assessment/index.ts';
 
-const USAGE = `usage: node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]
+const USAGE = `usage: node issue/mutation-check/index.ts --issue <ID> [--verify]
 
 Records Check for the Todo commits of a wip issue, including changed tests.
 With no applicable changes, prints {"skipped":true} without editing the issue.
@@ -79,13 +79,15 @@ function discardQuietly(io: WrapperIo): void {
 }
 
 function target(io: WrapperIo, name: string, verify: boolean): Target {
-  const place = join(io.root, ROOT);
-  const path = locate(place, name);
-  if (path === null) return { kind: 'notRun', reason: `no such issue: ${name}` };
-  if (dirname(path) !== join(place, directoryOf('wip'))) {
+  const found = getIssue(io.root, name);
+  if (found.kind === 'missing') return { kind: 'notRun', reason: `no such issue: ${name}` };
+  if (found.kind === 'duplicate') {
+    return { kind: 'notRun', reason: `the issue is in more than one place: ${name}` };
+  }
+  if (found.state !== 'wip') {
     return { kind: 'notRun', reason: 'mutation checks require a wip issue' };
   }
-  const body = read(place, name);
+  const body = found.body;
   const record = prepareRecord(body, verify);
   const range = scopeOf(io, body, record, verify);
   return range.kind === 'ready' ? { ...range, body, record } : range;
@@ -121,17 +123,17 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
       return { kind: 'error', exitCode: outcome.exitCode, reason: outcome.reason };
     }
     const report = extractReport(outcome.report, scope.changes);
-    const place = join(io.root, ROOT);
-    const path = locate(place, name);
-    if (
-      !path ||
-      dirname(path) !== join(place, directoryOf('wip')) ||
-      read(place, name) !== scope.body
-    ) {
-      throw new Error('issue moved or changed during mutation check');
-    }
     writeFileSync(candidates, `${candidatesTable(report)}\n`);
-    write(place, name, scope.record.complete(scope.since, report));
+    const saved = saveIssue(
+      io.root,
+      name,
+      { state: 'wip', body: scope.body },
+      scope.record.complete(scope.since, report),
+    );
+    if (saved.kind !== 'saved') {
+      const detail = saved.kind === 'failed' ? `: ${saved.reason}` : '';
+      throw new Error(`issue moved or changed during mutation check${detail}`);
+    }
     return { kind: 'result', exitCode: outcome.exitCode, since: scope.since, report };
   } catch (error) {
     if (started) {

@@ -1,5 +1,5 @@
-import { addMutationCheck } from '../../issue-management/index.ts';
-import type { WorkReport } from '../report/index.ts';
+import { addMutationCheck } from '../../management/index.ts';
+import type { WorkReport } from '../assessment/index.ts';
 
 type Summary = Pick<WorkReport, 'score' | 'actionableCount' | 'reference'>;
 

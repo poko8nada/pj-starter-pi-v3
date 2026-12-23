@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { anIssueBody } from '../issue.fixture.ts';
 import { judgeRange, recordedCommits, todosOf, type JudgeInput } from './judge.ts';
 
-const ISSUE_FILE = 'issue/10wip/261130_AAA_01.md';
+const ISSUE_FILE = 'issue/records/10wip/261130_AAA_01.md';
 
 describe('todosOf', () => {
   it('(error) Todos 見出しがない → 例外にして範囲を確定させない', () => {
@@ -106,10 +106,12 @@ describe('judgeRange', () => {
   );
 
   it('(error) 記録文書と複数の非 Markdown ファイルが混在 → 記録文書を除いた全件を報告する', () => {
-    const input = rangeInput({ changes: ['memo.txt', ISSUE_FILE, 'issue/_scripts/other.ts'] });
+    const input = rangeInput({
+      changes: ['memo.txt', ISSUE_FILE, 'issue/mutation-check/other.ts'],
+    });
     expect(judgeRange(input)).toEqual({
       kind: 'notRun',
-      reason: 'the working tree has changes: memo.txt, issue/_scripts/other.ts',
+      reason: 'the working tree has changes: memo.txt, issue/mutation-check/other.ts',
     });
   });
 });
