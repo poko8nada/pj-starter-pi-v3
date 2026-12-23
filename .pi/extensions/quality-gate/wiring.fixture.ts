@@ -46,14 +46,14 @@ interface SentFollowUp {
 export interface WiringSetup {
   readonly wiring: GateWiring;
   readonly ctx: GateCtx;
-  /** 一時ディレクトリの絶対パスである。`git status` はここからの相対パスで答える。 */
+  /** 一時ディレクトリの絶対パスである。 */
   readonly dir: string;
   /** 実ファイルを作り、絶対パスを返す。 */
   readonly file: (name: string) => string;
-  /** `git status` が答えるパスを決める。 */
+  /** `changedFiles` が返す変更パスを決める（dir 基準の相対パスで指定する）。 */
   readonly setStatus: (paths: readonly string[]) => void;
-  /** git を答えられなくする。引数を渡すとその取得だけを失敗させる。 */
-  readonly breakGit: (part?: 'status' | 'root') => void;
+  /** 変更一覧の取得を失敗させる。 */
+  readonly breakGit: () => void;
   /** スクリプトごとの結果を決める。 */
   readonly setScript: (script: string, result: ScriptResult) => void;
   readonly calls: readonly ExecCall[];
@@ -76,13 +76,13 @@ export function wiringSetup(): WiringSetup {
   const sent: SentFollowUp[] = [];
   const overrides = new Map<string, ScriptResult>();
   let statusPaths: readonly string[] = [];
-  let broken: 'all' | 'status' | 'root' | undefined;
+  let broken = false;
 
   const git: GatePort['git'] = {
     changedFiles: () => {
       calls.push({ command: 'git', args: ['changedFiles'] });
-      if (broken !== undefined) {
-        return Promise.resolve({ kind: 'failed', reason: `${broken} failed` });
+      if (broken) {
+        return Promise.resolve({ kind: 'failed', reason: 'git failed' });
       }
       return Promise.resolve({
         kind: 'listed',
@@ -132,8 +132,8 @@ export function wiringSetup(): WiringSetup {
     setStatus: (paths) => {
       statusPaths = paths;
     },
-    breakGit: (part) => {
-      broken = part ?? 'all';
+    breakGit: () => {
+      broken = true;
     },
     setScript: (script, result) => {
       overrides.set(script, result);

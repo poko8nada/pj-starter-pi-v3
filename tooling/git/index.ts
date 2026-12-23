@@ -1,5 +1,5 @@
 // Git 操作の公開入口である。
-// 環境変数の除去、実 Git を使うテストの準備と状態取得、worktree の操作を提供する。
+// 環境変数の除去、リポジトリのルート・状態取得とテストの準備、変更一覧・無視判定、worktree、履歴・差分・変更行、隔離用 clone の操作を提供する。
 import * as changes from './changes/index.ts';
 import * as history from './history/index.ts';
 import * as isolation from './isolation/index.ts';

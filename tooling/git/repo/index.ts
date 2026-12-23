@@ -1,5 +1,5 @@
-// 実 Git を使う結合テストの準備と状態取得のための操作である。
-// 初期化・設定・ステージ・コミット・履歴や状態の取得を目的別に提供する。
+// リポジトリのルート取得と、実 Git を使う結合テストの準備・状態取得のための操作である。
+// 初期化・設定・ステージ・コミットと、作業ディレクトリの状態の取得を目的別に提供する。
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { failureReason, gitOutput, runGitSync } from '../exec/index.ts';

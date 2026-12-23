@@ -1,7 +1,8 @@
 /**
- * Git の起動と worktree 作成を実 Git で確かめる結合テストである。
+ * Git の公開操作を実 Git で確かめる結合テストである。
  *
- * フック元のリポジトリは、操作の前後で設定・HEAD・インデックス・変更・作業内容が変わらないことを確かめる。
+ * 環境による操作先の分離、ルート・状態・変更一覧・無視判定・worktree・履歴と差分・隔離用 clone の検証を確かめる。
+ * フック元のリポジトリは、操作の前後で設定・HEAD・インデックス・変更・作業内容が変わらないことも確かめる。
  * 操作先とフック元はどちらも一時ディレクトリに置き、実際の作業リポジトリは使わない。
  */
 import {
@@ -155,7 +156,10 @@ describe('変更一覧と無視対象', () => {
 
     const result = await repo.git.changedFiles(repo.dir);
 
-    expect(result.kind).toBe('listed');
+    if (result.kind !== 'listed') {
+      throw new Error(`changedFiles failed: ${result.reason}`);
+    }
+    expect(result.files).toContain(join(repo.dir, 'note.txt'));
   });
 
   it('(happy) .gitignore の対象と通常のファイルが混在する → 無視対象だけが返る', async () => {
@@ -248,7 +252,7 @@ describe('履歴と差分', () => {
     expect(changes.files.toSorted()).toEqual(['new.txt', 'note.txt']);
   });
 
-  it('(happy) 2コミット間の変更が1ファイルの改名だけである → Issue検査用の変更後の行範囲を取得する → 改名先の全行だけが変更後の範囲として返る', () => {
+  it('(happy) 2コミット間の変更が1ファイルの改名だけである → 改名先の全行だけが変更後の範囲として返る', () => {
     const main = gitRepo({ files: { 'old.txt': 'a\nb\n' }, commit: 'base' });
     const before = main.git.headCommit(main.dir);
     renameSync(join(main.dir, 'old.txt'), join(main.dir, 'new.txt'));

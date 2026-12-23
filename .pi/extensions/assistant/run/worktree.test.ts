@@ -40,13 +40,16 @@ describe('removeWorktreesUnder', () => {
   });
 
   it('(error) 登録解除に失敗する → 例外にして後続の候補を処理しない', () => {
+    const attempted: string[] = [];
     const git = aGit({
       listWorktrees: () => ({ kind: 'listed', paths: ['/wt/first', '/wt/second'] }),
-      removeWorktree: () => ({ kind: 'failed', reason: 'busy' }),
+      removeWorktree: (_repo, path) => {
+        attempted.push(path);
+        return { kind: 'failed', reason: 'busy' };
+      },
     });
 
-    expect(() => removeWorktreesUnder(git, '/repo', '/wt')).toThrow(
-      'could not remove the worktree /wt/first',
-    );
+    expect(() => removeWorktreesUnder(git, '/repo', '/wt')).toThrow();
+    expect(attempted).toEqual(['/wt/first']);
   });
 });
