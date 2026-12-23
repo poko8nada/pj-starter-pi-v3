@@ -76,4 +76,4 @@ lefthook.yaml runs format, lint, typecheck, suppression-check, git-check, ja-che
 pnpm test:run .pi/extensions/quality-gate
 ```
 
-`gate/targets.test.ts` covers the extension filter and the turn targets; the porcelain parsing lives in `tooling/git` and is covered by `tooling/git/changes/index.test.ts`. `gate/report.test.ts` covers both messages. `gate/checks.test.ts` covers how a run result is classified and which checks the early pass runs. `index.test.ts` covers the checks and the fingerprint with a fake `exec`, fake Git operations and a temporary directory, and the wiring through `createQualityGateWiring`.
+`gate/targets.test.ts` covers the turn targets; the porcelain parsing lives in `tooling/git` and is covered by `tooling/git/changes/index.test.ts`. `gate/report.test.ts` covers both messages. `gate/checks.test.ts` covers how a run result is classified and which checks the early pass runs. `index.test.ts` covers the checks and the fingerprint with a fake `exec`, fake Git operations and a temporary directory, and the wiring through `createQualityGateWiring`.
