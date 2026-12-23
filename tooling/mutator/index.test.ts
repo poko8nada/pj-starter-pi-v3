@@ -1,5 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { classifyFile } from './index.ts';
+import { classifyFile, interpretCheckResult, verifyReport } from './index.ts';
+
+function gap(file: string, key: string): Readonly<Record<string, unknown>> {
+  return {
+    key,
+    file,
+    line: 2,
+    column: 3,
+    coveredByCount: 1,
+    gap: 'notInfected',
+    original: 'n >= 2',
+    replacement: 'n > 2',
+    scope: { id: 'ok', startLine: 1, endLine: 3, source: 'function ok(n) { return n >= 2; }' },
+    coveredBy: ['src/a.test.ts#boundary'],
+    childProcess: true,
+  };
+}
+
+function raw(
+  gaps: readonly unknown[],
+  warnings: readonly unknown[] = [],
+  fields: Record<string, unknown> = {},
+): string {
+  return JSON.stringify({
+    version: 1,
+    scope: 'diff',
+    comparison: 'unavailable',
+    findings: [],
+    score: gaps.length ? 0 : null,
+    counts: gaps.length ? { Survived: gaps.length } : {},
+    gaps,
+    warnings,
+    ...fields,
+  });
+}
 
 describe('classifyFile', () => {
   it('(happy) app/main.ts がincludeに一致し、除外に該当しない → 変異と変更時の再評価の両方に使う', () => {
@@ -31,5 +65,65 @@ describe('classifyFile', () => {
   it('(happy) product で開発基盤の実装を判定する → 再評価にも含めず対象外にする', () => {
     expect(classifyFile('tooling/git/index.ts', 'product')).toBe('outside');
     expect(classifyFile('tooling/git/index.ts', 'starter')).toBe('mutation');
+  });
+});
+
+describe('verifyReport', () => {
+  it('(happy) バージョン1の有効なレポート → 検証済みの結果として返す', () => {
+    const report = verifyReport(raw([gap('src/a.ts', 'k1')]));
+    expect(report).toMatchObject({
+      version: 1,
+      score: 0,
+      counts: { Survived: 1 },
+      comparison: 'unavailable',
+      gaps: [{ key: 'k1', file: 'src/a.ts', line: 2 }],
+    });
+  });
+
+  it.each([
+    ['未知のバージョン', { version: 2 }],
+    ['負のスコア', { score: -0.01 }],
+    ['上限を超えるスコア', { score: 1.01 }],
+    ['数値でないスコア', { score: '0' }],
+    ['文字列の件数表', { counts: '' }],
+    ['配列の件数表', { counts: [] }],
+    ['負の件数', { counts: { Killed: -1 } }],
+    ['小数の件数', { counts: { Killed: 1.5 } }],
+    ['ファイルのない変異', { gaps: [{ ...gap('a.ts', 'k'), file: undefined }] }],
+    ['キーのない変異', { gaps: [{ ...gap('a.ts', 'k'), key: undefined }] }],
+    ['行番号のない変異', { gaps: [{ ...gap('a.ts', 'k'), line: undefined }] }],
+    ['0 始まりの行番号', { gaps: [{ ...gap('a.ts', 'k'), line: 0 }] }],
+    ['0 始まりの列番号', { gaps: [{ ...gap('a.ts', 'k'), column: 0 }] }],
+    ['負のテスト件数', { gaps: [{ ...gap('a.ts', 'k'), coveredByCount: -1 }] }],
+    ['変異後のコードの欠落', { gaps: [{ ...gap('a.ts', 'k'), replacement: undefined }] }],
+    ['判定できない子プロセスの印', { gaps: [{ ...gap('a.ts', 'k'), childProcess: 'true' }] }],
+    ['種類のない検査所見', { findings: [{ key: 'k' }] }],
+    ['原因のない変異', { gaps: [{ ...gap('a.ts', 'k'), gap: undefined }] }],
+    ['種類のない警告', { warnings: [{ message: 'skipped' }] }],
+    ['詳細のない警告', { warnings: [{ kind: 'skippedTest' }] }],
+    ['空の警告要素', { warnings: [null] }],
+    ['変異前のコードの欠落', { gaps: [{ ...gap('a.ts', 'k'), original: undefined }] }],
+    ['判定できない重要度', { gaps: [{ ...gap('a.ts', 'k'), critical: 'true' }] }],
+    ['不明な簡素化の種類', { gaps: [{ ...gap('a.ts', 'k'), simplify: 'unknown' }] }],
+    ['不明な比較状態', { comparison: 'other' }],
+    ['変異を特定できない検出能力の低下', { findings: [{ kind: 'detectionRegression' }] }],
+  ] as const)('(error) %s → 結果として扱わない', (_name, fields) => {
+    expect(() => verifyReport(raw([], [], fields))).toThrow('invalid mutator agent report');
+  });
+});
+
+describe('interpretCheckResult', () => {
+  it('(error) 品質基準未達を示す終了コード2に有効なレポートが伴わない → 呼び出し元に評価可能な結果を渡さない', () => {
+    const outcome = interpretCheckResult(2, '{"version":1}');
+    expect(outcome.kind).toBe('failed');
+    expect(outcome).not.toHaveProperty('report');
+  });
+
+  it('(error) 品質基準未達以外の終了コード → 終了コードを保持して失敗にする', () => {
+    expect(interpretCheckResult(4, '')).toEqual({
+      kind: 'failed',
+      exitCode: 4,
+      reason: 'mutator exited with 4',
+    });
   });
 });

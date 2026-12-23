@@ -10,7 +10,7 @@
     "test": "node tooling/vitest/index.ts",
     "test:run": "node tooling/vitest/index.ts run",
     "test:related": "node tooling/vitest/index.ts related --run",
-    "mutator": "node lib/test-launch.mjs mutator",
+    "mutator": "node tooling/mutator/index.ts",
     "lint": "node tooling/checks/lint/index.ts",
     "lint:fix": "node tooling/checks/lint/index.ts --fix",
     "format": "node tooling/checks/format/index.ts",
