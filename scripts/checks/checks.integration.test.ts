@@ -699,6 +699,7 @@ describe('git-check', () => {
 
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('bad.test.ts:2:1');
-    expect(result.stdout).toContain('lib/git-env.mjs');
+    expect(result.stdout).toContain('tooling/git/index.ts');
+    expect(result.stdout).not.toContain('lib/git-env.mjs');
   });
 });

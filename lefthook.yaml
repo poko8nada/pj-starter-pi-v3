@@ -24,7 +24,7 @@ pre-commit:
           - name: git-check
             glob: '*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}'
             run: pnpm git-check {staged_files}
-            fail_text: 'Git check failed. Use lib/git-env.mjs instead of launching git directly.'
+            fail_text: 'Git check failed. Use tooling/git/index.ts instead of launching git directly.'
           - name: test
             glob: '*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'
             run: pnpm test:related {staged_files}

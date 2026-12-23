@@ -1,6 +1,6 @@
 // git を直接起動していないか、TypeScript の AST で静的に検査する。
 // 使い方: node scripts/checks/git-check/index.mjs [file...]
-// 仕組み: child_process と pi.exec の呼び出しから実行対象が Git と分かるものを探し、lib/git-env.mjs 以外の違反を報告する。
+// 仕組み: child_process と pi.exec の呼び出しから実行対象が Git と分かるものを探し、許可した起動ファイル以外の違反を報告する。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,7 +18,8 @@ import {
 } from 'typescript/unstable/ast';
 import { collectFiles, resolveTargets } from '../files.mjs';
 
-const ALLOWED_FILE = 'lib/git-env.mjs';
+const ALLOWED_FILE = 'tooling/git/exec/index.ts';
+const PUBLIC_ENTRY = 'tooling/git/index.ts';
 const CHILD_PROCESS_MODULES = new Set(['child_process', 'node:child_process']);
 const EXECUTABLE_FUNCTIONS = new Set(['spawn', 'spawnSync', 'execFile', 'execFileSync']);
 const SHELL_FUNCTIONS = new Set(['exec', 'execSync']);
@@ -159,7 +160,7 @@ function findDirectGitCalls(sourceFile, imports) {
  */
 
 /**
- * ソースを TypeScript の AST で解析し、lib/git-env.mjs 以外での Git の直接起動を返す。
+ * ソースを TypeScript の AST で解析し、許可した起動ファイル以外での Git の直接起動を返す。
  * @param {readonly Source[]} sources
  * @returns {readonly Violation[]}
  */
@@ -232,10 +233,10 @@ export function run(root, options) {
     sources.push({ file: rel, text: fs.readFileSync(abs, 'utf8') });
   }
   const violations = analyze(sources);
-  console.log('git-check: Direct git launch is not allowed outside lib/git-env.mjs.');
+  console.log(`git-check: Direct git launch is not allowed. Use ${PUBLIC_ENTRY}.`);
   for (const violation of violations) {
     console.log(
-      `${violation.file}:${violation.line}:${violation.column}: ${violation.callee} uses git directly; use lib/git-env.mjs instead`,
+      `${violation.file}:${violation.line}:${violation.column}: ${violation.callee} uses git directly; use ${PUBLIC_ENTRY} instead`,
     );
   }
   if (violations.length === 0) {

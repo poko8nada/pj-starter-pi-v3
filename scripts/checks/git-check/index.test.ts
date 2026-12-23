@@ -63,19 +63,23 @@ describe('git-check', () => {
     ]);
   });
 
-  it('(boundary) 同名ファイルの別ディレクトリと lib/git-env.mjs → lib/git-env.mjs 以外の呼び出しだけが違反になる', () => {
+  it('(boundary) 起動ファイル・旧パス・別の場所の同名ファイル・同じディレクトリの別ファイルが直接起動する → 正規の起動ファイルだけが違反の一覧から外れる', () => {
     const text = [
       "import { spawnSync } from 'node:child_process';",
       "spawnSync('git', ['status']);",
     ].join('\n');
 
     const violations = analyze([
+      { file: 'tooling/git/exec/index.ts', text },
       { file: 'lib/git-env.mjs', text },
-      { file: 'other/lib/git-env.mjs', text },
+      { file: 'other/tooling/git/exec/index.ts', text },
+      { file: 'tooling/git/exec/other.ts', text },
     ]);
 
     expect(violations).toEqual([
-      { file: 'other/lib/git-env.mjs', line: 2, column: 1, callee: 'spawnSync' },
+      { file: 'lib/git-env.mjs', line: 2, column: 1, callee: 'spawnSync' },
+      { file: 'other/tooling/git/exec/index.ts', line: 2, column: 1, callee: 'spawnSync' },
+      { file: 'tooling/git/exec/other.ts', line: 2, column: 1, callee: 'spawnSync' },
     ]);
   });
 });
