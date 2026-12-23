@@ -13,8 +13,9 @@ Use one dedicated UDE. The stages are `issue`, `work` and `review`, in that orde
 
 ## script
 
-- The script is `issue/_scripts/issue-management/index.ts`.
-- Run it with `--help` for creation, state moves, and the parts each move adds.
+- The script is `issue/management/index.ts`.
+- Run it with `--help` for the commands, creation, state moves, and the parts each move adds.
+- Use `--list <state>` to see the issues in a state and `--path <ID>` to get the issue file. Read and edit the file directly without building the path; after a move, get the path again with the same ID. Confirm the part you change still matches the file before editing.
 
 ## All stages
 
@@ -58,7 +59,7 @@ Steps:
    - Ask the owner to correct the draft, and wait until they agree to proceed.
 3. Create the single UDE after the owner approves Intent:
    ```sh
-   node issue/_scripts/issue-management/index.ts --add --upgrade --continue UDE "<purpose and target>" <priority>
+   node issue/management/index.ts --add --upgrade --continue UDE "<purpose and target>" <priority>
    ```
 4. Fill `Purpose & Description` in the path returned by the script.
 
@@ -190,11 +191,11 @@ Notes: The review fills `## Review`; the work does not.
 
 ## Review → `done`
 
-The stage starts at the issue in `20in_review` and ends with `Related issues`; the move to `done` and its commit come before it.
+The stage starts at the issue in `in_review` and ends with `Related issues`; the move to `done` and its commit come before it.
 
 Steps:
 
-1. Show the owner the upgrade issues in `20in_review`, and take the one they name.
+1. Run `node issue/management/index.ts --list in_review`, and show the owner the upgrade issues (the list shows each issue's kind). Take the one they name.
 2. Read the issue in full, and read the issue ID from the file name without `.md`.
 3. Establish the review base from the issue record.
    - For an update, use the parent of the `<YYMMDD_VOO_NN> todos created:` commit.
@@ -215,7 +216,7 @@ Steps:
 ### 2. Round Loop
 
 For each review diff, reconcile the badged paths in `## Files` with the actual changes, including untracked files and deletions. Exclude the issue record and unrelated changes.
-Use the issue-management CLI's `--help` selection rules and each applicable type once. A always runs; code or tests add B and C, code adds D, tests add E, and documents add F.
+Use the management CLI's `--help` selection rules and each applicable type once. A always runs; code or tests add B and C, code adds D, tests add E, and documents add F.
 For test helpers not identifiable by file name, include E as well. Give each reviewer the list of active types so A knows which omissions to check.
 
 Use the generated `## Review` blocks. Match existing records by title, not a legacy letter. Keep findings and round numbers. Add missing blocks in A–F order before Confirmation, including after fixes. Start each new type at round 1.
@@ -283,7 +284,7 @@ EOF
 
 Steps:
 
-1. List the issues in `01not_yet`, and take the ones whose `Scope` or `Affected` this issue's change reaches.
+1. List the issues in `not_yet` with `--list`, and take the ones whose `Scope` or `Affected` this issue's change reaches.
 2. Read each in full, and compare it with the code this issue left: the numbers, the paths, the file layout, and the facts the change made stale.
 3. Update the parts that are stale, in the shape the issue already holds. Do not change its purpose, its scope, or its split.
 4. Stop, and ask "anything else ?" until the owner says nothing such as "ok, go next".

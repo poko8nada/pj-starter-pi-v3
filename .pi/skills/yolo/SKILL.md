@@ -18,26 +18,26 @@ View:
 
 | the value | the end of the stage                                              |
 | --------- | ----------------------------------------------------------------- |
-| `issue`   | the issue commit, in `01not_yet`                                  |
-| `work`    | the move to `20in_review` and its commit                          |
+| `issue`   | the issue commit, in `not_yet`                                    |
+| `work`    | the move to `in_review` and its commit                            |
 | `all`     | just before the `Confirmation with the owner` of the review stage |
 
 **The values are `issue`, `work` and `all`. A message that names none of them is `all`: ask nothing about the stage.**
 
-The stage the issue sits in comes from the folder that holds it:
+The stage the issue sits in comes from the issue's state, not from a folder name:
 
-| the folder    | the stage |
-| ------------- | --------- |
-| `01not_yet`   | issue     |
-| `10wip`       | work      |
-| `20in_review` | review    |
+| the state   | the stage |
+| ----------- | --------- |
+| `not_yet`   | issue     |
+| `wip`       | work      |
+| `in_review` | review    |
 
 Note: **The pre-review confirmation in the work stage of a normal issue is none of these ends.** Run it, and skip only the owner's approval.
 
 Steps:
 
 1. Read the value from the message that starts yolo alone. A value sent in a later message does not name the stage.
-2. Read the stage the issue sits in, from the folder that holds it, before any work.
+2. Ask the management CLI for the states with `--list not_yet`, `--list wip` and `--list in_review`, and match the issue's ID to find the state it sits in before any work. Do not infer the state from folder names.
 3. When the named stage comes before it, stop and report it as a trouble. Do not rewind, do not continue, and do not move the issue.
 4. **Tell the owner where it will stop**, before the first work:
    - The end of the named stage, and each decision the stage leaves to the owner that comes before it.

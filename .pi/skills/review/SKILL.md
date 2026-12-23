@@ -9,8 +9,9 @@ _The goal of this skill is to receive the verdict, fix what is accepted, and clo
 
 ## script
 
-- The script is `issue/_scripts/issue-management/index.ts`.
-- Run it with `--help` for the states and the `## Review` block.
+- The script is `issue/management/index.ts`.
+- Run it with `--help` for the commands, states, and the `## Review` block.
+- Use `--list <state>` to see the issues in a state and `--path <ID>` to get the issue file. Read and edit the file directly without building the path; after a move, get the path again with the same ID. Confirm the part you change still matches the file before editing.
 
 The parent agent records the findings and applies accepted fixes. It keeps `## Files` current and leaves `## Todos` as work wrote it.
 
@@ -20,10 +21,9 @@ This part runs once.
 
 Steps:
 
-1. Show the owner the titles of normal issues in `20in_review`, and take the one they name. Omit issues with `<!-- issue-kind: upgrade -->` directly after the title and its blank line. If they name an upgrade issue, direct them to the `upgrade` skill instead.
-2. Read the issue in full.
-3. Read the issue ID from the file name, without `.md`.
-4. Find the commit starting with `YYMMDD_VOO_NN todos created:`.
+1. Run `node issue/management/index.ts --list in_review`, and show the owner the titles of normal issues (the list shows each issue's kind). Take the one they name. If they name an upgrade issue, direct them to the `upgrade` skill instead.
+2. Take the issue ID from the list, get its file with `--path <ID>`, and read the issue in full.
+3. Find the commit starting with `YYMMDD_VOO_NN todos created:`.
    - Use the full issue ID, including `VOO`.
    - Use the commit's parent as the start of the diff.
 
@@ -34,7 +34,7 @@ Notes: The diff is what the review looks at, not the chat.
 Run one round at a time. Within a round, run the applicable review types in parallel.
 
 For each review diff, reconcile the badged paths in `## Files` with the actual changes, including untracked files and deletions. Exclude the issue record and unrelated changes.
-Use the issue-management CLI's `--help` selection rules and each applicable type once. A always runs; code or tests add B and C, code adds D, tests add E, and documents add F.
+Use the management CLI's `--help` selection rules and each applicable type once. A always runs; code or tests add B and C, code adds D, tests add E, and documents add F.
 For test helpers not identifiable by file name, include E as well. Give each reviewer the list of active types so A knows which omissions to check.
 
 Use the generated `## Review` blocks. Match existing records by title, not a legacy letter. Keep findings and round numbers. Add missing blocks in A–F order before Confirmation, including after fixes. Start each new type at round 1.
@@ -115,7 +115,7 @@ EOF
 6. Remove the demo files after confirmation. Do not stage or commit them.
 7. Delete the document this issue is the last to use, when it came from `memo-*`.
    - Only a document an issue records under `Inside` as a `memo-*` renamed into place qualifies. One whose origin cannot be confirmed stays.
-   - Search the unfinished states — `01not_yet`, `10wip`, `20in_review` and `40pending` — for its path with `git grep`, leaving out this issue. Delete it only when no other issue names the path.
+   - List the issues in `not_yet`, `wip`, `in_review` and `pending` with `--list`, get each issue's file with `--path <ID>` leaving out this issue, and search those records for the document's path. Delete it only when no other issue names the path.
 8. When nothing is left open, run `--set done <YYMMDD_VOO_NN>`, and commit the move with the deleted document and any agreed `DEFINITION.md` changes left uncommitted by work:
 
 ```bash
@@ -132,7 +132,7 @@ This part runs once, after the issue is done.
 
 Steps:
 
-1. List the issues in `01not_yet`, and take the ones whose `## Scope` or `## Affected` this issue's change reaches.
+1. List the issues in `not_yet` with `--list`, and take the ones whose `## Scope` or `## Affected` this issue's change reaches.
 2. Read each in full, and compare it with the code this issue left: the numbers, the paths, the file layout, and the facts the change made stale.
 3. Update the parts that are stale, in the shape the issue already holds.
    - It does not change the issue's purpose, its scope, or its split.

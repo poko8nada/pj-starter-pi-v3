@@ -11,8 +11,9 @@ For a dedicated dependency update issue, use the `upgrade` skill instead. Use th
 
 ## script
 
-- The script is `issue/_scripts/issue-management/index.ts`.
-- Run it with `--help` for the file, its name, the states, the moves, and the parts a move adds.
+- The script is `issue/management/index.ts`.
+- Run it with `--help` for the commands, states, moves, and the parts a move adds.
+- Use `--list <state>` to see the issues in a state and `--path <ID>` to get the issue file. Read and edit the file directly without building the path; after a move, get the path again with the same ID. Confirm the part you change still matches the file before editing.
 
 ## All issues
 

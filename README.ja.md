@@ -48,7 +48,7 @@ English: [README.md](README.md)
   - `tooling/vitest/index.ts` - `test`・`test:run`・`test:related` の各スクリプトは、`tooling/git/index.ts` を通じて `GIT_*` を環境から除いて Vitest を起動し、引数と終了状態を保つ。
 - mutation-check:
   - `tooling/mutator/index.ts` - `mutator.config.ts` から変異対象を判定し、mutator の agent レポートを検証・解析し、条件付き検査と手動 `pnpm mutator` の入口を提供する。`pnpm mutator` はリポジトリの隔離した一時 clone（`git clone --no-hardlinks` と `pnpm install --frozen-lockfile` で用意）で mutator を実行し、変異したテストから作業ツリーを守る。対象コミットの設定を使うため、`starter` はハーネスを含み `product` は除外し、`product-ready` によるモード変更はコミット後に反映される。変異を実行しないサブコマンドは直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
-  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を `tooling/mutator/index.ts` に依頼し、同じ隔離 clone で検査して検証済みのレポートを受け取る。同じコミット済み設定を読み、`product` ではハーネスだけの変更を飛ばし、混在するときはプロダクトの変更を検査して、対応対象の変異を `.mutator/candidates.md` に書き出す。判断と `--verify` は work スキルを参照する。
+  - `node issue/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を `tooling/mutator/index.ts` に依頼し、同じ隔離 clone で検査して検証済みのレポートを受け取る。issue の状態と本文は `issue/management/index.ts` から取得し、取得時の値と一致する場合だけ結果を保存する。記録は `issue/records/` に置く。同じコミット済み設定を読み、`product` ではハーネスだけの変更を飛ばし、混在するときはプロダクトの変更を検査して、対応対象の変異を `.mutator/candidates.md` に書き出す。判断と `--verify` は work スキルを参照する。
 - japanese-check: `tooling/checks/ja-check/index.ts` - 禁止語の出現を数え、error と warn で報告し、`tooling/config/ja-check.json` の `exclude` に書いたパスは検査しない。
 - localhook: `lefthook`
   - pre-commit: 変更分に書式と lint と型と抑制検査と Git 直接起動の検査と関連テストと日本語検査を実行する。
@@ -59,7 +59,7 @@ English: [README.md](README.md)
 スターターとプロダクトの間の移動は、明示的で再現可能な形で行う。
 
 - harness-sync: `scripts/harness-sync/*` - `harness.config.ts` の `sync` からスターターの場所と pull/push の対象を読み、スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`.pi` の install が要るときはその手順を出す。`harness.config.ts` は上書きしない。
-- product-ready: `scripts/product-ready/*` - `DEFINITION.md` はそのまま残し、ロードマップと日英の README をテンプレートに置き換え、issue を消し、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。`harness` と `sync` は保つ。
+- product-ready: `scripts/product-ready/*` - `DEFINITION.md` はそのまま残し、ロードマップと日英の README をテンプレートに置き換え、`issue/management/index.ts` に記録専用領域 `issue/records/` 全体の初期化を依頼し（管理と変異検査の実装は残す）、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。`harness` と `sync` は保つ。
 
 ### CI
 

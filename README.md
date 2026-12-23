@@ -48,7 +48,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
   - `tooling/vitest/index.ts` - The `test`, `test:run`, and `test:related` scripts start Vitest with `GIT_*` removed from the environment through `tooling/git/index.ts`, preserving arguments and exit status.
 - mutation-check:
   - `tooling/mutator/index.ts` - Classifies mutation targets from `mutator.config.ts`, validates and parses mutator's agent report, and is the entry point for condition-based checks and manual `pnpm mutator`. `pnpm mutator` runs mutator in an isolated temporary clone of the repository, prepared with `git clone --no-hardlinks` and `pnpm install --frozen-lockfile`, so mutated tests cannot change the working tree. It uses the config of the target commit: `starter` includes harness and `product` excludes it, and a `product-ready` mode change takes effect after it is committed. Non-mutation subcommands run directly. See `pnpm mutator --help` for commands and options.
-  - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue through `tooling/mutator/index.ts`, which runs the check in the same isolated clone and returns the validated report. It reads the same committed config, skips harness-only changes in `product`, and checks product changes when mixed, then writes actionable mutants to `.mutator/candidates.md`; see the `work` skill for decisions and `--verify`.
+  - `node issue/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue through `tooling/mutator/index.ts`, which runs the check in the same isolated clone and returns the validated report. It reads the issue's state and body from `issue/management/index.ts` and saves the result only when both match what it read; issue records live in `issue/records/`. It reads the same committed config, skips harness-only changes in `product`, and checks product changes when mixed, then writes actionable mutants to `.mutator/candidates.md`; see the `work` skill for decisions and `--verify`.
 - japanese-check: `tooling/checks/ja-check/index.ts` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `tooling/config/ja-check.json`.
 - localhook: `lefthook`
   - pre-commit: Runs format, lint, staged typecheck, suppression-check, git-execution-check, related tests, and japanese-check on changed parts.
@@ -59,7 +59,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 Moving work between starter and product stays explicit and repeatable.
 
 - harness-sync: `scripts/harness-sync/*` - Reads the starter location and pull/push targets from `sync` in `harness.config.ts`, brings starter parts in and returns project parts back without deleting files, and prints the `pnpm install` step when `.pi` needs it. It never overwrites `harness.config.ts`.
-- product-ready: `scripts/product-ready/*` - Leaves `DEFINITION.md` intact, replaces the roadmap and both READMEs with templates, removes the starter's issues, and switches `mode` in `harness.config.ts` from `starter` to `product` while keeping `harness` and `sync`.
+- product-ready: `scripts/product-ready/*` - Leaves `DEFINITION.md` intact, replaces the roadmap and both READMEs with templates, asks `issue/management/index.ts` to initialize the whole issue records area while keeping the management and mutation-check implementations, and switches `mode` in `harness.config.ts` from `starter` to `product` while keeping `harness` and `sync`.
 
 ### CI
 

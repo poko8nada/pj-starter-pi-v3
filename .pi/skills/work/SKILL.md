@@ -9,8 +9,9 @@ _The goal of this skill is to make todos and implement them._
 
 ## script
 
-- The script is `issue/_scripts/issue-management/index.ts`.
-- Run it with `--help` for the states and the parts a move adds.
+- The script is `issue/management/index.ts`.
+- Run it with `--help` for the commands, states, and the parts a move adds.
+- Use `--list <state>` to see the issues in a state and `--path <ID>` to get the issue file. Read and edit the file directly without building the path; after a move, get the path again with the same ID. Confirm the part you change still matches the file before editing.
 
 ## Issue
 
@@ -20,10 +21,10 @@ This part runs once, for a new issue and for one already under way.
 
 Steps:
 
-1. Show the owner the titles of normal issues in `01not_yet` and `10wip`. Omit issues with `<!-- issue-kind: upgrade -->` directly after the title and its blank line.
+1. Run `node issue/management/index.ts --list not_yet` and `--list wip`, and show the owner the titles of normal issues (the list shows each issue's kind).
 2. Take the normal issue the owner names. If they name an upgrade issue, direct them to the `upgrade` skill instead.
-3. Read the issue ID from the file name, without `.md`.
-4. When it sits in `01not_yet`, run `--set wip <YYMMDD_VOO_NN>`.
+3. Take the issue ID from the list.
+4. When it sits in `not_yet`, run `--set wip <YYMMDD_VOO_NN>`.
 
 Notes:
 
@@ -187,7 +188,7 @@ Steps:
 
 1. Run the check.
    ```bash
-   node issue/_scripts/mutation-check/index.ts --issue <YYMMDD_VOO_NN>
+   node issue/mutation-check/index.ts --issue <YYMMDD_VOO_NN>
    ```
 2. **If it returns `{"skipped":true}`, go straight to Pre-review confirmation.**
 3. For Check and Verify, exit 0 or 2 gives a usable report. On any other exit, stop and report the reason. Retry only the unfinished step after resolving it.
@@ -265,7 +266,7 @@ Steps:
    - Write the short hash in each Fixed decision's `Result`. If no decision is Fixed, skip the commit and Verify.
 3. Only after a Fixed Result with its commit is recorded, run Verify once:
    ```bash
-   node issue/_scripts/mutation-check/index.ts --issue <YYMMDD_VOO_NN> --verify
+   node issue/mutation-check/index.ts --issue <YYMMDD_VOO_NN> --verify
    ```
 4. Check that the intended failures are caught and no important guarantee was lost. Report unresolved problems to the owner. Do not start another round.
 
