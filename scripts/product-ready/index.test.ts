@@ -75,7 +75,7 @@ const VITEST_CONFIG_WITH_PROJECTS = [
   "import { configDefaults, defineConfig } from 'vitest/config';",
   '',
   "const PI = '.pi';",
-  "const HARNESS_TESTS = ['scripts/**/*.test.ts', 'issue/_scripts/**/*.test.ts'];",
+  "const HARNESS_TESTS = ['scripts/**/*.test.ts', 'issue/management/**/*.test.ts'];",
   '',
   'export default defineConfig({',
   '  test: {',

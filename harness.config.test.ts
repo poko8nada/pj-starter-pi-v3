@@ -7,8 +7,10 @@ import { writeHarnessConfig, writeSyncConfig } from './test/harness-config.fixtu
 const HARNESS_FILES = [
   '.pi/extensions/preset/index.ts',
   '.pi/extensions/preset/index.test.ts',
-  'issue/_scripts/mutation-check/index.ts',
-  'issue/_scripts/mutation-check/index.test.ts',
+  'issue/management/index.ts',
+  'issue/management/index.test.ts',
+  'issue/mutation-check/index.ts',
+  'issue/mutation-check/index.test.ts',
   'tooling/checks/checks.integration.test.ts',
   'tooling/checks/code-targets/index.ts',
   'tooling/checks/format/index.ts',

@@ -33,7 +33,14 @@ export interface HarnessConfig {
 const config: HarnessConfig = {
   mode: 'starter',
   harness: {
-    dirs: ['.pi', 'issue/_scripts', 'scripts/product-ready', 'scripts/harness-sync', 'tooling'],
+    dirs: [
+      '.pi',
+      'issue/management',
+      'issue/mutation-check',
+      'scripts/product-ready',
+      'scripts/harness-sync',
+      'tooling',
+    ],
     files: ['harness.config.ts', 'harness.config.test.ts'],
   },
   sync: {
@@ -41,7 +48,8 @@ const config: HarnessConfig = {
     copy: [
       '.pi',
       'rules',
-      'issue/_scripts',
+      'issue/management',
+      'issue/mutation-check',
       'tooling/checks',
       'tooling/git',
       'tooling/mutator',
@@ -66,7 +74,8 @@ const config: HarnessConfig = {
       'scripts/harness-sync/*/*.test.ts',
     ],
     push: [
-      'issue/_scripts',
+      'issue/management',
+      'issue/mutation-check',
       'tooling/checks',
       'tooling/git',
       'tooling/mutator',

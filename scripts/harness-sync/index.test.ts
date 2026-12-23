@@ -200,7 +200,7 @@ describe('harness starter', () => {
 });
 
 describe('harness setting', () => {
-  it('(happy) 実設定で検査実装を取り込み、プロダクト固有の検査設定がある → 検査設定を保ったまま検査実装が取り込まれる', () => {
+  it('(happy) 双方に異なる記録と管理・変異検査の実装がある → 実装の取り込み後もプロダクト側の記録は変わらない', () => {
     const copy = config.sync.copy;
     const { origin, local } = pair(copy, config.sync.push);
     for (const pattern of copy) {
@@ -212,6 +212,13 @@ describe('harness setting', () => {
     writeFile(origin, 'tooling/mutator/index.ts', 'starter mutator implementation\n');
     writeFile(origin, 'tooling/config/ja-check.json', 'starter check config\n');
     writeFile(local, 'tooling/config/ja-check.json', 'product check config\n');
+    const records = 'issue/records/10wip/261130_CIM_01.md';
+    writeFile(origin, records, 'starter records\n');
+    writeFile(local, records, 'product records\n');
+    writeFile(origin, 'issue/management/index.ts', 'starter management implementation\n');
+    writeFile(local, 'issue/management/index.ts', 'product management implementation\n');
+    writeFile(origin, 'issue/mutation-check/index.ts', 'starter mutation-check implementation\n');
+    writeFile(local, 'issue/mutation-check/index.ts', 'product mutation-check implementation\n');
     writeFile(origin, 'package.json', '{"name":"starter"}\n');
     writeFile(local, 'package.json', '{"name":"product","type":"module"}\n');
     const kept = ['pnpm-lock.yaml', 'mutator.config.ts'];
@@ -238,6 +245,13 @@ describe('harness setting', () => {
     expect(readFileSync(join(local, 'tooling/mutator/index.ts'), 'utf8')).toBe(
       'starter mutator implementation\n',
     );
+    expect(readFileSync(join(local, 'issue/management/index.ts'), 'utf8')).toBe(
+      'starter management implementation\n',
+    );
+    expect(readFileSync(join(local, 'issue/mutation-check/index.ts'), 'utf8')).toBe(
+      'starter mutation-check implementation\n',
+    );
+    expect(readFileSync(join(local, records), 'utf8')).toBe('product records\n');
     expect(readFileSync(join(local, 'tooling/config/ja-check.json'), 'utf8')).toBe(
       'product check config\n',
     );
@@ -250,7 +264,7 @@ describe('harness setting', () => {
     expect(readFileSync(configPath(local), 'utf8')).toBe(localConfig);
   });
 
-  it('(happy) 実設定の push 対象に検査実装と検査設定の変更がある → 検査設定を保ったまま検査実装がスターター側に反映される', () => {
+  it('(happy) 双方に異なる記録と管理・変異検査の実装がある → 実装の書き戻し後もスターター側の記録は変わらない', () => {
     const { origin, local } = pair([], config.sync.push);
     for (const pattern of config.sync.push) {
       writeFile(local, aPathFor(pattern), `product ${pattern}\n`);
@@ -260,6 +274,8 @@ describe('harness setting', () => {
       'tooling/checks/lint/index.ts',
       'tooling/vitest/index.ts',
       'tooling/mutator/index.ts',
+      'issue/management/index.ts',
+      'issue/mutation-check/index.ts',
     ];
     for (const rel of changes) {
       writeFile(local, rel, `product ${rel}\n`);
@@ -267,11 +283,16 @@ describe('harness setting', () => {
     }
     writeFile(local, 'tooling/config/suppression-check.json', 'product check config\n');
     writeFile(origin, 'tooling/config/suppression-check.json', 'starter check config\n');
+    const records = 'issue/records/10wip/261130_CIM_01.md';
+    writeFile(origin, records, 'starter records\n');
+    writeFile(local, records, 'product records\n');
     const out = run(['push', RUN_FLAG], local);
     expect(out.status).toBe(0);
     for (const rel of changes) {
       expect(readFileSync(join(origin, rel), 'utf8')).toBe(`product ${rel}\n`);
     }
+    expect(readFileSync(join(origin, records), 'utf8')).toBe('starter records\n');
+    expect(readFileSync(join(local, records), 'utf8')).toBe('product records\n');
     expect(readFileSync(join(origin, 'tooling/config/suppression-check.json'), 'utf8')).toBe(
       'starter check config\n',
     );
