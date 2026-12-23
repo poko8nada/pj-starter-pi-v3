@@ -214,7 +214,7 @@ export function applyJobs(jobs) {
 }
 
 /**
- * スターターだけの物を消し、テンプレートに差し替え、共通設定のモードを starter から product に切り替える入口。引数なしは表示だけ、`--run` で実行する。
+ * 記録の初期化を管理側に依頼し、テンプレートに差し替え、共通設定のモードを starter から product に切り替える入口。引数なしは表示だけ、`--run` で実行する。
  *
  * @param {readonly string[]} argv `process.argv.slice(2)` の形
  * @returns {number} 終了コード（0 か 1）

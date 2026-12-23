@@ -15,7 +15,7 @@ import { STATES, type State } from '../store/index.ts';
 import type { IssueKind, Priority } from '../types.ts';
 
 /** `--help` が表示する文 */
-export const USAGE = `usage: issue-management <command>
+export const USAGE = `usage: node issue/management/index.ts <command>
 
   --add [--upgrade] [--continue] <VOO> <title> <high|mid|low> [<title> <high|mid|low> ...]
   --set <state> <YYMMDD_VOO_NN>   move one issue and add the parts the state needs
