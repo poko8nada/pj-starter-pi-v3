@@ -1,7 +1,7 @@
 /**
- * テスト起動の共通ラッパが、フック由来の GIT_* を除いた環境と元の引数・終了コードを引き渡すことを、代役の実行ファイルで確かめる。
+ * Mutator 手動起動の共通ラッパが、フック由来の GIT_* を除いた環境と元の引数・終了コードを引き渡すことを、代役の実行ファイルで確かめる。
  *
- * package.json の test・test:run・test:related・mutator の各スクリプト文字列をそのまま使い、
+ * package.json の mutator スクリプト文字列をそのまま使い、
  * 一時ルートに写した lib/test-launch.mjs と node_modules/.bin の代役を起動する。
  * mutator の変異実行は隔離された clone で起動するため、代役の pnpm を用意する。
  */
@@ -33,7 +33,7 @@ interface RootSetup {
   readonly head: string;
 }
 
-const ENTRIES: readonly string[] = ['test', 'test:run', 'test:related', 'mutator'];
+const ENTRIES: readonly string[] = ['mutator'];
 
 /** JSON の値がオブジェクトか返す */
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -127,7 +127,6 @@ function setupRoot(exitCode: number): RootSetup {
   repo.git.stageAll(root);
   repo.git.commit(root, 'seed');
   const head = repo.git.headCommit(root);
-  writeStub(root, 'vitest', exitCode);
   writeStub(root, 'mutator', exitCode);
   const binDir = fakeRoot();
   const pnpm = join(binDir, 'pnpm');
@@ -180,24 +179,6 @@ describe('test-launch', () => {
       expect(seen.GIT_DIR).toBeUndefined();
       expect(seen.GIT_INDEX_FILE).toBeUndefined();
     }
-  });
-
-  it('(happy) 空白を含む複数の対象を test:related に渡す → 分割されずに関連テストの単発実行へ届く', () => {
-    const { root } = setupRoot(0);
-    const targets = ['src/a b.ts', 'src/c.ts'];
-
-    const result = runScript(root, 'test:related', targets, { ...process.env });
-
-    expect(result.status).toBe(0);
-    expect(readJson(join(root, 'args.json'))).toEqual(['related', '--run', ...targets]);
-  });
-
-  it('(error) 実行先が失敗の終了コードを返す → test:run の呼び出し元にその終了コードが返る', () => {
-    const { root } = setupRoot(7);
-
-    const result = runScript(root, 'test:run', [], { ...process.env });
-
-    expect(result.status).toBe(7);
   });
 
   it('(happy) mutator accept → 変異を実行しないサブコマンドは隔離せず直接起動する', () => {
