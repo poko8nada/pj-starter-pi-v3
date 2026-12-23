@@ -1,5 +1,5 @@
 // git を直接起動していないか、TypeScript の AST で静的に検査する。
-// 使い方: node scripts/checks/git-check/index.mjs [file...]
+// 使い方: node tooling/checks/git-check/index.ts [--files] [file...]
 // 仕組み: child_process と pi.exec の呼び出しから実行対象が Git と分かるものを探し、許可した起動ファイル以外の違反を報告する。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -15,8 +15,12 @@ import {
   isNoSubstitutionTemplateLiteral,
   isPropertyAccessExpression,
   isStringLiteral,
+  type CallExpression,
+  type ImportDeclaration,
+  type Node,
+  type SourceFile,
 } from 'typescript/unstable/ast';
-import { collectFiles, resolveTargets } from '../files.mjs';
+import { collectFiles, resolveTargets } from '../code-targets/index.ts';
 
 const ALLOWED_FILE = 'tooling/git/exec/index.ts';
 const PUBLIC_ENTRY = 'tooling/git/index.ts';
@@ -25,8 +29,39 @@ const EXECUTABLE_FUNCTIONS = new Set(['spawn', 'spawnSync', 'execFile', 'execFil
 const SHELL_FUNCTIONS = new Set(['exec', 'execSync']);
 const CHILD_PROCESS_FUNCTIONS = new Set([...EXECUTABLE_FUNCTIONS, ...SHELL_FUNCTIONS]);
 
+/** 検査対象のソースファイルである。 */
+export interface Source {
+  readonly file: string;
+  readonly text: string;
+}
+
+/** Git の直接起動の違反である。 */
+export interface Violation {
+  readonly file: string;
+  readonly line: number;
+  readonly column: number;
+  readonly callee: string;
+}
+
+/** 検査結果である。 */
+export type GitCheckResult =
+  | { readonly kind: 'skipped'; readonly output: string }
+  | { readonly kind: 'passed'; readonly output: string }
+  | { readonly kind: 'violated'; readonly output: string };
+
+/** コマンドライン引数の解析結果である。 */
+export interface GitCheckArgs {
+  readonly explicit: boolean;
+  readonly paths: readonly string[];
+}
+
+interface ChildProcessImports {
+  readonly named: ReadonlyMap<string, string>;
+  readonly namespaces: ReadonlySet<string>;
+}
+
 /** 文字列リテラル（テンプレートの置換なしを含む）ならその中身を返す */
-function literalText(node) {
+function literalText(node: Node | undefined): string | null {
   if (node !== undefined && (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node))) {
     return node.text;
   }
@@ -34,18 +69,18 @@ function literalText(node) {
 }
 
 /** 文字列が git の実行ファイル名かを返す */
-function isGitCommandText(value) {
+function isGitCommandText(value: string): boolean {
   return /(?:^|[\\/])git(?:\.exe)?$/.test(value);
 }
 
 /** 第 1 引数が git の実行ファイルかを返す */
-function isGitExecutable(node) {
+function isGitExecutable(node: Node | undefined): boolean {
   const text = literalText(node);
   return text !== null && isGitCommandText(text);
 }
 
 /** シェルに渡す文字列のコマンドが git かを返す */
-function isShellGit(node) {
+function isShellGit(node: Node | undefined): boolean {
   const text = literalText(node);
   if (text === null) {
     return false;
@@ -57,17 +92,19 @@ function isShellGit(node) {
 }
 
 /** child_process から取り込んだ名前（別名を含む）と名前空間を集める */
-function collectImports(sourceFile) {
-  const named = new Map();
-  const namespaces = new Set();
+function collectImports(sourceFile: SourceFile): ChildProcessImports {
+  const named = new Map<string, string>();
+  const namespaces = new Set<string>();
   for (const statement of sourceFile.statements) {
     if (!isImportDeclaration(statement)) {
       continue;
     }
-    if (!CHILD_PROCESS_MODULES.has(statement.moduleSpecifier.text)) {
+    const importDeclaration: ImportDeclaration = statement;
+    const moduleText = literalText(importDeclaration.moduleSpecifier);
+    if (moduleText === null || !CHILD_PROCESS_MODULES.has(moduleText)) {
       continue;
     }
-    const clause = statement.importClause;
+    const clause = importDeclaration.importClause;
     if (clause === undefined) {
       continue;
     }
@@ -93,7 +130,7 @@ function collectImports(sourceFile) {
 }
 
 /** 呼び出しが child_process の関数ならその関数名を返す */
-function childProcessFunction(call, imports) {
+function childProcessFunction(call: CallExpression, imports: ChildProcessImports): string | null {
   const callee = call.expression;
   if (isIdentifier(callee)) {
     return imports.named.get(callee.text) ?? null;
@@ -110,7 +147,7 @@ function childProcessFunction(call, imports) {
 }
 
 /** 呼び出しが pi.exec かを返す */
-function isPiExec(call) {
+function isPiExec(call: CallExpression): boolean {
   const callee = call.expression;
   return (
     isPropertyAccessExpression(callee) &&
@@ -121,7 +158,7 @@ function isPiExec(call) {
 }
 
 /** 関数の種類と呼び出しの第 1 引数から Git の直接起動かを返す */
-function isDirectGitCall(functionName, call) {
+function isDirectGitCall(functionName: string, call: CallExpression): boolean {
   const first = call.arguments[0];
   if (first === undefined) {
     return false;
@@ -136,16 +173,20 @@ function isDirectGitCall(functionName, call) {
 }
 
 /** AST を走査し、Git を直接起動する呼び出しを集める */
-function findDirectGitCalls(sourceFile, imports) {
-  const found = [];
-  const visit = (node) => {
+function findDirectGitCalls(
+  sourceFile: SourceFile,
+  imports: ChildProcessImports,
+): readonly { readonly node: CallExpression; readonly callee: string }[] {
+  const found: { readonly node: CallExpression; readonly callee: string }[] = [];
+  const visit = (node: Node): void => {
     if (isCallExpression(node)) {
-      const functionName = childProcessFunction(node, imports);
+      const call: CallExpression = node;
+      const functionName = childProcessFunction(call, imports);
       const gitCall =
-        (functionName !== null && isDirectGitCall(functionName, node)) ||
-        (isPiExec(node) && isGitExecutable(node.arguments[0]));
+        (functionName !== null && isDirectGitCall(functionName, call)) ||
+        (isPiExec(call) && isGitExecutable(call.arguments[0]));
       if (gitCall) {
-        found.push({ node, callee: node.expression.getText(sourceFile) });
+        found.push({ node: call, callee: call.expression.getText(sourceFile) });
       }
     }
     node.forEachChild(visit, undefined);
@@ -155,21 +196,16 @@ function findDirectGitCalls(sourceFile, imports) {
 }
 
 /**
- * @typedef {{ readonly file: string, readonly text: string }} Source
- * @typedef {{ readonly file: string, readonly line: number, readonly column: number, readonly callee: string }} Violation
- */
-
-/**
  * ソースを TypeScript の AST で解析し、許可した起動ファイル以外での Git の直接起動を返す。
- * @param {readonly Source[]} sources
- * @returns {readonly Violation[]}
+ * @param sources 検査するソースの一覧
+ * @returns 違反の一覧
  */
-export function analyze(sources) {
+export function analyze(sources: readonly Source[]): readonly Violation[] {
   if (sources.length === 0) {
     return [];
   }
-  const virtualFiles = {};
-  const origins = [];
+  const virtualFiles: Record<string, string> = {};
+  const origins: { readonly virtualFile: string; readonly file: string }[] = [];
   for (const [index, source] of sources.entries()) {
     const name = source.file.replaceAll('\\', '/').replace(/^\/+/, '');
     const virtualFile = `/virtual/${index}/${name}`;
@@ -180,7 +216,7 @@ export function analyze(sources) {
   try {
     const openFiles = origins.map((origin) => origin.virtualFile);
     const snapshot = api.updateSnapshot({ openFiles });
-    const violations = [];
+    const violations: Violation[] = [];
     for (const { virtualFile, file } of origins) {
       if (file === ALLOWED_FILE) {
         continue;
@@ -214,36 +250,60 @@ export function analyze(sources) {
   }
 }
 
-export function parseArgs(argv) {
-  const paths = [];
+/** コマンドライン引数を解析する。 */
+export function parseArgs(argv: readonly string[]): GitCheckArgs {
+  let explicit = false;
+  const paths: string[] = [];
   for (const arg of argv) {
+    if (arg === '--files') {
+      explicit = true;
+      continue;
+    }
     if (arg.startsWith('--')) {
       throw new Error(`unknown argument: ${arg}`);
     }
     paths.push(arg);
   }
-  return { paths };
+  return { explicit, paths };
 }
 
-export function run(root, options) {
-  const rels = options.paths.length > 0 ? resolveTargets(root, options.paths) : collectFiles(root);
-  const sources = [];
+/**
+ * 指定したルートと対象で Git の直接起動を検査する。
+ * @param root 検査するルートの絶対パス
+ * @param targets 全体なら 'all'、指定ファイルならそのパスの一覧
+ * @returns 検査結果と表示用の出力
+ */
+export function runGitCheck(root: string, targets: 'all' | readonly string[]): GitCheckResult {
+  const rels = targets === 'all' ? collectFiles(root) : resolveTargets(root, targets);
+  const sources: Source[] = [];
   for (const rel of rels) {
     const abs = path.join(root, ...rel.split('/'));
     sources.push({ file: rel, text: fs.readFileSync(abs, 'utf8') });
   }
   const violations = analyze(sources);
-  console.log(`git-check: Direct git launch is not allowed. Use ${PUBLIC_ENTRY}.`);
+  const lines = [`git-check: Direct git launch is not allowed. Use ${PUBLIC_ENTRY}.`];
   for (const violation of violations) {
-    console.log(
+    lines.push(
       `${violation.file}:${violation.line}:${violation.column}: ${violation.callee} uses git directly; use ${PUBLIC_ENTRY} instead`,
     );
   }
   if (violations.length === 0) {
-    console.log('No findings.');
+    lines.push('No findings.');
   }
-  console.log(`git-check: ${rels.length} files, ${violations.length} violations.`);
-  return violations.length > 0 ? 1 : 0;
+  lines.push(`git-check: ${rels.length} files, ${violations.length} violations.`);
+  const output = lines.join('\n');
+  if (rels.length === 0) {
+    return { kind: 'skipped', output };
+  }
+  return { kind: violations.length > 0 ? 'violated' : 'passed', output };
+}
+
+/** コマンドライン引数から検査を実行する。 */
+export function run(root: string, options: GitCheckArgs): number {
+  const targets = options.explicit || options.paths.length > 0 ? options.paths : 'all';
+  const result = runGitCheck(root, targets);
+  console.log(result.output);
+  return result.kind === 'violated' ? 1 : 0;
 }
 
 const isMain =

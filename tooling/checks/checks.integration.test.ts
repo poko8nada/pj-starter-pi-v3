@@ -1,5 +1,5 @@
 /**
- * `scripts/checks/` の統合テストを、子プロセスとして実行して試す。
+ * `tooling/checks/` の統合テストを、子プロセスとして実行して試す。
  *
  * fake root は共有の `fakeRoot()`、ファイルと設定は共有の `writeFile` と `writeJson` で作る。
  * Unit のケースは実装の隣（`scripts/checks/suppression-check/index.test.ts`）に置く。
@@ -678,7 +678,7 @@ describe('typecheck-staged', () => {
   });
 });
 
-const GIT_CHECK_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'git-check', 'index.mjs');
+const GIT_CHECK_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'git-check', 'index.ts');
 
 describe('git-check', () => {
   it('(error) 正常なファイルと Git を直接起動するテストファイルを指定する → 失敗の終了コードを返す', () => {

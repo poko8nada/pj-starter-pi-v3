@@ -44,7 +44,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
   - `scripts/checks/typecheck/index.mjs` - Checks every package with a `tsconfig.json` on push.
   - `scripts/checks/typecheck-staged/index.mjs` - Checks only staged files with the nearest `tsconfig.json` on commit.
 - suppression-check: `scripts/checks/suppression-check/index.mjs` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
-- git-execution-check: `scripts/checks/git-check/index.mjs` - Reports Git launched outside the shared Git module and points to `tooling/git/index.ts`, which drops `GIT_*` and provides the Git operations.
+- git-execution-check: `tooling/checks/git-check/index.ts` - Reports Git launched outside the shared Git module and points to `tooling/git/index.ts`, which drops `GIT_*` and provides the Git operations.
 - test:
   - `vitest.config.ts` - Test config for the `mode` and `harness` of `harness.config.ts`, using the working tree config. In `starter` it has three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one. In `product` only the product (`root`) remains and harness tests are excluded.
   - `lib/test-launch.mjs` - The `test`, `test:run`, `test:related`, and `mutator` scripts start their tool with `GIT_*` removed from the environment through `tooling/git/index.ts`.

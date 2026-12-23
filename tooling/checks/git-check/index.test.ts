@@ -1,9 +1,14 @@
 /**
- * `scripts/checks/git-check/index.mjs` が Git の直接起動だけを違反として判定することを試す（Unit）。
+ * `tooling/checks/git-check/index.ts` が Git の直接起動だけを違反として判定し、全体検査でサブディレクトリの違反も検出することを試す。
  */
 
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { analyze } from './index.mjs';
+import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
+import { analyze } from './index.ts';
+
+const GIT_CHECK_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'git-check', 'index.ts');
 
 describe('git-check', () => {
   it('(happy) Git の直接起動と無関係な記述が混在する → Git を起動する呼び出しだけが違反になる', () => {
@@ -81,5 +86,22 @@ describe('git-check', () => {
       { file: 'other/tooling/git/exec/index.ts', line: 2, column: 1, callee: 'spawnSync' },
       { file: 'tooling/git/exec/other.ts', line: 2, column: 1, callee: 'spawnSync' },
     ]);
+  });
+
+  it('(error) サブディレクトリに直接起動の違反がある → 引数なしの全体検査で違反を検出する', () => {
+    const root = fakeRoot();
+    writeFile(
+      root,
+      join('sub', 'bad.ts'),
+      ["import { spawnSync } from 'node:child_process';", "spawnSync('git', ['status']);"].join(
+        '\n',
+      ),
+    );
+
+    const result = spawnSync('node', [GIT_CHECK_SCRIPT], { encoding: 'utf8', cwd: root });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('sub/bad.ts:2:1');
+    expect(result.stdout).toContain('tooling/git/index.ts');
   });
 });
