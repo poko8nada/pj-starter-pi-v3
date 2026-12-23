@@ -44,10 +44,10 @@ English: [README.md](README.md)
   - `scripts/checks/typecheck/index.mjs` - push 時に、`tsconfig.json` を持つ各パッケージの型を確認する。
   - `scripts/checks/typecheck-staged/index.mjs` - commit 時に、変更分を最寄りの `tsconfig.json` で確認する。
 - suppression-check: `scripts/checks/suppression-check/index.mjs` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
-- git-execution-check: `scripts/checks/git-check/index.mjs` - `lib/git-env.mjs` の外で起動された Git を報告し、`GIT_*` を落とす共通処理を案内する。
+- git-execution-check: `scripts/checks/git-check/index.mjs` - Git の共通モジュール以外で起動された Git を報告し、`GIT_*` を落として Git の操作を提供する公開入口 `tooling/git/index.ts` を案内する。
 - test:
   - `vitest.config.ts` - `harness.config.ts` の `mode` と `harness` を読むテスト設定で、作業ツリーの設定を使う。`starter` では製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回し、`--project` で1つを選べる。`product` では製品（`root`）だけが残り、ハーネスのテストは除外される。
-  - `lib/test-launch.mjs` - `test`・`test:run`・`test:related`・`mutator` の各スクリプトは、`GIT_*` を環境から除いてツールを起動する。
+  - `lib/test-launch.mjs` - `test`・`test:run`・`test:related`・`mutator` の各スクリプトは、`tooling/git/index.ts` を通じて `GIT_*` を環境から除いてツールを起動する。
 - mutation-check:
   - `pnpm mutator` - リポジトリの隔離した一時 clone（`git clone --no-hardlinks` と `pnpm install --frozen-lockfile` で用意）で mutator を実行し、変異したテストから作業ツリーを守る。対象コミットの設定を使うため、`starter` はハーネスを含み `product` は除外し、`product-ready` によるモード変更はコミット後に反映される。変異を実行しないサブコマンドは直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
   - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を同じ隔離環境で検査する。同じコミット済み設定を読み、`product` ではハーネスだけの変更を飛ばし、混在するときはプロダクトの変更を検査して、対応対象の変異を `.mutator/candidates.md` に書き出す。判断と `--verify` は work スキルを参照する。

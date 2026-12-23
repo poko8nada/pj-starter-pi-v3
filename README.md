@@ -44,10 +44,10 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
   - `scripts/checks/typecheck/index.mjs` - Checks every package with a `tsconfig.json` on push.
   - `scripts/checks/typecheck-staged/index.mjs` - Checks only staged files with the nearest `tsconfig.json` on commit.
 - suppression-check: `scripts/checks/suppression-check/index.mjs` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
-- git-execution-check: `scripts/checks/git-check/index.mjs` - Reports Git launched outside `lib/git-env.mjs` and points to the shared runner that drops `GIT_*`.
+- git-execution-check: `scripts/checks/git-check/index.mjs` - Reports Git launched outside the shared Git module and points to `tooling/git/index.ts`, which drops `GIT_*` and provides the Git operations.
 - test:
   - `vitest.config.ts` - Test config for the `mode` and `harness` of `harness.config.ts`, using the working tree config. In `starter` it has three projects: the product (`root`), the root harness tests (`harness`), and the `.pi` package (`pi`); `--project` selects one. In `product` only the product (`root`) remains and harness tests are excluded.
-  - `lib/test-launch.mjs` - The `test`, `test:run`, `test:related`, and `mutator` scripts start their tool with `GIT_*` removed from the environment.
+  - `lib/test-launch.mjs` - The `test`, `test:run`, `test:related`, and `mutator` scripts start their tool with `GIT_*` removed from the environment through `tooling/git/index.ts`.
 - mutation-check:
   - `pnpm mutator` - Runs mutator in an isolated temporary clone of the repository, prepared with `git clone --no-hardlinks` and `pnpm install --frozen-lockfile`, so mutated tests cannot change the working tree. It uses the config of the target commit: `starter` includes harness and `product` excludes it, and a `product-ready` mode change takes effect after it is committed. Non-mutation subcommands run directly. See `pnpm mutator --help` for commands and options.
   - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue in the same isolated clone. It reads the same committed config, skips harness-only changes in `product`, and checks product changes when mixed, then writes actionable mutants to `.mutator/candidates.md`; see the `work` skill for decisions and `--verify`.

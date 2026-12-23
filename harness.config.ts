@@ -42,9 +42,6 @@ const config: HarnessConfig = {
       'tooling',
     ],
     files: [
-      'lib/git-env.mjs',
-      'lib/git-env.test.ts',
-      'lib/git-env.integration.test.ts',
       'lib/test-launch.mjs',
       'lib/test-launch.integration.test.ts',
       'lib/mutator-sandbox.mjs',
