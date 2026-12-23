@@ -9,8 +9,16 @@ const HARNESS_FILES = [
   '.pi/extensions/preset/index.test.ts',
   'issue/_scripts/mutation-check/index.ts',
   'issue/_scripts/mutation-check/index.test.ts',
-  'scripts/checks/checks.integration.test.ts',
-  'scripts/checks/git-check/index.mjs',
+  'tooling/checks/checks.integration.test.ts',
+  'tooling/checks/code-targets/index.ts',
+  'tooling/checks/format/index.ts',
+  'tooling/checks/git-check/index.ts',
+  'tooling/checks/ja-check/index.ts',
+  'tooling/checks/lint/index.ts',
+  'tooling/checks/suppression-check/index.ts',
+  'tooling/checks/typecheck/index.ts',
+  'tooling/config/ja-check.json',
+  'tooling/config/suppression-check.json',
   'scripts/product-ready/index.mjs',
   'scripts/product-ready/index.test.ts',
   'scripts/harness-sync/index.test.ts',
@@ -41,13 +49,13 @@ const PRODUCT_FILES = [
 ];
 
 describe('isChecked', () => {
-  it('(happy) starter に移管後のGit実装・テストとプロダクトが共存する → 両方が検査対象になる', () => {
+  it('(happy) starter に検査実装・設定とプロダクトが共存する → 両方が検査対象になる', () => {
     for (const file of [...PRODUCT_FILES, ...HARNESS_FILES]) {
       expect(isChecked(file)).toBe(true);
     }
   });
 
-  it('(boundary) product に移管後のGit実装・テストとプロダクトが共存する → プロダクトの対象だけが残る', () => {
+  it('(boundary) product に検査実装・設定とプロダクトが共存する → プロダクトの対象だけが残る', () => {
     for (const file of HARNESS_FILES) {
       expect(isChecked(file, 'product')).toBe(false);
     }

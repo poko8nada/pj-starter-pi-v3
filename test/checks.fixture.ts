@@ -1,5 +1,5 @@
 /**
- * `scripts/checks/` の各チェックのテストと `scripts/checks/checks.integration.test.ts` が使うテストデータ。
+ * `tooling/checks/` の各チェックのテストと `tooling/checks/checks.integration.test.ts` が使うテストデータ。
  *
  * - `aDirective` は抑制ディレクティブの中身、`aReason` は `Reason:` の行、`anAllow` は allow の 1 項目を作る。
  *

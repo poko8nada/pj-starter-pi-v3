@@ -33,14 +33,7 @@ export interface HarnessConfig {
 const config: HarnessConfig = {
   mode: 'starter',
   harness: {
-    dirs: [
-      '.pi',
-      'issue/_scripts',
-      'scripts/checks',
-      'scripts/product-ready',
-      'scripts/harness-sync',
-      'tooling',
-    ],
+    dirs: ['.pi', 'issue/_scripts', 'scripts/product-ready', 'scripts/harness-sync', 'tooling'],
     files: [
       'lib/test-launch.mjs',
       'lib/test-launch.integration.test.ts',
@@ -57,6 +50,7 @@ const config: HarnessConfig = {
       'rules',
       'lib',
       'issue/_scripts',
+      'tooling/checks',
       'tooling/git',
       'tooling/test-support/git-repo.fixture.ts',
       '.github/workflows',
@@ -71,7 +65,6 @@ const config: HarnessConfig = {
       'tsconfig.json',
       '.oxlintrc.json',
       '.oxfmtrc.json',
-      'scripts/checks',
       'scripts/product-ready',
       'scripts/harness-sync/*.mjs',
       'scripts/harness-sync/*.test.ts',
@@ -81,9 +74,9 @@ const config: HarnessConfig = {
     push: [
       'lib',
       'issue/_scripts',
+      'tooling/checks',
       'tooling/git',
       'tooling/test-support/git-repo.fixture.ts',
-      'scripts/checks',
       'scripts/harness-sync/*.mjs',
       'scripts/harness-sync/*.test.ts',
       'scripts/harness-sync/*/*.mjs',

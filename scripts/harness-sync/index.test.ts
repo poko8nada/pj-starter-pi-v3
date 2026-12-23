@@ -200,13 +200,16 @@ describe('harness starter', () => {
 });
 
 describe('harness setting', () => {
-  it('(happy) 実設定で移管先のGit実装を取り込み、プロダクト側には固有の設定がある → 固有の設定を保ったままGit実装が取り込まれる', () => {
+  it('(happy) 実設定で検査実装を取り込み、プロダクト固有の検査設定がある → 検査設定を保ったまま検査実装が取り込まれる', () => {
     const copy = config.sync.copy;
     const { origin, local } = pair(copy, config.sync.push);
     for (const pattern of copy) {
       writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
     }
     writeFile(origin, 'tooling/git/index.ts', 'starter git implementation\n');
+    writeFile(origin, 'tooling/checks/lint/index.ts', 'starter check implementation\n');
+    writeFile(origin, 'tooling/config/ja-check.json', 'starter check config\n');
+    writeFile(local, 'tooling/config/ja-check.json', 'product check config\n');
     writeFile(origin, 'package.json', '{"name":"starter"}\n');
     writeFile(local, 'package.json', '{"name":"product","type":"module"}\n');
     const kept = ['pnpm-lock.yaml', 'mutator.config.ts'];
@@ -224,6 +227,12 @@ describe('harness setting', () => {
     expect(readFileSync(join(local, 'tooling/git/index.ts'), 'utf8')).toBe(
       'starter git implementation\n',
     );
+    expect(readFileSync(join(local, 'tooling/checks/lint/index.ts'), 'utf8')).toBe(
+      'starter check implementation\n',
+    );
+    expect(readFileSync(join(local, 'tooling/config/ja-check.json'), 'utf8')).toBe(
+      'product check config\n',
+    );
     expect(readFileSync(join(local, 'package.json'), 'utf8')).toBe(
       '{"name":"product","type":"module"}\n',
     );
@@ -233,21 +242,26 @@ describe('harness setting', () => {
     expect(readFileSync(configPath(local), 'utf8')).toBe(localConfig);
   });
 
-  it('(happy) 実設定の push 対象に Git 実装と既存の同期対象の変更がある → Git 実装を含む変更がスターター側の対応するパスに反映される', () => {
+  it('(happy) 実設定の push 対象に検査実装と検査設定の変更がある → 検査設定を保ったまま検査実装がスターター側に反映される', () => {
     const { origin, local } = pair([], config.sync.push);
     for (const pattern of config.sync.push) {
       writeFile(local, aPathFor(pattern), `product ${pattern}\n`);
     }
-    const changes = ['tooling/git/index.ts', 'lib/test-launch.mjs'];
+    const changes = ['tooling/git/index.ts', 'tooling/checks/lint/index.ts', 'lib/test-launch.mjs'];
     for (const rel of changes) {
       writeFile(local, rel, `product ${rel}\n`);
       writeFile(origin, rel, `starter ${rel}\n`);
     }
+    writeFile(local, 'tooling/config/suppression-check.json', 'product check config\n');
+    writeFile(origin, 'tooling/config/suppression-check.json', 'starter check config\n');
     const out = run(['push', RUN_FLAG], local);
     expect(out.status).toBe(0);
     for (const rel of changes) {
       expect(readFileSync(join(origin, rel), 'utf8')).toBe(`product ${rel}\n`);
     }
+    expect(readFileSync(join(origin, 'tooling/config/suppression-check.json'), 'utf8')).toBe(
+      'starter check config\n',
+    );
   });
 
   it('(boundary) push の指定が共通設定と通常の同期対象に一致する → 通常の対象を同期してもスターター側の共通設定は変わらない', () => {

@@ -1,5 +1,5 @@
 /**
- * `scripts/` のテストが使う表示の印と旗、一時ツリーの helper。
+ * `scripts/` と `tooling/checks/` のテストが使う表示の印と旗、一時ツリーの helper。
  *
  * 何をする物か
  * - 表示行の印（`ok`、`failed`）と区画の名（`copy`、`missing`、`same`）と旗（`--run`、`--only`）を 1 か所に集める。

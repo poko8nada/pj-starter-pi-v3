@@ -101,7 +101,7 @@ root/                                      # プロダクトの構成は規定�
 ## 品質検査の責務
 
 - `quality-gate`、pnpm scripts、Git hooksは同じ検査Moduleを使う。各検査Moduleが検査固有の対象条件を決め、実行引数の組み立て、起動、終了コードと出力の解釈を担当する。`quality-gate` にツール別の拡張子一覧を持たせない。
-- `git-check` と `suppression-check` などが共通で使うコードファイルの選定は `code-targets` に依頼する。現行の `scripts/checks/files.mjs` にあるコードの拡張子判定、探索時の除外・シンボリックリンクの扱い、指定パスの解決・正規化を管理する。整形、日本語検査、型検査、変異検査に固有の対象選定規則は引き取らない。
+- `git-check` と `suppression-check` などが共通で使うコードファイルの選定は `code-targets` に依頼する。`tooling/checks/code-targets/` がコードの拡張子判定、探索時の除外・シンボリックリンクの扱い、指定パスの解決・正規化を管理する。整形、日本語検査、型検査、変異検査に固有の対象選定規則は引き取らない。
 - `lint` は検査と自動修正、`format` は整形と書式検査を提供する。既存の `pnpm lint`、`lint:fix`、`format`、`format:check` の使い方を保つ。
 - `typecheck` に全体検査と指定ファイルの検査を統合する。`pnpm typecheck` は全体の設定を探索し、`pnpm typecheck:staged` は渡されたファイルを最寄りのtsconfigごとに検査する。ステージ状態の取得は担当しない。tscの起動・結果判定と一時設定の作成・後始末はこのModuleで管理する。
 
