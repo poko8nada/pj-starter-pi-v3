@@ -8,7 +8,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../test/temp-dir.ts';
+import { tempDir } from '../test/temp-dir.fixture.ts';
 import { git, gitAsync } from './git-env.mjs';
 
 interface RepoState {

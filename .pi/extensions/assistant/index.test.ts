@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { git as runGit } from '../../../lib/git-env.mjs';
 import { createFakeSpawn, type FakeChild } from '../../../test/child-process.fixture.ts';
 import { createFakeGit } from '../../../test/fake-git.fixture.ts';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import { createAssistant, pathlessOf, wire, type PiPort, type SessionContext } from './index.ts';
 import { AVAILABLE, aRole } from './assistant.fixture.ts';
 import { conversationFile, ensurePlace, placeFor, projectKey, worktreePath } from './run/place.ts';

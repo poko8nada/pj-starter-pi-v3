@@ -6,14 +6,14 @@
  * `git status` がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
  * `pnpm` と `git` は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
  *
- * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.ts` の `afterEach` が
+ * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.fixture.ts` の `afterEach` が
  * `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
  */
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ExecResult, SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import {
   createQualityGateWiring,
   type AgentEndInput,

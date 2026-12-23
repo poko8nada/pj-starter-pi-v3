@@ -8,7 +8,7 @@
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import { parse, USAGE } from './args/index.ts';
 import { run } from './index.ts';
 import { issueRoot } from './issue.fixture.ts';

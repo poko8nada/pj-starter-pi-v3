@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import { checksSetup } from './checks.fixture.ts';
 import { runChecks } from './gate/checks.ts';
 import { fingerprint } from './gate/targets.ts';

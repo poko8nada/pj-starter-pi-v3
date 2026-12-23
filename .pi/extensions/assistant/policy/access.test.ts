@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { tempDir } from '../../../../test/temp-dir.ts';
+import { tempDir } from '../../../../test/temp-dir.fixture.ts';
 import {
   judgeToolCall,
   realPath,
@@ -13,7 +13,7 @@ import {
 
 /**
  * 判定に使うファイルツリーを作る。判定は解決後のパスを見るので、実体が要る。
- * 保存場所は `test/temp-dir.ts` の helper。後始末は helper がする。
+ * 保存場所は `test/temp-dir.fixture.ts` の fixture。後始末は fixture がする。
  */
 function aRepo(): string {
   const dir = tempDir();

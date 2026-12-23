@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createFakeGit } from '../../../../test/fake-git.fixture.ts';
-import { tempDir } from '../../../../test/temp-dir.ts';
+import { tempDir } from '../../../../test/temp-dir.fixture.ts';
 import {
   createWorktree,
   listWorktrees,

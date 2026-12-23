@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createFakeGit } from '../../../../test/fake-git.fixture.ts';
-import { tempDir } from '../../../../test/temp-dir.ts';
+import { tempDir } from '../../../../test/temp-dir.fixture.ts';
 import { aRole } from '../assistant.fixture.ts';
 import { placeFor, worktreePath } from './place.ts';
 import type { GitOutput } from './worktree.ts';

@@ -11,7 +11,7 @@ import { llmUsage } from './llm-usage.fixture.ts';
 import { modelFake } from './model.fixture.ts';
 import { sessionWithTurns } from './session-entries.fixture.ts';
 import { settingsDirWith } from '../../../test/settings.fixture.ts';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import { usageText } from './command/precompact.ts';
 import { createPrecompactWiring, type PiPort, type PrecompactCtx } from './index.ts';
 import { prepareFromProjection } from './prepare/copied.ts';

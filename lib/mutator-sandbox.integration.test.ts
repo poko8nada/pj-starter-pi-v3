@@ -17,7 +17,7 @@ import {
 } from 'node:fs';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { tempDir } from '../test/temp-dir.ts';
+import { tempDir } from '../test/temp-dir.fixture.ts';
 import { git } from './git-env.mjs';
 import { runIsolatedMutator } from './mutator-sandbox.mjs';
 

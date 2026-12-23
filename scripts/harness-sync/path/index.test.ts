@@ -6,7 +6,7 @@
 
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../test/temp-dir.ts';
+import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import { resolvePath, resolveStarter, toHome } from './index.mjs';
 
 describe('resolvePath', () => {

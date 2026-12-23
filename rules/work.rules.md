@@ -29,7 +29,7 @@ Follow these rules when performing the work. Implementations that do not adhere 
 
 - Use the project's own area boundaries. If the project has not defined them, follow **Placement** rather than treating each Module or directory as an area.
 - Place fixtures, doubles and helpers by actual use, including doubles for the OS or host. Create a shared test directory only when needed.
-- Name fixtures `<name>.fixture.ts` and helpers that are not doubles `<name>.ts`.
+- Name every dedicated test support file `<name>.fixture.ts`, including helpers that are not doubles.
 
 ## Responsibility
 
@@ -154,7 +154,7 @@ Do not mirror the implementation or write tests just to increase coverage or mut
 - Dummy data comes from a factory function, not from a literal written at each test.
 - Avoid mutating global/external state (env, `Date`, `fetch`, etc.) directly in tests.
   - If global mocking is unavoidable, use the framework's auto-restoring helpers (e.g. `vi.stubGlobal`) and keep the scope minimal.
-- A fixture provides a shape the Module does not own: the host, the OS, or a format shared by multiple Modules.
+- Fixtures include test helpers and representations of things the Module does not own, such as the host, the OS or a format shared by multiple Modules.
 - Use fixtures when sharing the same prerequisites.
   - Initial test data, mock objects, fixed states for databases or files, and setup/teardown procedures performed before and after test execution.
 - Say how a double or a fixture behaves when it is run outside its test: refuse, do not hang.
