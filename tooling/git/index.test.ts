@@ -4,7 +4,7 @@
  * フック元のリポジトリは、操作の前後で設定・HEAD・インデックス・変更・作業内容が変わらないことを確かめる。
  * 操作先とフック元はどちらも一時ディレクトリに置き、実際の作業リポジトリは使わない。
  */
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
@@ -125,7 +125,7 @@ describe('変更一覧と無視対象', () => {
   });
 });
 
-describe('worktree の作成', () => {
+describe('worktree の操作', () => {
   it('(happy) 親がブランチ上のHEADを指している → 作成先は親のHEADからブランチを切り離した状態になる', () => {
     const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
     const head = main.git.headCommit(main.dir);
@@ -136,5 +136,76 @@ describe('worktree の作成', () => {
     const created = main.git.repositoryState(path);
     expect(created.head).toBe(head);
     expect(created.branch).toBeNull();
+  });
+
+  it('(happy) 保存先と名前の似た隣のディレクトリにも登録がある → 実パスで保存先配下にある登録だけが候補になる', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const root = realpathSync(tempDir());
+    const saved = join(root, 'worktrees');
+    const sibling = join(root, 'worktrees-old');
+    mkdirSync(saved, { recursive: true });
+    mkdirSync(sibling, { recursive: true });
+    const inside = join(saved, 'trial-01');
+    const outside = join(sibling, 'elsewhere');
+    expect(main.git.createWorktree(main.dir, inside)).toEqual({ kind: 'created' });
+    expect(main.git.createWorktree(main.dir, outside)).toEqual({ kind: 'created' });
+
+    expect(main.git.listWorktrees(main.dir, saved)).toEqual({ kind: 'listed', paths: [inside] });
+  });
+
+  it('(error) 登録一覧を取得できない → 一覧取得の失敗の結果になる', () => {
+    const dir = tempDir();
+    const git = createGit(process.env);
+
+    expect(git.listWorktrees(dir, join(dir, 'worktrees')).kind).toBe('failed');
+  });
+
+  it('(happy) 保存先の内外に登録済みworktreeがある → 保存先外の登録と実体はそのまま残る', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const root = realpathSync(tempDir());
+    const saved = join(root, 'worktrees');
+    const sibling = join(root, 'worktrees-old');
+    mkdirSync(saved, { recursive: true });
+    mkdirSync(sibling, { recursive: true });
+    const inside = join(saved, 'trial-01');
+    const outside = join(sibling, 'elsewhere');
+    expect(main.git.createWorktree(main.dir, inside)).toEqual({ kind: 'created' });
+    expect(main.git.createWorktree(main.dir, outside)).toEqual({ kind: 'created' });
+    const listed = main.git.listWorktrees(main.dir, saved);
+    if (listed.kind !== 'listed') {
+      throw new Error(`listWorktrees failed: ${listed.reason}`);
+    }
+
+    for (const path of listed.paths) {
+      expect(main.git.removeWorktree(main.dir, path)).toEqual({ kind: 'removed' });
+    }
+
+    expect(main.git.listWorktrees(main.dir, root)).toEqual({ kind: 'listed', paths: [outside] });
+    expect(existsSync(outside)).toBe(true);
+  });
+
+  it('(happy) 削除対象に作業ファイルがある → 登録解除に続いて対象の実体が削除される', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const saved = join(realpathSync(tempDir()), 'worktrees');
+    mkdirSync(saved, { recursive: true });
+    const path = join(saved, 'trial-01');
+    expect(main.git.createWorktree(main.dir, path)).toEqual({ kind: 'created' });
+    writeFileSync(join(path, 'work.txt'), 'work\n');
+
+    expect(main.git.removeWorktree(main.dir, path)).toEqual({ kind: 'removed' });
+
+    expect(existsSync(path)).toBe(false);
+    expect(main.git.listWorktrees(main.dir, saved)).toEqual({ kind: 'listed', paths: [] });
+  });
+
+  it('(error) 登録解除に失敗する → 失敗した対象の実体は削除されない', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const path = join(realpathSync(tempDir()), 'not-registered');
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, 'work.txt'), 'work\n');
+
+    expect(main.git.removeWorktree(main.dir, path).kind).toBe('failed');
+
+    expect(readFileSync(join(path, 'work.txt'), 'utf8')).toBe('work\n');
   });
 });

@@ -5,12 +5,20 @@ import * as repo from './repo/index.ts';
 import * as worktrees from './worktrees/index.ts';
 import type { ChangedFilesResult, IgnoredPathsResult } from './changes/index.ts';
 import type { Identity, RepositoryState } from './repo/index.ts';
-import type { WorktreeCreateResult } from './worktrees/index.ts';
+import type {
+  WorktreeCreateResult,
+  WorktreeListResult,
+  WorktreeRemoveResult,
+} from './worktrees/index.ts';
 
 export { gitEnv } from './exec/index.ts';
 export type { ChangedFilesResult, IgnoredPathsResult } from './changes/index.ts';
 export type { Identity, IndexEntry, RepositoryState } from './repo/index.ts';
-export type { WorktreeCreateResult } from './worktrees/index.ts';
+export type {
+  WorktreeCreateResult,
+  WorktreeListResult,
+  WorktreeRemoveResult,
+} from './worktrees/index.ts';
 
 /** Git の公開操作をまとめた型である。利用側は必要な操作の結果だけを受け取る。 */
 export interface Git {
@@ -27,6 +35,8 @@ export interface Git {
   readonly changedFiles: (cwd: string) => Promise<ChangedFilesResult>;
   readonly ignoredPaths: (cwd: string, paths: readonly string[]) => Promise<IgnoredPathsResult>;
   readonly createWorktree: (repo: string, path: string) => WorktreeCreateResult;
+  readonly listWorktrees: (repo: string, worktreesDir: string) => WorktreeListResult;
+  readonly removeWorktree: (repo: string, path: string) => WorktreeRemoveResult;
 }
 
 /** 指定した環境で Git の公開操作を組み立てる。環境は呼び出しごとに `GIT_*` を除いて使う。 */
@@ -55,5 +65,7 @@ export function createGit(env: Readonly<NodeJS.ProcessEnv> = process.env): Git {
     changedFiles: (cwd) => changes.changedFiles(cwd, env),
     ignoredPaths: (cwd, paths) => changes.ignoredPaths(cwd, paths, env),
     createWorktree: (repoDir, path) => worktrees.createWorktree(repoDir, path, env),
+    listWorktrees: (repoDir, worktreesDir) => worktrees.listWorktrees(repoDir, worktreesDir, env),
+    removeWorktree: (repoDir, path) => worktrees.removeWorktree(repoDir, path, env),
   };
 }
