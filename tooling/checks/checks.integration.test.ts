@@ -6,7 +6,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gitRepo } from '../test-support/git-repo.fixture.ts';
@@ -21,16 +21,22 @@ import {
   writeJson,
 } from '../../test/scripts.fixture.ts';
 import { stubTsc } from '../../test/tsc.fixture.ts';
-import { aDirective, aReason, anAllow } from '../../test/checks.fixture.ts';
+import { aDirective, anAllow } from '../../test/checks.fixture.ts';
+import {
+  ERROR_WORD,
+  FORMAT_CONFIG,
+  JA_HEADER_1,
+  JA_HEADER_2,
+  SUPPRESSION_HEADER_1,
+  SUPPRESSION_HEADER_2,
+  WARN_WORD,
+  writeAllow,
+  writeAllowedTree,
+  writeTwoViolations,
+  writeViolationTree,
+} from './checks.integration.fixture.ts';
 
 const JA_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'ja-check', 'index.ts');
-
-const WARN_WORD = '骨';
-const ERROR_WORD = '雛形';
-
-const JA_HEADER_1 =
-  'ja-check: Report to the owner. warn needs judgement (commit continues); error must be fixed (commit stops).';
-const JA_HEADER_2 = 'ja-check: Replacements are ideas; judge by context and content.';
 
 interface JaCheckConfig {
   readonly error: Readonly<Record<string, string>>;
@@ -66,10 +72,10 @@ function validJaConfig(): JaTestConfig {
 }
 
 describe('ja-check', () => {
-  it('(happy) md内のwarn語 → warn行を出してexit 0', () => {
+  it('(happy) md内のwarn語（2文字目） → warn行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
-    const file = writeFile(root, 'a.md', `${WARN_WORD}\n`);
+    const file = writeFile(root, 'a.md', `x${WARN_WORD}\n`);
     const out = runJa(root, [file]);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(JA_HEADER_1);
@@ -77,7 +83,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain(`${file}:1: ${WARN_WORD}`);
     expect(out.stdout).toContain('[warn]');
     expect(out.stdout).toContain(`${WARN_WORD} → replacement-warn`);
-    expect(out.stdout).toContain(`(…[${WARN_WORD}]…)`);
+    expect(out.stdout).toContain(`(…x[${WARN_WORD}]…)`);
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
     expect(out.stdout).not.toContain('ja-check: No findings.');
     expect(out.stdout).not.toContain('ja-check: No config.');
@@ -85,10 +91,10 @@ describe('ja-check', () => {
     expect(h1At).toBe(0);
   });
 
-  it('(error) md内のerror語 → error行を出してexit 1', () => {
+  it('(error) md内のerror語（2文字目） → error行を出してexit 1', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
-    const file = writeFile(root, 'a.md', `${ERROR_WORD}\n`);
+    const file = writeFile(root, 'a.md', `x${ERROR_WORD}\n`);
     const out = runJa(root, [file]);
     expect(out.status).toBe(1);
     expect(out.stdout).toContain(JA_HEADER_1);
@@ -96,7 +102,7 @@ describe('ja-check', () => {
     expect(out.stdout).toContain(`${file}:1: ${ERROR_WORD}`);
     expect(out.stdout).toContain('[error]');
     expect(out.stdout).toContain(`${ERROR_WORD} → replacement-error`);
-    expect(out.stdout).toContain(`(…[${ERROR_WORD}]…)`);
+    expect(out.stdout).toContain(`(…x[${ERROR_WORD}]…)`);
     expect(out.stdout).toContain('ja-check: 1 files, error 1, warn 0.');
   });
 
@@ -156,10 +162,10 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: No findings.');
   });
 
-  it('(happy) error語を単一引用符で囲んだ行 → 報告せずにexit 0', () => {
+  it.each(["'", '"', '`'])('(happy) error語を%sで囲んだ行 → 報告せずにexit 0', (quote) => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
-    const file = writeFile(root, 'a.md', `'${ERROR_WORD}'\n`);
+    const file = writeFile(root, 'a.md', `${quote}${ERROR_WORD}${quote}\n`);
     const out = runJa(root, [file]);
     expect(out.status).toBe(0);
     expect(out.stdout).not.toContain('[error]');
@@ -181,20 +187,18 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
   });
 
-  it('(happy) 前後が15文字の行 → 前後10文字に切り詰めたwarn行を出してexit 0', () => {
+  it('(happy) 前後が同じ文字で15文字の行 → 前後10文字に切り詰めたwarn行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
-    const prefix = 'x'.repeat(15);
-    const suffix = 'y'.repeat(15);
-    const file = writeFile(root, 'a.md', `${prefix}${WARN_WORD}${suffix}\n`);
+    const side = 'x'.repeat(15);
+    const file = writeFile(root, 'a.md', `${side}${WARN_WORD}${side}\n`);
     const out = runJa(root, [file]);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(JA_HEADER_1);
     expect(out.stdout).toContain(JA_HEADER_2);
     expect(out.stdout).toContain('[warn]');
-    expect(out.stdout).toContain(`(…${'x'.repeat(10)}[${WARN_WORD}]${'y'.repeat(10)}…)`);
-    expect(out.stdout).not.toContain(prefix);
-    expect(out.stdout).not.toContain(suffix);
+    expect(out.stdout).toContain(`(…${'x'.repeat(10)}[${WARN_WORD}]${'x'.repeat(10)}…)`);
+    expect(out.stdout).not.toContain(side);
     expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 1.');
   });
 
@@ -251,6 +255,68 @@ describe('ja-check', () => {
     expect(out.status).toBe(1);
     expect(out.stdout).toContain(JA_HEADER_1);
     expect(out.stdout).toContain(JA_HEADER_2);
+  });
+
+  it('(error) 余分なキーがある設定 → 冒頭2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), extra: 1 });
+    const file = writeFile(root, 'a.md', `${WARN_WORD}\n`);
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+    expect(out.stderr).toContain('is not valid JSON');
+    expect(out.stdout).not.toContain('files, error');
+  });
+
+  it('(error) errorまたはwarnがオブジェクトでない設定 → 冒頭2行を出してexit 1', () => {
+    for (const key of ['error', 'warn'] as const) {
+      const root = fakeRoot();
+      writeJaConfig(root, { ...validJaConfig(), [key]: 'x' });
+      const file = writeFile(root, 'a.md', 'ok\n');
+      const out = runJa(root, [file]);
+      expect(out.status).toBe(1);
+      expect(out.stdout).toContain(JA_HEADER_1);
+      expect(out.stdout).toContain(JA_HEADER_2);
+      expect(out.stderr).toContain('is not valid JSON');
+      expect(out.stdout).not.toContain('files, error');
+    }
+  });
+
+  it('(happy) exceptionに含まれる語 → No findingsでexit 0', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exception: ['骨組み'] });
+    const file = writeFile(root, 'a.md', '骨組み\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
+  });
+
+  it('(error) exceptionの要素が文字列でない設定 → 冒頭2行を出してexit 1', () => {
+    const root = fakeRoot();
+    writeJaConfig(root, { ...validJaConfig(), exception: [1] });
+    const file = writeFile(root, 'a.md', 'ok\n');
+    const out = runJa(root, [file]);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain(JA_HEADER_1);
+    expect(out.stdout).toContain(JA_HEADER_2);
+    expect(out.stderr).toContain('is not valid JSON');
+    expect(out.stdout).not.toContain('files, error');
+  });
+
+  it('(error) errorまたはwarnの置換値が文字列でない設定 → 冒頭2行を出してexit 1', () => {
+    for (const key of ['error', 'warn'] as const) {
+      const root = fakeRoot();
+      writeJaConfig(root, { ...validJaConfig(), [key]: { [ERROR_WORD]: 1 } });
+      const file = writeFile(root, 'a.md', 'ok\n');
+      const out = runJa(root, [file]);
+      expect(out.status).toBe(1);
+      expect(out.stdout).toContain(JA_HEADER_1);
+      expect(out.stdout).toContain(JA_HEADER_2);
+      expect(out.stderr).toContain('is not valid JSON');
+      expect(out.stdout).not.toContain('files, error');
+    }
   });
 });
 
@@ -342,35 +408,6 @@ function runCli(
   return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
-function writeAllow(root: string, entries: unknown): void {
-  writeJson(root, join('tooling', 'config', 'suppression-check.json'), {
-    allow: entries,
-  });
-}
-
-function writeAllowedTree(root: string): void {
-  writeAllow(root, [anAllow('a.ts')]);
-  writeFile(
-    root,
-    'a.ts',
-    `${aReason()}\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-  );
-}
-
-function writeViolationTree(root: string): void {
-  writeAllow(root, []);
-  writeFile(root, 'a.ts', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
-}
-
-function writeTwoViolations(root: string): void {
-  writeViolationTree(root);
-  writeFile(root, 'b.ts', `// ${aDirective({ tool: 'tsc', scope: 'next-line' })}\n`);
-}
-
-const SUPPRESSION_HEADER_1 =
-  'suppression-check: Report to the owner. A suppressed rule is a bypass unless the whitelist and the Reason line allow it.';
-const SUPPRESSION_HEADER_2 = 'suppression-check: Fix the code, or ask the owner to allow it.';
-
 describe('suppression-check cli', () => {
   it('(error) --unknownを渡す → exit 1とstderr', () => {
     const root = fakeRoot();
@@ -419,6 +456,24 @@ describe('suppression-check cli', () => {
     expect(out.stdout).toContain('b.ts:1: @ts-expect-error [tsc] all not allowed');
     expect(out.stdout).toContain('suppression-check: 2 files, 2 violations, 0 allowed.');
     expect(out.stdout.indexOf('a.ts:1:')).toBeLessThan(out.stdout.indexOf('b.ts:1:'));
+  });
+
+  it('(happy) --files付きでパスを渡す → 指定ファイルだけを検査する', () => {
+    const root = fakeRoot();
+    writeTwoViolations(root);
+    const out = runCli(root, ['--files', 'a.ts']);
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain('a.ts:1:');
+    expect(out.stdout).toContain('suppression-check: 1 files, 1 violations, 0 allowed.');
+    expect(out.stdout).not.toContain('b.ts');
+  });
+
+  it('(boundary) --filesのみ → 対象0ファイルでexit 0', () => {
+    const root = fakeRoot();
+    writeViolationTree(root);
+    const out = runCli(root, ['--files']);
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain('suppression-check: 0 files, 0 violations, 0 allowed.');
   });
 });
 
@@ -532,14 +587,16 @@ describe('suppression-check files', () => {
     expect(out.stderr).toContain('must have only allow');
   });
 
-  it('(error) rulesが空 → 理由を出してexit 1', () => {
-    const root = fakeRoot();
-    writeJson(root, join('tooling', 'config', 'suppression-check.json'), {
-      allow: [anAllow('src/*.ts', [])],
-    });
-    const out = runCli(root, ['a.ts']);
-    expect(out.status).toBe(1);
-    expect(out.stderr).toContain('rules must be a non-empty array of strings');
+  it('(error) rulesが空または文字列以外を含む → 理由を出してexit 1', () => {
+    for (const rules of [[], [1]]) {
+      const root = fakeRoot();
+      writeJson(root, join('tooling', 'config', 'suppression-check.json'), {
+        allow: [{ path: 'src/*.ts', rules }],
+      });
+      const out = runCli(root, ['a.ts']);
+      expect(out.status).toBe(1);
+      expect(out.stderr).toContain('rules must be a non-empty array of strings');
+    }
   });
 });
 
@@ -556,6 +613,15 @@ function runTypecheck(root: string, env: Record<string, string> = {}): Typecheck
     encoding: 'utf8',
     cwd: root,
     env: { ...process.env, ...env },
+  });
+  return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+}
+
+function runTypecheckArgs(root: string, args: readonly string[]): TypecheckRunOut {
+  const result = spawnSync('node', [TYPECHECK_SCRIPT, ...args], {
+    encoding: 'utf8',
+    cwd: root,
+    env: { ...process.env, STUB_FAIL: '' },
   });
   return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
@@ -626,6 +692,44 @@ describe('typecheck', () => {
     expect(out.stderr.trim().split('\n')).toHaveLength(1);
     expect(out.stderr).toContain('no tsconfig.json');
   });
+
+  it('(boundary) node_modules・.git・入れ子の設定がある → 除外して入れ子の相対パスで検査する', () => {
+    const root = fakeRoot();
+    stubTsc(root);
+    writeFile(root, 'tsconfig.json', '{}');
+    writeFile(root, 'node_modules/pkg/tsconfig.json', '{}');
+    writeFile(root, '.git/tsconfig.json', '{}');
+    writeFile(root, '.pi/sub/tsconfig.json', '{}');
+
+    const out = runTypecheck(root);
+
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain(join(root, '.pi/sub/tsconfig.json'));
+    expect(out.stdout).not.toContain(join(root, 'node_modules'));
+    expect(out.stdout).not.toContain(join(root, '.git'));
+    expect(out.stdout).not.toContain('Stryker');
+  });
+
+  it('(happy) 互換オプションと--filesで検査する → 一時設定でexit 0', () => {
+    const root = fakeRoot();
+    stubTsc(root);
+    writeFile(root, 'tsconfig.json', '{}');
+    const file = writeFile(root, 'a.ts');
+
+    const out = runTypecheckArgs(root, ['--no-error-on-unmatched-pattern', '--files', file]);
+
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain('.typecheck-staged');
+  });
+
+  it('(error) 未知の引数 → exit 1とstderr', () => {
+    const root = fakeRoot();
+
+    const out = runTypecheckArgs(root, ['--bogus']);
+
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('unknown argument: --bogus');
+  });
 });
 
 const STAGED_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'typecheck', 'index.ts');
@@ -653,15 +757,18 @@ describe('typecheck-staged', () => {
     expect(runStaged(root, []).status).toBe(0);
   });
 
-  it('(happy) a.tsを渡す → stubを回してexit 0', () => {
-    const root = fakeRoot();
-    stubTsc(root);
-    writeFile(root, 'tsconfig.json', '{}');
-    const ts = writeFile(root, 'a.ts');
-    const out = runStaged(root, [ts]);
-    expect(out.status).toBe(0);
-    expect(out.stdout).toContain(STUB_MARK);
-  });
+  it.each(['.js', '.jsx', '.ts', '.tsx', '.mts', '.cts', '.mjs', '.cjs'])(
+    '(happy) %sを渡す → stubを回してexit 0',
+    (ext) => {
+      const root = fakeRoot();
+      stubTsc(root);
+      writeFile(root, 'tsconfig.json', '{}');
+      const file = writeFile(root, `a${ext}`);
+      const out = runStaged(root, [file]);
+      expect(out.status).toBe(0);
+      expect(out.stdout).toContain(STUB_MARK);
+    },
+  );
 
   it('(happy) a.mdを渡す → stubを回さずにexit 0', () => {
     const root = fakeRoot();
@@ -699,28 +806,92 @@ describe('typecheck-staged', () => {
     expect(out.stdout).toContain(STUB_MARK);
     expect(out.stdout).not.toContain(join(root, scope));
   });
+
+  it('(boundary) ルートの外にだけtsconfigがある → その設定を拾わずexit 0', () => {
+    const parent = fakeRoot();
+    const root = join(parent, 'inner');
+    stubTsc(root);
+    writeFile(parent, 'tsconfig.json', '{}');
+    const target = writeFile(root, 'a.ts');
+
+    const out = runStaged(root, [target]);
+
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain(STUB_MARK);
+  });
+
+  it('(happy) 実tscで指定ファイルだけを検査する → 型エラーを検出してexit 1', () => {
+    const root = fakeRoot();
+    linkNodeBin(root, 'tsc');
+    linkNodeModule(root, '@types');
+    writeFile(
+      root,
+      'tsconfig.json',
+      JSON.stringify({
+        compilerOptions: {
+          target: 'ESNext',
+          module: 'ESNext',
+          moduleResolution: 'Bundler',
+          strict: true,
+          noEmit: true,
+          skipLibCheck: true,
+          types: ['node'],
+        },
+      }),
+    );
+    const a = writeFile(root, 'a.ts', 'export const value: number = "invalid";\n');
+    writeFile(root, 'b.ts', 'export const other: number = "invalid";\n');
+
+    const out = runStaged(root, [a]);
+
+    expect(out.status).toBe(1);
+    expect(out.stdout).toMatch(/a\.ts\(1,\d+\): error TS2322/);
+    expect(out.stdout).not.toContain('b.ts');
+    expect(existsSync(join(root, 'a.js'))).toBe(false);
+  });
+
+  it('(happy) noEmitのないtsconfigで全体検査 → .jsを生成せずexit 0', () => {
+    const root = fakeRoot();
+    linkNodeBin(root, 'tsc');
+    linkNodeModule(root, '@types');
+    writeFile(
+      root,
+      'tsconfig.json',
+      JSON.stringify({
+        compilerOptions: {
+          target: 'ESNext',
+          module: 'ESNext',
+          moduleResolution: 'Bundler',
+          strict: true,
+          skipLibCheck: true,
+          types: ['node'],
+        },
+      }),
+    );
+    writeFile(root, 'a.ts', 'export const value = 1;\n');
+
+    const out = runTypecheck(root);
+
+    expect(out.status).toBe(0);
+    expect(existsSync(join(root, 'a.js'))).toBe(false);
+  });
+
+  it('(happy) --filesを付けずにファイルを渡す → 一時設定でexit 0', () => {
+    const root = fakeRoot();
+    stubTsc(root);
+    writeFile(root, 'tsconfig.json', '{}');
+    const file = writeFile(root, 'a.ts');
+
+    const out = runTypecheckArgs(root, [file]);
+
+    expect(out.status).toBe(0);
+    expect(out.stdout).toContain('.typecheck-staged');
+  });
 });
 
 const GIT_CHECK_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'git-check', 'index.ts');
 const FORMAT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'format', 'index.ts');
 const LEFTHOOK_BIN = join(process.cwd(), 'node_modules', '.bin', 'lefthook');
-const FORMAT_CONFIG = `${JSON.stringify(
-  {
-    printWidth: 100,
-    tabWidth: 2,
-    useTabs: false,
-    semi: true,
-    singleQuote: true,
-    jsxSingleQuote: true,
-    trailingComma: 'all',
-    bracketSpacing: true,
-    arrowParens: 'always',
-    insertFinalNewline: true,
-    ignorePatterns: ['ignored.yaml'],
-  },
-  null,
-  2,
-)}\n`;
 
 /** 整形を実行できる一時 Git リポジトリを作る。 */
 function formatRepo(files: Readonly<Record<string, string>> = {}) {
@@ -831,6 +1002,14 @@ describe('pre-commit format', () => {
   });
 });
 
+function runGitCheck(
+  root: string,
+  args: readonly string[],
+): { status: number; stdout: string; stderr: string } {
+  const result = spawnSync('node', [GIT_CHECK_SCRIPT, ...args], { encoding: 'utf8', cwd: root });
+  return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+}
+
 describe('git-check', () => {
   it('(error) 正常なファイルと Git を直接起動するテストファイルを指定する → 失敗の終了コードを返す', () => {
     const root = fakeRoot();
@@ -843,14 +1022,62 @@ describe('git-check', () => {
       ),
     );
 
-    const result = spawnSync('node', [GIT_CHECK_SCRIPT, 'ok.ts', 'bad.test.ts'], {
-      encoding: 'utf8',
-      cwd: root,
-    });
+    const result = runGitCheck(root, ['ok.ts', 'bad.test.ts']);
 
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain('bad.test.ts:2:1');
+    expect(result.stdout.split('\n')).toContain(
+      'bad.test.ts:2:1: spawnSync uses git directly; use tooling/git/index.ts instead',
+    );
     expect(result.stdout).toContain('tooling/git/index.ts');
     expect(result.stdout).not.toContain('lib/git-env.mjs');
+    expect(result.stdout).not.toContain('No findings.');
+  });
+
+  it('(happy) 違反の無いルートで引数なし → No findings.を出してexit 0', () => {
+    const root = fakeRoot();
+    writeFile(root, 'ok.ts', 'export const value = 1;\n');
+
+    const result = runGitCheck(root, []);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('No findings.');
+    expect(result.stdout).toContain('git-check: 1 files, 0 violations.');
+  });
+
+  it('(happy) --filesで指定したファイルだけを検査する → 別ファイルの違反を無視してexit 0', () => {
+    const root = fakeRoot();
+    writeFile(root, 'ok.ts', 'export const value = 1;\n');
+    writeFile(
+      root,
+      'other/bad.ts',
+      ["import { spawnSync } from 'node:child_process';", "spawnSync('git', ['status']);"].join(
+        '\n',
+      ),
+    );
+
+    const result = runGitCheck(root, ['--files', 'ok.ts']);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('No findings.');
+    expect(result.stdout).not.toContain('other/bad.ts');
+  });
+
+  it('(boundary) --filesのみ → 対象0ファイルでexit 0', () => {
+    const root = fakeRoot();
+    writeFile(root, 'bad.test.ts', "spawnSync('git', ['status']);\n");
+
+    const result = runGitCheck(root, ['--files']);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('git-check: 0 files, 0 violations.');
+  });
+
+  it('(error) --unknownを渡す → exit 1とstderr', () => {
+    const root = fakeRoot();
+
+    const result = runGitCheck(root, ['--bogus']);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown argument: --bogus');
   });
 });

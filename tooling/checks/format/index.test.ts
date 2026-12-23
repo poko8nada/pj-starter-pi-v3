@@ -9,6 +9,10 @@ import { fakeRoot, linkNodeBin, writeFile } from '../../../test/scripts.fixture.
 import { runFormat, selectFormatTargets, type Exec } from './index.ts';
 
 const FORMAT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'format', 'index.ts');
+const KILLED_EXEC: Exec = () =>
+  Promise.resolve({ code: 0, stdout: '', stderr: '', killed: true, truncated: false });
+const TRUNCATED_EXEC: Exec = () =>
+  Promise.resolve({ code: 0, stdout: '', stderr: '', killed: false, truncated: true });
 
 /** oxfmt を実行できる一時プロジェクトを作る。 */
 function formatProject(): string {
@@ -51,6 +55,24 @@ describe('runFormat', () => {
     expect(result).toEqual({ kind: 'skipped' });
     expect(called).toEqual([]);
   });
+
+  it('(boundary) killedだけtrueの結果 → interrupted', async () => {
+    const root = fakeRoot();
+    const file = writeFile(root, 'a.ts', 'const a = 1;\n');
+
+    const result = await runFormat(root, [file], { check: false }, KILLED_EXEC);
+
+    expect(result).toEqual({ kind: 'interrupted', output: '' });
+  });
+
+  it('(boundary) truncatedだけtrueの結果 → interrupted', async () => {
+    const root = fakeRoot();
+    const file = writeFile(root, 'a.ts', 'const a = 1;\n');
+
+    const result = await runFormat(root, [file], { check: false }, TRUNCATED_EXEC);
+
+    expect(result).toEqual({ kind: 'interrupted', output: '' });
+  });
 });
 
 describe('format CLI', () => {
@@ -66,13 +88,51 @@ describe('format CLI', () => {
     expect(readFileSync(join(root, 'b/two.md'), 'utf8')).toBe('# hi\n');
   });
 
-  it('(error) 未整形のファイルがある → 書式検査は書き換えずに失敗する', () => {
+  it('(error) 未整形のファイルがある → 書式検査は書き換えずに診断を出して失敗する', () => {
     const root = formatProject();
     const file = writeFile(root, 'a.ts', 'const a=1\n');
 
     const result = spawnSync('node', [FORMAT_SCRIPT, '--check'], { encoding: 'utf8', cwd: root });
 
     expect(result.status).not.toBe(0);
+    expect(result.stdout).toContain('a.ts');
     expect(readFileSync(file, 'utf8')).toBe('const a=1\n');
+  });
+
+  it('(happy) --filesなしでファイルを指定する → 指定したファイルだけを整形する', () => {
+    const root = formatProject();
+    const a = writeFile(root, 'a.ts', 'const a=1\n');
+    const b = writeFile(root, 'b.ts', 'const b=2\n');
+
+    const result = spawnSync('node', [FORMAT_SCRIPT, 'a.ts'], { encoding: 'utf8', cwd: root });
+
+    expect(result.status).toBe(0);
+    expect(readFileSync(a, 'utf8')).toBe('const a = 1;\n');
+    expect(readFileSync(b, 'utf8')).toBe('const b=2\n');
+  });
+
+  it('(error) --unknownを渡す → exit 1とstderr', () => {
+    const root = formatProject();
+
+    const result = spawnSync('node', [FORMAT_SCRIPT, '--unknown'], { encoding: 'utf8', cwd: root });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown argument: --unknown');
+  });
+
+  it('(error) node_modulesの無いルートで実行する → 起動エラーを1行で出してexit 1', () => {
+    const root = fakeRoot();
+    writeFile(root, 'a.ts', 'const a = 1;\n');
+
+    const result = spawnSync('node', [FORMAT_SCRIPT, '--files', 'a.ts'], {
+      encoding: 'utf8',
+      cwd: root,
+    });
+
+    expect(result.status).toBe(1);
+    const lines = result.stdout.trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('ENOENT');
+    expect(result.stdout).not.toContain('Stryker');
   });
 });

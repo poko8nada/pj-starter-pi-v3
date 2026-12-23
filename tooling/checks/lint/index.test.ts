@@ -56,6 +56,41 @@ describe('lint CLI', () => {
     expect(readFileSync(join(root, 'a.ts'), 'utf8')).toContain('{');
     expect(readFileSync(join(root, 'b.ts'), 'utf8')).not.toContain('{');
   });
+
+  it('(empty) 警告を生むファイルがある状態で --files のみを渡す → 全体を検査せずexit 0', () => {
+    const root = lintProject({ rules: { 'no-unused-vars': 'warn' } });
+    writeFile(root, 'warn.ts', 'const unused = 1;\n');
+
+    const result = spawnSync('node', [LINT_SCRIPT, '--files'], { encoding: 'utf8', cwd: root });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).not.toContain('no-unused-vars');
+  });
+
+  it('(error) --unknownを渡す → exit 1とstderr', () => {
+    const root = lintProject({ rules: {} });
+
+    const result = spawnSync('node', [LINT_SCRIPT, '--unknown'], { encoding: 'utf8', cwd: root });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown argument: --unknown');
+  });
+
+  it('(error) node_modulesの無いルートで実行する → 起動エラーを1行で出してexit 1', () => {
+    const root = fakeRoot();
+    writeFile(root, 'a.ts', 'const a = 1;\n');
+
+    const result = spawnSync('node', [LINT_SCRIPT, '--files', 'a.ts'], {
+      encoding: 'utf8',
+      cwd: root,
+    });
+
+    expect(result.status).toBe(1);
+    const lines = result.stdout.trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('ENOENT');
+    expect(result.stdout).not.toContain('Stryker');
+  });
 });
 
 describe('runLint', () => {
