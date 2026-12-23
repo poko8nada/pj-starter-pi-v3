@@ -2,10 +2,10 @@
  * `tooling/checks/format/index.ts` の対象選定と CLI の実行を試す。
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, readFileSync, symlinkSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
+import { fakeRoot, linkNodeBin, writeFile } from '../../../test/scripts.fixture.ts';
 import { runFormat, selectFormatTargets, type Exec } from './index.ts';
 
 const FORMAT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'format', 'index.ts');
@@ -13,7 +13,7 @@ const FORMAT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'format', 'index.
 /** oxfmt を実行できる一時プロジェクトを作る。 */
 function formatProject(): string {
   const root = fakeRoot();
-  symlinkSync(join(process.cwd(), 'node_modules'), join(root, 'node_modules'), 'junction');
+  linkNodeBin(root, 'oxfmt');
   copyFileSync(join(process.cwd(), '.oxfmtrc.json'), join(root, '.oxfmtrc.json'));
   return root;
 }

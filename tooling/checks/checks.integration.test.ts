@@ -6,7 +6,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { copyFileSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gitRepo } from '../test-support/git-repo.fixture.ts';
@@ -14,6 +14,8 @@ import {
   FAILED,
   OK,
   fakeRoot,
+  linkNodeBin,
+  linkNodeModule,
   statusLine,
   writeFile,
   writeJson,
@@ -562,7 +564,8 @@ describe('typecheck', () => {
   it('(error) 参照されない .pi の実装に型エラーがある → 全体の型チェックで検出する', () => {
     const root = fakeRoot();
     copyFileSync('tsconfig.json', join(root, 'tsconfig.json'));
-    symlinkSync(join(process.cwd(), 'node_modules'), join(root, 'node_modules'), 'junction');
+    linkNodeBin(root, 'tsc');
+    linkNodeModule(root, '@types');
     writeFile(root, 'main.ts', 'export const value = 1;\n');
     writeFile(root, '.pi/extensions/a.ts', 'export const value: number = "invalid";\n');
 
@@ -724,6 +727,7 @@ function formatRepo(files: Readonly<Record<string, string>> = {}) {
   const repo = gitRepo({
     files: {
       '.gitignore': 'node_modules\n',
+      '.npmrc': 'verify-deps-before-run=false\n',
       '.oxfmtrc.json': FORMAT_CONFIG,
       'lefthook.yaml': readFileSync(join(process.cwd(), 'lefthook.yaml'), 'utf8'),
       'package.json': `${JSON.stringify(
@@ -735,7 +739,7 @@ function formatRepo(files: Readonly<Record<string, string>> = {}) {
     },
     commit: 'base',
   });
-  symlinkSync(join(process.cwd(), 'node_modules'), join(repo.dir, 'node_modules'), 'junction');
+  linkNodeBin(repo.dir, 'oxfmt');
   return repo;
 }
 
@@ -776,7 +780,7 @@ describe('pre-commit format', () => {
     expect(pre.status).toBe(0);
 
     const manual = fakeRoot();
-    symlinkSync(join(process.cwd(), 'node_modules'), join(manual, 'node_modules'), 'junction');
+    linkNodeBin(manual, 'oxfmt');
     writeFile(manual, '.oxfmtrc.json', FORMAT_CONFIG);
     for (const [rel, content] of Object.entries(original)) {
       writeFile(manual, rel, content);

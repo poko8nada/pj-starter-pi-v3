@@ -3,7 +3,7 @@
  *
  * 何をする物か
  * - 表示行の印（`ok`、`failed`）と区画の名（`copy`、`missing`、`same`）と旗（`--run`、`--only`）を 1 か所に集める。
- * - 一時ツリーのルートと、その下への書き込み（`fakeRoot`、`writeFile`、`writeJson`）を 1 か所に集める。
+ * - 一時ツリーのルートと、その下への書き込み（`fakeRoot`、`writeFile`、`writeJson`）と、実ツールの `node_modules` の項目へのリンク（`linkNodeBin`、`linkNodeModule`）を 1 か所に集める。
  * - 断言はここから取り、`'root: ok'` のような行を各所に書かない。パスと名と件数はテストが渡した値から取る。
  *
  * どう使うか
@@ -15,7 +15,7 @@
  * - 書き込む先はテストが渡されたルートの下だけ。プロセスもソケットも開かない。テストの外で読まれても、拒否の例外を投げず、待ち続けずに返る（開いたままにするリソースがないため）。`fakeRoot()` をテストの外で呼ぶと、その場で一時ディレクトリを作る。`beforeAll` のようにテストの外で呼ぶと、その一時ディレクトリは最初のテストの後に消される。後始末は `temp-dir.fixture.ts` の `afterEach` に任せるため、テストの外では `fakeRoot()` を呼ばない。
  */
 
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tempDir } from './temp-dir.fixture.ts';
 
@@ -91,4 +91,22 @@ export function writeFile(root: string, rel: string, content = 'x\n'): string {
 /** ルートの下に JSON を書く */
 export function writeJson(root: string, rel: string, data: unknown): void {
   writeFile(root, rel, `${JSON.stringify(data, null, 2)}\n`);
+}
+
+/** ルートの node_modules の下に、指定した相対パスの項目をこのプロジェクトへのリンクとして置く */
+function linkNodeEntry(root: string, rel: string): string {
+  const link = join(root, 'node_modules', rel);
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(join(process.cwd(), 'node_modules', rel), link);
+  return link;
+}
+
+/** ルートの node_modules/.bin に、このプロジェクトの実行ファイルへのリンクを置く */
+export function linkNodeBin(root: string, tool: string): string {
+  return linkNodeEntry(root, join('.bin', tool));
+}
+
+/** ルートの node_modules に、このプロジェクトのパッケージへのリンクを置く */
+export function linkNodeModule(root: string, name: string): string {
+  return linkNodeEntry(root, name);
 }

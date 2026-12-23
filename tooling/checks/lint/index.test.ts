@@ -2,10 +2,10 @@
  * `tooling/checks/lint/index.ts` の対象選定と CLI の実行を試す。
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync, symlinkSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
+import { fakeRoot, linkNodeBin, writeFile } from '../../../test/scripts.fixture.ts';
 import { runLint, selectLintTargets, type Exec } from './index.ts';
 
 const LINT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'lint', 'index.ts');
@@ -13,7 +13,7 @@ const LINT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'lint', 'index.ts')
 /** oxlint を実行できる一時プロジェクトを作る。 */
 function lintProject(config: Readonly<Record<string, unknown>>): string {
   const root = fakeRoot();
-  symlinkSync(join(process.cwd(), 'node_modules'), join(root, 'node_modules'), 'junction');
+  linkNodeBin(root, 'oxlint');
   writeFile(
     root,
     '.oxlintrc.json',
