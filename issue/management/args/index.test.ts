@@ -59,6 +59,25 @@ describe('parse', () => {
     });
   });
 
+  it('(happy) --list wip → list', () => {
+    expect(parse(['--list', 'wip'])).toEqual({ kind: 'list', state: 'wip' });
+  });
+
+  it('(happy) --path にID → path', () => {
+    expect(parse(['--path', '261130_CIM_01'])).toEqual({
+      kind: 'path',
+      name: '261130_CIM_01',
+    });
+  });
+
+  it('(error) --list に知らない状態 → エラー', () => {
+    expect(() => parse(['--list', 'doing'])).toThrow(/not a state/);
+  });
+
+  it.each([['--list'], ['--path']])('(error) %s の値がない → エラー', (...command) => {
+    expect(() => parse([...command])).toThrow(/takes \d value/);
+  });
+
   it('(error) 知らない命令 → エラー', () => {
     expect(() => {
       parse(['--nope']);

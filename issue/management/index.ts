@@ -23,8 +23,10 @@ import {
   create,
   find,
   list,
+  locate,
   move,
   readAt,
+  recordsIn,
   remove as removeIssue,
   update,
   type SaveResult,
@@ -106,6 +108,12 @@ export function run(
     case 'remove':
       text = drop(root, command.name);
       break;
+    case 'list':
+      text = listState(root, command.state);
+      break;
+    case 'path':
+      text = issuePath(root, command.name);
+      break;
   }
   return text;
 }
@@ -175,6 +183,45 @@ function withHeadings(body: string, state: State): string {
     return addUpgradePending(body);
   }
   return body;
+}
+
+/**
+ * 指定した状態の記録を、種別とタイトルつきで 1 行ずつ並べる。
+ * @param root プロジェクトのルート
+ * @param state 状態
+ * @returns 1 件につき 1 行。記録がなければ空
+ */
+function listState(root: string, state: State): string {
+  return recordsIn(root, state)
+    .map(({ name, body }) => {
+      const kind = isUpgradeIssue(body) ? 'upgrade' : 'normal';
+      return `${name} ${kind} ${titleOf(body)}`;
+    })
+    .join('\n');
+}
+
+/**
+ * 最初の行からタイトルを取り出す。
+ * @param body issue の本文
+ * @returns `# ` を除いたタイトル。見出しでなければ空
+ */
+function titleOf(body: string): string {
+  const first = body.split('\n', 1)[0] ?? '';
+  return first.startsWith('# ') ? first.slice(2) : '';
+}
+
+/**
+ * ID に対応する現在のパスを返す。
+ * @param root プロジェクトのルート
+ * @param name issue の名
+ * @returns ファイルのパス
+ */
+function issuePath(root: string, name: IssueName): string {
+  const path = locate(root, name);
+  if (path === null) {
+    throw new Error(`no such issue: ${name}`);
+  }
+  return path;
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

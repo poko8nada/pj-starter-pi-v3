@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { fileName, parseFileName, toIssueName, type IssueName } from '../name/index.ts';
+import { fileName, formatName, parseFileName, toIssueName, type IssueName } from '../name/index.ts';
 
 /** 記録専用の領域。プロジェクトのルートから見た名前。Module の外へは出さない */
 const RECORDS_ROOT = 'issue/records';
@@ -126,6 +126,39 @@ export function filesIn(root: string, state: State): readonly string[] {
     return [];
   }
   return readdirSync(directory).filter((entry) => parseFileName(entry) !== null);
+}
+
+/** 一覧に出す 1 件の記録 */
+export interface RecordEntry {
+  readonly name: IssueName;
+  readonly body: string;
+}
+
+/**
+ * 指定した状態の記録を名前順で読む。
+ * @param root プロジェクトのルート
+ * @param state 状態
+ * @returns 記録の名前と本文。フォルダがなければ空
+ */
+export function recordsIn(root: string, state: State): readonly RecordEntry[] {
+  const directory = stateFolder(root, state);
+  if (!existsSync(directory)) {
+    return [];
+  }
+  return readdirSync(directory)
+    .flatMap((entry): readonly RecordEntry[] => {
+      const parsed = parseFileName(entry);
+      if (parsed === null) {
+        return [];
+      }
+      return [
+        {
+          name: formatName(parsed.date, parsed.code, parsed.sequence),
+          body: readFileSync(join(directory, entry), 'utf8'),
+        },
+      ];
+    })
+    .toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 /** 記録の場所 */

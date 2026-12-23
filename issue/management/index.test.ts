@@ -221,6 +221,8 @@ describe('入口', () => {
     expect(help).toContain('<VOO> <title> <high|mid|low> [<title> <high|mid|low> ...]');
     expect(help).toContain('--set <state> <YYMMDD_VOO_NN>');
     expect(help).toContain('--remove <YYMMDD_VOO_NN>');
+    expect(help).toContain('--list <state>');
+    expect(help).toContain('--path <YYMMDD_VOO_NN>');
     expect(help).toContain('Development > Capabilities > MIS.create-issue');
   });
 });
@@ -613,5 +615,49 @@ describe('記録の初期化', () => {
     call(root, ['--add', 'CIM', '題名', 'mid']);
 
     expect(getIssue(root, '261130_CIM_01')).toMatchObject({ kind: 'found', state: 'not_yet' });
+  });
+});
+
+describe('一覧とパス', () => {
+  const NORMAL = '# 通常の題名:mid\n\n本文\n';
+  const UPGRADE = '# 依存更新の題名:high\n\n<!-- issue-kind: upgrade -->\n\n本文\n';
+
+  it('(happy) 通常と依存更新の記録が複数の状態に分かれている → 指定状態の記録だけを種別ごとに識別できる', () => {
+    const root = tempDir('issue-');
+    placeRecord(root, 'wip', '261130_CIM_01', NORMAL);
+    placeRecord(root, 'wip', '261130_UDE_01', UPGRADE);
+    placeRecord(root, 'done', '261130_CIM_02', '# 完了の題名:low\n');
+
+    expect(call(root, ['--list', 'wip'])).toBe(
+      ['261130_CIM_01 normal 通常の題名:mid', '261130_UDE_01 upgrade 依存更新の題名:high'].join(
+        '\n',
+      ),
+    );
+    expect(call(root, ['--list', 'done'])).toBe('261130_CIM_02 normal 完了の題名:low');
+  });
+
+  it('(empty) 指定した状態のディレクトリがまだない → 空の一覧として扱われる', () => {
+    const root = tempDir('issue-');
+    placeRecord(root, 'wip', '261130_CIM_01', NORMAL);
+
+    expect(call(root, ['--list', 'not_yet'])).toBe('');
+  });
+
+  it('(happy) 同じIDのIssueをwipからin_reviewに移した → 移動先の本文を読み取れる', () => {
+    const root = tempDir('issue-');
+    const name = seeded(root, 'src/a.ts');
+    call(root, ['--set', 'wip', name]);
+    call(root, ['--set', 'in_review', name]);
+
+    const path = call(root, ['--path', name]);
+
+    expect(path).toBe(join(root, RECORDS, '20in_review', `${name}.md`));
+    expect(readFileSync(path, 'utf8')).toContain('## Review');
+  });
+
+  it('(error) 存在しないIDのパスを求める → 見つからないことを示して拒否する', () => {
+    const root = tempDir('issue-');
+
+    expect(() => call(root, ['--path', '261130_CIM_01'])).toThrow(/no such issue/);
   });
 });

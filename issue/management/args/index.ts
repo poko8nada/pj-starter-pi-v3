@@ -20,11 +20,14 @@ export const USAGE = `usage: issue-management <command>
   --add [--upgrade] [--continue] <VOO> <title> <high|mid|low> [<title> <high|mid|low> ...]
   --set <state> <YYMMDD_VOO_NN>   move one issue and add the parts the state needs
   --remove <YYMMDD_VOO_NN>        remove one issue
-  --help                        show this
+  --list <state>                  list the issues in the state with their kind and title
+  --path <YYMMDD_VOO_NN>          print the current file of the issue
+  --help                          show this
 
 state: ${STATES.join('  ')}
 
 An issue is one file named <YYMMDD_VOO_NN>.md. Specify its state by name, such as wip.
+Use --path <YYMMDD_VOO_NN> to get the file to read or edit.
 
 A move takes one step: not_yet -> wip -> in_review -> done.
 pending and archive take an issue from anywhere.
@@ -84,6 +87,8 @@ export type Command =
     }
   | { readonly kind: 'set'; readonly state: State; readonly name: IssueName }
   | { readonly kind: 'remove'; readonly name: IssueName }
+  | { readonly kind: 'list'; readonly state: State }
+  | { readonly kind: 'path'; readonly name: IssueName }
   | { readonly kind: 'help' };
 
 /**
@@ -117,6 +122,20 @@ export function parse(argv: readonly string[]): Command {
       throw new Error(`--remove takes 1 value(s): got ${values.length}`);
     }
     return { kind: 'remove', name: toIssueName(name) };
+  }
+  if (flag === '--list') {
+    const [state, ...rest] = values;
+    if (state === undefined || rest.length > 0) {
+      throw new Error(`--list takes 1 value(s): got ${values.length}`);
+    }
+    return { kind: 'list', state: toState(state) };
+  }
+  if (flag === '--path') {
+    const [name, ...rest] = values;
+    if (name === undefined || rest.length > 0) {
+      throw new Error(`--path takes 1 value(s): got ${values.length}`);
+    }
+    return { kind: 'path', name: toIssueName(name) };
   }
   throw new Error(`unknown argument: ${flag}`);
 }
