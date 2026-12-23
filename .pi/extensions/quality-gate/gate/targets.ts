@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname } from 'node:path';
+import type { ChangedFilesResult, IgnoredPathsResult } from '../../../../tooling/git/index.ts';
 
 /** oxfmt が扱える拡張子である（整形対象）。 */
 const FORMATTABLE_EXTENSIONS = new Set([
@@ -24,16 +25,11 @@ const FORMATTABLE_EXTENSIONS = new Set([
 /** oxlint --deny-warnings が扱える拡張子である。 */
 const LINTABLE_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mts', '.cts', '.mjs', '.cjs']);
 
-/** git の実行結果である。 */
-export interface GitResult {
-  readonly status: number;
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly error?: string;
+/** quality-gate が使う Git の操作である。 */
+export interface GateGit {
+  readonly changedFiles: (cwd: string) => Promise<ChangedFilesResult>;
+  readonly ignoredPaths: (cwd: string, paths: readonly string[]) => Promise<IgnoredPathsResult>;
 }
-
-/** git を非同期に起動する窓口である。 */
-export type GitExec = (cwd: string, args: readonly string[]) => Promise<GitResult>;
 
 /**
  * 対象拡張子で絞り込む。
@@ -57,38 +53,6 @@ export function filterByExtensions(
       break;
   }
   return filtered;
-}
-
-/**
- * そのランの間に変わったファイルを git で調べる。
- *
- * 状態を示す文字（` M` など）だけでは足りない。すでに変更済みのファイルをさらに編集しても
- * 状態は ` M` のままのため、内容の同一性が必要である。そこで mtime と ctime とサイズでフィンガープリントを取る。
- * ctime を混ぜるのは、mtime を保つ書き換え（ツールが時刻を復元する場合）を検出するためである。
- * porcelain は追跡されていないファイルを `-uall` で個別に出し、git 管理外は出さない（ビルド成果物を含めない）。
- */
-
-/** `git status --porcelain -z` の出力からパスを取り出す。 */
-export function parseStatus(output: string): string[] {
-  const paths: string[] = [];
-  const fields = output.split('\0');
-
-  for (let index = 0; index < fields.length; index += 1) {
-    const entry = fields[index];
-    if (entry === undefined || entry.length < 4) {
-      continue; // 空であるか、`XY path` に満たない行は跳ばす。
-    }
-    paths.push(entry.slice(3));
-
-    // rename と copy は元のパスが次のフィールドに続く（X と Y のどちらかが R または C である）。
-    const x = entry.charAt(0);
-    const y = entry.charAt(1);
-    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
-      index += 1;
-    }
-  }
-
-  return paths;
 }
 
 /** パスのフィンガープリントである（更新時刻、変更時刻、サイズ）。消えたパスと読めないパスは入れない。 */
@@ -140,27 +104,16 @@ export function turnTargets(
 }
 
 /**
- * 未コミットのファイルのフィンガープリントを取る。git が答えられない場合は undefined を返し、
+ * 未コミットのファイルのフィンガープリントを取る。Git が変更一覧を返せない場合は undefined を返し、
  * 呼び出し側は edit と write の記録に切り替わる。
- *
- * status のパスはリポジトリルートからの相対のため、ルートを先頭に付けて絶対パスに直す
- * （サブディレクトリから実行してもルートからの相対で返る）。
  */
 export async function snapshot(
-  git: GitExec,
+  git: GateGit,
   cwd: string,
 ): Promise<Map<string, string> | undefined> {
-  // --no-optional-locks: インデックスの更新でロックを取らないようにする（エージェントの git と衝突させない）。
-  const status = await git(cwd, ['--no-optional-locks', 'status', '--porcelain', '-z', '-uall']);
-  if (status.status !== 0) {
+  const result = await git.changedFiles(cwd);
+  if (result.kind === 'failed') {
     return undefined;
   }
-
-  // ルートが取れないと status の相対パスを絶対パスに直せない。推測せずに代替手段に切り替わる。
-  const root = await git(cwd, ['rev-parse', '--show-toplevel']);
-  if (root.status !== 0) {
-    return undefined;
-  }
-
-  return fingerprint(parseStatus(status.stdout).map((path) => join(root.stdout.trim(), path)));
+  return fingerprint(result.files);
 }

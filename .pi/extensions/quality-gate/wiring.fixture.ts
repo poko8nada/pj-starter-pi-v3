@@ -3,8 +3,8 @@
  *
  * `wiringSetup()` は、一時ディレクトリ、実ファイルを作る関数、偽の `pi`、偽の `ctx` を返す。
  * 一時ディレクトリの実ファイルを使うのは、フィンガープリントが stat を見るためである。
- * `git status` がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
- * `pnpm` と `git` は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
+ * `git` の変更一覧がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
+ * `pnpm` と `git` は起動しない。偽の `exec` の command と args、偽の `git` の操作を記録し、戻り値はテストが決める。
  *
  * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.fixture.ts` の `afterEach` が
  * `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
@@ -75,26 +75,24 @@ export function wiringSetup(): WiringSetup {
   const notified: { message: string; type: string | undefined }[] = [];
   const sent: SentFollowUp[] = [];
   const overrides = new Map<string, ScriptResult>();
-  let status = '';
+  let statusPaths: readonly string[] = [];
   let broken: 'all' | 'status' | 'root' | undefined;
 
-  const git: GatePort['git'] = (_cwd, args) => {
-    calls.push({ command: 'git', args });
-    if (
-      broken === 'all' ||
-      (broken === 'status' && args.includes('status')) ||
-      (broken === 'root' && args.includes('rev-parse'))
-    ) {
-      return Promise.resolve({ status: 1, stdout: '', stderr: 'not a git repository' });
-    }
-    if (args.includes('status')) {
-      return Promise.resolve({ status: 0, stdout: status, stderr: '' });
-    }
-    if (args.includes('rev-parse')) {
-      return Promise.resolve({ status: 0, stdout: `${dir}\n`, stderr: '' });
-    }
-    // check-ignore は「無視されたファイルなし」を返す。
-    return Promise.resolve({ status: 1, stdout: '', stderr: '' });
+  const git: GatePort['git'] = {
+    changedFiles: () => {
+      calls.push({ command: 'git', args: ['changedFiles'] });
+      if (broken !== undefined) {
+        return Promise.resolve({ kind: 'failed', reason: `${broken} failed` });
+      }
+      return Promise.resolve({
+        kind: 'listed',
+        files: statusPaths.map((path) => join(dir, path)),
+      });
+    },
+    ignoredPaths: (_cwd, paths) => {
+      calls.push({ command: 'git', args: ['ignoredPaths', ...paths] });
+      return Promise.resolve({ kind: 'checked', ignored: [] });
+    },
   };
 
   const pi: GatePort = {
@@ -132,7 +130,7 @@ export function wiringSetup(): WiringSetup {
       return path;
     },
     setStatus: (paths) => {
-      status = paths.map((path) => `?? ${path}\0`).join('');
+      statusPaths = paths;
     },
     breakGit: (part) => {
       broken = part ?? 'all';

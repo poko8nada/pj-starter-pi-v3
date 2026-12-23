@@ -104,6 +104,16 @@ describe('変更一覧と無視対象', () => {
     );
   });
 
+  it('(happy) 別の処理がインデックスのロックを持っている → 任意のインデックス更新ロックを取らずに変更一覧を取得できる', async () => {
+    const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    writeFileSync(join(repo.dir, 'note.txt'), 'dirty\n');
+    writeFileSync(join(repo.git.gitDir(repo.dir), 'index.lock'), '');
+
+    const result = await repo.git.changedFiles(repo.dir);
+
+    expect(result.kind).toBe('listed');
+  });
+
   it('(happy) .gitignore の対象と通常のファイルが混在する → 無視対象だけが返る', async () => {
     const repo = gitRepo({
       files: {

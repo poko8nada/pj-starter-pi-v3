@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { relative } from 'node:path';
 import type { ExecResult } from '@earendil-works/pi-coding-agent';
 import type { CheckOutcome, CheckRun, CheckStatus } from './report.ts';
-import type { GitExec } from './targets.ts';
+import type { GateGit } from './targets.ts';
 import { filterByExtensions } from './targets.ts';
 
 /** 自動修正フェーズと検証フェーズのどちらである。 */
@@ -90,10 +90,10 @@ export function toRelative(cwd: string, path: string): string {
   return rel === '' ? path : rel;
 }
 
-/** コマンドを実行する窓口である。pnpm の `exec` と共通の Git 実行 `git` を、決まった形で受ける。 */
+/** コマンドを実行する窓口である。pnpm の `exec` と Git の公開操作 `git` を、決まった形で受ける。 */
 export interface ExecPort {
   exec(command: string, args: string[], options?: { cwd?: string }): Promise<ExecResult>;
-  readonly git: GitExec;
+  readonly git: GateGit;
 }
 
 /** 作業を行う場所である。`ExtensionContext` の `cwd` だけで足りる。 */
@@ -117,13 +117,13 @@ async function prepareTargets(
     return { checked: [], skipped: deleted };
   }
 
-  const result = await pi.git(cwd, ['check-ignore', '--', ...existing]);
-  if (result.status !== 0) {
-    // exit 1 = 無視されたファイルなし、128 = git 管理外。どちらも「除外なし」で扱う
+  const result = await pi.git.ignoredPaths(cwd, existing);
+  if (result.kind === 'failed') {
+    // 判定できなかったファイルは検査対象に残す
     return { checked: existing, skipped: deleted };
   }
 
-  const ignored = new Set(result.stdout.split('\n').filter((line) => line !== ''));
+  const ignored = new Set(result.ignored);
   return {
     checked: existing.filter((path) => !ignored.has(path)),
     skipped: [...deleted, ...existing.filter((path) => ignored.has(path))],

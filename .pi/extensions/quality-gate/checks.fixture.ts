@@ -3,7 +3,7 @@
  *
  * `checksSetup()` は、一時ディレクトリ、その中のファイルを作る関数、偽の `pi` を返す。
  * `fakePi()` と `tsFile()` は、このファイルの中だけで使う。
- * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.fixture.ts` の `afterEach` が `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
+ * この fixture はテストの中だけで使う。テストの外で読むと読み込みの時点で拒否する。hang はしない。
  */
 
 import { writeFileSync } from 'node:fs';
@@ -29,21 +29,21 @@ interface ScriptResult {
 interface FakePi {
   readonly pi: ExecPort;
   readonly calls: readonly ExecCall[];
-  /** `git check-ignore` の exit code。既定は 1（無視されたファイルなし） */
-  setCheckIgnoreCode: (code: number) => void;
-  /** `git check-ignore` が標準出力に書く（無視されたパス） */
-  setIgnoredStdout: (stdout: string) => void;
+  /** 無視対象として返すパス */
+  setIgnored: (paths: readonly string[]) => void;
+  /** 無視対象の判定を失敗させる */
+  setIgnoreFailure: () => void;
   /** スクリプトごとの pnpm の結果を決める */
   setScriptResult: (script: string, result: ScriptResult) => void;
   /** すべての pnpm の結果をまとめて決める */
   setAllPnpm: (result: ScriptResult) => void;
 }
 
-/** exec と git の呼び出しを記録するだけの偽である。pnpm と git は起動しない。 */
+/** exec と Git の操作を記録するだけの偽である。pnpm と git は起動しない。 */
 function fakePi(): FakePi {
   const calls: ExecCall[] = [];
-  let checkIgnoreCode = 1;
-  let ignoredStdout = '';
+  let ignored: readonly string[] = [];
+  let ignoreFailed = false;
   let defaultPnpm: ScriptResult = { code: 0, stdout: '', stderr: '' };
   const overrides = new Map<string, ScriptResult>();
   const pi: ExecPort = {
@@ -57,23 +57,25 @@ function fakePi(): FakePi {
         truncated: result.truncated ?? false,
       });
     },
-    git: (_cwd, args) => {
-      calls.push({ command: 'git', args });
-      return Promise.resolve({
-        status: checkIgnoreCode,
-        stdout: ignoredStdout,
-        stderr: '',
-      });
+    git: {
+      changedFiles: () => Promise.resolve({ kind: 'listed', files: [] }),
+      ignoredPaths: (_cwd, paths) => {
+        calls.push({ command: 'git', args: ['ignoredPaths', ...paths] });
+        if (ignoreFailed) {
+          return Promise.resolve({ kind: 'failed', reason: 'not a git repository' });
+        }
+        return Promise.resolve({ kind: 'checked', ignored });
+      },
     },
   };
   return {
     pi,
     calls,
-    setCheckIgnoreCode: (code) => {
-      checkIgnoreCode = code;
+    setIgnored: (paths) => {
+      ignored = paths;
     },
-    setIgnoredStdout: (stdout) => {
-      ignoredStdout = stdout;
+    setIgnoreFailure: () => {
+      ignoreFailed = true;
     },
     setScriptResult: (script, result) => {
       overrides.set(script, result);

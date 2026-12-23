@@ -29,7 +29,7 @@ describe('prepareTargets（runChecks 越しに見る）', () => {
 
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [live, dead]);
 
-    expect(setup.fake.calls.map((call) => call.args)).toContainEqual(['check-ignore', '--', live]);
+    expect(setup.fake.calls.map((call) => call.args)).toContainEqual(['ignoredPaths', live]);
     expect(run.skipped).toEqual([dead]);
     const typecheck = setup.fake.calls.find((call) => call.args.includes('typecheck:staged'));
     expect(typecheck?.args).toContain(live);
@@ -46,12 +46,11 @@ describe('prepareTargets（runChecks 越しに見る）', () => {
     expect(run.skipped).toEqual(targets);
   });
 
-  it('(happy) git が無視した対象 → skipped に入り、検査に渡らない', async () => {
+  it('(happy) 無視対象と通常のファイルが混在する → 無視対象を除いた入力が検査へ渡る', async () => {
     const setup = checksSetup();
     const src = setup.tsFile('src.ts');
     const dist = setup.tsFile('dist.ts');
-    setup.fake.setCheckIgnoreCode(0);
-    setup.fake.setIgnoredStdout(`${dist}\n`);
+    setup.fake.setIgnored([dist]);
 
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [src, dist]);
 
@@ -61,11 +60,10 @@ describe('prepareTargets（runChecks 越しに見る）', () => {
     expect(typecheck?.args).not.toContain(dist);
   });
 
-  it('(error) git が 0 以外を返した → 無視されたファイルなしとして除外しない', async () => {
+  it('(error) Gitの除外判定に失敗する → 判定できなかったファイルも検査対象に残る', async () => {
     const setup = checksSetup();
     const file = setup.tsFile('a.ts');
-    setup.fake.setCheckIgnoreCode(1);
-    setup.fake.setIgnoredStdout(`${file}\n`);
+    setup.fake.setIgnoreFailure();
 
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
 
@@ -157,16 +155,13 @@ describe('fingerprint', () => {
 });
 
 describe('早期検査の配線', () => {
-  it('(happy) 変更検出の Git 呼び出し → インデックスを更新しない引数で status とルート取得を実行する', async () => {
+  it('(happy) ターン開始時にGitで変更を調べられる → 変更一覧の取得操作が呼ばれる', async () => {
     const setup = wiringSetup();
 
     await setup.wiring.onAgentStart(setup.ctx);
 
     const gitCalls = setup.calls.filter((call) => call.command === 'git');
-    expect(gitCalls.map((call) => call.args)).toEqual([
-      ['--no-optional-locks', 'status', '--porcelain', '-z', '-uall'],
-      ['rev-parse', '--show-toplevel'],
-    ]);
+    expect(gitCalls.map((call) => call.args)).toEqual([['changedFiles']]);
   });
 
   it('(happy) Git 差分とツールの編集記録が異なる → 早期検査に両方の対象が届く', async () => {

@@ -7,11 +7,11 @@ import type {
   InputSource,
   SessionBoundaryDraft,
 } from '@earendil-works/pi-coding-agent';
-import { gitAsync } from '../../../lib/git-env.mjs';
+import { createGit } from '../../../tooling/git/index.ts';
 import { runChecks, runEarlyChecks, toRelative } from './gate/checks.ts';
 import type { CheckRun } from './gate/report.ts';
 import { buildEarlyMessage, buildGateMessage } from './gate/report.ts';
-import type { GitExec } from './gate/targets.ts';
+import type { GateGit } from './gate/targets.ts';
 import { snapshot, turnTargets } from './gate/targets.ts';
 
 /**
@@ -30,7 +30,7 @@ const MUTATING_TOOLS = new Set(['edit', 'write']);
 export interface GatePort {
   readonly exec: ExtensionAPI['exec'];
   readonly sendMessage: ExtensionAPI['sendMessage'];
-  readonly git: GitExec;
+  readonly git: GateGit;
 }
 
 /** 作業の場所と通知に使う context である。配線が使うものだけで足りる。 */
@@ -472,7 +472,7 @@ export default function (pi: ExtensionAPI) {
     sendMessage: (message, options) => {
       pi.sendMessage(message, options);
     },
-    git: (cwd, args) => gitAsync(cwd, args, process.env),
+    git: createGit(process.env),
   };
   const wiring = createQualityGateWiring(port);
 

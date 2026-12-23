@@ -6,68 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { changedSince, filterByExtensions, parseStatus, turnTargets } from './targets.ts';
-
-const trackedA = 'src/a.ts';
-const trackedB = 'src/b.ts';
-const untracked = 'new.md';
-const spaced = 'a b.md';
-const renamedTo = 'renamed-new.md';
-const renamedFrom = 'renamed-old.md';
-const kept = 'keep.md';
-const shortPath = 'a';
-
-type StatusRow = {
-  readonly kind: 'happy' | 'boundary' | 'empty';
-  readonly given: string;
-  readonly result: string;
-  readonly raw: string;
-  readonly expected: readonly string[];
-};
-
-const statusRows: readonly StatusRow[] = [
-  {
-    kind: 'happy',
-    given: '変更と追加と未追跡',
-    result: '現れるパスをすべて返す',
-    raw: ` M ${trackedA}\0A  ${trackedB}\0?? ${untracked}\0`,
-    expected: [trackedA, trackedB, untracked],
-  },
-  {
-    kind: 'boundary',
-    given: '空白を含むパス',
-    result: 'そのパスを返す',
-    raw: `?? ${spaced}\0`,
-    expected: [spaced],
-  },
-  {
-    kind: 'boundary',
-    given: '名前の変更',
-    result: '新しいパスだけを返す',
-    raw: `R  ${renamedTo}\0${renamedFrom}\0 M ${kept}\0`,
-    expected: [renamedTo, kept],
-  },
-  {
-    kind: 'boundary',
-    given: '1 文字のパス',
-    result: 'そのパスを返す',
-    raw: ` M ${shortPath}\0`,
-    expected: [shortPath],
-  },
-  {
-    kind: 'empty',
-    given: '出力が空',
-    result: '空を返す',
-    raw: '',
-    expected: [],
-  },
-];
-
-describe('parseStatus', () => {
-  it.each(statusRows)('($kind) $given → $result', ({ raw, expected }) => {
-    expect(parseStatus(raw)).toEqual(expected);
-  });
-});
+import { changedSince, filterByExtensions, turnTargets } from './targets.ts';
 
 const pathA = 'a.ts';
 const pathB = 'b.ts';
