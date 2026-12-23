@@ -1,19 +1,25 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createFakeGit } from '../../../../test/fake-git.fixture.ts';
 import { tempDir } from '../../../../test/temp-dir.fixture.ts';
 import { writeLock } from './lock.ts';
 import { ensurePlace, placeFor } from './place.ts';
 import { sweepPlaces } from './sweep.ts';
+import type { AssistantGit } from './worktree.ts';
 
 /** 掃除に渡す一式。git は何も登録していないものとして返す */
 function aSweep(root: string, keep: readonly string[], alive: (pid: number) => boolean) {
+  const git: AssistantGit = {
+    topLevel: () => ({ kind: 'found', path: '/repo' }),
+    createWorktree: () => ({ kind: 'created' }),
+    listWorktrees: () => ({ kind: 'listed', paths: [] }),
+    removeWorktree: () => ({ kind: 'removed' }),
+  };
   return {
     root,
     project: 'repo-1234abcd',
     repo: '/repo',
-    git: createFakeGit(() => ({ status: 0, stdout: '', stderr: '' })).git,
+    git,
     alive,
     keep,
   };

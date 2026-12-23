@@ -12,7 +12,7 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { lockFile, lockHeld, readLock } from './lock.ts';
-import { removeWorktreesUnder, type Git } from './worktree.ts';
+import { removeWorktreesUnder, type AssistantGit } from './worktree.ts';
 
 /** 片付けに要る材料 */
 export interface SweepInput {
@@ -22,7 +22,7 @@ export interface SweepInput {
   readonly project: string;
   /** リポジトリの頂点。ワークツリーの登録を外すのに使う */
   readonly repo: string;
-  readonly git: Git;
+  readonly git: AssistantGit;
   /** pid のプロセスが生きているか */
   readonly alive: (pid: number) => boolean;
 }

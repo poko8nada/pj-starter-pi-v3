@@ -40,6 +40,21 @@ function operateTarget(target: string, env: NodeJS.ProcessEnv): void {
   git.commit(target, 'target commit');
 }
 
+describe('リポジトリのルート', () => {
+  it('(happy) 作業ディレクトリがリポジトリの中にある → リポジトリのルートが返る', () => {
+    const repo = gitRepo({ files: { 'sub/a.txt': 'a\n' }, commit: 'base' });
+
+    expect(repo.git.topLevel(join(repo.dir, 'sub'))).toEqual({ kind: 'found', path: repo.dir });
+  });
+
+  it('(error) Git の管理外の作業ディレクトリ → 取得できない結果になる', () => {
+    const dir = tempDir();
+    const git = createGit(process.env);
+
+    expect(git.topLevel(dir).kind).toBe('unknown');
+  });
+});
+
 describe('Git の共通処理', () => {
   it('(happy) 通常の作業ツリーをフック元にする → 同期の操作は操作先だけを変え、フック元は変わらない', () => {
     const hook = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });

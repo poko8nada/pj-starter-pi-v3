@@ -19,6 +19,11 @@ export interface IndexEntry {
   readonly path: string;
 }
 
+/** リポジトリのルート取得の結果である。 */
+export type TopLevelResult =
+  | { readonly kind: 'found'; readonly path: string }
+  | { readonly kind: 'unknown'; readonly reason: string };
+
 /** リポジトリの状態を表す値である。 */
 export interface RepositoryState {
   readonly head: string;
@@ -50,6 +55,22 @@ function parseIndexEntry(entry: string): IndexEntry {
     throw new Error(`unexpected index entry: ${entry}`);
   }
   return { mode, hash, stage, path: entry.slice(tab + 1) };
+}
+
+/** 作業ディレクトリが入るリポジトリのルートを返す。Git の管理外なら unknown を返す。 */
+export function topLevel(cwd: string, env: Readonly<NodeJS.ProcessEnv>): TopLevelResult {
+  const result = runGitSync(cwd, ['rev-parse', '--show-toplevel'], env);
+  if (result.kind === 'failed') {
+    return { kind: 'unknown', reason: result.reason };
+  }
+  if (result.status !== 0) {
+    return { kind: 'unknown', reason: failureReason(result) };
+  }
+  const path = result.stdout.trim();
+  if (path === '') {
+    throw new Error('resolve repository root failed: empty');
+  }
+  return { kind: 'found', path };
 }
 
 /** リポジトリを初期化する。 */

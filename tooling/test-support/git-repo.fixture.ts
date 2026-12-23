@@ -11,7 +11,7 @@
  * テストの外での挙動
  * - 読み込みに使う `temp-dir.fixture.ts` が vitest の外では使えないため、読み込み時に拒否する。
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
 import { createGit } from '../git/index.ts';
@@ -35,7 +35,7 @@ const DEFAULT_IDENTITY: Identity = { name: 'test', email: 'test@example.com' };
 
 /** 一時リポジトリを作り、ファイルと初期コミットを準備する。 */
 export function gitRepo(options: GitRepoOptions = {}): GitRepo {
-  const dir = tempDir();
+  const dir = realpathSync(tempDir());
   const git = createGit(process.env);
   git.initRepo(dir);
   git.configureIdentity(dir, options.identity ?? DEFAULT_IDENTITY);

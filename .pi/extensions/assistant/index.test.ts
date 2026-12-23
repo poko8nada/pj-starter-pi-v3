@@ -1,18 +1,17 @@
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { git as runGit } from '../../../lib/git-env.mjs';
 import { createFakeSpawn, type FakeChild } from '../../../test/child-process.fixture.ts';
-import { createFakeGit } from '../../../test/fake-git.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { gitRepo } from '../../../tooling/test-support/git-repo.fixture.ts';
 import { createAssistant, pathlessOf, wire, type PiPort, type SessionContext } from './index.ts';
 import { AVAILABLE, aRole } from './assistant.fixture.ts';
 import { conversationFile, ensurePlace, placeFor, projectKey, worktreePath } from './run/place.ts';
 import { writeLock } from './run/lock.ts';
 import type { Spawn, SpawnOptions } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
-import type { Git } from './run/worktree.ts';
+import type { AssistantGit } from './run/worktree.ts';
 import { loadRoles, type Role } from './policy/types.ts';
 import { parseLimits } from './policy/access.ts';
 import type { AssistantDetails, AssistantTool } from './tool/assistant.ts';
@@ -58,9 +57,6 @@ function messageEnd(text: string, stopReason = 'end'): unknown {
     },
   };
 }
-
-/** 本物の git。`GIT_*` を落とした環境で走らせる */
-const realGit: Git = (cwd, args) => runGit(cwd, args, process.env);
 
 /** 中断されるまで終わらないインストール。準備中の中断を見る */
 const pendingInstall: InstallRunner = (_cwd, signal) => {
@@ -140,7 +136,7 @@ function aRig(
   options: {
     readonly roles?: readonly Role[];
     readonly install?: InstallRunner;
-    readonly git?: Git;
+    readonly git?: AssistantGit;
     readonly repo?: string;
     readonly pathless?: () => ReadonlySet<string>;
   } = {},
@@ -155,13 +151,12 @@ function aRig(
     spawns.push(spawnOptions);
     return fake.spawn(command, args, spawnOptions);
   };
-  const git =
-    options.git ??
-    createFakeGit((_cwd, args) =>
-      args[0] === 'rev-parse'
-        ? { status: 0, stdout: `${repo}\n`, stderr: '' }
-        : { status: 0, stdout: '', stderr: '' },
-    ).git;
+  const git: AssistantGit = options.git ?? {
+    topLevel: () => ({ kind: 'found', path: repo }),
+    createWorktree: () => ({ kind: 'created' }),
+    listWorktrees: () => ({ kind: 'listed', paths: [] }),
+    removeWorktree: () => ({ kind: 'removed' }),
+  };
   const roles = options.roles ?? [aRole({ name: 'review', worktree: false })];
   const ports = {
     spawn,
@@ -289,29 +284,16 @@ describe('パスを取らない道具', () => {
 });
 
 describe('専用ワークツリー', () => {
-  it('(happy) 親の HEAD から作られ、未コミット変更を含まない', async () => {
-    // macOS の /var は /private/var への symlink。git が返す頂点に揃える
-    const repo = realpathSync(tempDir());
-    const gitIn = (...args: readonly string[]): void => {
-      const result = runGit(repo, args, process.env);
-      if (result.error !== undefined || result.status !== 0) {
-        throw new Error(`git ${args.join(' ')} failed: ${result.error ?? result.stderr}`);
-      }
-    };
-    gitIn('init', '-q');
-    gitIn('config', 'user.email', 'test@example.com');
-    gitIn('config', 'user.name', 'test');
-    writeFileSync(join(repo, 'note.txt'), 'HEAD\n');
-    gitIn('add', '.');
-    gitIn('commit', '-q', '-m', 'head');
-    writeFileSync(join(repo, 'note.txt'), 'DIRTY\n');
-    const rig = aRig({ repo, roles: [aRole({ name: 'trial' })], git: realGit });
+  it('(happy) 親に未コミット変更がある → 子は未コミット変更を含まない親のHEADの内容で開始する', async () => {
+    const repo = gitRepo({ files: { 'note.txt': 'HEAD\n' }, commit: 'head' });
+    writeFileSync(join(repo.dir, 'note.txt'), 'DIRTY\n');
+    const rig = aRig({ repo: repo.dir, roles: [aRole({ name: 'trial' })], git: repo.git });
     const done = rig.run(
       'call-1',
       { tasks: [{ role: 'trial', task: 'x' }] },
       undefined,
       undefined,
-      { cwd: repo },
+      { cwd: repo.dir },
     );
     await vi.waitFor(() => {
       expect(rig.children.length).toBe(1);

@@ -25,7 +25,7 @@ import { stopMessage } from '../run/control.ts';
 import { prepare, type InstallRunner } from '../run/preparation.ts';
 import type { KillGroup, ProcResult, Spawn } from '../run/proc.ts';
 import { runSubagent } from '../run/subagent.ts';
-import { topLevel, type Git } from '../run/worktree.ts';
+import { topLevel, type AssistantGit } from '../run/worktree.ts';
 import { failureMessage, type PARAMETERS, parseRequest } from './request.ts';
 
 /** 子 1 体の状態。英語のラベルで表示する */
@@ -68,7 +68,7 @@ export function stateLabel(state: TaskState): string {
 export interface AssistantPorts {
   readonly spawn: Spawn;
   readonly killGroup: KillGroup;
-  readonly git: Git;
+  readonly git: AssistantGit;
   readonly install: InstallRunner;
 }
 

@@ -14,7 +14,7 @@ import { KILL_GRACE_MS, killProcessGroup } from './proc.ts';
 import { existsSync } from 'node:fs';
 import type { Role } from '../policy/types.ts';
 import { ensurePlace, worktreePath, type Place } from './place.ts';
-import { createWorktree, type Git } from './worktree.ts';
+import { createWorktree, type AssistantGit } from './worktree.ts';
 
 /** 子を起こせるか、どこで起こすか */
 export type Preparation =
@@ -56,7 +56,7 @@ export interface PreparationInput {
 
 /** 準備が使う外の窓口 */
 export interface PreparationPorts {
-  readonly git: Git;
+  readonly git: AssistantGit;
   readonly install: InstallRunner;
 }
 

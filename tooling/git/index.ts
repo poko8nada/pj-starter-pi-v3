@@ -14,7 +14,7 @@ import type {
   WorkingChangesResult,
 } from './history/index.ts';
 import type { CloneResult, VerifyCloneResult } from './isolation/index.ts';
-import type { Identity, RepositoryState } from './repo/index.ts';
+import type { Identity, RepositoryState, TopLevelResult } from './repo/index.ts';
 import type {
   WorktreeCreateResult,
   WorktreeListResult,
@@ -32,7 +32,7 @@ export type {
   WorkingChangesResult,
 } from './history/index.ts';
 export type { CloneResult, VerifyCloneResult } from './isolation/index.ts';
-export type { Identity, IndexEntry, RepositoryState } from './repo/index.ts';
+export type { Identity, IndexEntry, RepositoryState, TopLevelResult } from './repo/index.ts';
 export type {
   WorktreeCreateResult,
   WorktreeListResult,
@@ -41,6 +41,7 @@ export type {
 
 /** Git の公開操作をまとめた型である。利用側は必要な操作の結果だけを受け取る。 */
 export interface Git {
+  readonly topLevel: (cwd: string) => TopLevelResult;
   readonly initRepo: (cwd: string) => void;
   readonly configureIdentity: (cwd: string, identity: Identity) => void;
   readonly stagePaths: (cwd: string, paths: readonly string[]) => void;
@@ -73,6 +74,7 @@ export interface Git {
 /** 指定した環境で Git の公開操作を組み立てる。環境は呼び出しごとに `GIT_*` を除いて使う。 */
 export function createGit(env: Readonly<NodeJS.ProcessEnv> = process.env): Git {
   return {
+    topLevel: (cwd) => repo.topLevel(cwd, env),
     initRepo: (cwd) => {
       repo.initRepo(cwd, env);
     },

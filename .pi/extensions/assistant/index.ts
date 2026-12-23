@@ -13,7 +13,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TSchema } from 'typebox';
-import { git as runGit } from '../../../lib/git-env.mjs';
+import { createGit } from '../../../tooling/git/index.ts';
 import { takesPath } from './policy/access.ts';
 import { loadRoles } from './policy/types.ts';
 import { aliveByKill, writeLock } from './run/lock.ts';
@@ -21,7 +21,7 @@ import { ensurePlace, placeFor, projectKey, rootFor, type Place } from './run/pl
 import { killProcessGroup, spawnChild } from './run/proc.ts';
 import { runInstall } from './run/preparation.ts';
 import { removePlace, sweepPlaces } from './run/sweep.ts';
-import { topLevel, type Git } from './run/worktree.ts';
+import { topLevel } from './run/worktree.ts';
 import {
   createAssistant,
   type AssistantDetails,
@@ -174,9 +174,6 @@ export function wire(port: PiPort, input: WireInput): void {
   port.registerTool(assistantTool(execute));
 }
 
-/** 本物の git。`GIT_*` を落とした環境で走らせる */
-const git: Git = (cwd, args) => runGit(cwd, args, process.env);
-
 export default function (pi: ExtensionAPI): void {
   wire(
     {
@@ -203,7 +200,7 @@ export default function (pi: ExtensionAPI): void {
       ports: {
         spawn: spawnChild,
         killGroup: killProcessGroup,
-        git,
+        git: createGit(process.env),
         install: runInstall,
       },
     },
