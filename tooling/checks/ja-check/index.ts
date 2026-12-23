@@ -113,6 +113,14 @@ function parseConfig(raw: unknown): JaCheckConfig | null {
  * Converts to a relative path from the repo root with `/` separators,
  * then matches against each `exclude` pattern and the config file itself.
  */
+function realpathOr(value: string): string {
+  try {
+    return fs.realpathSync(value);
+  } catch {
+    return value;
+  }
+}
+
 function isExcluded(
   root: string,
   config: JaCheckConfig,
@@ -120,7 +128,7 @@ function isExcluded(
   file: string,
 ): boolean {
   const abs = path.isAbsolute(file) ? file : path.join(root, file);
-  const relPosix = path.relative(root, abs).split(path.sep).join('/');
+  const relPosix = path.relative(realpathOr(root), realpathOr(abs)).split(path.sep).join('/');
   if (relPosix === configRelPosix) {
     return true;
   }

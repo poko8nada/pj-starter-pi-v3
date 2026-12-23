@@ -1,12 +1,48 @@
 /**
  * `tooling/checks/checks.integration.test.ts` が使う共有データと一時ツリーの helper。
  */
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { writeFile, writeJson } from '../../test/scripts.fixture.ts';
 import { aDirective, aReason, anAllow } from '../../test/checks.fixture.ts';
 
 export const WARN_WORD = '骨';
 export const ERROR_WORD = '雛形';
+
+const JA_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'ja-check', 'index.ts');
+
+export interface JaCheckConfig {
+  readonly error: Readonly<Record<string, string>>;
+  readonly warn: Readonly<Record<string, string>>;
+  readonly exception: readonly string[];
+  readonly exclude: readonly string[];
+}
+
+export type JaTestConfig = JaCheckConfig;
+
+export interface JaRunOut {
+  readonly status: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+export function runJa(root: string, args: readonly string[]): JaRunOut {
+  const result = spawnSync('node', [JA_SCRIPT, ...args], { encoding: 'utf8', cwd: root });
+  return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+}
+
+export function writeJaConfig(root: string, value: unknown): void {
+  writeJson(root, join('tooling', 'config', 'ja-check.json'), value);
+}
+
+export function validJaConfig(): JaTestConfig {
+  return {
+    error: { [ERROR_WORD]: 'replacement-error' },
+    warn: { [WARN_WORD]: 'replacement-warn' },
+    exception: [],
+    exclude: [],
+  };
+}
 
 export const JA_HEADER_1 =
   'ja-check: Report to the owner. warn needs judgement (commit continues); error must be fixed (commit stops).';

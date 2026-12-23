@@ -6,7 +6,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gitRepo } from '../test-support/git-repo.fixture.ts';
@@ -30,46 +30,14 @@ import {
   SUPPRESSION_HEADER_1,
   SUPPRESSION_HEADER_2,
   WARN_WORD,
+  runJa,
+  validJaConfig,
   writeAllow,
   writeAllowedTree,
+  writeJaConfig,
   writeTwoViolations,
   writeViolationTree,
 } from './checks.integration.fixture.ts';
-
-const JA_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'ja-check', 'index.ts');
-
-interface JaCheckConfig {
-  readonly error: Readonly<Record<string, string>>;
-  readonly warn: Readonly<Record<string, string>>;
-  readonly exception: readonly string[];
-  readonly exclude: readonly string[];
-}
-
-type JaTestConfig = JaCheckConfig;
-
-interface JaRunOut {
-  readonly status: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-function runJa(root: string, args: readonly string[]): JaRunOut {
-  const result = spawnSync('node', [JA_SCRIPT, ...args], { encoding: 'utf8', cwd: root });
-  return { status: result.status ?? -1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
-}
-
-function writeJaConfig(root: string, value: unknown): void {
-  writeJson(root, join('tooling', 'config', 'ja-check.json'), value);
-}
-
-function validJaConfig(): JaTestConfig {
-  return {
-    error: { [ERROR_WORD]: 'replacement-error' },
-    warn: { [WARN_WORD]: 'replacement-warn' },
-    exception: [],
-    exclude: [],
-  };
-}
 
 describe('ja-check', () => {
   it('(happy) md内のwarn語（2文字目） → warn行を出してexit 0', () => {
@@ -326,6 +294,20 @@ describe('ja-check exclude', () => {
     writeJaConfig(root, { ...validJaConfig(), exclude: ['ROADMAP.md'] });
     writeFile(root, 'ROADMAP.md', `${ERROR_WORD}\n`);
     const out = runJa(root, ['ROADMAP.md']);
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain('[error]');
+    expect(out.stdout).toContain('ja-check: No findings.');
+    expect(out.stdout).toContain('ja-check: 1 files, error 0, warn 0.');
+  });
+
+  it('(happy) excludeがROADMAP.mdで引数がシンボリックリンク経由の絶対パス → 報告せずにexit 0', () => {
+    const root = fakeRoot();
+    const parent = fakeRoot();
+    const alias = join(parent, 'alias');
+    symlinkSync(root, alias, 'dir');
+    writeJaConfig(root, { ...validJaConfig(), exclude: ['ROADMAP.md'] });
+    writeFile(root, 'ROADMAP.md', `${ERROR_WORD}\n`);
+    const out = runJa(root, [join(alias, 'ROADMAP.md')]);
     expect(out.status).toBe(0);
     expect(out.stdout).not.toContain('[error]');
     expect(out.stdout).toContain('ja-check: No findings.');
