@@ -6,23 +6,6 @@
  * いずれかなら実行しない理由を返す。部分的な差分にすり替えて実行しない。
  */
 
-/** 変更後の行の範囲。 */
-export interface ChangedLines {
-  readonly first: number;
-  readonly last: number;
-}
-
-/** コンテキストなしの Git 差分から、変更後の行だけを取り出す。 */
-export function changedLines(patch: string): readonly ChangedLines[] {
-  const ranges: ChangedLines[] = [];
-  for (const match of patch.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
-    const first = Number(match[1]);
-    const count = Number(match[2] ?? 1);
-    if (count > 0) ranges.push({ first, last: first + count - 1 });
-  }
-  return ranges;
-}
-
 /** Todos の 1 件 */
 export interface Todo {
   readonly index: number;

@@ -1,10 +1,11 @@
 import { matchesGlob } from 'node:path';
 import { isChecked, type Mode } from '../../../../harness.config.ts';
 import config from '../../../../mutator.config.ts';
+import type { ChangedLines } from '../../../../tooling/git/index.ts';
 import { decide, diffOf, type GitIo } from './git.ts';
-import { recordedCommits, todosOf, type ChangedLines } from './judge.ts';
+import { recordedCommits, todosOf } from './judge.ts';
 export type { GitIo } from './git.ts';
-export type { ChangedLines } from './judge.ts';
+export type { ChangedLines } from '../../../../tooling/git/index.ts';
 
 /** モードを含む実行の受け皿。 */
 export interface ScopeIo extends GitIo {

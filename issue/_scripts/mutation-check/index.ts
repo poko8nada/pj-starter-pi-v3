@@ -3,7 +3,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } f
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import config from '../../../harness.config.ts';
-import { git as runGit } from '../../../lib/git-env.mjs';
+import { createGit } from '../../../tooling/git/index.ts';
 import { runIsolatedMutator } from '../../../lib/mutator-sandbox.mjs';
 import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
 import { scopeOf, type ChangedLines, type ScopeIo } from './range/index.ts';
@@ -156,7 +156,7 @@ if (isMain) {
     mode: config.mode,
     progressFd: process.stderr.fd,
     env: process.env,
-    git: (cwd, args) => runGit(cwd, args, process.env),
+    git: createGit(process.env),
     isolate: runIsolatedMutator,
   });
   if (outcome.kind === 'result') {

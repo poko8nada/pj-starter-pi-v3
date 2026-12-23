@@ -12,9 +12,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HARNESS_CONFIG_FILE, type Mode } from '../../../harness.config.ts';
 import { harnessConfigText, writeHarnessConfig } from '../../../test/harness-config.fixture.ts';
-import { gitEnv } from '../../../lib/git-env.mjs';
+import { gitEnv } from '../../../tooling/git/index.ts';
 import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
-import { createFakeGit } from '../../../test/fake-git.fixture.ts';
 import { mutationGit, PARENT, type GitState } from './git.fixture.ts';
 import { stubMutator } from './mutator.fixture.ts';
 import { run, type WrapperIo } from './index.ts';
@@ -93,7 +92,7 @@ function setup(
 ): WrapperIo {
   const root = fakeRoot();
   writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
-  const fake = mutationGit({ status: ` M ${ISSUE}\0`, ...state });
+  const fake = mutationGit({ changes: [ISSUE], ...state });
   stubMutator(root, exitCode, stdout);
   return {
     root,
@@ -142,9 +141,7 @@ describe('mutation-check: arguments and execution scope', () => {
     writeFile(io.root, done, body);
     rmSync(join(io.root, ISSUE));
     // 作業ツリーに未コミットの変更はない
-    const fake = createFakeGit((cwd, args) =>
-      args[0] === 'status' ? { status: 0, stdout: '', stderr: '' } : io.git(cwd, args),
-    );
+    const fake = mutationGit({ changes: [] });
 
     const result = await run(ARGS, { ...io, git: fake.git });
 
@@ -162,15 +159,15 @@ describe('mutation-check: arguments and execution scope', () => {
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
   });
 
-  it('(empty) product でハーネスの実装・結合テスト・補助ファイルだけを変更 → mutator を起動しない', async () => {
+  it('(empty) product で移管後のGit実装とテスト補助だけを変更する → 変異検査の実行を見送る', async () => {
     const io = setup(
       0,
       agentJson(),
       {
         files: [
-          'lib/git-env.mjs',
-          'lib/git-env.integration.test.ts',
-          'issue/_scripts/mutation-check/issue.fixture.ts',
+          'tooling/git/index.ts',
+          'tooling/git/exec/index.ts',
+          'tooling/test-support/git-repo.fixture.ts',
         ],
       },
       'product',
@@ -180,8 +177,8 @@ describe('mutation-check: arguments and execution scope', () => {
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
   });
 
-  it('(happy) product でハーネスとプロダクトの変更が混在 → プロダクトの変更を対象に変異検査を実行する', async () => {
-    const io = setup(0, agentJson(), { files: ['lib/git-env.mjs', 'lib/b.ts'] }, 'product');
+  it('(happy) product でGit基盤とプロダクトの両方を変更する → プロダクトの変更が検査に渡る', async () => {
+    const io = setup(0, agentJson(), { files: ['tooling/git/index.ts', 'lib/b.ts'] }, 'product');
     expect((await run(ARGS, io)).kind).toBe('result');
     expect(existsSync(join(io.root, 'args.json'))).toBe(true);
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(
@@ -197,7 +194,7 @@ describe('mutation-check: arguments and execution scope', () => {
 
   it('(error) 共通設定のモード変更が未コミット → 検査対象の確定前に未コミット変更を理由に停止する', async () => {
     const io = setup(0, agentJson(), {
-      status: ` M ${HARNESS_CONFIG_FILE}\0 M ${ISSUE}\0`,
+      changes: [HARNESS_CONFIG_FILE, ISSUE],
     });
     writeHarnessConfig(io.root, harnessConfigText({ mode: 'product' }));
     expect(await run(ARGS, io)).toEqual({
@@ -220,13 +217,13 @@ describe('mutation-check: arguments and execution scope', () => {
   );
 
   it('(happy) 作業中の issue と未追跡の別 issue がある → 検査を実行できる', async () => {
-    const io = setup(0, agentJson(), { status: ` M ${ISSUE}\0?? issue/01not_yet/別件.md\0` });
+    const io = setup(0, agentJson(), { changes: [ISSUE, 'issue/01not_yet/別件.md'] });
     expect((await run(ARGS, io)).kind).toBe('result');
   });
 
-  it('(error) 未追跡のコードの後に別 issue がある → コードの変更を見落とさず起動を止める', async () => {
+  it('(error) 未追跡のコードの後に別のIssue記録が並ぶ → コードの変更を理由に起動を見送る', async () => {
     const io = setup(0, agentJson(), {
-      status: '?? issue/01not_yet/tool.ts\0?? issue/01not_yet/別件.md\0',
+      changes: ['issue/01not_yet/tool.ts', 'issue/01not_yet/別件.md'],
     });
     expect(await run(ARGS, io)).toMatchObject({
       kind: 'notRun',
@@ -235,13 +232,13 @@ describe('mutation-check: arguments and execution scope', () => {
     expect(existsSync(join(io.root, 'args.json'))).toBe(false);
   });
 
-  it('(error) ファイル一覧を取得した後に変更行の取得に失敗 → 範囲不明のまま検査しない', async () => {
+  it('(error) 差分一覧の取得後に1ファイルの変更行を取得できない → 部分的な範囲で変異検査を起動しない', async () => {
     const io = setup(0, agentJson());
-    const fake = createFakeGit((cwd, args) =>
-      args.includes('-U0')
-        ? { status: 1, stdout: '', stderr: 'cannot read patch' }
-        : io.git(cwd, args),
-    );
+    const fake = mutationGit({
+      changes: [ISSUE],
+      failOn: 'diffChangedLines',
+      failReason: 'cannot read patch',
+    });
     expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
       kind: 'notRun',
       reason: expect.stringContaining('cannot read patch'),
@@ -249,7 +246,7 @@ describe('mutation-check: arguments and execution scope', () => {
     expect(existsSync(join(io.root, 'args.json'))).toBe(false);
   });
 
-  it('(happy) 複数の Todo の履歴 → 最初の Todo の親を起点に変更テストも含めて検査する', async () => {
+  it('(happy) 複数のTodoのコミットが履歴と一致する → 最初のTodoの親が比較起点として検査に渡る', async () => {
     const io = setup(0, agentJson());
     await run(ARGS, io);
     const args: unknown = JSON.parse(readFileSync(join(io.root, 'args.json'), 'utf8'));
@@ -274,7 +271,7 @@ describe('mutation-check: arguments and execution scope', () => {
     expect(seen).not.toHaveProperty('GIT_INDEX_FILE');
   });
 
-  it('(error) 履歴に別の作業が混ざる → mutator を起動しない', async () => {
+  it('(error) Todoに記録されていないコミットが履歴に混在する → 変異検査は起動しない', async () => {
     const io = setup(0, agentJson(), { extraCommit: 'eeeeeee' });
     const result = await run(ARGS, io);
     expect(result.kind).toBe('notRun');
@@ -401,9 +398,11 @@ describe('mutation-check: reports and verification', () => {
   it('(error) 検査中に issue が更新される → 編集を上書きしない', async () => {
     const io = setup(0, agentJson());
     const edited = anIssueBody(['aaaaaaa', 'bbbbbbb']) + '別の記録\n';
-    const fake = createFakeGit((cwd, args) => {
-      if (args[0] === 'log') writeFile(io.root, ISSUE, edited);
-      return io.git(cwd, args);
+    const fake = mutationGit({
+      changes: [ISSUE],
+      onCommitsSince: () => {
+        writeFile(io.root, ISSUE, edited);
+      },
     });
     expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
       kind: 'error',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anIssueBody } from '../issue.fixture.ts';
-import { changedLines, judgeRange, recordedCommits, todosOf, type JudgeInput } from './judge.ts';
+import { judgeRange, recordedCommits, todosOf, type JudgeInput } from './judge.ts';
 
 const ISSUE_FILE = 'issue/10wip/261130_AAA_01.md';
 
@@ -111,23 +111,5 @@ describe('judgeRange', () => {
       kind: 'notRun',
       reason: 'the working tree has changes: memo.txt, issue/_scripts/other.ts',
     });
-  });
-});
-
-describe('changedLines', () => {
-  it('(happy) 変更後の行が複数桁 → 桁をまとめて読む', () => {
-    expect(changedLines('@@ -15,12 +115,20 @@ f')).toEqual([{ first: 115, last: 134 }]);
-  });
-
-  it('(boundary) 行数が省略されたハンク → 1 行として読む', () => {
-    expect(changedLines('@@ -30 +26 @@')).toEqual([{ first: 26, last: 26 }]);
-  });
-
-  it('(empty) 追加も変更もないハンク → 範囲に含めない', () => {
-    expect(changedLines('@@ -3,2 +2,0 @@\n-a\n-b')).toEqual([]);
-  });
-
-  it('(boundary) 差分の本文にある見出しに似た行 → ハンクとして読まない', () => {
-    expect(changedLines('@@ -7 +8 @@\n+// @@ -9 +9 @@')).toEqual([{ first: 8, last: 8 }]);
   });
 });

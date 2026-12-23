@@ -1,9 +1,15 @@
-import type { git } from '../../../../lib/git-env.mjs';
-import { changedLines, judgeRange, type ChangedLines } from './judge.ts';
+import type { ChangedLines, Git as GitOperations } from '../../../../tooling/git/index.ts';
+import { judgeRange } from './judge.ts';
+
+/** 変異検査が使う Git の公開操作である。 */
+export type MutationGit = Pick<
+  GitOperations,
+  'parentCommit' | 'commitsSince' | 'workingChanges' | 'diffFiles' | 'diffChangedLines'
+>;
 
 export interface GitIo {
   readonly root: string;
-  readonly git: (cwd: string, args: readonly string[]) => ReturnType<typeof git>;
+  readonly git: MutationGit;
 }
 
 type Diff =
@@ -17,29 +23,20 @@ export function diffOf(
   applicable: (file: string) => boolean,
   verify: boolean,
 ): Diff {
-  const diff = io.git(io.root, ['diff', '--name-only', '-z', '--no-renames', `${since}..HEAD`]);
-  if (diff.status !== 0) {
-    return { kind: 'notRun', reason: `git diff failed: ${oneLine(diff.stderr)}` };
+  const diff = io.git.diffFiles(io.root, since);
+  if (diff.kind === 'failed') {
+    return { kind: 'notRun', reason: `git diff failed: ${oneLine(diff.reason)}` };
   }
-  const files = diff.stdout.split('\0').filter(Boolean);
-  if (!verify && !files.some(applicable)) return { kind: 'skipped' };
+  if (!verify && !diff.files.some(applicable)) {
+    return { kind: 'skipped' };
+  }
   const changes = new Map<string, readonly ChangedLines[]>();
-  for (const file of files) {
-    const patch = io.git(io.root, [
-      'diff',
-      '--no-color',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-renames',
-      '-U0',
-      `${since}..HEAD`,
-      '--',
-      `:(literal)${file}`,
-    ]);
-    if (patch.status !== 0) {
-      return { kind: 'notRun', reason: `git diff failed: ${file}: ${oneLine(patch.stderr)}` };
+  for (const file of diff.files) {
+    const patch = io.git.diffChangedLines(io.root, since, file);
+    if (patch.kind === 'failed') {
+      return { kind: 'notRun', reason: `git diff failed: ${file}: ${oneLine(patch.reason)}` };
     }
-    changes.set(file, changedLines(patch.stdout));
+    changes.set(file, patch.lines);
   }
 
   return { kind: 'ready', changes };
@@ -53,46 +50,31 @@ export function diffOf(
  */
 export function decide(io: GitIo, recorded: readonly string[]): ReturnType<typeof judgeRange> {
   const first = recorded[0];
-  const parent = io.git(io.root, ['rev-parse', '--verify', `${first}^`]);
-  if (parent.status !== 0) {
+  if (first === undefined) {
+    return { kind: 'notRun', reason: 'the issue has no todo' };
+  }
+  const parent = io.git.parentCommit(io.root, first);
+  if (parent.kind === 'failed') {
     return {
       kind: 'notRun',
-      reason: `the parent of the first todo commit is not found: ${oneLine(parent.stderr)}`,
+      reason: `the parent of the first todo commit is not found: ${oneLine(parent.reason)}`,
     };
   }
-  const since = parent.stdout.trim();
-  const log = io.git(io.root, ['log', '--format=%H', `${since}..HEAD`]);
-  if (log.status !== 0) {
-    return { kind: 'notRun', reason: `git log failed: ${oneLine(log.stderr)}` };
+  const since = parent.commit;
+  const log = io.git.commitsSince(io.root, since);
+  if (log.kind === 'failed') {
+    return { kind: 'notRun', reason: `git log failed: ${oneLine(log.reason)}` };
   }
-  const status = io.git(io.root, [
-    'status',
-    '--porcelain',
-    '-z',
-    '--no-renames',
-    '--untracked-files=all',
-  ]);
-  if (status.status !== 0) {
-    return { kind: 'notRun', reason: `git status failed: ${oneLine(status.stderr)}` };
+  const status = io.git.workingChanges(io.root);
+  if (status.kind === 'failed') {
+    return { kind: 'notRun', reason: `git status failed: ${oneLine(status.reason)}` };
   }
   return judgeRange({
     recorded,
     parent: since,
-    history: linesOf(log.stdout),
-    changes: status.stdout
-      .split('\0')
-      .filter(Boolean)
-      .map((entry) => entry.slice(3)),
+    history: log.commits,
+    changes: status.files,
   });
-}
-
-/**
- * 出力を行に分ける。
- * @param text 出力
- * @returns 空でない行
- */
-function linesOf(text: string): readonly string[] {
-  return text.split('\n').filter((line) => line !== '');
 }
 
 /**
