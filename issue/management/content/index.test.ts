@@ -1,0 +1,247 @@
+/**
+ * `issue/management/content/index.ts` の振る舞いを試す。
+ *
+ * 骨組み、Affected のパス、Files のツリー、wip と in_review の差し込み、review の型を見る。
+ */
+
+import { describe, expect, it } from 'vitest';
+import { addReview, addWip, affectedPaths, filesTree, reviewTypes, scaffold } from './index.ts';
+
+/**
+ * `## Affected` と `### Code` だけを持つ本文。
+ * @param lines `### Code` の中身
+ * @returns issue の本文
+ */
+function withCode(lines: readonly string[]): string {
+  return ['# 題名:mid', '', '## Affected', '', '### Code', '', ...lines].join('\n');
+}
+
+/**
+ * `## Files` だけを持つ本文。
+ * @param lines ツリーの中身（バッジ付き）
+ * @returns issue の本文
+ */
+function withFiles(lines: readonly string[]): string {
+  return ['# 題名:mid', '', '## Files', '', '```text', ...lines, '```', '', '## Todos'].join('\n');
+}
+
+describe('scaffold', () => {
+  it('(happy) Definition → セクションからの参照と維持する理由を記入できる', () => {
+    const body = scaffold('題名', 'mid');
+    const definition = body.split('## Definition\n\n')[1]?.split('\n\n## Affected')[0];
+    expect(definition).toContain(
+      'セクションから対象項目までを > でつないだパス。Feature・Capability は ID で指定',
+    );
+    expect(definition).toContain('added|updated|dropped|kept');
+    expect(definition).toContain('維持は理由');
+  });
+
+  it('(happy) 依存更新 → 更新と付随改修を成果条件に対応付けて対象外と分ける', () => {
+    const body = scaffold('依存更新', 'mid', 'upgrade');
+    expect(body).toContain('影響する Capability・守る挙動・確認方法');
+    expect(body.split('## Scope\n\n')[1]?.split('\n\n## Feature Acceptance')[0]).toBe(
+      [
+        '- In:',
+        '  - <依存関係の更新内容> [<対応する成果条件の番号>]',
+        '  - <更新に必要な付随改修> [<対応する成果条件の番号>]',
+        '- Out:',
+        '  - <今回行わない変更とその理由>',
+      ].join('\n'),
+    );
+  });
+
+  it('(happy) Research & Trial → 出典は子バレット', () => {
+    const lines = scaffold('題名', 'mid').split('\n');
+    const fact = lines.indexOf('  - <知見や事実>');
+    expect(fact).toBeGreaterThanOrEqual(0);
+    expect(lines[fact + 1]).toBe('    - [出典名](url)');
+  });
+});
+
+describe('affectedPaths', () => {
+  it('(happy) Path と Kind → 1 件', () => {
+    const body = withCode([
+      '- Path: `src/a.ts`',
+      '  - Kind: `module`',
+      '  - Edge: `needs` `src/b.ts`',
+    ]);
+    expect(affectedPaths(body)).toEqual([{ path: 'src/a.ts', dir: false }]);
+  });
+
+  it('(boundary) Kind が dir → フォルダとして読む', () => {
+    const body = withCode(['- Path: `test`', '  - Kind: `dir`']);
+    expect(affectedPaths(body)).toEqual([{ path: 'test', dir: true }]);
+  });
+
+  it('(error) プレースホルダーのまま → エラー', () => {
+    expect(() => affectedPaths(withCode(['- Path: `<パス>`']))).toThrow(/placeholder/);
+  });
+
+  it('(empty) パスがない → 空', () => {
+    expect(affectedPaths(withCode(['なし']))).toEqual([]);
+  });
+
+  it('(error) ### Code がない → エラー', () => {
+    expect(() => {
+      affectedPaths('# 題名:mid\n\n## Affected\n');
+    }).toThrow(/### Code/);
+  });
+});
+
+describe('filesTree', () => {
+  it('(empty) 1 件もない → なし', () => {
+    expect(filesTree([])).toBe('なし');
+  });
+
+  it('(happy) フォルダを先に、同じ深さは名前順 → その並び', () => {
+    const tree = filesTree([
+      { path: 'b.ts', dir: false },
+      { path: 'src/deep/c.ts', dir: false },
+      { path: 'src/a.ts', dir: false },
+    ]);
+    expect(tree).toBe(['src/', '  deep/', '    c.ts', '  a.ts', 'b.ts'].join('\n'));
+  });
+
+  it('(boundary) 他のパスの前半 → ファイルではなくフォルダ', () => {
+    const tree = filesTree([
+      { path: 'src', dir: false },
+      { path: 'src/a.ts', dir: false },
+    ]);
+    expect(tree).toBe(['src/', '  a.ts'].join('\n'));
+  });
+
+  it('(boundary) dir の 1 件だけ → 末尾に /', () => {
+    expect(filesTree([{ path: 'test', dir: true }])).toBe('test/');
+  });
+});
+
+describe('addWip', () => {
+  it('(happy) タイトルのすぐ後 → Files が続く', () => {
+    const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
+    const wip = addWip(body);
+    expect(wip).not.toContain('## Mutation check');
+    expect(wip.split('\n').slice(0, 8)).toEqual([
+      '# 題名:mid',
+      '',
+      '## Files',
+      '',
+      '```text',
+      'src/',
+      '  a.ts',
+      '```',
+    ]);
+  });
+
+  it('(boundary) 2 度呼ぶ → 本文が変わらない', () => {
+    const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']);
+    const once = addWip(body);
+    expect(addWip(once)).toBe(once);
+  });
+
+  it('(happy) upgrade 専用の本文 → Pre-review Confirmation を付けない', () => {
+    const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']).replace(
+      '# 題名:mid\n',
+      '# 題名:mid\n\n<!-- issue-kind: upgrade -->\n',
+    );
+
+    expect(addWip(body)).not.toContain('## Pre-review Confirmation');
+  });
+});
+
+describe('reviewTypes', () => {
+  it('(empty) バッジが無い → A だけ', () => {
+    expect(reviewTypes(withFiles(['src/a.ts']))).toEqual(['A']);
+  });
+
+  it('(happy) コードの更新 → 構造・責務・依存関係・実装を選ぶ', () => {
+    expect(reviewTypes(withFiles(['src/a.ts        update']))).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it.each(['a.test.ts', 'a.spec.ts', 'a.fixture.ts'])(
+    '(happy) %s の追加だけ → 責務と依存関係を含め、実装ではなくテストを選ぶ',
+    (name) => {
+      expect(reviewTypes(withFiles([`src/${name}   add`, 'src/a.ts']))).toEqual([
+        'A',
+        'B',
+        'C',
+        'E',
+      ]);
+    },
+  );
+
+  it('(happy) 文書の削除だけ → 構造と文書を選ぶ', () => {
+    expect(reviewTypes(withFiles(['README.md       drop']))).toEqual(['A', 'F']);
+  });
+
+  it('(happy) 文書・テスト・コードの混在 → 変更の記載順によらず全6種を重複なく選ぶ', () => {
+    const body = withFiles([
+      'README.mdx      drop',
+      'src/a.test.ts   add',
+      'src/a.ts        update',
+    ]);
+    expect(reviewTypes(body)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+  });
+});
+
+describe('addReview', () => {
+  it('(happy) 全6種のレビュー → 各2ラウンドに担当の観点を置き、最後に確認欄を置く', () => {
+    const issue = withFiles(['a.ts update', 'a.test.ts add', 'README.md drop']);
+    const blocks = addReview(issue).split('\n### ').slice(1);
+    expect(blocks.map((block) => block.split('\n')[0])).toEqual([
+      'A. Structure',
+      'B. Responsibility',
+      'C. Dependencies',
+      'D. Coding and code comments',
+      'E. Test and test comments',
+      'F. Docs',
+      'Confirmation',
+    ]);
+    const viewpoints = [
+      ['1. Structure:'],
+      ['1. Responsibility:'],
+      ['1. Dependencies:'],
+      ['1. Coding:', '2. Code comments:'],
+      ['1. Test:', '2. Test comments:'],
+      ['1. Docs:'],
+    ];
+    for (const [index, block] of blocks.slice(0, -1).entries()) {
+      const rounds = block.split('\n#### ').slice(1);
+      expect(rounds.map((round) => round.split('\n')[0])).toEqual(['Round 1', 'Round 2']);
+      for (const round of rounds) {
+        expect(round.match(/^\d+\. .+:$/gm)).toEqual(viewpoints[index]);
+      }
+    }
+  });
+
+  it('(happy) A だけ → Structure の 2 ラウンドと確認の塊', () => {
+    const lines = addReview(withFiles(['src/a.ts'])).split('\n');
+    expect(lines.filter((line) => line.startsWith('### '))).toEqual([
+      '### A. Structure',
+      '### Confirmation',
+    ]);
+    expect(lines.filter((line) => line.startsWith('#### Round '))).toEqual([
+      '#### Round 1',
+      '#### Round 2',
+    ]);
+  });
+
+  it('(happy) 確認の塊 → 確認した方法と、見つかった不具合の 2 観点', () => {
+    const lines = addReview(withFiles(['src/a.ts'])).split('\n');
+    const start = lines.indexOf('### Confirmation');
+    expect(lines.slice(start + 1, start + 8)).toEqual([
+      '',
+      '1. Verification:',
+      '   - <確認した機能>: <どう見せたか、何が見えたか>',
+      '   - <確認した機能>: <どう見せたか、何が見えたか>',
+      '2. Findings:',
+      '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
+      '   - <見つかった不具合、またはなし>: <Fixed|Rejected>',
+    ]);
+  });
+
+  it('(boundary) 2 度呼ぶ → 本文が変わらない', () => {
+    const body = withFiles(['src/a.ts        update']);
+    const once = addReview(body);
+    expect(addReview(once)).toBe(once);
+  });
+});
