@@ -138,15 +138,19 @@ describe('mutation-check: arguments and execution scope', () => {
     );
   });
 
-  it.each([['--help', ID], [ID], ['--other', ID], [...ARGS, '--help'], ['--issue', '']])(
-    '(error) 不正な引数 %s → 正しい形式を示して停止する',
-    async (...args) => {
-      expect(await run(args, setup(0, agentJson()))).toMatchObject({
-        kind: 'notRun',
-        reason: expect.stringContaining('--issue <ID>'),
-      });
-    },
-  );
+  it.each([
+    ['--help', ID],
+    [ID],
+    ['--other', ID],
+    [...ARGS, '--help'],
+    ['--issue', ''],
+    [...ARGS, '--verify', 'extra'],
+  ])('(error) 不正な引数 %s → 正しい形式を示して停止する', async (...args) => {
+    expect(await run(args, setup(0, agentJson()))).toMatchObject({
+      kind: 'notRun',
+      reason: expect.stringContaining('--issue <ID>'),
+    });
+  });
 
   it('(error) 指定した issue がない → 名前を示して停止する', async () => {
     expect(await run(['--issue', '261130_AAA_02'], setup(0, agentJson()))).toMatchObject({

@@ -46,6 +46,20 @@ describe('prepareRecord', () => {
     expect(() => prepareRecord(body, false)).toThrow();
   });
 
+  it('(happy) 小数のスコア → パーセントで記録する', () => {
+    const record = prepareRecord(anIssueBody(['bbbbbbb']), false);
+    const body = record.complete(since, { score: 0.833, actionableCount: 1, reference: 0 });
+    expect(body).toContain('| Check | aaaaaaaa | 83.3% | 1 | 0 |');
+  });
+
+  it('(happy) CRLF の本文 → 改行コードを保ったまま Check を記録する', () => {
+    const body = anIssueBody(['bbbbbbb']).replaceAll('\n', '\r\n');
+    const record = prepareRecord(body, false);
+    const result = record.complete(since, summary);
+    expect(result).toContain('\r\n| Check | aaaaaaaa | n/a | 0 | 2 |\r\n');
+    expect(result.replaceAll('\r\n', '')).not.toContain('\n');
+  });
+
   it('(error) 修正前の判断だけが記録されている → 記録の上書きを拒否する', () => {
     const base = addMutationCheck(anIssueBody(['bbbbbbb']));
     expect(() => prepareRecord(base.replace(DECISION_BLOCK, DECISION), false)).toThrow();
@@ -170,6 +184,15 @@ describe('prepareRecord', () => {
   it('(error) Targets が空 → 再検査を拒否する', () => {
     const block =
       '- D02: Equivalent — Targets:  — src/a.ts:1\n  - Analysis: 入力の制約で差がない。\n  - Proposal: 修正しない。';
+    expect(() => prepareRecord(mixed(block), true)).toThrow();
+  });
+
+  it('(error) 判断の場所が空白だけ → 再検査を拒否する', () => {
+    const block = [
+      '- D02: Equivalent — Targets: 02a —    ',
+      '  - Analysis: 入力の制約で差がない。',
+      '  - Proposal: 修正しない。',
+    ].join('\n');
     expect(() => prepareRecord(mixed(block), true)).toThrow();
   });
 

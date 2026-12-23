@@ -6,8 +6,8 @@
  * 通常 issue と upgrade 専用 issue の作成・状態移動を通して、本文と保存場所の組み合わせを確認する。
  */
 
-import { chmodSync, mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
 import { parse, USAGE } from './args/index.ts';
@@ -144,6 +144,7 @@ describe('入口', () => {
       '  a.ts',
       '```',
     ]);
+    expect(read(root, name)).not.toContain('## Update Execution');
   });
 
   it('(happy) wip のあと in_review へ移す → 記入した確認を保ち、Review が Files より上に付く', () => {
@@ -167,6 +168,7 @@ describe('入口', () => {
 
     const body = read(root, name);
     const lines = body.split('\n');
+    expect(body).not.toContain('## Audit');
     expect(locate(root, name)).toBe(join(root, RECORDS, '20in_review', `${name}.md`));
     expect(body).toContain(`${confirmed}\n\n## Purpose & Description`);
     expect(lines.indexOf('## Review')).toBeLessThan(lines.indexOf('## Files'));
@@ -382,6 +384,7 @@ describe('store の I/O', () => {
       ['wip', '261130_CIM_02'],
       ['archive', '261129_CIM_01'],
     ]);
+    writeFileSync(join(root, RECORDS, '01not_yet', 'note.txt'), 'メモ');
 
     expect(list(root).toSorted()).toEqual([
       '261129_CIM_01.md',
@@ -422,6 +425,31 @@ describe('store の I/O', () => {
 
   it('(error) ない名を読む → エラー', () => {
     expect(() => read(tempDir('issue-'), '261130_CIM_01')).toThrow(/no such issue/);
+  });
+
+  it('(error) 同じ状態へ移す → 移らず拒否する', () => {
+    const root = issueRoot([['pending', '261130_UDE_01', '保留の本文']]);
+
+    expect(() => {
+      move(root, '261130_UDE_01', 'pending', (body) => body);
+    }).toThrow(/cannot move pending to pending/);
+    expect(read(root, '261130_UDE_01')).toBe('保留の本文');
+  });
+});
+
+describe('archive の置き場所', () => {
+  it('(happy) 99archive のフォルダに置いた記録 → archive の状態として取得しパスを返す', () => {
+    const root = tempDir('issue-');
+    const path = join(root, RECORDS, '99archive', '261130_CIM_01.md');
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, 'アーカイブの本文');
+
+    expect(getIssue(root, '261130_CIM_01')).toEqual({
+      kind: 'found',
+      state: 'archive',
+      body: 'アーカイブの本文',
+    });
+    expect(call(root, ['--path', '261130_CIM_01'])).toBe(path);
   });
 });
 

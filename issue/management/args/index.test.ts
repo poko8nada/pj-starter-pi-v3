@@ -16,6 +16,20 @@ describe('parse', () => {
     expect(parse(['--help'])).toEqual({ kind: 'help' });
   });
 
+  it('(error) --help に余分な値がある → エラー', () => {
+    expect(() => parse(['--help', 'extra'])).toThrow(/takes 0 value/);
+  });
+
+  it('(happy) 優先度 high → 作成命令', () => {
+    expect(parse(['--add', 'CIM', '題名', 'high'])).toEqual({
+      kind: 'add',
+      code: 'CIM',
+      drafts: [{ title: '題名', priority: 'high' }],
+      issueKind: 'normal',
+      allocation: 'new',
+    });
+  });
+
   it('(happy) 略号と 2 件分のタイトル・優先度 → 同じ改修の作成命令', () => {
     expect(parse(['--add', 'CIM', 'issue の 分割', 'mid', '規則を更新', 'low'])).toEqual({
       kind: 'add',
@@ -68,6 +82,13 @@ describe('parse', () => {
       kind: 'path',
       name: '261130_CIM_01',
     });
+  });
+
+  it.each([
+    ['--list', 'wip', 'extra'],
+    ['--path', '261130_CIM_01', 'extra'],
+  ])('(error) %s に余分な値がある → エラー', (...command) => {
+    expect(() => parse([...command])).toThrow(/takes 1 value/);
   });
 
   it('(error) --list に知らない状態 → エラー', () => {

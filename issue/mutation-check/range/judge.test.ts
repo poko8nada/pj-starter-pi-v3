@@ -20,6 +20,14 @@ describe('recordedCommits', () => {
       anIssueBody(['aaaaaaa']).replace('## Todos', '## Todos  ') + '2. example Commit: bbbbbbb';
     expect(recordedCommits(todosOf(body))).toEqual({ kind: 'ready', commits: ['aaaaaaa'] });
   });
+  it('(happy) Todo が10件ある → 10件目のコミットまで読み取る', () => {
+    const commits = Array.from({ length: 10 }, (_, index) => `aaaaaa${index}`);
+    expect(recordedCommits(todosOf(anIssueBody(commits)))).toEqual({
+      kind: 'ready',
+      commits,
+    });
+  });
+
   it('(error) 最後の Todo にコミットの記録がない → 未完了を理由に未実行', () => {
     const recorded = recordedCommits(todosOf(anIssueBody(['aaaaaaa', 'bbbbbbb', null])));
     expect(recorded).toEqual({ kind: 'notRun', reason: 'todo 3 has no commit' });
