@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
 import { gitRepo } from '../test-support/git-repo.fixture.ts';
 import { createGit } from './index.ts';
@@ -187,7 +187,8 @@ describe('変更一覧と無視対象', () => {
 
   it('(error) Gitの実行ファイルを起動できない → 非同期の変更一覧の取得が失敗の結果になる', async () => {
     const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
-    const git = createGit({ ...process.env, PATH: tempDir() });
+    vi.stubEnv('PATH', tempDir());
+    const git = createGit(process.env);
 
     const result = await git.changedFiles(repo.dir);
 
