@@ -4,7 +4,14 @@
  * フック元のリポジトリは、操作の前後で設定・HEAD・インデックス・変更・作業内容が変わらないことを確かめる。
  * 操作先とフック元はどちらも一時ディレクトリに置き、実際の作業リポジトリは使わない。
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
@@ -122,6 +129,50 @@ describe('変更一覧と無視対象', () => {
     const result = await git.ignoredPaths(dir, [join(dir, 'a.ts')]);
 
     expect(result.kind).toBe('failed');
+  });
+});
+
+describe('履歴と差分', () => {
+  it('(happy) 親と履歴と未コミット変更がある → 最初のコミットの親・履歴・変更パスを取得する', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const base = main.git.headCommit(main.dir);
+    writeFileSync(join(main.dir, 'note.txt'), 'second\n');
+    main.git.stageAll(main.dir);
+    main.git.commit(main.dir, 'second');
+    const head = main.git.headCommit(main.dir);
+
+    expect(main.git.parentCommit(main.dir, head)).toEqual({ kind: 'resolved', commit: base });
+    expect(main.git.commitsSince(main.dir, base)).toEqual({ kind: 'listed', commits: [head] });
+
+    writeFileSync(join(main.dir, 'note.txt'), 'dirty\n');
+    writeFileSync(join(main.dir, 'new.txt'), 'new\n');
+    const changes = main.git.workingChanges(main.dir);
+    if (changes.kind !== 'listed') {
+      throw new Error(`workingChanges failed: ${changes.reason}`);
+    }
+    expect(changes.files.toSorted()).toEqual(['new.txt', 'note.txt']);
+  });
+
+  it('(happy) 2コミット間の変更が1ファイルの改名だけである → Issue検査用の変更後の行範囲を取得する → 改名先の全行だけが変更後の範囲として返る', () => {
+    const main = gitRepo({ files: { 'old.txt': 'a\nb\n' }, commit: 'base' });
+    const before = main.git.headCommit(main.dir);
+    renameSync(join(main.dir, 'old.txt'), join(main.dir, 'new.txt'));
+    main.git.stageAll(main.dir);
+    main.git.commit(main.dir, 'rename');
+
+    const files = main.git.diffFiles(main.dir, before);
+    if (files.kind !== 'listed') {
+      throw new Error(`diffFiles failed: ${files.reason}`);
+    }
+    expect(files.files.toSorted()).toEqual(['new.txt', 'old.txt']);
+    expect(main.git.diffChangedLines(main.dir, before, 'new.txt')).toEqual({
+      kind: 'ready',
+      lines: [{ first: 1, last: 2 }],
+    });
+    expect(main.git.diffChangedLines(main.dir, before, 'old.txt')).toEqual({
+      kind: 'ready',
+      lines: [],
+    });
   });
 });
 

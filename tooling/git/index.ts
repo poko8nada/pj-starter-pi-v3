@@ -1,9 +1,19 @@
 // Git 操作の公開入口である。
 // 環境変数の除去、実 Git を使うテストの準備と状態取得、worktree の操作を提供する。
 import * as changes from './changes/index.ts';
+import * as history from './history/index.ts';
+import * as isolation from './isolation/index.ts';
 import * as repo from './repo/index.ts';
 import * as worktrees from './worktrees/index.ts';
 import type { ChangedFilesResult, IgnoredPathsResult } from './changes/index.ts';
+import type {
+  ChangedLinesResult,
+  CommitResult,
+  CommitsResult,
+  DiffFilesResult,
+  WorkingChangesResult,
+} from './history/index.ts';
+import type { CloneResult, VerifyCloneResult } from './isolation/index.ts';
 import type { Identity, RepositoryState } from './repo/index.ts';
 import type {
   WorktreeCreateResult,
@@ -13,6 +23,15 @@ import type {
 
 export { gitEnv } from './exec/index.ts';
 export type { ChangedFilesResult, IgnoredPathsResult } from './changes/index.ts';
+export type {
+  ChangedLines,
+  ChangedLinesResult,
+  CommitResult,
+  CommitsResult,
+  DiffFilesResult,
+  WorkingChangesResult,
+} from './history/index.ts';
+export type { CloneResult, VerifyCloneResult } from './isolation/index.ts';
 export type { Identity, IndexEntry, RepositoryState } from './repo/index.ts';
 export type {
   WorktreeCreateResult,
@@ -37,6 +56,18 @@ export interface Git {
   readonly createWorktree: (repo: string, path: string) => WorktreeCreateResult;
   readonly listWorktrees: (repo: string, worktreesDir: string) => WorktreeListResult;
   readonly removeWorktree: (repo: string, path: string) => WorktreeRemoveResult;
+  readonly parentCommit: (repo: string, commit: string) => CommitResult;
+  readonly resolveCommit: (repo: string, ref: string) => CommitResult;
+  readonly commitsSince: (repo: string, since: string) => CommitsResult;
+  readonly workingChanges: (repo: string) => WorkingChangesResult;
+  readonly diffFiles: (repo: string, since: string) => DiffFilesResult;
+  readonly diffChangedLines: (repo: string, since: string, file: string) => ChangedLinesResult;
+  readonly cloneRepository: (repo: string, destination: string) => CloneResult;
+  readonly verifyClone: (
+    cloneDir: string,
+    expectedHead: string,
+    commits: readonly string[],
+  ) => VerifyCloneResult;
 }
 
 /** 指定した環境で Git の公開操作を組み立てる。環境は呼び出しごとに `GIT_*` を除いて使う。 */
@@ -67,5 +98,14 @@ export function createGit(env: Readonly<NodeJS.ProcessEnv> = process.env): Git {
     createWorktree: (repoDir, path) => worktrees.createWorktree(repoDir, path, env),
     listWorktrees: (repoDir, worktreesDir) => worktrees.listWorktrees(repoDir, worktreesDir, env),
     removeWorktree: (repoDir, path) => worktrees.removeWorktree(repoDir, path, env),
+    parentCommit: (repoDir, commit) => history.parentCommit(repoDir, commit, env),
+    resolveCommit: (repoDir, ref) => history.resolveCommit(repoDir, ref, env),
+    commitsSince: (repoDir, since) => history.commitsSince(repoDir, since, env),
+    workingChanges: (repoDir) => history.workingChanges(repoDir, env),
+    diffFiles: (repoDir, since) => history.diffFiles(repoDir, since, env),
+    diffChangedLines: (repoDir, since, file) => history.diffChangedLines(repoDir, since, file, env),
+    cloneRepository: (repoDir, destination) => isolation.cloneRepository(repoDir, destination, env),
+    verifyClone: (cloneDir, expectedHead, commits) =>
+      isolation.verifyClone(cloneDir, expectedHead, commits, env),
   };
 }

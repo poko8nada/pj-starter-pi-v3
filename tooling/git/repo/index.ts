@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { failureReason, gitOutput, runGitSync } from '../exec/index.ts';
+import { workingChanges } from '../history/index.ts';
 
 /** コミットに付ける作成者の名前とメールである。 */
 export interface Identity {
@@ -49,21 +50,6 @@ function parseIndexEntry(entry: string): IndexEntry {
     throw new Error(`unexpected index entry: ${entry}`);
   }
   return { mode, hash, stage, path: entry.slice(tab + 1) };
-}
-
-/** `status --porcelain -z` の出力からパスを取り出す。形式が想定と違えば投げる。 */
-function parseStatusPaths(output: string): readonly string[] {
-  const paths: string[] = [];
-  for (const entry of output.split('\0')) {
-    if (entry === '') {
-      continue;
-    }
-    if (entry.length < 4) {
-      throw new Error(`unexpected status entry: ${entry}`);
-    }
-    paths.push(entry.slice(3));
-  }
-  return paths;
 }
 
 /** リポジトリを初期化する。 */
@@ -147,13 +133,11 @@ function indexEntriesOf(cwd: string, env: Readonly<NodeJS.ProcessEnv>): readonly
 
 /** 未コミットの変更パスを返す。 */
 function changesOf(cwd: string, env: Readonly<NodeJS.ProcessEnv>): readonly string[] {
-  const raw = gitOutput(
-    cwd,
-    ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'],
-    env,
-    'read working tree state',
-  );
-  return parseStatusPaths(raw);
+  const result = workingChanges(cwd, env);
+  if (result.kind === 'failed') {
+    throw new Error(`read working tree state failed: ${result.reason}`);
+  }
+  return result.files;
 }
 
 /** 共有設定ファイルの内容を返す。 */
