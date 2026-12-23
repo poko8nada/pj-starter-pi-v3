@@ -38,6 +38,7 @@ function raw(
 describe('classifyFile', () => {
   it('(happy) app/main.ts がincludeに一致し、除外に該当しない → 変異と変更時の再評価の両方に使う', () => {
     expect(classifyFile('app/main.ts', 'starter')).toBe('mutation');
+    expect(classifyFile('contest/helper.ts', 'starter')).toBe('mutation');
   });
 
   it('(happy) 検査範囲内にtest・spec・fixtureの各ファイルがある → 変異させず変更時の再評価だけに使う', () => {
@@ -78,6 +79,11 @@ describe('verifyReport', () => {
       comparison: 'unavailable',
       gaps: [{ key: 'k1', file: 'src/a.ts', line: 2 }],
     });
+    expect(verifyReport(raw([], [], { score: 1 })).score).toBe(1);
+  });
+
+  it('(error) 壊れたJSON → 検証エラーにする', () => {
+    expect(() => verifyReport('{')).toThrow('invalid mutator agent report');
   });
 
   it.each([

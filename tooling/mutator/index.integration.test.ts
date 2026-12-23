@@ -5,27 +5,34 @@
  * clone の HEAD・内容・環境変数・後片付け・元リポジトリの不変を確かめる。
  */
 
-import { spawnSync } from 'node:child_process';
 import {
-  chmodSync,
   closeSync,
-  cpSync,
   existsSync,
   mkdirSync,
   openSync,
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { linkNodeModule } from '../../test/scripts.fixture.ts';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
 import { createGit } from '../git/index.ts';
 import type { Git, RepositoryState } from '../git/index.ts';
 import { gitRepo } from '../test-support/git-repo.fixture.ts';
-import { runMutationCheck } from './index.ts';
+import { discardReport, runMutationCheck } from './index.ts';
+import {
+  isRecord,
+  readJson,
+  readJsonObject,
+  reportMutatorScript,
+  reportText,
+  runCliScript,
+  setupCli,
+  writeExecutable,
+} from './index.integration.fixture.ts';
 import { runIsolatedMutator } from './sandbox.ts';
 
 interface RepoSnapshot {
@@ -78,13 +85,6 @@ function setupRepo(): RepoSetup {
   const origin = repo.dir;
   const head = repo.git.headCommit(origin);
   return { origin, head, git: repo.git, before: repoSnapshot(repo.git, origin) };
-}
-
-/** 実行可能なファイルを書く */
-function writeExecutable(dir: string, name: string, content: string): void {
-  const target = join(dir, name);
-  writeFileSync(target, content);
-  chmodSync(target, 0o755);
 }
 
 /** 代役 mutator のスクリプトを返す */
@@ -212,11 +212,6 @@ async function runSandbox(
     closeSync(outFd);
     closeSync(errFd);
   }
-}
-
-/** JSON の値がオブジェクトか返す */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** trace の 1 行を読み、オブジェクトであることを確かめる */
@@ -511,110 +506,6 @@ describe('mutator-sandbox', () => {
   });
 });
 
-function readJson(path: string): unknown {
-  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
-  return value;
-}
-
-function readJsonObject(path: string): Record<string, unknown> {
-  const value = readJson(path);
-  if (!isRecord(value)) {
-    throw new Error(`${path} must be a JSON object`);
-  }
-  return value;
-}
-
-function packageScript(name: string): string {
-  const parsed = readJsonObject(join(process.cwd(), 'package.json'));
-  if (!isRecord(parsed.scripts)) {
-    throw new Error('package.json has no scripts');
-  }
-  const script = parsed.scripts[name];
-  if (typeof script !== 'string') {
-    throw new Error(`package.json has no script: ${name}`);
-  }
-  return script;
-}
-
-function cliMutatorStub(exitCode: number): string {
-  return [
-    '#!/usr/bin/env node',
-    "const fs = require('node:fs');",
-    "const path = require('node:path');",
-    'const out = process.env.STUB_OUT_DIR;',
-    "if (!out) throw new Error('STUB_OUT_DIR is required');",
-    "fs.writeFileSync(path.join(out, 'env.json'), JSON.stringify(process.env));",
-    "fs.writeFileSync(path.join(out, 'args.json'), JSON.stringify(process.argv.slice(2)));",
-    "const seedPath = path.join(process.cwd(), 'seed.txt');",
-    "const seed = fs.existsSync(seedPath) ? fs.readFileSync(seedPath, 'utf8') : null;",
-    "fs.writeFileSync(path.join(out, 'state.json'), JSON.stringify({ cwd: process.cwd(), seed }));",
-    `process.exitCode = ${exitCode};`,
-  ].join('\n');
-}
-
-function cliPnpmStub(exitCode: number): string {
-  return [
-    '#!/usr/bin/env node',
-    "const fs = require('node:fs');",
-    "const path = require('node:path');",
-    "const dir = path.join(process.cwd(), 'node_modules', '.bin');",
-    'fs.mkdirSync(dir, { recursive: true });',
-    "const bin = path.join(dir, 'mutator');",
-    `fs.writeFileSync(bin, ${JSON.stringify(cliMutatorStub(exitCode))});`,
-    'fs.chmodSync(bin, 0o755);',
-  ].join('\n');
-}
-
-interface CliSetup {
-  readonly origin: string;
-  readonly head: string;
-  readonly binDir: string;
-  readonly outDir: string;
-}
-
-function setupCli(exitCode: number): CliSetup {
-  const repo = gitRepo({ files: { 'seed.txt': 'seed\n' }, commit: 'seed' });
-  const origin = repo.dir;
-  cpSync(join(process.cwd(), 'tooling', 'mutator'), join(origin, 'tooling', 'mutator'), {
-    recursive: true,
-  });
-  cpSync(join(process.cwd(), 'tooling', 'git'), join(origin, 'tooling', 'git'), {
-    recursive: true,
-  });
-  cpSync(join(process.cwd(), 'mutator.config.ts'), join(origin, 'mutator.config.ts'));
-  cpSync(join(process.cwd(), 'harness.config.ts'), join(origin, 'harness.config.ts'));
-  repo.git.stageAll(origin);
-  repo.git.commit(origin, 'tooling');
-  const head = repo.git.headCommit(origin);
-  const binDir = tempDir();
-  writeExecutable(binDir, 'pnpm', cliPnpmStub(exitCode));
-  const outDir = tempDir();
-  const stub = join(origin, 'node_modules', '.bin', 'mutator');
-  mkdirSync(dirname(stub), { recursive: true });
-  writeFileSync(stub, cliMutatorStub(exitCode));
-  chmodSync(stub, 0o755);
-  linkNodeModule(origin, '@mizchi/mutator');
-  return { origin, head, binDir, outDir };
-}
-
-function runCliScript(
-  root: string,
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-): { readonly status: number; readonly stdout: string; readonly stderr: string } {
-  const script = packageScript('mutator');
-  const result = spawnSync('sh', ['-c', `${script} "$@"`, 'sh', ...args], {
-    cwd: root,
-    encoding: 'utf8',
-    env,
-  });
-  return {
-    status: result.status ?? -1,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-  };
-}
-
 describe('mutator manual CLI', () => {
   it('(happy) 変異を伴わないaccept・select-tests・skipped・init-skillまたはヘルプを指定する → 隔離不要の操作が指定した引数で元のプロジェクト内で実行される', () => {
     const { origin, binDir, outDir } = setupCli(0);
@@ -698,52 +589,51 @@ describe('mutator manual CLI', () => {
 
     expect(result.status).toBe(2);
   });
+
+  it('(error) 直接実行の実行ファイルがない → 起動失敗を報告する', () => {
+    const { origin, binDir, outDir } = setupCli(0);
+    rmSync(join(origin, 'node_modules', '.bin', 'mutator'));
+    const env = {
+      ...process.env,
+      PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}`,
+      STUB_OUT_DIR: outDir,
+    };
+
+    const result = runCliScript(origin, ['accept'], env);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('mutator:');
+  });
 });
-
-function reportText(): string {
-  return (
-    JSON.stringify({
-      version: 1,
-      scope: 'diff',
-      comparison: 'unavailable',
-      findings: [],
-      score: null,
-      counts: {},
-      gaps: [],
-      warnings: [],
-    }) + '\n'
-  );
-}
-
-function reportMutatorScript(report: string): string {
-  return [
-    '#!/usr/bin/env node',
-    `process.stdout.write(${JSON.stringify(report)});`,
-    "process.stderr.write('mutator-progress\\n');",
-  ].join('\n');
-}
 
 describe('runMutationCheck', () => {
   it('(empty) 元レポートの保存を要求していない → 作業ツリーにagent.jsonが新規作成されない', async () => {
     const repo = setupRepo();
     const binDir = tempDir();
     writeExecutable(binDir, 'pnpm', pnpmScript(reportMutatorScript(reportText())));
-    const env = hookEnv(repo, join(tempDir(), 'trace.jsonl'), binDir);
+    const argsFile = join(tempDir(), 'args.json');
+    const env = {
+      ...hookEnv(repo, join(tempDir(), 'trace.jsonl'), binDir),
+      REPORT_ARGS_FILE: argsFile,
+    };
+    mkdirSync(join(repo.origin, '.mutator'), { recursive: true });
+    writeFileSync(join(repo.origin, '.mutator', 'agent.json'), 'previous report');
     const progressFd = openSync(join(tempDir(), 'progress.txt'), 'w');
     try {
       const outcome = await runMutationCheck({
         root: repo.origin,
         since: repo.head,
-        includeTestChanges: true,
+        includeTestChanges: false,
         saveReport: false,
         env,
         progressFd,
       });
 
-      expect(outcome.kind).toBe('result');
+      expect(outcome).toMatchObject({ kind: 'result', exitCode: 0 });
       if (outcome.kind === 'result') {
         expect(outcome.report.comparison).toBe('unavailable');
       }
+      expect(readJson(argsFile)).toEqual(['--since', repo.head, '--reporter', 'agent']);
       expect(existsSync(join(repo.origin, '.mutator', 'agent.json'))).toBe(false);
       expect(repoState(repo)).toEqual(repo.before);
     } finally {
@@ -756,6 +646,44 @@ describe('runMutationCheck', () => {
     const binDir = tempDir();
     const report = reportText();
     writeExecutable(binDir, 'pnpm', pnpmScript(reportMutatorScript(report)));
+    const argsFile = join(tempDir(), 'args.json');
+    const env = {
+      ...hookEnv(repo, join(tempDir(), 'trace.jsonl'), binDir),
+      REPORT_ARGS_FILE: argsFile,
+    };
+    mkdirSync(join(repo.origin, '.mutator'), { recursive: true });
+    writeFileSync(join(repo.origin, '.mutator', 'candidates.md'), 'previous table');
+    const progressFd = openSync(join(tempDir(), 'progress.txt'), 'w');
+    try {
+      const outcome = await runMutationCheck({
+        root: repo.origin,
+        since: repo.head,
+        includeTestChanges: true,
+        saveReport: true,
+        env,
+        progressFd,
+      });
+
+      expect(outcome).toMatchObject({ kind: 'result', exitCode: 0 });
+      expect(readJson(argsFile)).toEqual([
+        '--since',
+        repo.head,
+        '--include-test-changes',
+        '--reporter',
+        'agent',
+      ]);
+      expect(readFileSync(join(repo.origin, '.mutator', 'agent.json'), 'utf8')).toBe(report);
+    } finally {
+      closeSync(progressFd);
+    }
+  });
+});
+
+describe('runMutationCheck failures and environment', () => {
+  it('(error) 保存ありで終了コード4の失敗 → 元レポートを残さない', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript(reportMutatorScript(reportText(), 4)));
     const env = hookEnv(repo, join(tempDir(), 'trace.jsonl'), binDir);
     const progressFd = openSync(join(tempDir(), 'progress.txt'), 'w');
     try {
@@ -768,11 +696,206 @@ describe('runMutationCheck', () => {
         progressFd,
       });
 
-      expect(outcome.kind).toBe('result');
-      expect(readFileSync(join(repo.origin, '.mutator', 'agent.json'), 'utf8')).toBe(report);
+      expect(outcome).toMatchObject({ kind: 'failed', exitCode: 4 });
+      expect(existsSync(join(repo.origin, '.mutator', 'agent.json'))).toBe(false);
     } finally {
       closeSync(progressFd);
     }
+  });
+
+  it('(happy) 保存なし検査 → 一時領域を残さない', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript(reportMutatorScript(reportText())));
+    const env = hookEnv(repo, join(tempDir(), 'trace.jsonl'), binDir);
+    const tempRoot = tempDir();
+    const progressFd = openSync(join(tempDir(), 'progress.txt'), 'w');
+    vi.stubEnv('TMPDIR', tempRoot);
+    try {
+      const outcome = await runMutationCheck({
+        root: repo.origin,
+        since: repo.head,
+        includeTestChanges: true,
+        saveReport: false,
+        env,
+        progressFd,
+      });
+
+      expect(outcome.kind).toBe('result');
+      expect(readdirSync(tempRoot)).toEqual([]);
+    } finally {
+      closeSync(progressFd);
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('(error) 中断済み signal → 隔離を開始せず mutation run aborted で失敗する', async () => {
+    const repo = setupRepo();
+    const env = { ...process.env, SANDBOX_TRACE: join(tempDir(), 'trace.jsonl') };
+    const realGit = createGit(env);
+    let clones = 0;
+    const git: Git = {
+      ...realGit,
+      cloneRepository: (origin, destination) => {
+        clones += 1;
+        return realGit.cloneRepository(origin, destination);
+      },
+    };
+    const controller = new AbortController();
+    controller.abort();
+    const progressFd = openSync(join(tempDir(), 'progress.txt'), 'w');
+    try {
+      const outcome = await runMutationCheck({
+        root: repo.origin,
+        since: repo.head,
+        includeTestChanges: true,
+        saveReport: true,
+        env,
+        progressFd,
+        signal: controller.signal,
+        git,
+      });
+
+      expect(outcome).toMatchObject({
+        kind: 'failed',
+        exitCode: 1,
+        reason: 'mutation run aborted',
+      });
+    } finally {
+      closeSync(progressFd);
+    }
+    expect(clones).toBe(0);
+    expect(existsSync(join(repo.origin, '.mutator', 'agent.json'))).toBe(false);
+  });
+
+  it('(error) 注入した Git の検証失敗 → 隔離を中止し元レポートを残さない', async () => {
+    const repo = setupRepo();
+    const env = { ...process.env, SANDBOX_TRACE: join(tempDir(), 'trace.jsonl') };
+    const realGit = createGit(env);
+    const git: Git = {
+      ...realGit,
+      verifyClone: () => ({ kind: 'failed', reason: 'clone HEAD mismatch' }),
+    };
+    const progressFd = openSync(join(tempDir(), 'progress.txt'), 'w');
+    try {
+      const outcome = await runMutationCheck({
+        root: repo.origin,
+        since: repo.head,
+        includeTestChanges: true,
+        saveReport: true,
+        env,
+        progressFd,
+        git,
+      });
+
+      expect(outcome).toMatchObject({
+        kind: 'failed',
+        exitCode: 1,
+        reason: expect.stringContaining('clone HEAD mismatch'),
+      });
+    } finally {
+      closeSync(progressFd);
+    }
+    expect(existsSync(join(repo.origin, '.mutator', 'agent.json'))).toBe(false);
+  });
+
+  it('(happy) discardReport → 保存した元レポートを消す', () => {
+    const root = tempDir();
+    mkdirSync(join(root, '.mutator'), { recursive: true });
+    writeFileSync(join(root, '.mutator', 'agent.json'), 'report');
+    writeFileSync(join(root, '.mutator', 'candidates.md'), 'table');
+
+    discardReport(root);
+
+    expect(existsSync(join(root, '.mutator', 'agent.json'))).toBe(false);
+    expect(existsSync(join(root, '.mutator', 'candidates.md'))).toBe(true);
+  });
+
+  it('(happy) 隔離実行中だけシグナルの受け皿を付け、終了後に外す', async () => {
+    const repo = setupRepo();
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = { ...process.env, SANDBOX_TRACE: trace };
+    const realGit = createGit(env);
+    const beforeInt = process.listenerCount('SIGINT');
+    const beforeTerm = process.listenerCount('SIGTERM');
+    let duringInt = 0;
+    let duringTerm = 0;
+    const git: Git = {
+      ...realGit,
+      verifyClone: () => {
+        duringInt = process.listenerCount('SIGINT');
+        duringTerm = process.listenerCount('SIGTERM');
+        return { kind: 'failed', reason: 'stop' };
+      },
+    };
+
+    await expect(runSandbox(repo.origin, { env, git })).rejects.toThrow('stop');
+
+    expect(duringInt).toBe(beforeInt + 1);
+    expect(duringTerm).toBe(beforeTerm + 1);
+    expect(process.listenerCount('SIGINT')).toBe(beforeInt);
+    expect(process.listenerCount('SIGTERM')).toBe(beforeTerm);
+  });
+
+  it('(happy) シンボリックリンクのルートと混在する環境変数 → 実体パス・空PATH・古い作業ディレクトリ・混在NODE_PATHを除く', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const aliasParent = tempDir();
+    const alias = join(aliasParent, 'alias');
+    symlinkSync(repo.origin, alias, 'dir');
+    const outsideNodeModules = join(tempDir(), 'outside-node-modules');
+    const env = {
+      ...hookEnv(repo, trace, binDir),
+      PATH: `${repo.origin}${delimiter}${binDir}::${process.env.PATH ?? ''}`,
+      NODE_PATH: `${outsideNodeModules}${delimiter}${join(repo.origin, 'node_modules')}`,
+      OLDPWD: '/outside/old',
+      INIT_CWD: '/outside/init',
+    };
+
+    const result = await runSandbox(alias, { env });
+
+    expect(result.code).toBe(0);
+    const pnpmRecord = readRecords(trace).find((record) => record['kind'] === 'pnpm');
+    if (pnpmRecord === undefined) {
+      throw new Error('pnpm was not called');
+    }
+    const seen = recordField(pnpmRecord, 'env');
+    expect(seen).not.toHaveProperty('npm_package_json');
+    expect(seen).not.toHaveProperty('OLDPWD');
+    expect(seen).not.toHaveProperty('INIT_CWD');
+    expect(seen['NODE_PATH']).toBe(outsideNodeModules);
+    const pathValue = stringField(seen, 'PATH');
+    expect(pathValue.split(delimiter)).not.toContain('');
+    expect(pathValue.split(delimiter)).not.toContain(repo.origin);
+  });
+});
+
+describe('runMutationCheck temporary directory and comparison', () => {
+  it('(error) 一時領域がリポジトリ内になる → 隔離を開始せず元リポジトリを変更しない', async () => {
+    const repo = setupRepo();
+    const trace = join(tempDir(), 'trace.jsonl');
+    const outFd = openSync(join(tempDir(), 'stdout.txt'), 'w');
+    const errFd = openSync(join(tempDir(), 'stderr.txt'), 'w');
+    vi.stubEnv('TMPDIR', repo.origin);
+    try {
+      await expect(
+        runIsolatedMutator({
+          root: repo.origin,
+          args: [],
+          env: { ...process.env, SANDBOX_TRACE: trace },
+          stdout: outFd,
+          stderr: errFd,
+        }),
+      ).rejects.toThrow('temporary directory is inside the repository');
+    } finally {
+      vi.unstubAllEnvs();
+      closeSync(outFd);
+      closeSync(errFd);
+    }
+    expect(readRecords(trace)).toEqual([]);
+    expect(repoState(repo)).toEqual(repo.before);
   });
 
   it('(error) 比較対象のコミットがcloneにない → 比較不能なまま変異検査を開始しない', async () => {
