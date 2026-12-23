@@ -1,11 +1,14 @@
 // Git 操作の公開入口である。
 // 環境変数の除去、実 Git を使うテストの準備と状態取得、worktree の操作を提供する。
+import * as changes from './changes/index.ts';
 import * as repo from './repo/index.ts';
 import * as worktrees from './worktrees/index.ts';
+import type { ChangedFilesResult, IgnoredPathsResult } from './changes/index.ts';
 import type { Identity, RepositoryState } from './repo/index.ts';
 import type { WorktreeCreateResult } from './worktrees/index.ts';
 
 export { gitEnv } from './exec/index.ts';
+export type { ChangedFilesResult, IgnoredPathsResult } from './changes/index.ts';
 export type { Identity, IndexEntry, RepositoryState } from './repo/index.ts';
 export type { WorktreeCreateResult } from './worktrees/index.ts';
 
@@ -21,6 +24,8 @@ export interface Git {
   readonly configValue: (cwd: string, key: string) => string;
   readonly fileAtHead: (cwd: string, path: string) => string;
   readonly repositoryState: (cwd: string) => RepositoryState;
+  readonly changedFiles: (cwd: string) => Promise<ChangedFilesResult>;
+  readonly ignoredPaths: (cwd: string, paths: readonly string[]) => Promise<IgnoredPathsResult>;
   readonly createWorktree: (repo: string, path: string) => WorktreeCreateResult;
 }
 
@@ -47,6 +52,8 @@ export function createGit(env: Readonly<NodeJS.ProcessEnv> = process.env): Git {
     configValue: (cwd, key) => repo.configValue(cwd, key, env),
     fileAtHead: (cwd, path) => repo.fileAtHead(cwd, path, env),
     repositoryState: (cwd) => repo.repositoryState(cwd, env),
+    changedFiles: (cwd) => changes.changedFiles(cwd, env),
+    ignoredPaths: (cwd, paths) => changes.ignoredPaths(cwd, paths, env),
     createWorktree: (repoDir, path) => worktrees.createWorktree(repoDir, path, env),
   };
 }

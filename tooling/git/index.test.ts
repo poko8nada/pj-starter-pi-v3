@@ -4,7 +4,7 @@
  * フック元のリポジトリは、操作の前後で設定・HEAD・インデックス・変更・作業内容が変わらないことを確かめる。
  * 操作先とフック元はどちらも一時ディレクトリに置き、実際の作業リポジトリは使わない。
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
@@ -74,6 +74,54 @@ describe('Git の共通処理', () => {
       main: main.git.repositoryState(main.dir),
       linked: main.git.repositoryState(linked),
     }).toEqual(before);
+  });
+});
+
+describe('変更一覧と無視対象', () => {
+  it('(happy) フック元と指定先の両方に変更がある → 指定先のサブディレクトリから非同期で変更を取得すると指定先の変更だけがルートを基準に特定される', async () => {
+    const hook = gitRepo({ files: { 'hook.txt': 'base\n' }, commit: 'base' });
+    writeFileSync(join(hook.dir, 'hook.txt'), 'hook change\n');
+    const target = gitRepo({ files: { 'sub/changed.txt': 'base\n' }, commit: 'base' });
+    writeFileSync(join(target.dir, 'sub', 'changed.txt'), 'target change\n');
+    writeFileSync(join(target.dir, 'sub', 'new.txt'), 'new\n');
+    const git = createGit(hookEnv(hook.dir, hook.git));
+
+    const result = await git.changedFiles(join(target.dir, 'sub'));
+
+    if (result.kind !== 'listed') {
+      throw new Error(`changedFiles failed: ${result.reason}`);
+    }
+    const base = realpathSync(target.dir);
+    expect(result.files.toSorted()).toEqual(
+      [join(base, 'sub', 'changed.txt'), join(base, 'sub', 'new.txt')].toSorted(),
+    );
+  });
+
+  it('(happy) .gitignore の対象と通常のファイルが混在する → 無視対象だけが返る', async () => {
+    const repo = gitRepo({
+      files: {
+        '.gitignore': 'ignored.txt\n',
+        'ignored.txt': 'ignored\n',
+        'kept.txt': 'kept\n',
+      },
+      commit: 'base',
+    });
+    const ignored = join(repo.dir, 'ignored.txt');
+    const kept = join(repo.dir, 'kept.txt');
+
+    await expect(repo.git.ignoredPaths(repo.dir, [ignored, kept])).resolves.toEqual({
+      kind: 'checked',
+      ignored: [ignored],
+    });
+  });
+
+  it('(error) Git の管理外の作業ディレクトリ → 無視対象の判定が失敗になる', async () => {
+    const dir = tempDir();
+    const git = createGit(process.env);
+
+    const result = await git.ignoredPaths(dir, [join(dir, 'a.ts')]);
+
+    expect(result.kind).toBe('failed');
   });
 });
 
