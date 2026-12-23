@@ -5,13 +5,13 @@ pre-commit:
         parallel: true
         jobs:
           - name: format
-            glob: '*.{js,jsx,ts,tsx,mts,cts,mjs,cjs,md,mdx,json,jsonc}'
-            run: pnpm format --no-error-on-unmatched-pattern {staged_files}
+            glob: '*.{js,jsx,ts,tsx,mts,cts,mjs,cjs,md,mdx,json,jsonc,yaml,yml,css,html}'
+            run: pnpm format --files {staged_files}
             stage_fixed: true
             fail_text: 'Format auto-fixed. Re-stage and re-commit if needed (stage_fixed usually handles this).'
           - name: lint
             glob: '*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}'
-            run: pnpm lint {staged_files}
+            run: pnpm lint --files {staged_files}
             fail_text: 'Lint failed. Run: pnpm lint:fix for details. Fix the code, not the config.'
           - name: typecheck
             glob: '*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'

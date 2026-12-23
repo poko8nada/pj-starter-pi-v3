@@ -38,8 +38,8 @@ English: [README.md](README.md)
 
 自動の検査が、変更のたびに書式と正確さと振る舞いと表現をそろえる。
 
-- lint: `oxlint` - 変更した JavaScript と TypeScript に対し、警告があれば失敗とする。
-- format: `oxfmt` - JavaScript、TypeScript、Markdown、JSON の書式をそろえる。
+- lint: `tooling/checks/lint/index.ts`（`oxlint`） - 変更した JavaScript と TypeScript に対し、警告があれば失敗とする。
+- format: `tooling/checks/format/index.ts`（`oxfmt`） - JavaScript、TypeScript、Markdown、JSON、YAML、CSS、HTML の書式をそろえる。
 - typecheck:
   - `scripts/checks/typecheck/index.mjs` - push 時に、`tsconfig.json` を持つ各パッケージの型を確認する。
   - `scripts/checks/typecheck-staged/index.mjs` - commit 時に、変更分を最寄りの `tsconfig.json` で確認する。

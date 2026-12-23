@@ -6,9 +6,10 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, symlinkSync } from 'node:fs';
+import { copyFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { gitRepo } from '../test-support/git-repo.fixture.ts';
 import {
   FAILED,
   OK,
@@ -695,6 +696,133 @@ describe('typecheck-staged', () => {
 });
 
 const GIT_CHECK_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'git-check', 'index.ts');
+const FORMAT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'format', 'index.ts');
+const LEFTHOOK_BIN = join(process.cwd(), 'node_modules', '.bin', 'lefthook');
+const FORMAT_CONFIG = `${JSON.stringify(
+  {
+    printWidth: 100,
+    tabWidth: 2,
+    useTabs: false,
+    semi: true,
+    singleQuote: true,
+    jsxSingleQuote: true,
+    trailingComma: 'all',
+    bracketSpacing: true,
+    arrowParens: 'always',
+    insertFinalNewline: true,
+    ignorePatterns: ['ignored.yaml'],
+  },
+  null,
+  2,
+)}\n`;
+
+/** 整形を実行できる一時 Git リポジトリを作る。 */
+function formatRepo(files: Readonly<Record<string, string>> = {}) {
+  const repo = gitRepo({
+    files: {
+      '.gitignore': 'node_modules\n',
+      '.oxfmtrc.json': FORMAT_CONFIG,
+      'lefthook.yaml': readFileSync(join(process.cwd(), 'lefthook.yaml'), 'utf8'),
+      'package.json': `${JSON.stringify(
+        { private: true, scripts: { format: `node ${FORMAT_SCRIPT}` } },
+        null,
+        2,
+      )}\n`,
+      ...files,
+    },
+    commit: 'base',
+  });
+  symlinkSync(join(process.cwd(), 'node_modules'), join(repo.dir, 'node_modules'), 'junction');
+  return repo;
+}
+
+/** 一時リポジトリで pre-commit の format ジョブを実行する。 */
+function runPreCommitFormat(root: string) {
+  return spawnSync(
+    LEFTHOOK_BIN,
+    [
+      'run',
+      'pre-commit',
+      '--job',
+      'format',
+      '--force',
+      '--no-tty',
+      '--no-auto-install',
+      '--no-stage-fixed',
+    ],
+    { encoding: 'utf8', cwd: root },
+  );
+}
+
+describe('pre-commit format', () => {
+  it('(happy) 整形対象と設定で除外したファイルが混在する → pre-commitと手動整形が除外を除く同じ集合を整形する', () => {
+    const repo = formatRepo();
+    const original: Readonly<Record<string, string>> = {
+      'a.yaml': 'a:   1\n',
+      'b.yml': 'b:   2\n',
+      'c.css': 'a{color:red}\n',
+      'd.html': '<div>   <p>x</p>   </div>\n',
+      'ignored.yaml': 'ignored:   3\n',
+    };
+    for (const [rel, content] of Object.entries(original)) {
+      writeFile(repo.dir, rel, content);
+    }
+    repo.git.stagePaths(repo.dir, Object.keys(original));
+
+    const pre = runPreCommitFormat(repo.dir);
+    expect(pre.status).toBe(0);
+
+    const manual = fakeRoot();
+    symlinkSync(join(process.cwd(), 'node_modules'), join(manual, 'node_modules'), 'junction');
+    writeFile(manual, '.oxfmtrc.json', FORMAT_CONFIG);
+    for (const [rel, content] of Object.entries(original)) {
+      writeFile(manual, rel, content);
+    }
+    const manualResult = spawnSync('node', [FORMAT_SCRIPT, '--files', ...Object.keys(original)], {
+      encoding: 'utf8',
+      cwd: manual,
+    });
+    expect(manualResult.status).toBe(0);
+
+    for (const [rel, content] of Object.entries(original)) {
+      const preContent = readFileSync(join(repo.dir, rel), 'utf8');
+      expect(preContent).toBe(readFileSync(join(manual, rel), 'utf8'));
+      if (rel === 'ignored.yaml') {
+        expect(preContent).toBe(content);
+      } else {
+        expect(preContent).not.toBe(content);
+      }
+    }
+  });
+
+  it('(happy) 未整形のステージ済みファイルと未ステージのファイルがある → ステージ済みだけを整形する', () => {
+    const repo = formatRepo({ 'staged.ts': 'const a = 1;\n', 'unstaged.ts': 'const b = 2;\n' });
+    writeFile(repo.dir, 'staged.ts', 'const a=1\n');
+    writeFile(repo.dir, 'unstaged.ts', 'const b=2\n');
+    repo.git.stagePaths(repo.dir, ['staged.ts']);
+
+    const result = runPreCommitFormat(repo.dir);
+
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(repo.dir, 'staged.ts'), 'utf8')).toBe('const a = 1;\n');
+    expect(readFileSync(join(repo.dir, 'unstaged.ts'), 'utf8')).toBe('const b=2\n');
+  });
+
+  it('(empty) 削除のみをステージし未ステージのファイルに整形差分がある → 未ステージのファイルを書き換えない', () => {
+    const repo = formatRepo({
+      'deleted.css': 'a {\n  color: red;\n}\n',
+      'unstaged.ts': 'const b = 2;\n',
+    });
+    rmSync(join(repo.dir, 'deleted.css'));
+    writeFile(repo.dir, 'unstaged.ts', 'const b=2\n');
+    repo.git.stagePaths(repo.dir, ['deleted.css']);
+
+    const result = runPreCommitFormat(repo.dir);
+
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    expect(readFileSync(join(repo.dir, 'unstaged.ts'), 'utf8')).toBe('const b=2\n');
+  });
+});
 
 describe('git-check', () => {
   it('(error) 正常なファイルと Git を直接起動するテストファイルを指定する → 失敗の終了コードを返す', () => {

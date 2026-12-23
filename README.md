@@ -38,8 +38,8 @@ Daily work runs through a pi harness with settled roles and bounded duties.
 
 Automated gates keep style, correctness, behavior, and wording consistent on every change.
 
-- lint: `oxlint` - Fails on warnings for changed JavaScript and TypeScript.
-- format: `oxfmt` - Formats and verifies JavaScript, TypeScript, Markdown, and JSON.
+- lint: `tooling/checks/lint/index.ts` (`oxlint`) - Fails on warnings for changed JavaScript and TypeScript.
+- format: `tooling/checks/format/index.ts` (`oxfmt`) - Formats and verifies JavaScript, TypeScript, Markdown, JSON, YAML, CSS, and HTML.
 - typecheck:
   - `scripts/checks/typecheck/index.mjs` - Checks every package with a `tsconfig.json` on push.
   - `scripts/checks/typecheck-staged/index.mjs` - Checks only staged files with the nearest `tsconfig.json` on commit.
