@@ -4,14 +4,14 @@
  * `wiringSetup()` は、一時ディレクトリ、実ファイルを作る関数、偽の `pi`、偽の `ctx` を返す。
  * 一時ディレクトリの実ファイルを使うのは、フィンガープリントが stat を見るためである。
  * `git` の変更一覧がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
- * `pnpm` と `git` は起動しない。偽の `exec` の command と args、偽の `git` の操作を記録し、戻り値はテストが決める。
+ * 外部ツールと `git` は起動しない。偽の `exec` の command と args、偽の `git` の操作を記録し、戻り値はテストが決める。
  *
  * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.fixture.ts` の `afterEach` が
  * `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
  */
 
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { ExecResult, SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
 import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import {
@@ -54,10 +54,10 @@ export interface WiringSetup {
   readonly setStatus: (paths: readonly string[]) => void;
   /** 変更一覧の取得を失敗させる。 */
   readonly breakGit: () => void;
-  /** スクリプトごとの結果を決める。 */
+  /** 外部ツールごとの結果を決める。 */
   readonly setScript: (script: string, result: ScriptResult) => void;
   readonly calls: readonly ExecCall[];
-  /** pnpm で実行したスクリプトの名前を呼んだ順に返す。 */
+  /** 実行した外部ツールの論理名を呼んだ順に返す。 */
   readonly scripts: () => string[];
   readonly notified: { readonly message: string; readonly type: string | undefined }[];
   /** `sendMessage` で送った修正依頼である。 */
@@ -69,8 +69,24 @@ function execResult(code: number, stdout = '', stderr = ''): ExecResult {
   return { code, stdout, stderr, killed: false, truncated: false };
 }
 
+/** 実行コマンドと引数から論理的な検査名を返す。 */
+function toolName(command: string, args: readonly string[]): string {
+  const name = basename(command);
+  if (name === 'oxlint') {
+    return args.includes('--fix') ? 'lint:fix' : 'lint';
+  }
+  if (name === 'oxfmt') {
+    return args.includes('--check') ? 'format:check' : 'format';
+  }
+  if (name === 'tsc') {
+    return 'typecheck:staged';
+  }
+  return name;
+}
+
 export function wiringSetup(): WiringSetup {
   const dir = tempDir();
+  writeFileSync(join(dir, 'tsconfig.json'), '{}\n');
   const calls: ExecCall[] = [];
   const notified: { message: string; type: string | undefined }[] = [];
   const sent: SentFollowUp[] = [];
@@ -98,7 +114,7 @@ export function wiringSetup(): WiringSetup {
   const pi: GatePort = {
     exec: (command, args) => {
       calls.push({ command, args });
-      const result = overrides.get(args[1] ?? '') ?? { code: 0, stdout: '', stderr: '' };
+      const result = overrides.get(toolName(command, args)) ?? { code: 0, stdout: '', stderr: '' };
       return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
     },
     git,
@@ -140,7 +156,9 @@ export function wiringSetup(): WiringSetup {
     },
     calls,
     scripts: () =>
-      calls.filter((call) => call.command === 'pnpm').map((call) => call.args[1] ?? ''),
+      calls
+        .filter((call) => call.command !== 'git')
+        .map((call) => toolName(call.command, call.args)),
     notified,
     sent,
   };

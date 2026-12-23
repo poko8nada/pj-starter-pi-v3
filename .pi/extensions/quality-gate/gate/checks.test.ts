@@ -3,7 +3,7 @@
  *
  * 分類は `exec` の戻り値の `killed` と `truncated` で決まるため、偽の `exec` にその印を渡して確かめる。
  * 早期検査がどのスクリプトを実行するかは、機能の入口 `index.test.ts` が見る。
- * `pnpm` と `git` は起動しない。前提は `checks.fixture.ts` の `checksSetup()` が組み立てる。
+ * 外部ツールと `git` は起動しない。前提は `checks.fixture.ts` の `checksSetup()` が組み立てる。
  */
 
 import { describe, expect, it } from 'vitest';

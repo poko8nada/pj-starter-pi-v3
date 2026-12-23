@@ -7,7 +7,7 @@
  */
 
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import type { ExecPort } from './gate/checks.ts';
 
@@ -33,13 +33,28 @@ interface FakePi {
   setIgnored: (paths: readonly string[]) => void;
   /** 無視対象の判定を失敗させる */
   setIgnoreFailure: () => void;
-  /** スクリプトごとの pnpm の結果を決める */
+  /** 外部ツールごとの結果を決める */
   setScriptResult: (script: string, result: ScriptResult) => void;
-  /** すべての pnpm の結果をまとめて決める */
-  setAllPnpm: (result: ScriptResult) => void;
+  /** すべての外部ツールの結果をまとめて決める */
+  setAllTools: (result: ScriptResult) => void;
 }
 
-/** exec と Git の操作を記録するだけの偽である。pnpm と git は起動しない。 */
+/** 実行コマンドと引数から論理的な検査名を返す。 */
+function toolName(command: string, args: readonly string[]): string {
+  const name = basename(command);
+  if (name === 'oxlint') {
+    return args.includes('--fix') ? 'lint:fix' : 'lint';
+  }
+  if (name === 'oxfmt') {
+    return args.includes('--check') ? 'format:check' : 'format';
+  }
+  if (name === 'tsc') {
+    return 'typecheck:staged';
+  }
+  return name;
+}
+
+/** exec と Git の操作を記録するだけの偽である。外部ツールと git は起動しない。 */
 function fakePi(): FakePi {
   const calls: ExecCall[] = [];
   let ignored: readonly string[] = [];
@@ -49,7 +64,7 @@ function fakePi(): FakePi {
   const pi: ExecPort = {
     exec: (command, args) => {
       calls.push({ command, args });
-      const script = args[1] ?? '';
+      const script = toolName(command, args);
       const result = overrides.get(script) ?? defaultPnpm;
       return Promise.resolve({
         ...result,
@@ -80,7 +95,7 @@ function fakePi(): FakePi {
     setScriptResult: (script, result) => {
       overrides.set(script, result);
     },
-    setAllPnpm: (result) => {
+    setAllTools: (result) => {
       defaultPnpm = result;
     },
   };
@@ -101,6 +116,7 @@ export interface ChecksSetup {
 
 export function checksSetup(): ChecksSetup {
   const dir = tempDir();
+  writeFileSync(join(dir, 'tsconfig.json'), '{}\n');
   return {
     dir,
     tsFile: (name) => tsFile(dir, name),

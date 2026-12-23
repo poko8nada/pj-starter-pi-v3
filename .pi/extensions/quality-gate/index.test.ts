@@ -2,7 +2,7 @@
  * 品質ゲートの I/O を持つ単体テストを、機能の入口の位置で確かめる。
  *
  * `runChecks` は一時ディレクトリの実ファイルと偽の `exec`・`git` で、`fingerprint` は実ファイルの stat で確かめる。
- * pnpm と git は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
+ * 外部ツールと git は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
  * 前提は `checks.fixture.ts` の `checksSetup()` が組み立てる。
  *
  * 配線（`turn_end` と `agent_end` と `agent_settled`）は、`wiring.fixture.ts` の `wiringSetup()` が組み立てる
@@ -19,6 +19,14 @@ import { runChecks } from './gate/checks.ts';
 import { fingerprint } from './gate/targets.ts';
 import { agentEnd, turnEnd, wiringSetup } from './wiring.fixture.ts';
 
+/** 指定した外部ツールの呼び出しだけを返す。 */
+function callsTo(
+  calls: readonly { readonly command: string; readonly args: readonly string[] }[],
+  tool: string,
+) {
+  return calls.filter((call) => call.command.split(/[\\/]/).at(-1) === tool);
+}
+
 describe('prepareTargets（runChecks 越しに見る）', () => {
   it('(happy) 削除済みの対象 → 検査から外れ、skipped に入る', async () => {
     const setup = checksSetup();
@@ -29,9 +37,11 @@ describe('prepareTargets（runChecks 越しに見る）', () => {
 
     expect(setup.fake.calls.map((call) => call.args)).toContainEqual(['ignoredPaths', live]);
     expect(run.skipped).toEqual([dead]);
-    const typecheck = setup.fake.calls.find((call) => call.args.includes('typecheck:staged'));
-    expect(typecheck?.args).toContain(live);
-    expect(typecheck?.args).not.toContain(dead);
+    const lint = callsTo(setup.fake.calls, 'oxlint').find((call) =>
+      call.args.includes('--deny-warnings'),
+    );
+    expect(lint?.args).toContain(live);
+    expect(lint?.args).not.toContain(dead);
   });
 
   it('(empty) すべて削除済みの対象 → git を実行せず、すべて skipped に入る', async () => {
@@ -53,9 +63,11 @@ describe('prepareTargets（runChecks 越しに見る）', () => {
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [src, dist]);
 
     expect(run.skipped).toEqual([dist]);
-    const typecheck = setup.fake.calls.find((call) => call.args.includes('typecheck:staged'));
-    expect(typecheck?.args).toContain(src);
-    expect(typecheck?.args).not.toContain(dist);
+    const lint = callsTo(setup.fake.calls, 'oxlint').find((call) =>
+      call.args.includes('--deny-warnings'),
+    );
+    expect(lint?.args).toContain(src);
+    expect(lint?.args).not.toContain(dist);
   });
 
   it('(error) Gitの除外判定に失敗する → 判定できなかったファイルも検査対象に残る', async () => {
@@ -66,8 +78,10 @@ describe('prepareTargets（runChecks 越しに見る）', () => {
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
 
     expect(run.skipped).toEqual([]);
-    const typecheck = setup.fake.calls.find((call) => call.args.includes('typecheck:staged'));
-    expect(typecheck?.args).toContain(file);
+    const lint = callsTo(setup.fake.calls, 'oxlint').find((call) =>
+      call.args.includes('--deny-warnings'),
+    );
+    expect(lint?.args).toContain(file);
   });
 });
 
@@ -79,15 +93,15 @@ describe('runCheck（runChecks 越しに見る）', () => {
 
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [png]);
 
-    expect(run.outcomes.map((outcome) => outcome.label)).toEqual(['typecheck']);
+    expect(run.outcomes).toEqual([]);
   });
 
-  it('(error) pnpm が失敗 → violated と stdout と stderr を改行でつなぐ', async () => {
+  it('(error) 外部ツールが失敗 → violated と stdout と stderr を改行でつなぐ', async () => {
     const setup = checksSetup();
     const file = setup.tsFile('a.ts');
     const stdout = 'fail-out';
     const stderr = 'fail-err';
-    setup.fake.setAllPnpm({ code: 2, stdout, stderr });
+    setup.fake.setAllTools({ code: 2, stdout, stderr });
 
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
 
@@ -96,16 +110,12 @@ describe('runCheck（runChecks 越しに見る）', () => {
     const expectedOutput = `${stdout}\n${stderr}`;
     expect(run.outcomes.map((outcome) => outcome.status)).toEqual([
       'violated',
-      'violated',
-      'violated',
+      'passed',
+      'passed',
       'violated',
     ]);
-    expect(run.outcomes.map((outcome) => outcome.output)).toEqual([
-      expectedOutput,
-      expectedOutput,
-      expectedOutput,
-      expectedOutput,
-    ]);
+    const failed = run.outcomes.filter((outcome) => outcome.status === 'violated');
+    expect(failed.map((outcome) => outcome.output)).toEqual([expectedOutput, expectedOutput]);
   });
 });
 
@@ -181,15 +191,14 @@ describe('早期検査の配線', () => {
 
     await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
 
-    const lint = setup.calls.filter((call) => call.command === 'pnpm' && call.args[1] === 'lint');
-    const typecheck = setup.calls.filter(
-      (call) => call.command === 'pnpm' && call.args[1] === 'typecheck:staged',
+    const lint = callsTo(setup.calls, 'oxlint').filter((call) =>
+      call.args.includes('--deny-warnings'),
     );
+    const typecheck = callsTo(setup.calls, 'tsc');
     expect(lint).toHaveLength(1);
     expect(typecheck).toHaveLength(1);
     for (const path of [a, b, c]) {
       expect(lint[0]?.args).toContain(path);
-      expect(typecheck[0]?.args).toContain(path);
     }
   });
 
@@ -238,11 +247,11 @@ describe('早期検査の配線', () => {
     setup.setStatus(['a.ts', 'b.ts']);
     await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
 
-    const typechecks = setup.calls.filter(
-      (call) => call.command === 'pnpm' && call.args[1] === 'typecheck:staged',
+    const lints = callsTo(setup.calls, 'oxlint').filter((call) =>
+      call.args.includes('--deny-warnings'),
     );
-    expect(typechecks).toHaveLength(2);
-    const last = typechecks.at(-1)?.args ?? [];
+    expect(lints).toHaveLength(2);
+    const last = lints.at(-1)?.args ?? [];
     expect(last).toContain(b);
     expect(last).not.toContain(join(setup.dir, 'a.ts'));
   });
@@ -292,11 +301,11 @@ describe('早期検査の配線', () => {
 
     await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
 
-    const typechecks = setup.calls.filter(
-      (call) => call.command === 'pnpm' && call.args[1] === 'typecheck:staged',
+    const lints = callsTo(setup.calls, 'oxlint').filter((call) =>
+      call.args.includes('--deny-warnings'),
     );
-    expect(typechecks).toHaveLength(1);
-    expect(typechecks[0]?.args).toContain(file);
+    expect(lints).toHaveLength(1);
+    expect(lints[0]?.args).toContain(file);
     setup.wiring.onAgentSettled(setup.ctx);
     expect(setup.notified.some((note) => note.message.includes('git could not list changes'))).toBe(
       true,
@@ -325,20 +334,21 @@ describe('早期検査の配線', () => {
       'lint:fix',
       'format',
       'lint',
-      'suppression-check',
-      'git-check',
       'typecheck:staged',
     ]);
-    const early = setup.calls.slice(0, afterTurn).filter((call) => call.command === 'pnpm');
-    expect(early.some((call) => call.args[1] === 'git-check')).toBe(false);
-    const finals = setup.calls.slice(afterTurn).filter((call) => call.command === 'pnpm');
-    expect(finals).toHaveLength(6);
-    for (const call of finals) {
-      expect(call.args).toContain(a);
-    }
-    const gitChecks = finals.filter((call) => call.args[1] === 'git-check');
-    expect(gitChecks).toHaveLength(1);
-    expect(gitChecks[0]?.args).toContain(a);
+    const finals = setup.calls.slice(afterTurn).filter((call) => call.command !== 'git');
+    expect(finals).toHaveLength(4);
+    expect(
+      finals
+        .filter((call) => call.command.endsWith('/oxlint'))
+        .every((call) => call.args.includes(a)),
+    ).toBe(true);
+    expect(
+      finals
+        .filter((call) => call.command.endsWith('/oxfmt'))
+        .every((call) => call.args.includes(a)),
+    ).toBe(true);
+    expect(finals.filter((call) => call.command.endsWith('/tsc'))).toHaveLength(1);
   });
 });
 
@@ -389,5 +399,95 @@ describe('修正依頼の上限と中断', () => {
 
     expect(setup.scripts()).toEqual([]);
     expect(setup.sent).toEqual([]);
+  });
+});
+
+describe('全検査の省略', () => {
+  it('(empty) 前回の失敗後に画像だけが変更される → 追加の修正依頼を選ばない', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent).toHaveLength(1);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.png');
+    setup.setStatus(['a.png']);
+    setup.wiring.onToolResult(
+      { toolName: 'write', isError: false, input: { path: 'a.png' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(setup.sent).toHaveLength(1);
+  });
+
+  it('(empty) 型検査に失敗した後、画像だけの変更で省略され、変更なしのターンが終わる → 前回の型検査の失敗が未解決として通知される', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('typecheck:staged', { code: 1, stdout: 'type error', stderr: '' });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.png');
+    setup.setStatus(['a.png']);
+    setup.wiring.onToolResult(
+      { toolName: 'write', isError: false, input: { path: 'a.png' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent).toHaveLength(1);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.setStatus([]);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(setup.notified.some((note) => note.message.includes('typecheck still failing'))).toBe(
+      true,
+    );
+  });
+
+  it('(empty) 自動修正を1回依頼した後に省略を挟んで再び失敗する → 次の修正依頼は通算2回目になる', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.png');
+    setup.setStatus(['a.png']);
+    setup.wiring.onToolResult(
+      { toolName: 'write', isError: false, input: { path: 'a.png' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.setStatus(['a.ts']);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(setup.sent.map((followUp) => followUp.attempt)).toEqual([1, 2]);
   });
 });

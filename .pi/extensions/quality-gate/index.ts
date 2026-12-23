@@ -9,9 +9,9 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { createGit } from '../../../tooling/git/index.ts';
 import { runChecks, runEarlyChecks, toRelative } from './gate/checks.ts';
+import type { ExecPort } from './gate/checks.ts';
 import type { CheckRun } from './gate/report.ts';
 import { buildEarlyMessage, buildGateMessage } from './gate/report.ts';
-import type { GateGit } from './gate/targets.ts';
 import { snapshot, turnTargets } from './gate/targets.ts';
 
 /**
@@ -27,10 +27,8 @@ const GATE_CUSTOM_TYPE = 'quality-gate';
 const MUTATING_TOOLS = new Set(['edit', 'write']);
 
 /** 検査と報告に使う Pi の窓口である。配線が使うものだけで足りる。 */
-export interface GatePort {
-  readonly exec: ExtensionAPI['exec'];
+export interface GatePort extends ExecPort {
   readonly sendMessage: ExtensionAPI['sendMessage'];
-  readonly git: GateGit;
 }
 
 /** 作業の場所と通知に使う context である。配線が使うものだけで足りる。 */
@@ -224,6 +222,10 @@ async function runGate(
   files: readonly string[],
 ): Promise<void> {
   const run = await runChecks(pi, ctx, files);
+  if (run.outcomes.length === 0) {
+    // 全検査が対象なしで省略された。合格とも違反とも判断できないため、失敗状態と再試行回数を保つ。
+    return;
+  }
   if (run.outcomes.every((outcome) => outcome.status === 'passed')) {
     clearFailures(state);
     if (ctx.hasUI) {
@@ -468,7 +470,8 @@ export function createQualityGateWiring(pi: GatePort): GateWiring {
 
 export default function (pi: ExtensionAPI) {
   const port: GatePort = {
-    exec: (command, args, options) => pi.exec(command, args, options),
+    exec: (command, args, options) =>
+      pi.exec(command, [...args], options?.cwd === undefined ? undefined : { cwd: options.cwd }),
     sendMessage: (message, options) => {
       pi.sendMessage(message, options);
     },

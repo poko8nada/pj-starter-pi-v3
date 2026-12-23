@@ -176,7 +176,7 @@ async function runFiles(
     }
   }
   if (groups.size === 0) {
-    return { kind: 'skipped' };
+    return { kind: 'passed', output: '', stdout: '', stderr: '' };
   }
   const lines: Lines = { stdout: [], stderr: [] };
   const status = await runGroups([...groups], { root, exec, lines });

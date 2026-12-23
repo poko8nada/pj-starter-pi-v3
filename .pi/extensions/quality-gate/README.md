@@ -23,16 +23,20 @@ At `agent_end` the changes of the whole run are checked, and the suite runs agai
 
 A check that could not run — killed, or its output cut off — is reported as `COULD NOT RUN`, not as a violation. The early check stays quiet about it, since the agent cannot fix a check that did not run; the final report says so.
 
+When every check is skipped because no changed file is in any tool's targets, the run reports neither a pass nor a violation. The previous failure state and retry count are kept, so an unchanged failure still surfaces through the next turn's unresolved notice.
+
 Targets come from git through the `changedFiles` operation of `tooling/git/index.ts`, with `GIT_*` removed from the environment, so a hook cannot redirect it. The working tree is fingerprinted when a run starts, at every turn, and when the run ends, so what differs is checked — a file written by a script or a formatter counts, not just one written through `edit` or `write`. Paths those tools reported are added on top, so a mid-run `git commit` cannot hide them. Git-ignored paths never appear in the list, and deleted files are not handed to the tools.
 
-| Phase  | Check         | Script                       | On failure                                     |
-| ------ | ------------- | ---------------------------- | ---------------------------------------------- |
-| fix    | `lint:fix`    | `pnpm run lint:fix`          | ignored, the verify phase reports what remains |
-| fix    | `format`      | `pnpm run format`            | ignored, same                                  |
-| verify | `lint`        | `pnpm run lint`              | reported                                       |
-| verify | `suppression` | `pnpm run suppression-check` | reported                                       |
-| verify | `git-check`   | `pnpm run git-check`         | reported                                       |
-| verify | `typecheck`   | `pnpm run typecheck:staged`  | reported                                       |
+The extension calls the public operations of `tooling/checks/` directly instead of running the pnpm scripts.
+
+| Phase  | Check         | Module                                          | On failure                                     |
+| ------ | ------------- | ----------------------------------------------- | ---------------------------------------------- |
+| fix    | `lint:fix`    | `tooling/checks/lint/index.ts` (`--fix`)        | ignored, the verify phase reports what remains |
+| fix    | `format`      | `tooling/checks/format/index.ts`                | ignored, same                                  |
+| verify | `lint`        | `tooling/checks/lint/index.ts`                  | reported                                       |
+| verify | `suppression` | `tooling/checks/suppression-check/index.ts`     | reported                                       |
+| verify | `git-check`   | `tooling/checks/git-check/index.ts`             | reported                                       |
+| verify | `typecheck`   | `tooling/checks/typecheck/index.ts` (`--files`) | reported                                       |
 
 The fix phase only applies changes that cannot alter meaning. `oxlint --fix` can leave braces in a shape the formatter disagrees with, which is why `format` runs after it. Anything needing a judgement call (`eqeqeq`, `no-unused-vars`) is left for the agent.
 

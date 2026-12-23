@@ -1,58 +1,10 @@
 import { statSync } from 'node:fs';
-import { extname } from 'node:path';
 import type { ChangedFilesResult, IgnoredPathsResult } from '../../../../tooling/git/index.ts';
-
-/** oxfmt が扱える拡張子である（整形対象）。 */
-const FORMATTABLE_EXTENSIONS = new Set([
-  '.js',
-  '.jsx',
-  '.ts',
-  '.tsx',
-  '.mts',
-  '.cts',
-  '.mjs',
-  '.cjs',
-  '.json',
-  '.jsonc',
-  '.md',
-  '.mdx',
-  '.yaml',
-  '.yml',
-  '.css',
-  '.html',
-]);
-
-/** oxlint --deny-warnings が扱える拡張子である。 */
-const LINTABLE_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mts', '.cts', '.mjs', '.cjs']);
 
 /** quality-gate が使う Git の操作である。 */
 export interface GateGit {
   readonly changedFiles: (cwd: string) => Promise<ChangedFilesResult>;
   readonly ignoredPaths: (cwd: string, paths: readonly string[]) => Promise<IgnoredPathsResult>;
-}
-
-/**
- * 対象拡張子で絞り込む。
- * 非対応の拡張子を渡すと oxfmt/oxlint が「No files found」で異常終了するため、
- * 実行前に対象を確定させておく必要がある。
- */
-export function filterByExtensions(
-  paths: readonly string[],
-  targets: 'format' | 'lint' | 'all',
-): string[] {
-  let filtered: string[];
-  switch (targets) {
-    case 'all':
-      filtered = [...paths];
-      break;
-    case 'format':
-      filtered = paths.filter((path) => FORMATTABLE_EXTENSIONS.has(extname(path).toLowerCase()));
-      break;
-    case 'lint':
-      filtered = paths.filter((path) => LINTABLE_EXTENSIONS.has(extname(path).toLowerCase()));
-      break;
-  }
-  return filtered;
 }
 
 /** パスのフィンガープリントである（更新時刻、変更時刻、サイズ）。消えたパスと読めないパスは入れない。 */

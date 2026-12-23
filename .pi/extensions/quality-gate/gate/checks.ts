@@ -1,24 +1,29 @@
 import { existsSync } from 'node:fs';
 import { relative } from 'node:path';
-import type { ExecResult } from '@earendil-works/pi-coding-agent';
+import { runFormat } from '../../../../tooling/checks/format/index.ts';
+import type { Exec as LintExec } from '../../../../tooling/checks/lint/index.ts';
+import { runLint } from '../../../../tooling/checks/lint/index.ts';
+import { runGitCheck } from '../../../../tooling/checks/git-check/index.ts';
+import { runSuppressionCheck } from '../../../../tooling/checks/suppression-check/index.ts';
+import { runTypecheck } from '../../../../tooling/checks/typecheck/index.ts';
 import type { CheckOutcome, CheckRun, CheckStatus } from './report.ts';
 import type { GateGit } from './targets.ts';
-import { filterByExtensions } from './targets.ts';
 
 /** 自動修正フェーズと検証フェーズのどちらである。 */
 type Phase = 'fix' | 'verify';
+
+/** 検査 Module が返す結果である。 */
+type ModuleResult =
+  | { readonly kind: 'skipped' }
+  | { readonly kind: CheckStatus; readonly output: string };
 
 /** 1 つのチェック定義である。配列順に実行する。 */
 interface CheckSpec {
   readonly phase: Phase;
   readonly label: string;
-  readonly script: string;
-  /** スクリプトへ渡す固定フラグである。対象パスはこの後に連結する。 */
-  readonly flags: readonly string[];
-  /** 対象を選ぶ拡張子の種類である。`all` は絞らない。 */
-  readonly targets: 'format' | 'lint' | 'all';
   /** 早期検査でも実行するかどうかである。早期検査は検証フェーズの検査だけを持つ。 */
   readonly early: boolean;
+  readonly run: (pi: ExecPort, cwd: string, files: readonly string[]) => Promise<ModuleResult>;
 }
 
 /**
@@ -36,52 +41,38 @@ const CHECK_SPECS: readonly CheckSpec[] = [
   {
     phase: 'fix',
     label: 'lint:fix',
-    script: 'lint:fix',
-    // 対象が ignore された場合の "No files found" を無害化する
-    flags: ['--no-error-on-unmatched-pattern'],
-    targets: 'lint',
     early: false,
+    run: (pi, cwd, files) => runLint(cwd, files, { fix: true }, pi.exec),
   },
   {
     phase: 'fix',
     label: 'format',
-    script: 'format',
-    // 対象が ignore された場合に oxfmt が exit 2 で落ちるのを防ぐ
-    flags: ['--no-error-on-unmatched-pattern'],
-    targets: 'format',
     early: false,
+    run: (pi, cwd, files) => runFormat(cwd, files, { check: false }, pi.exec),
   },
   {
     phase: 'verify',
     label: 'lint',
-    script: 'lint',
-    flags: ['--no-error-on-unmatched-pattern'],
-    targets: 'lint',
     early: true,
+    run: (pi, cwd, files) => runLint(cwd, files, { fix: false }, pi.exec),
   },
   {
     phase: 'verify',
     label: 'suppression',
-    script: 'suppression-check',
-    flags: [],
-    targets: 'lint',
     early: false,
+    run: (_pi, cwd, files) => Promise.resolve(runSuppressionCheck(cwd, files, { report: false })),
   },
   {
     phase: 'verify',
     label: 'git-check',
-    script: 'git-check',
-    flags: [],
-    targets: 'lint',
     early: false,
+    run: (_pi, cwd, files) => Promise.resolve(runGitCheck(cwd, files)),
   },
   {
     phase: 'verify',
     label: 'typecheck',
-    script: 'typecheck:staged',
-    flags: [],
-    targets: 'all',
     early: true,
+    run: (pi, cwd, files) => runTypecheck(cwd, files, pi.exec),
   },
 ];
 
@@ -90,9 +81,9 @@ export function toRelative(cwd: string, path: string): string {
   return rel === '' ? path : rel;
 }
 
-/** コマンドを実行する窓口である。pnpm の `exec` と Git の公開操作 `git` を、決まった形で受ける。 */
+/** コマンドを実行する窓口である。検査 Module の `exec` と Git の公開操作 `git` を、決まった形で受ける。 */
 export interface ExecPort {
-  exec(command: string, args: string[], options?: { cwd?: string }): Promise<ExecResult>;
+  readonly exec: LintExec;
   readonly git: GateGit;
 }
 
@@ -130,15 +121,12 @@ async function prepareTargets(
   };
 }
 
-/**
- * 検査の結果を分類する。
- * 中断した実行と切り詰められた出力では、違反の有無を判断できない。
- */
-function classify(result: ExecResult): CheckStatus {
-  if (result.killed || result.truncated) {
-    return 'interrupted';
+/** 検査 Module の結果を CheckOutcome に変換する。省略なら undefined を返す。 */
+function toOutcome(label: string, result: ModuleResult): CheckOutcome | undefined {
+  if (result.kind === 'skipped') {
+    return undefined;
   }
-  return result.code === 0 ? 'passed' : 'violated';
+  return { label, status: result.kind, output: result.output };
 }
 
 /** 1 つのチェックを実行する。対象がない場合は undefined を返す。 */
@@ -148,18 +136,8 @@ async function runCheck(
   spec: CheckSpec,
   checked: readonly string[],
 ): Promise<CheckOutcome | undefined> {
-  const paths = filterByExtensions(checked, spec.targets);
-  if (spec.targets !== 'all' && paths.length === 0) {
-    // 対象拡張子がない場合は、ツールが「対象なし」で異常終了するためスキップする。
-    return undefined;
-  }
-
-  const result = await pi.exec('pnpm', ['run', spec.script, ...spec.flags, ...paths], { cwd });
-  return {
-    label: spec.label,
-    status: classify(result),
-    output: [result.stdout, result.stderr].filter((text) => text !== '').join('\n'),
-  };
+  const result = await spec.run(pi, cwd, checked);
+  return toOutcome(spec.label, result);
 }
 
 /** 渡した検査を配列順に実行し、検証フェーズの結果だけを返す。 */
