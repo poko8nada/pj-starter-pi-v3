@@ -100,7 +100,7 @@ function decide(body: string): string {
   return body.replace(/- <D01:[^\n]+\n  - Analysis: [^\n]+\n  - Proposal: [^\n]+/, DECISION);
 }
 
-/** 実行ファイルとの境界で引数と出力を確かめる。Git は偽物が返すだけで、書き込まない。 */
+/** テスト用に Mutator の窓口を差し替え、検査条件と結果を確かめる。Git は偽物が返すだけで、書き込まない。 */
 function setup(
   exitCode: number,
   stdout: string,
@@ -429,7 +429,7 @@ describe('mutation-check: reports and verification', () => {
     expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
   });
 
-  it('(error) mutator が未導入 → 起動失敗を報告する', async () => {
+  it('(error) Mutator の起動が失敗した結果が返る → 起動失敗を報告する', async () => {
     const io = setup(0, agentJson());
     const failing: WrapperIo = {
       ...io,

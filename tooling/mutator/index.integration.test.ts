@@ -1,8 +1,6 @@
 /**
- * ミューテーション実行の隔離を、一時リポジトリと代役の pnpm・mutator で確かめる。
- *
- * 元リポジトリにはコミット、未コミット変更、node_modules を用意し、
- * clone の HEAD・内容・環境変数・後片付け・元リポジトリの不変を確かめる。
+ * Mutator の隔離実行・手動 CLI・条件付き検査・レポート破棄・シグナルと環境変数・
+ * 一時領域と比較検証を、一時リポジトリと代役の pnpm・mutator で確かめる。
  */
 
 import {
@@ -20,265 +18,28 @@ import { delimiter, dirname, join, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
 import { createGit } from '../git/index.ts';
-import type { Git, RepositoryState } from '../git/index.ts';
-import { gitRepo } from '../test-support/git-repo.fixture.ts';
+import type { Git } from '../git/index.ts';
 import { discardReport, runMutationCheck } from './index.ts';
 import {
-  isRecord,
+  hookEnv,
+  pathWithoutPnpm,
+  pnpmScript,
   readJson,
   readJsonObject,
   reportMutatorScript,
   reportText,
+  readRecords,
+  recordField,
+  repoState,
   runCliScript,
+  runSandbox,
   setupCli,
+  setupRepo,
+  stringField,
   writeExecutable,
+  writeFakeGitForCloneFailure,
 } from './index.integration.fixture.ts';
 import { runIsolatedMutator } from './sandbox.ts';
-
-interface RepoSnapshot {
-  readonly state: RepositoryState;
-  readonly files: Readonly<Record<string, string>>;
-}
-
-interface RepoSetup {
-  readonly origin: string;
-  readonly head: string;
-  readonly git: Git;
-  readonly before: RepoSnapshot;
-}
-
-/** 作業ツリーのファイルを相対パスの写像で返す */
-function filesOf(dir: string, prefix = ''): Record<string, string> {
-  const files: Record<string, string> = {};
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === '.git') {
-      continue;
-    }
-    const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
-    const abs = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      Object.assign(files, filesOf(abs, rel));
-    } else if (entry.isFile()) {
-      files[rel] = readFileSync(abs, 'utf8');
-    }
-  }
-  return files;
-}
-
-/** 元リポジトリの状態と作業内容を記録する */
-function repoSnapshot(git: Git, dir: string): RepoSnapshot {
-  return { state: git.repositoryState(dir), files: filesOf(dir) };
-}
-
-/** 準備したリポジトリの状態を記録する */
-function repoState(repo: RepoSetup): RepoSnapshot {
-  return repoSnapshot(repo.git, repo.origin);
-}
-
-/** コミット・未コミット変更・node_modules を持つ一時リポジトリを作る */
-function setupRepo(): RepoSetup {
-  const repo = gitRepo({ files: { 'tracked.txt': 'committed\n' }, commit: 'base' });
-  writeFileSync(join(repo.dir, 'tracked.txt'), 'uncommitted\n');
-  writeFileSync(join(repo.dir, 'untracked.txt'), 'untracked\n');
-  mkdirSync(join(repo.dir, 'node_modules'));
-  writeFileSync(join(repo.dir, 'node_modules', 'origin-marker'), 'origin\n');
-  const origin = repo.dir;
-  const head = repo.git.headCommit(origin);
-  return { origin, head, git: repo.git, before: repoSnapshot(repo.git, origin) };
-}
-
-/** 代役 mutator のスクリプトを返す */
-function mutatorScript(): string {
-  return [
-    '#!/usr/bin/env node',
-    "const fs = require('node:fs');",
-    "const path = require('node:path');",
-    "const { spawnSync } = require('node:child_process');",
-    'const trace = process.env.SANDBOX_TRACE;',
-    'const record = {',
-    "  kind: 'mutator',",
-    '  cwd: process.cwd(),',
-    '  args: process.argv.slice(2),',
-    '  env: process.env,',
-    "  headBefore: spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim(),",
-    '};',
-    "fs.appendFileSync(trace, JSON.stringify(record) + '\\n');",
-    "process.stdout.write('MUTATOR_OUT\\n');",
-    "process.stderr.write('mutator-progress\\n');",
-    "if (process.env.MUTATOR_HANG === '1') {",
-    '  setInterval(() => {}, 1000);',
-    '} else {',
-    "  fs.writeFileSync('tracked.txt', 'mutated\\n');",
-    "  fs.writeFileSync('mutated.txt', 'mutated\\n');",
-    "  spawnSync('git', ['config', 'user.email', 'mutated@example.com']);",
-    "  spawnSync('git', ['config', 'user.name', 'mutated']);",
-    "  spawnSync('git', ['add', '-A']);",
-    "  spawnSync('git', ['commit', '-q', '-m', 'mutated']);",
-    "  record.headAfter = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();",
-    "  fs.appendFileSync(trace, JSON.stringify(record) + '\\n');",
-    "  process.exitCode = Number(process.env.MUTATOR_EXIT_CODE || '0');",
-    '}',
-  ].join('\n');
-}
-
-/** 代役 pnpm のスクリプトを返す。install の代わりに clone へ代役 mutator を置く */
-function pnpmScript(mutator: string = mutatorScript()): string {
-  return [
-    '#!/usr/bin/env node',
-    "const fs = require('node:fs');",
-    "const path = require('node:path');",
-    "const { spawnSync } = require('node:child_process');",
-    'const trace = process.env.SANDBOX_TRACE;',
-    'const record = {',
-    "  kind: 'pnpm',",
-    '  cwd: process.cwd(),',
-    '  args: process.argv.slice(2),',
-    '  env: process.env,',
-    "  head: spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim(),",
-    "  gitDirIsDirectory: fs.lstatSync(path.join(process.cwd(), '.git')).isDirectory(),",
-    "  nodeModulesExisted: fs.existsSync(path.join(process.cwd(), 'node_modules')),",
-    "  tracked: fs.readFileSync(path.join(process.cwd(), 'tracked.txt'), 'utf8'),",
-    "  untrackedExisted: fs.existsSync(path.join(process.cwd(), 'untracked.txt')),",
-    '};',
-    "fs.appendFileSync(trace, JSON.stringify(record) + '\\n');",
-    "process.stdout.write('install-progress\\n');",
-    "if (process.env.FAKE_PNPM_FAIL === '1') {",
-    '  process.exitCode = 1;',
-    '} else {',
-    "  const dir = path.join(process.cwd(), 'node_modules', '.bin');",
-    '  fs.mkdirSync(dir, { recursive: true });',
-    "  const bin = path.join(dir, 'mutator');",
-    `  fs.writeFileSync(bin, ${JSON.stringify(mutator)});`,
-    '  fs.chmodSync(bin, 0o755);',
-    '}',
-  ].join('\n');
-}
-
-/** 元リポジトリを指す変数と通常の変数を持つ環境を作る */
-function hookEnv(repo: RepoSetup, trace: string, binDir: string): NodeJS.ProcessEnv {
-  const gitDir = repo.git.gitDir(repo.origin);
-  return {
-    ...process.env,
-    PATH: `${binDir}${delimiter}${join(repo.origin, 'node_modules', '.bin')}${delimiter}${process.env.PATH ?? ''}`,
-    SANDBOX_TRACE: trace,
-    GIT_DIR: gitDir,
-    GIT_INDEX_FILE: join(gitDir, 'index'),
-    GIT_WORK_TREE: repo.origin,
-    INIT_CWD: repo.origin,
-    OLDPWD: repo.origin,
-    NODE_PATH: join(repo.origin, 'node_modules'),
-    npm_package_json: join(repo.origin, 'package.json'),
-    KEEP_ME: 'keep',
-  };
-}
-
-/** 指定した bin を先頭にし、元の PATH から pnpm を含むディレクトリを除く */
-function pathWithoutPnpm(binDir: string): string {
-  const segments = (process.env.PATH ?? '')
-    .split(delimiter)
-    .filter(
-      (part) =>
-        part !== '' && !existsSync(join(part, 'pnpm')) && !existsSync(join(part, 'pnpm.cmd')),
-    );
-  return [binDir, ...segments].join(delimiter);
-}
-
-/** 実行結果のファイルを用意して隔離実行を呼ぶ */
-async function runSandbox(
-  origin: string,
-  options: {
-    readonly args?: readonly string[];
-    readonly env?: NodeJS.ProcessEnv;
-    readonly signal?: AbortSignal;
-    readonly git?: Git;
-  } = {},
-): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
-  const outFile = join(tempDir(), 'stdout.txt');
-  const errFile = join(tempDir(), 'stderr.txt');
-  const outFd = openSync(outFile, 'w');
-  const errFd = openSync(errFile, 'w');
-  try {
-    const code = await runIsolatedMutator({
-      root: origin,
-      args: options.args ?? [],
-      env: options.env ?? process.env,
-      stdout: outFd,
-      stderr: errFd,
-      ...(options.signal === undefined ? {} : { signal: options.signal }),
-      ...(options.git === undefined ? {} : { git: options.git }),
-    });
-    return { code, stdout: readFileSync(outFile, 'utf8'), stderr: readFileSync(errFile, 'utf8') };
-  } finally {
-    closeSync(outFd);
-    closeSync(errFd);
-  }
-}
-
-/** trace の 1 行を読み、オブジェクトであることを確かめる */
-function readRecords(path: string): readonly Record<string, unknown>[] {
-  if (!existsSync(path)) {
-    return [];
-  }
-  return readFileSync(path, 'utf8')
-    .split('\n')
-    .filter((line) => line !== '')
-    .map((line): Record<string, unknown> => {
-      const value: unknown = JSON.parse(line);
-      if (!isRecord(value)) {
-        throw new Error('trace line must be an object');
-      }
-      return value;
-    });
-}
-
-/** trace のレコードから文字列の項目を読む */
-function stringField(record: Record<string, unknown>, key: string): string {
-  const value = record[key];
-  if (typeof value !== 'string') {
-    throw new Error(`${key} must be a string`);
-  }
-  return value;
-}
-
-/** trace のレコードからオブジェクトの項目を読む */
-function recordField(record: Record<string, unknown>, key: string): Record<string, unknown> {
-  const value = record[key];
-  if (!isRecord(value)) {
-    throw new Error(`${key} must be an object`);
-  }
-  return value;
-}
-
-/** PATH 上の git の実体パスを返す */
-function realGitPath(): string {
-  for (const part of (process.env.PATH ?? '').split(delimiter)) {
-    if (part === '') {
-      continue;
-    }
-    const candidate = join(part, process.platform === 'win32' ? 'git.exe' : 'git');
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  throw new Error('git not found in PATH');
-}
-
-/** clone だけ失敗する偽の git を置く */
-function writeFakeGitForCloneFailure(binDir: string): void {
-  writeExecutable(
-    binDir,
-    'git',
-    [
-      '#!/bin/sh',
-      'if [ "$1" = "clone" ]; then',
-      '  printf "%s\\n" "$5" > "$CLONE_TRACE"',
-      '  echo "simulated clone failure" >&2',
-      '  exit 1',
-      'fi',
-      `exec "${realGitPath()}" "$@"`,
-    ].join('\n'),
-  );
-}
 
 describe('mutator-sandbox', () => {
   it('(happy) 元のリポジトリに未コミット変更がある → 検査は対象のHEADと一致する独立したcloneで実行される', async () => {
@@ -607,7 +368,7 @@ describe('mutator manual CLI', () => {
 });
 
 describe('runMutationCheck', () => {
-  it('(empty) 元レポートの保存を要求していない → 作業ツリーにagent.jsonが新規作成されない', async () => {
+  it('(empty) 前回のagent.jsonがあり保存を要求していない → 前回のagent.jsonを消して新規作成しない', async () => {
     const repo = setupRepo();
     const binDir = tempDir();
     writeExecutable(binDir, 'pnpm', pnpmScript(reportMutatorScript(reportText())));
@@ -837,21 +598,16 @@ describe('runMutationCheck failures and environment', () => {
     expect(process.listenerCount('SIGTERM')).toBe(beforeTerm);
   });
 
-  it('(happy) シンボリックリンクのルートと混在する環境変数 → 実体パス・空PATH・古い作業ディレクトリ・混在NODE_PATHを除く', async () => {
+  it('(happy) シンボリックリンクのルート → 実体パスを指す環境変数とPATHのルート要素を除く', async () => {
     const repo = setupRepo();
     const binDir = tempDir();
     writeExecutable(binDir, 'pnpm', pnpmScript());
     const trace = join(tempDir(), 'trace.jsonl');
-    const aliasParent = tempDir();
-    const alias = join(aliasParent, 'alias');
+    const alias = join(tempDir(), 'alias');
     symlinkSync(repo.origin, alias, 'dir');
-    const outsideNodeModules = join(tempDir(), 'outside-node-modules');
     const env = {
       ...hookEnv(repo, trace, binDir),
-      PATH: `${repo.origin}${delimiter}${binDir}::${process.env.PATH ?? ''}`,
-      NODE_PATH: `${outsideNodeModules}${delimiter}${join(repo.origin, 'node_modules')}`,
-      OLDPWD: '/outside/old',
-      INIT_CWD: '/outside/init',
+      PATH: `${repo.origin}${delimiter}${binDir}${delimiter}${process.env.PATH ?? ''}`,
     };
 
     const result = await runSandbox(alias, { env });
@@ -863,12 +619,72 @@ describe('runMutationCheck failures and environment', () => {
     }
     const seen = recordField(pnpmRecord, 'env');
     expect(seen).not.toHaveProperty('npm_package_json');
+    expect(stringField(seen, 'PATH').split(delimiter)).not.toContain(repo.origin);
+  });
+
+  it('(boundary) PATHに空要素がある → cloneのPATHから空要素を除く', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = {
+      ...hookEnv(repo, trace, binDir),
+      PATH: `${binDir}::${process.env.PATH ?? ''}`,
+    };
+
+    const result = await runSandbox(repo.origin, { env });
+
+    expect(result.code).toBe(0);
+    const pnpmRecord = readRecords(trace).find((record) => record['kind'] === 'pnpm');
+    if (pnpmRecord === undefined) {
+      throw new Error('pnpm was not called');
+    }
+    const pathValue = stringField(recordField(pnpmRecord, 'env'), 'PATH');
+    expect(pathValue.split(delimiter)).not.toContain('');
+  });
+
+  it('(happy) リポジトリ外を指すOLDPWDとINIT_CWD → cloneの環境から除く', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = {
+      ...hookEnv(repo, trace, binDir),
+      OLDPWD: '/outside/old',
+      INIT_CWD: '/outside/init',
+    };
+
+    const result = await runSandbox(repo.origin, { env });
+
+    expect(result.code).toBe(0);
+    const pnpmRecord = readRecords(trace).find((record) => record['kind'] === 'pnpm');
+    if (pnpmRecord === undefined) {
+      throw new Error('pnpm was not called');
+    }
+    const seen = recordField(pnpmRecord, 'env');
     expect(seen).not.toHaveProperty('OLDPWD');
     expect(seen).not.toHaveProperty('INIT_CWD');
-    expect(seen['NODE_PATH']).toBe(outsideNodeModules);
-    const pathValue = stringField(seen, 'PATH');
-    expect(pathValue.split(delimiter)).not.toContain('');
-    expect(pathValue.split(delimiter)).not.toContain(repo.origin);
+  });
+
+  it('(happy) リポジトリ内外のパスが混在するNODE_PATH → リポジトリ外だけを残す', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const outsideNodeModules = join(tempDir(), 'outside-node-modules');
+    const env = {
+      ...hookEnv(repo, trace, binDir),
+      NODE_PATH: `${outsideNodeModules}${delimiter}${join(repo.origin, 'node_modules')}`,
+    };
+
+    const result = await runSandbox(repo.origin, { env });
+
+    expect(result.code).toBe(0);
+    const pnpmRecord = readRecords(trace).find((record) => record['kind'] === 'pnpm');
+    if (pnpmRecord === undefined) {
+      throw new Error('pnpm was not called');
+    }
+    expect(recordField(pnpmRecord, 'env')['NODE_PATH']).toBe(outsideNodeModules);
   });
 });
 

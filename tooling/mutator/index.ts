@@ -5,8 +5,9 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { Mode } from '../../harness.config.ts';
 import { gitEnv, type Git } from '../git/index.ts';
-import mutatorConfig, { excludedAreas } from '../../mutator.config.ts';
+import mutatorConfig, { EXCLUDED_AREAS, excludedAreas } from '../../mutator.config.ts';
 import { mutatorBin, runIsolatedMutator } from './sandbox.ts';
 
 /** ファイルの検査上の分類である。 */
@@ -54,13 +55,17 @@ export interface MutationReport {
 }
 
 /** 条件付き検査の条件である。 */
-export interface MutationCheckOptions {
+export interface MutationCheckConditions {
   readonly root: string;
   readonly since: string;
   readonly includeTestChanges: boolean;
   readonly saveReport: boolean;
   readonly env: Readonly<NodeJS.ProcessEnv>;
-  readonly progressFd?: number;
+  readonly progressFd: number;
+}
+
+/** 条件付き検査の実行条件である。 */
+export interface MutationCheckOptions extends MutationCheckConditions {
   readonly signal?: AbortSignal;
   readonly git?: Git;
 }
@@ -81,6 +86,11 @@ const NON_RUN_SUBCOMMANDS: ReadonlySet<string> = new Set([
   'init-skill',
 ]);
 
+/** モードに依存しない変異専用の除外である。 */
+const MUTATION_ONLY = (mutatorConfig.exclude ?? []).filter(
+  (pattern) => !EXCLUDED_AREAS.includes(pattern),
+);
+
 const SIMPLIFY_KINDS: ReadonlySet<string> = new Set([
   'statement',
   'block',
@@ -95,7 +105,7 @@ const SIMPLIFY_KINDS: ReadonlySet<string> = new Set([
  * @param mode 検査のモード
  * @returns ファイルの分類
  */
-export function classifyFile(file: string, mode: 'starter' | 'product'): TargetClass {
+export function classifyFile(file: string, mode: Mode): TargetClass {
   const include = mutatorConfig.include;
   if (include !== undefined && !include.some((pattern) => matchesGlob(file, pattern))) {
     return 'outside';
@@ -106,7 +116,7 @@ export function classifyFile(file: string, mode: 'starter' | 'product'): TargetC
   if (TEST_OR_FIXTURE.test(file)) {
     return 'reevaluation';
   }
-  if (mutatorConfig.exclude?.some((pattern) => matchesGlob(file, pattern))) {
+  if (MUTATION_ONLY.some((pattern) => matchesGlob(file, pattern))) {
     return 'outside';
   }
   return 'mutation';
@@ -199,8 +209,7 @@ export function interpretCheckResult(exitCode: number, raw: string): MutationChe
   }
   try {
     const report = verifyReport(raw);
-    const code: 0 | 2 = exitCode === 2 ? 2 : 0;
-    return { kind: 'result', exitCode: code, report };
+    return { kind: 'result', exitCode, report };
   } catch (error) {
     return {
       kind: 'failed',

@@ -58,7 +58,7 @@ describe('classifyFile', () => {
     }
   });
 
-  it('(happy) 領域除外に該当しない通常の型宣言や設定ファイルがあり、テスト・Fixtureには該当しない → 変更時の対象を判定する → 変異にも再評価にも使わない対象外の分類になる', () => {
+  it('(happy) 領域除外に該当しない通常の型宣言や設定ファイルがあり、テスト・Fixtureには該当しない → 変異にも再評価にも使わない対象外の分類になる', () => {
     expect(classifyFile('types/a.d.ts', 'starter')).toBe('outside');
     expect(classifyFile('vite.config.ts', 'starter')).toBe('outside');
   });

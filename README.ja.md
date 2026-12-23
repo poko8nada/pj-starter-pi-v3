@@ -47,7 +47,7 @@ English: [README.md](README.md)
   - `vitest.config.ts` - `harness.config.ts` の `mode` と `harness` を読むテスト設定で、作業ツリーの設定を使う。`starter` では製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回し、`--project` で1つを選べる。`product` では製品（`root`）だけが残り、ハーネスのテストは除外される。
   - `tooling/vitest/index.ts` - `test`・`test:run`・`test:related` の各スクリプトは、`tooling/git/index.ts` を通じて `GIT_*` を環境から除いて Vitest を起動し、引数と終了状態を保つ。
 - mutation-check:
-  - `tooling/mutator/index.ts` - `mutator.config.ts` から変異対象を判定し、mutator の agent レポートを検証・解析し、条件付き検査を提供する。`pnpm mutator` はリポジトリの隔離した一時 clone（`git clone --no-hardlinks` と `pnpm install --frozen-lockfile` で用意）で mutator を実行し、変異したテストから作業ツリーを守る。対象コミットの設定を使うため、`starter` はハーネスを含み `product` は除外し、`product-ready` によるモード変更はコミット後に反映される。変異を実行しないサブコマンドは直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
+  - `tooling/mutator/index.ts` - `mutator.config.ts` から変異対象を判定し、mutator の agent レポートを検証・解析し、条件付き検査と手動 `pnpm mutator` の入口を提供する。`pnpm mutator` はリポジトリの隔離した一時 clone（`git clone --no-hardlinks` と `pnpm install --frozen-lockfile` で用意）で mutator を実行し、変異したテストから作業ツリーを守る。対象コミットの設定を使うため、`starter` はハーネスを含み `product` は除外し、`product-ready` によるモード変更はコミット後に反映される。変異を実行しないサブコマンドは直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
   - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を `tooling/mutator/index.ts` に依頼し、同じ隔離 clone で検査して検証済みのレポートを受け取る。同じコミット済み設定を読み、`product` ではハーネスだけの変更を飛ばし、混在するときはプロダクトの変更を検査して、対応対象の変異を `.mutator/candidates.md` に書き出す。判断と `--verify` は work スキルを参照する。
 - japanese-check: `tooling/checks/ja-check/index.ts` - 禁止語の出現を数え、error と warn で報告し、`tooling/config/ja-check.json` の `exclude` に書いたパスは検査しない。
 - localhook: `lefthook`

@@ -5,7 +5,7 @@
  * ソースを置いても、この設定を変えずに手動実行できる。外すのは、変異させても意味がないものと、product でハーネスの範囲を外すものだけ。
  */
 import { defineConfig } from '@mizchi/mutator';
-import config from './harness.config.ts';
+import config, { type Mode } from './harness.config.ts';
 
 // Node の ** は隠しディレクトリに入らない。対象と除外の両方に .pi を含める。
 function withPi(patterns: readonly string[]): string[] {
@@ -23,7 +23,7 @@ const HARNESS_EXCLUDES = [
  * @param mode 検査のモード
  * @returns 検査範囲から外す領域の glob
  */
-export function excludedAreas(mode: 'starter' | 'product'): readonly string[] {
+export function excludedAreas(mode: Mode): readonly string[] {
   return [
     ...withPi(['**/node_modules/**', '**/dist/**']),
     ...(mode === 'product' ? HARNESS_EXCLUDES : []),
@@ -34,7 +34,7 @@ export function excludedAreas(mode: 'starter' | 'product'): readonly string[] {
 export const EXCLUDED_AREAS = excludedAreas(config.mode);
 
 /** 変異だけを外す glob。テスト・Fixture は再評価専用として別に扱う。 */
-export const MUTATION_EXCLUDES = withPi([
+const MUTATION_EXCLUDES = withPi([
   '**/*.d.ts',
   '**/*.{test,spec}.*',
   '**/__tests__/**',

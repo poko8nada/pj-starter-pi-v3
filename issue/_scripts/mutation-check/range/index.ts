@@ -1,3 +1,4 @@
+import type { Mode } from '../../../../harness.config.ts';
 import type { ChangedLines } from '../../../../tooling/git/index.ts';
 import { classifyFile } from '../../../../tooling/mutator/index.ts';
 import { decide, diffOf, type GitIo } from './git.ts';
@@ -7,7 +8,7 @@ export type { ChangedLines } from '../../../../tooling/git/index.ts';
 
 /** モードを含む実行の受け皿。 */
 export interface ScopeIo extends GitIo {
-  readonly mode: 'starter' | 'product';
+  readonly mode: Mode;
 }
 
 type Scope =
@@ -20,7 +21,7 @@ type Scope =
   | { readonly kind: 'notRun'; readonly reason: string };
 
 /** 変異または変更時の再評価の対象か判定する。 */
-function applicable(file: string, mode: 'starter' | 'product'): boolean {
+function applicable(file: string, mode: Mode): boolean {
   return classifyFile(file, mode) !== 'outside';
 }
 

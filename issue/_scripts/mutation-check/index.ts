@@ -7,6 +7,7 @@ import { createGit } from '../../../tooling/git/index.ts';
 import {
   discardReport,
   runMutationCheck,
+  type MutationCheckConditions,
   type MutationCheckOutcome,
 } from '../../../tooling/mutator/index.ts';
 import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
@@ -29,14 +30,7 @@ For manual runs, use pnpm mutator --help.`;
 
 /** 条件付き検査を依頼する窓口である。 */
 export interface MutatorPort {
-  readonly run: (options: {
-    readonly root: string;
-    readonly since: string;
-    readonly includeTestChanges: boolean;
-    readonly saveReport: boolean;
-    readonly env: Readonly<NodeJS.ProcessEnv>;
-    readonly progressFd: number;
-  }) => Promise<MutationCheckOutcome>;
+  readonly run: (options: MutationCheckConditions) => Promise<MutationCheckOutcome>;
   readonly discard: (root: string) => void;
 }
 

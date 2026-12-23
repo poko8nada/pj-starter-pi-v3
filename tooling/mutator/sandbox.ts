@@ -11,10 +11,23 @@ const PREFIX = 'mutator-sandbox-';
 /** 隔離実行で子プロセスに渡す出力先である。 */
 export type SandboxOutput = number | 'ignore' | 'inherit';
 
-interface ChildState {
-  child: ChildProcess | undefined;
-  interrupted: NodeJS.Signals | null;
-  aborted: boolean;
+interface RunStateBase {
+  readonly child: ChildProcess | null;
+}
+
+type RunState =
+  | (RunStateBase & { readonly kind: 'running' })
+  | (RunStateBase & { readonly kind: 'aborted' })
+  | (RunStateBase & { readonly kind: 'interrupted'; readonly signal: NodeJS.Signals });
+
+function withChild(state: RunState, child: ChildProcess | null): RunState {
+  if (state.kind === 'running') {
+    return { kind: 'running', child };
+  }
+  if (state.kind === 'aborted') {
+    return { kind: 'aborted', child };
+  }
+  return { kind: 'interrupted', signal: state.signal, child };
 }
 
 interface Isolation {
@@ -29,7 +42,18 @@ interface SpawnContext {
   readonly sandboxEnv: NodeJS.ProcessEnv;
   readonly stdout: SandboxOutput;
   readonly stderr: SandboxOutput;
-  readonly state: ChildState;
+  readonly getState: () => RunState;
+  readonly onChild: (child: ChildProcess | null) => void;
+}
+
+interface SignalHandlers {
+  readonly onAbort: () => void;
+  readonly onSignal: (signal: NodeJS.Signals) => void;
+}
+
+interface InstalledSignals {
+  readonly onAbort: () => void;
+  readonly handlers: readonly (readonly [NodeJS.Signals, () => void])[];
 }
 
 /** 隔離実行の条件である。 */
@@ -70,7 +94,7 @@ function pointsToRoot(value: string, roots: readonly string[]): boolean {
   );
 }
 
-/** PATH / NODE_PATH の要素から元リポジトリの下を除く */
+/** PATH / NODE_PATH の要素から空要素と元リポジトリの下を除く */
 function filterPathList(value: string, roots: readonly string[]): string {
   return value
     .split(delimiter)
@@ -80,7 +104,8 @@ function filterPathList(value: string, roots: readonly string[]): string {
 
 /**
  * clone 内で実行するための環境を作る。
- * 元リポジトリを指す変数と GIT_* を除き、PWD を clone に向ける。
+ * OLDPWD・INIT_CWD・GIT_* と元リポジトリを指す変数を除き、PATH/NODE_PATH の空要素と
+ * 元リポジトリの下を除いて、PWD を clone に向ける。
  */
 function isolatedEnvironment(
   root: string,
@@ -180,49 +205,34 @@ function prepareIsolation(
 
 /** 中断の合図を状態へ取り込み、シグナルの受け皿を付ける */
 function installSignals(
-  state: ChildState,
+  handlers: SignalHandlers,
   signal: AbortSignal | undefined,
-): {
-  readonly onAbort: () => void;
-  readonly handlers: readonly (readonly [NodeJS.Signals, () => void])[];
-} {
-  const onAbort = (): void => {
-    state.aborted = true;
-    state.child?.kill('SIGTERM');
-  };
+): InstalledSignals {
   const onSigint = (): void => {
-    state.interrupted = 'SIGINT';
-    state.child?.kill('SIGINT');
+    handlers.onSignal('SIGINT');
   };
   const onSigterm = (): void => {
-    state.interrupted = 'SIGTERM';
-    state.child?.kill('SIGTERM');
+    handlers.onSignal('SIGTERM');
   };
-  const handlers: readonly (readonly [NodeJS.Signals, () => void])[] = [
+  const installedHandlers: readonly (readonly [NodeJS.Signals, () => void])[] = [
     ['SIGINT', onSigint],
     ['SIGTERM', onSigterm],
   ];
-  for (const [name, handler] of handlers) {
+  for (const [name, handler] of installedHandlers) {
     process.on(name, handler);
   }
   if (signal !== undefined) {
     if (signal.aborted) {
-      state.aborted = true;
+      handlers.onAbort();
     } else {
-      signal.addEventListener('abort', onAbort, { once: true });
+      signal.addEventListener('abort', handlers.onAbort, { once: true });
     }
   }
-  return { onAbort, handlers };
+  return { onAbort: handlers.onAbort, handlers: installedHandlers };
 }
 
 /** 信号の受け皿を外す */
-function removeSignals(
-  signal: AbortSignal | undefined,
-  installed: {
-    readonly onAbort: () => void;
-    readonly handlers: readonly (readonly [NodeJS.Signals, () => void])[];
-  },
-): void {
+function removeSignals(signal: AbortSignal | undefined, installed: InstalledSignals): void {
   for (const [name, handler] of installed.handlers) {
     process.off(name, handler);
   }
@@ -232,12 +242,12 @@ function removeSignals(
 }
 
 /** 中断された理由を返す。中断されていなければ null */
-function interruptedReason(state: ChildState): string | null {
-  if (state.aborted) {
+function interruptedReason(state: RunState): string | null {
+  if (state.kind === 'aborted') {
     return 'mutation run aborted';
   }
-  if (state.interrupted !== null) {
-    return `interrupted by ${state.interrupted}`;
+  if (state.kind === 'interrupted') {
+    return `interrupted by ${state.signal}`;
   }
   return null;
 }
@@ -248,27 +258,28 @@ function spawnChild(
   args: readonly string[],
   context: SpawnContext,
 ): Promise<number> {
-  const { cloneDir, sandboxEnv, stdout, stderr, state } = context;
+  const { cloneDir, sandboxEnv, stdout, stderr, getState, onChild } = context;
   return new Promise((resolveChild, rejectChild) => {
     const child = spawn(command, [...args], {
       cwd: cloneDir,
       env: sandboxEnv,
       stdio: ['ignore', stdout, stderr],
     });
-    state.child = child;
+    onChild(child);
     child.on('error', (error) => {
-      state.child = undefined;
+      onChild(null);
       rejectChild(new Error(`${command} failed to start: ${error.message}`));
     });
     child.on('close', (code) => {
-      state.child = undefined;
+      onChild(null);
       resolveChild(code ?? 1);
     });
-    if (state.aborted) {
+    const current = getState();
+    if (current.kind === 'aborted') {
       child.kill('SIGTERM');
     }
-    if (state.interrupted !== null) {
-      child.kill(state.interrupted);
+    if (current.kind === 'interrupted') {
+      child.kill(current.signal);
     }
   });
 }
@@ -288,11 +299,30 @@ export function mutatorBin(root: string): string {
 export async function runIsolatedMutator(options: SandboxOptions): Promise<number> {
   const { root, args, env, stdout, stderr, signal, git: givenGit } = options;
   const git = givenGit ?? createGit(env);
-  const state: ChildState = { child: undefined, interrupted: null, aborted: false };
-  const installed = installSignals(state, signal);
+  let state: RunState = { kind: 'running', child: null };
+  const installed = installSignals(
+    {
+      onAbort: () => {
+        state.child?.kill('SIGTERM');
+        if (state.kind !== 'interrupted') {
+          state = { kind: 'aborted', child: state.child };
+        }
+      },
+      onSignal: (interruptSignal) => {
+        state.child?.kill(interruptSignal);
+        state = { kind: 'interrupted', signal: interruptSignal, child: state.child };
+      },
+    },
+    signal,
+  );
+  const getState = (): RunState => state;
+  const onChild = (child: ChildProcess | null): void => {
+    state = withChild(state, child);
+  };
   let tempParent: string | undefined;
   try {
-    if (state.aborted) {
+    const initial = getState();
+    if (initial.kind === 'aborted') {
       throw new Error('mutation run aborted');
     }
     const isolation = prepareIsolation(root, args, env, git);
@@ -302,13 +332,14 @@ export async function runIsolatedMutator(options: SandboxOptions): Promise<numbe
       sandboxEnv: isolation.sandboxEnv,
       stdout,
       stderr,
-      state,
+      getState,
+      onChild,
     };
     const installCode = await spawnChild('pnpm', ['install', '--frozen-lockfile'], {
       ...context,
       stdout: stderr,
     });
-    const afterInstall = interruptedReason(state);
+    const afterInstall = interruptedReason(getState());
     if (afterInstall !== null) {
       throw new Error(afterInstall);
     }
@@ -316,21 +347,22 @@ export async function runIsolatedMutator(options: SandboxOptions): Promise<numbe
       throw new Error(`pnpm install --frozen-lockfile exited with ${installCode}`);
     }
     const code = await spawnChild(mutatorBin(isolation.cloneDir), isolation.prepared.args, context);
-    const afterMutator = interruptedReason(state);
+    const afterMutator = interruptedReason(getState());
     if (afterMutator !== null) {
       throw new Error(afterMutator);
     }
     return code;
   } finally {
     removeSignals(signal, installed);
-    if (state.child !== undefined && !state.child.killed) {
-      state.child.kill();
+    const finalState = getState();
+    if (finalState.child !== null && !finalState.child.killed) {
+      finalState.child.kill();
     }
     if (tempParent !== undefined) {
       rmSync(tempParent, { recursive: true, force: true });
     }
-    if (state.interrupted !== null) {
-      process.kill(process.pid, state.interrupted);
+    if (finalState.kind === 'interrupted') {
+      process.kill(process.pid, finalState.signal);
     }
   }
 }
