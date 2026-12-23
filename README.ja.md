@@ -51,7 +51,7 @@ English: [README.md](README.md)
 - mutation-check:
   - `pnpm mutator` - リポジトリの隔離した一時 clone（`git clone --no-hardlinks` と `pnpm install --frozen-lockfile` で用意）で mutator を実行し、変異したテストから作業ツリーを守る。対象コミットの設定を使うため、`starter` はハーネスを含み `product` は除外し、`product-ready` によるモード変更はコミット後に反映される。変異を実行しないサブコマンドは直接実行する。利用できるコマンドとオプションは `pnpm mutator --help` で確認できる。
   - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - 作業中の通常 issue の Todo を同じ隔離環境で検査する。同じコミット済み設定を読み、`product` ではハーネスだけの変更を飛ばし、混在するときはプロダクトの変更を検査して、対応対象の変異を `.mutator/candidates.md` に書き出す。判断と `--verify` は work スキルを参照する。
-- japanese-check: `scripts/checks/ja-check/index.mjs` - 禁止語の出現を数え、error と warn で報告し、`scripts/checks/ja-check/ja-check.json` の `exclude` に書いたパスは検査しない。
+- japanese-check: `tooling/checks/ja-check/index.ts` - 禁止語の出現を数え、error と warn で報告し、`tooling/config/ja-check.json` の `exclude` に書いたパスは検査しない。
 - localhook: `lefthook`
   - pre-commit: 変更分に書式と lint と型と抑制検査と Git 直接起動の検査と関連テストと日本語検査を実行する。
   - pre-push: 全体の型とテストを実行する。

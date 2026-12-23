@@ -51,7 +51,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 - mutation-check:
   - `pnpm mutator` - Runs mutator in an isolated temporary clone of the repository, prepared with `git clone --no-hardlinks` and `pnpm install --frozen-lockfile`, so mutated tests cannot change the working tree. It uses the config of the target commit: `starter` includes harness and `product` excludes it, and a `product-ready` mode change takes effect after it is committed. Non-mutation subcommands run directly. See `pnpm mutator --help` for commands and options.
   - `node issue/_scripts/mutation-check/index.ts --issue <ID> [--verify]` - Checks the Todo commits of a normal wip issue in the same isolated clone. It reads the same committed config, skips harness-only changes in `product`, and checks product changes when mixed, then writes actionable mutants to `.mutator/candidates.md`; see the `work` skill for decisions and `--verify`.
-- japanese-check: `scripts/checks/ja-check/index.mjs` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `scripts/checks/ja-check/ja-check.json`.
+- japanese-check: `tooling/checks/ja-check/index.ts` - Reports banned Japanese words with error and warn counts, and skips the paths listed in `exclude` in `tooling/config/ja-check.json`.
 - localhook: `lefthook`
   - pre-commit: Runs format, lint, staged typecheck, suppression-check, git-execution-check, related tests, and japanese-check on changed parts.
   - pre-push: Runs full typecheck and tests.

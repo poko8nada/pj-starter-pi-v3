@@ -255,6 +255,16 @@ describe('子の起動引数', () => {
     });
   });
 
+  it('(happy) 実際の校正担当に指定ファイルの日本語検査コマンドを渡す → 子のガードが正規の検査コマンドを許可する', async () => {
+    const roles = loadRoles(fileURLToPath(new URL('.', import.meta.url)), AVAILABLE);
+    const rig = aRig({ roles });
+    await launched(rig, 'proofreader');
+    expect(parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY)).toMatchObject({
+      state: 'set',
+      bash: ['node tooling/checks/ja-check/index.ts'],
+    });
+  });
+
   it('(happy) ワークツリーの trial は quality-gate を明示で読む', async () => {
     const args = await launched(aRig({ roles: [aRole({ name: 'trial' })] }), 'trial');
     expect(extensionsOf(args).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(true);

@@ -168,7 +168,7 @@ View:
 | Check            | What to verify                                                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Automatic checks | `pnpm test:run`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm suppression-check`, and `pnpm git-check` |
-| Japanese text    | `node scripts/checks/ja-check/index.mjs <changed Japanese files>` when Japanese changes                             |
+| Japanese text    | `node tooling/checks/ja-check/index.ts <changed Japanese files>` when Japanese changes                              |
 | Configuration    | After each dependency change, inspect `overrides`, `allowBuilds`, release-age exclusions, and audit exceptions      |
 
 Notes:

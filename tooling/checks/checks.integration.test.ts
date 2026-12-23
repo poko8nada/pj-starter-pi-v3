@@ -20,7 +20,7 @@ import {
 import { stubTsc } from '../../test/tsc.fixture.ts';
 import { aDirective, aReason, anAllow } from '../../test/checks.fixture.ts';
 
-const JA_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'ja-check', 'index.mjs');
+const JA_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'ja-check', 'index.ts');
 
 const WARN_WORD = '骨';
 const ERROR_WORD = '雛形';
@@ -50,7 +50,7 @@ function runJa(root: string, args: readonly string[]): JaRunOut {
 }
 
 function writeJaConfig(root: string, value: unknown): void {
-  writeJson(root, join('scripts', 'checks', 'ja-check', 'ja-check.json'), value);
+  writeJson(root, join('tooling', 'config', 'ja-check.json'), value);
 }
 
 function validJaConfig(): JaTestConfig {
@@ -108,6 +108,24 @@ describe('ja-check', () => {
     expect(out.stdout).toContain('ja-check: 0 files, error 0, warn 0.');
   });
 
+  it('(empty) 引数なしで設定が欠落または破損している → 設定を読まずに対象0件としてexit 0', () => {
+    const missingRoot = fakeRoot();
+    const missing = runJa(missingRoot, []);
+    expect(missing.status).toBe(0);
+    expect(missing.stdout).toContain('ja-check: No findings.');
+    expect(missing.stdout).toContain('ja-check: 0 files, error 0, warn 0.');
+    expect(missing.stdout).not.toContain('No config.');
+    expect(missing.stderr).toBe('');
+
+    const brokenRoot = fakeRoot();
+    writeFile(brokenRoot, join('tooling', 'config', 'ja-check.json'), '{not json');
+    const broken = runJa(brokenRoot, []);
+    expect(broken.status).toBe(0);
+    expect(broken.stdout).toContain('ja-check: No findings.');
+    expect(broken.stdout).toContain('ja-check: 0 files, error 0, warn 0.');
+    expect(broken.stderr).toBe('');
+  });
+
   it('(boundary) 読めないファイルを渡す → スキップしてサマリー行を出してexit 0', () => {
     const root = fakeRoot();
     writeJaConfig(root, validJaConfig());
@@ -126,7 +144,7 @@ describe('ja-check', () => {
       ...validJaConfig(),
       error: { [ERROR_WORD]: `x${ERROR_WORD}y` },
     });
-    const self = join(root, 'scripts', 'checks', 'ja-check', 'ja-check.json');
+    const self = join(root, 'tooling', 'config', 'ja-check.json');
     const out = runJa(root, [self]);
     expect(out.status).toBe(0);
     expect(out.stdout).toContain(JA_HEADER_1);
@@ -211,7 +229,7 @@ describe('ja-check', () => {
 
   it('(error) 壊れた設定 → exit 1', () => {
     const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'ja-check', 'ja-check.json'), '{not json');
+    writeFile(root, join('tooling', 'config', 'ja-check.json'), '{not json');
     const file = writeFile(root, 'a.md', 'ok\n');
     const out = runJa(root, [file]);
     expect(out.status).toBe(1);
@@ -224,7 +242,7 @@ describe('ja-check', () => {
 
   it('(error) 頂点がnullの設定 → 冒頭2行を出してexit 1', () => {
     const root = fakeRoot();
-    writeFile(root, join('scripts', 'checks', 'ja-check', 'ja-check.json'), JSON.stringify(null));
+    writeFile(root, join('tooling', 'config', 'ja-check.json'), JSON.stringify(null));
     const file = writeFile(root, 'a.md', 'ok\n');
     const out = runJa(root, [file]);
     expect(out.status).toBe(1);
