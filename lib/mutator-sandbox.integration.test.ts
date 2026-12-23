@@ -382,6 +382,30 @@ describe('mutator-sandbox', () => {
     expect(repoState(repo)).toEqual(repo.before);
   });
 
+  it('(happy) 比較起点を指定した → 検証するコミットに解決した参照のコミットが渡る', async () => {
+    const repo = setupRepo();
+    const binDir = tempDir();
+    writeExecutable(binDir, 'pnpm', pnpmScript());
+    const trace = join(tempDir(), 'trace.jsonl');
+    const env = hookEnv(repo, trace, binDir);
+    const realGit = createGit(env);
+    const passed: (readonly string[])[] = [];
+    const git: Git = {
+      ...realGit,
+      verifyClone: (_cloneDir, _expectedHead, commits) => {
+        passed.push(commits);
+        return { kind: 'failed', reason: 'stop after capture' };
+      },
+    };
+
+    await expect(runSandbox(repo.origin, { args: ['--since', 'HEAD'], env, git })).rejects.toThrow(
+      'stop after capture',
+    );
+
+    expect(passed).toEqual([[repo.head]]);
+    expect(readRecords(trace)).toEqual([]);
+  });
+
   it('(error) Gitが返したcloneのHEADが隔離対象と異なる → 検証に失敗したcloneでは検査が起動されない', async () => {
     const repo = setupRepo();
     const binDir = tempDir();

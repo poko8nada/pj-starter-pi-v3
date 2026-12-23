@@ -10,6 +10,8 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -97,6 +99,33 @@ describe('Git の共通処理', () => {
       linked: main.git.repositoryState(linked),
     }).toEqual(before);
   });
+
+  it('(happy) 状態取得 → 設定・ブランチ・インデックス・変更・ルートが実在の値になる', () => {
+    const repo = gitRepo({ files: { a: 'one\n', 'note.txt': 'base\n' }, commit: 'base' });
+    writeFileSync(join(repo.dir, 'a'), 'two\n');
+    writeFileSync(join(repo.dir, 'note.txt'), 'changed\n');
+    writeFileSync(join(repo.dir, 'new.txt'), 'new\n');
+
+    const state = repo.git.repositoryState(repo.dir);
+
+    expect(repo.git.gitDir(repo.dir)).toBe(join(repo.dir, '.git'));
+    expect(state.head).toBe(repo.git.headCommit(repo.dir));
+    expect(state.branch?.trim()).toBe(state.branch);
+    expect(state.branch).not.toBeNull();
+    expect(state.indexEntries.map((entry) => entry.path)).toEqual(['a', 'note.txt']);
+    expect(state.changes.toSorted()).toEqual(['a', 'new.txt', 'note.txt']);
+    expect(state.config).toBe(readFileSync(join(repo.dir, '.git', 'config'), 'utf8'));
+    expect(repo.git.configValue(repo.dir, 'user.email')).toBe('test@example.com');
+  });
+
+  it('(empty) ステージするパスが空 → 状態を変えずに終わる', () => {
+    const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const before = repo.git.repositoryState(repo.dir);
+
+    repo.git.stagePaths(repo.dir, []);
+
+    expect(repo.git.repositoryState(repo.dir)).toEqual(before);
+  });
 });
 
 describe('変更一覧と無視対象', () => {
@@ -155,6 +184,46 @@ describe('変更一覧と無視対象', () => {
 
     expect(result.kind).toBe('failed');
   });
+
+  it('(error) Gitの実行ファイルを起動できない → 非同期の変更一覧の取得が失敗の結果になる', async () => {
+    const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const git = createGit({ ...process.env, PATH: tempDir() });
+
+    const result = await git.changedFiles(repo.dir);
+
+    expect(result.kind).toBe('failed');
+  });
+
+  it('(error) インデックスが壊れている → 変更一覧の取得が失敗の結果になる', async () => {
+    const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    writeFileSync(join(repo.git.gitDir(repo.dir), 'index'), 'broken');
+
+    const result = await repo.git.changedFiles(repo.dir);
+
+    expect(result.kind).toBe('failed');
+  });
+
+  it('(empty) 判定するパスが空 → 判定せず空の結果になる', async () => {
+    const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+
+    await expect(repo.git.ignoredPaths(repo.dir, [])).resolves.toEqual({
+      kind: 'checked',
+      ignored: [],
+    });
+  });
+
+  it('(empty) 無視されないファイルだけ → 判定は成功で無視対象は空になる', async () => {
+    const repo = gitRepo({
+      files: { '.gitignore': 'ignored.txt\n', 'kept.txt': 'kept\n' },
+      commit: 'base',
+    });
+    const kept = join(repo.dir, 'kept.txt');
+
+    await expect(repo.git.ignoredPaths(repo.dir, [kept])).resolves.toEqual({
+      kind: 'checked',
+      ignored: [],
+    });
+  });
 });
 
 describe('履歴と差分', () => {
@@ -198,6 +267,16 @@ describe('履歴と差分', () => {
       kind: 'ready',
       lines: [],
     });
+  });
+
+  it('(error) Gitの管理外の作業ディレクトリ → 履歴・状態・差分の取得が失敗の結果になる', () => {
+    const dir = tempDir();
+    const git = createGit(process.env);
+
+    expect(git.commitsSince(dir, 'HEAD').kind).toBe('failed');
+    expect(git.workingChanges(dir).kind).toBe('failed');
+    expect(git.diffFiles(dir, 'HEAD').kind).toBe('failed');
+    expect(git.diffChangedLines(dir, 'HEAD', 'a.txt').kind).toBe('failed');
   });
 });
 
@@ -283,5 +362,83 @@ describe('worktree の操作', () => {
     expect(main.git.removeWorktree(main.dir, path).kind).toBe('failed');
 
     expect(readFileSync(join(path, 'work.txt'), 'utf8')).toBe('work\n');
+  });
+
+  it('(happy) 登録済みworktreeの実体が消えている → 実体のパスを親から解決して候補に残す', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const saved = join(realpathSync(tempDir()), 'worktrees');
+    mkdirSync(saved, { recursive: true });
+    const path = join(saved, 'trial-01');
+    expect(main.git.createWorktree(main.dir, path)).toEqual({ kind: 'created' });
+    rmSync(path, { recursive: true, force: true });
+
+    expect(main.git.listWorktrees(main.dir, saved)).toEqual({ kind: 'listed', paths: [path] });
+  });
+
+  it('(boundary) 保存先が登録済みworktree自身 → 配下でないため候補にしない', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const saved = join(realpathSync(tempDir()), 'worktrees');
+    mkdirSync(saved, { recursive: true });
+    const path = join(saved, 'trial-01');
+    expect(main.git.createWorktree(main.dir, path)).toEqual({ kind: 'created' });
+
+    expect(main.git.listWorktrees(main.dir, path)).toEqual({ kind: 'listed', paths: [] });
+  });
+
+  it('(empty) 保存先の配下に登録がない → 候補は空になる', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+
+    expect(main.git.listWorktrees(main.dir, process.cwd())).toEqual({
+      kind: 'listed',
+      paths: [],
+    });
+  });
+
+  it('(boundary) 保存先がリンクのループ → 解決できないため候補は空になる', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const loop = join(realpathSync(tempDir()), 'loop');
+    symlinkSync('loop', loop);
+
+    expect(main.git.listWorktrees(main.dir, loop)).toEqual({ kind: 'listed', paths: [] });
+  });
+
+  it('(boundary) 登録済みworktreeの実体がリンクのループ → 判定できないため候補にしない', () => {
+    const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const saved = join(realpathSync(tempDir()), 'worktrees');
+    mkdirSync(saved, { recursive: true });
+    const path = join(saved, 'trial-01');
+    expect(main.git.createWorktree(main.dir, path)).toEqual({ kind: 'created' });
+    rmSync(path, { recursive: true, force: true });
+    symlinkSync('trial-01', path);
+
+    expect(main.git.listWorktrees(main.dir, saved)).toEqual({ kind: 'listed', paths: [] });
+  });
+});
+
+describe('隔離用 clone の検証', () => {
+  it('(error) cloneのHEADが対象と異なる → 検証に失敗する', () => {
+    const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const cloneDir = join(tempDir(), 'clone');
+    expect(repo.git.cloneRepository(repo.dir, cloneDir)).toEqual({ kind: 'cloned' });
+
+    expect(repo.git.verifyClone(cloneDir, 'deadbeef', []).kind).toBe('failed');
+  });
+
+  it('(error) 独立していないGit管理領域のツリー → 検証に失敗する', () => {
+    const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const linked = join(realpathSync(tempDir()), 'linked');
+    expect(repo.git.createWorktree(repo.dir, linked)).toEqual({ kind: 'created' });
+    const head = repo.git.headCommit(repo.dir);
+
+    expect(repo.git.verifyClone(linked, head, []).kind).toBe('failed');
+  });
+
+  it('(error) 必要なコミットがcloneにない → 検証に失敗する', () => {
+    const repo = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
+    const cloneDir = join(tempDir(), 'clone');
+    expect(repo.git.cloneRepository(repo.dir, cloneDir)).toEqual({ kind: 'cloned' });
+    const head = repo.git.headCommit(repo.dir);
+
+    expect(repo.git.verifyClone(cloneDir, head, ['deadbeef']).kind).toBe('failed');
   });
 });

@@ -14,6 +14,12 @@ const spacedB = 'src/c d.ts';
 const spacedC = 'new file.md';
 const renamedTo = 'renamed-new.md';
 const renamedFrom = 'renamed-old.md';
+const copiedTo = 'copied-new.md';
+const copiedFrom = 'copied-old.md';
+const worktreeRenamedTo = 'worktree-new.md';
+const worktreeRenamedFrom = 'worktree-old.md';
+const worktreeCopiedTo = 'worktree-copied-new.md';
+const worktreeCopiedFrom = 'worktree-copied-old.md';
 const kept = 'keep.md';
 const shortPath = 'a';
 
@@ -46,6 +52,27 @@ const statusRows: readonly StatusRow[] = [
     result: '改名元を含めず改名先と後続の変更が返る',
     raw: `R  ${renamedTo}\0${renamedFrom}\0 M ${kept}\0`,
     expected: [renamedTo, kept],
+  },
+  {
+    kind: 'boundary',
+    given: 'インデックス側のコピー',
+    result: 'コピー元を含めずコピー先と後続の変更が返る',
+    raw: `C  ${copiedTo}\0${copiedFrom}\0 M ${kept}\0`,
+    expected: [copiedTo, kept],
+  },
+  {
+    kind: 'boundary',
+    given: '作業ツリー側の改名',
+    result: '改名元を含めず改名先と後続の変更が返る',
+    raw: ` R ${worktreeRenamedTo}\0${worktreeRenamedFrom}\0 M ${kept}\0`,
+    expected: [worktreeRenamedTo, kept],
+  },
+  {
+    kind: 'boundary',
+    given: '作業ツリー側のコピー',
+    result: 'コピー元を含めずコピー先と後続の変更が返る',
+    raw: ` C ${worktreeCopiedTo}\0${worktreeCopiedFrom}\0 M ${kept}\0`,
+    expected: [worktreeCopiedTo, kept],
   },
   {
     kind: 'boundary',
