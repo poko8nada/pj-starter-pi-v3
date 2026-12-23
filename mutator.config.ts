@@ -12,26 +12,38 @@ function withPi(patterns: readonly string[]): string[] {
   return patterns.flatMap((pattern) => [pattern, `.pi/${pattern}`]);
 }
 
-/** mutator の既定の除外。バージョンに依存せず同じ方針を保つため、ここにも書く */
-const EXCLUDES = [
-  '**/node_modules/**',
-  '**/*.d.ts',
-  '**/*.{test,spec}.*',
-  '**/__tests__/**',
-  // ソースでないもの、またはテストされないのが仕様のもの。
-  '**/*.fixture.*',
-  'test/**',
-  '**/*.config.*',
-  '**/dist/**',
-];
-
-/** product ではハーネスの範囲を変異対象から外す */
+/** 現行の mode に応じた開発基盤の除外である。 */
 const HARNESS_EXCLUDES = [
   ...config.harness.dirs.map((dir) => `${dir}/**`),
   ...config.harness.files,
 ];
 
+/**
+ * 依存先・生成物と、現行の mode に応じた開発基盤の除外を返す。
+ * @param mode 検査のモード
+ * @returns 検査範囲から外す領域の glob
+ */
+export function excludedAreas(mode: 'starter' | 'product'): readonly string[] {
+  return [
+    ...withPi(['**/node_modules/**', '**/dist/**']),
+    ...(mode === 'product' ? HARNESS_EXCLUDES : []),
+  ];
+}
+
+/** 依存先・生成物と、現行の mode に応じた開発基盤の除外である。 */
+export const EXCLUDED_AREAS = excludedAreas(config.mode);
+
+/** 変異だけを外す glob。テスト・Fixture は再評価専用として別に扱う。 */
+export const MUTATION_EXCLUDES = withPi([
+  '**/*.d.ts',
+  '**/*.{test,spec}.*',
+  '**/__tests__/**',
+  '**/*.fixture.*',
+  'test/**',
+  '**/*.config.*',
+]);
+
 export default defineConfig({
   include: withPi(['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}']),
-  exclude: [...withPi(EXCLUDES), ...(config.mode === 'product' ? HARNESS_EXCLUDES : [])],
+  exclude: [...EXCLUDED_AREAS, ...MUTATION_EXCLUDES],
 });

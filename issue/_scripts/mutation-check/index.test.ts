@@ -159,14 +159,15 @@ describe('mutation-check: arguments and execution scope', () => {
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
   });
 
-  it('(empty) product で移管後のGit実装とテスト補助だけを変更する → 変異検査の実行を見送る', async () => {
+  it('(empty) product で移管後の開発基盤の実装・テスト・Fixtureだけを変更する → 変異検査の実行を見送る', async () => {
     const io = setup(
       0,
       agentJson(),
       {
         files: [
           'tooling/git/index.ts',
-          'tooling/git/exec/index.ts',
+          '.pi/extensions/example.test.ts',
+          'tooling/mutator/index.test.ts',
           'tooling/test-support/git-repo.fixture.ts',
         ],
       },
