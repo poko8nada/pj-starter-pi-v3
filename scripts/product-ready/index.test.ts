@@ -5,7 +5,7 @@
  * `plan` と `skeletonFor` の単体は `targets.test.ts` で試す。
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { configPath } from '../../harness.config.ts';
@@ -18,19 +18,20 @@ import {
   writeJson,
 } from '../../test/scripts.fixture.ts';
 import { harnessConfigText, writeHarnessConfig } from '../../test/harness-config.fixture.ts';
-import { configLine, makeIssueDirs } from './product-ready.fixture.ts';
+import { configLine } from './product-ready.fixture.ts';
 
 // 入口は子プロセスで直に呼ぶ。`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない。
 
 const INDEX = join(process.cwd(), 'scripts', 'product-ready', 'index.mjs');
 const RULES = join(process.cwd(), 'rules');
 const VITEST_CONFIG_AT = 'vitest.config.ts';
-const ISSUE_DIR = 'issue';
+const RECORDS_DIR = 'issue/records';
 const ISSUES_LABEL = 'issues';
 const REPLACE_LABEL = 'replace';
+const ISSUES_LINE = 'issues: the whole issue records will be removed.';
 // テンプレートは実物の `rules/` から写す。形が変わったらこのテストが落ちる。
 const RULE_FILES = ['roadmap.md', 'readme.format.md'];
-type Tree = { readonly root: string; readonly issueDir: string };
+type Tree = { readonly root: string };
 type RunOut = { readonly status: number; readonly output: string; readonly errors: string };
 /** 差し替える 3 文書と、変更しない定義書の内容 */
 type Targets = {
@@ -45,7 +46,17 @@ type Before = {
   readonly harness: string;
   readonly vitest: string;
   readonly targets: Targets;
+  readonly records: string;
+  readonly recordNote: string;
+  readonly management: string;
+  readonly mutationCheck: string;
+  readonly custom: string;
 };
+
+/** ファイルがあれば中身、無ければ空文字を返す */
+function readOrEmpty(path: string): string {
+  return existsSync(path) ? readFileSync(path, 'utf8') : '';
+}
 
 function writePackageJson(root: string, scripts: Record<string, string>): void {
   writeJson(root, 'package.json', { name: 't', private: true, scripts });
@@ -189,21 +200,28 @@ function readTargets(root: string): Targets {
 }
 
 function makeTree(): Tree {
-  const names = makeIssueDirs();
-  const [first] = names;
-  if (first === undefined) {
-    throw new Error('the fixture has no issue directory');
-  }
   const root = fakeRoot();
-  for (const name of names) {
-    writeFile(root, join(ISSUE_DIR, name, '261130_01.md'));
+  const records = [
+    ['01not_yet', '261130_CIM_01'],
+    ['10wip', '261130_CIM_02'],
+    ['20in_review', '261130_CIM_03'],
+    ['30done', '261130_CIM_04'],
+    ['40pending', '261130_CIM_05'],
+    ['99archive', '261130_CIM_06'],
+  ] as const;
+  for (const [state, name] of records) {
+    writeFile(root, join(RECORDS_DIR, state, `${name}.md`), '記録の本文\n');
   }
-  writeFile(root, join(ISSUE_DIR, '_scripts', 'issue-management', 'index.ts'));
+  mkdirSync(join(root, RECORDS_DIR, 'empty'), { recursive: true });
+  writeFile(root, join(RECORDS_DIR, 'note.txt'), 'issue 以外のファイル\n');
+  writeFile(root, join('issue', 'management', 'index.ts'), 'export {};\n');
+  writeFile(root, join('issue', 'mutation-check', 'index.ts'), 'export {};\n');
+  writeFile(root, 'custom.txt', '記録領域の外の独自ファイル\n');
   writePackageJson(root, baseScripts());
   writeHarnessConfig(root);
   writeVitestConfig(root);
   writeReplaceTargets(root);
-  return { root, issueDir: join(root, ISSUE_DIR, first) };
+  return { root };
 }
 
 function run(script: string, args: readonly string[], cwd: string): RunOut {
@@ -228,12 +246,25 @@ function snapshot(tree: Tree): Before {
     harness: readFileSync(configPath(tree.root), 'utf8'),
     vitest: readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8'),
     targets: readTargets(tree.root),
+    records: readOrEmpty(join(tree.root, RECORDS_DIR, '01not_yet', '261130_CIM_01.md')),
+    recordNote: readOrEmpty(join(tree.root, RECORDS_DIR, 'note.txt')),
+    management: readOrEmpty(join(tree.root, 'issue', 'management', 'index.ts')),
+    mutationCheck: readOrEmpty(join(tree.root, 'issue', 'mutation-check', 'index.ts')),
+    custom: readOrEmpty(join(tree.root, 'custom.txt')),
   };
 }
 
 function expectUnchanged(tree: Tree, before: Before): void {
-  expect(existsSync(tree.issueDir)).toBe(true);
-  expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
+  expect(existsSync(join(tree.root, RECORDS_DIR))).toBe(before.records !== '');
+  expect(readOrEmpty(join(tree.root, RECORDS_DIR, '01not_yet', '261130_CIM_01.md'))).toBe(
+    before.records,
+  );
+  expect(readOrEmpty(join(tree.root, RECORDS_DIR, 'note.txt'))).toBe(before.recordNote);
+  expect(readOrEmpty(join(tree.root, 'issue', 'management', 'index.ts'))).toBe(before.management);
+  expect(readOrEmpty(join(tree.root, 'issue', 'mutation-check', 'index.ts'))).toBe(
+    before.mutationCheck,
+  );
+  expect(readOrEmpty(join(tree.root, 'custom.txt'))).toBe(before.custom);
   expect(readFileSync(join(tree.root, 'package.json'), 'utf8')).toBe(before.pkg);
   expect(readFileSync(configPath(tree.root), 'utf8')).toBe(before.harness);
   expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.vitest);
@@ -243,12 +274,10 @@ function expectUnchanged(tree: Tree, before: Before): void {
 describe('product-ready index', () => {
   it('(happy) starter の既定設定で --run → モードだけが product になり、vitest 設定は編集しない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG]);
-    const names = makeIssueDirs();
     expect(result.status).toBe(0);
-    for (const name of names) {
-      expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
-    }
-    expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts'))).toBe(true);
+    expect(existsSync(join(tree.root, RECORDS_DIR))).toBe(false);
+    expect(existsSync(join(tree.root, 'issue', 'management', 'index.ts'))).toBe(true);
+    expect(existsSync(join(tree.root, 'issue', 'mutation-check', 'index.ts'))).toBe(true);
     expect(readFileSync(configPath(tree.root), 'utf8')).toBe(
       before.harness.replace("mode: 'starter'", "mode: 'product'"),
     );
@@ -297,28 +326,30 @@ describe('product-ready index', () => {
 
   it('(happy) --runなし → 表示だけでツリーは変わらない', () => {
     const { tree, before, result } = runOnTree([]);
-    const names = makeIssueDirs();
     expect(result.status).toBe(0);
     expect(result.output).toContain('product:ready — dry run. Add --run to apply.');
     expect(result.output).toContain('mode: starter → product');
     expect(result.output).toContain(configLine(configPath(tree.root)));
-    expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
+    expect(result.output).toContain(ISSUES_LINE);
+    expect(result.output).not.toContain('01not_yet');
+    expect(result.output).not.toContain('10wip');
     expect(result.output).toContain(countLine(REPLACE_LABEL, 3));
     expect(result.output).not.toContain('DEFINITION.md');
     expectUnchanged(tree, before);
   });
 
-  it('(happy) issue の初期化を指定 → 管理用スクリプトを残して対象のディレクトリを削除する', () => {
+  it('(happy) issue の初期化を指定 → 記録専用領域全体を削除し、管理・変異検査の実装と外のファイルは変えない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG, ONLY_FLAG, ISSUES_LABEL]);
-    const names = makeIssueDirs();
     expect(result.status).toBe(0);
-    expect(result.output).toContain(countLine(ISSUES_LABEL, names.length));
-    for (const name of names) {
-      expect(existsSync(join(tree.root, ISSUE_DIR, name))).toBe(false);
-    }
-    expect(existsSync(join(tree.root, ISSUE_DIR, '_scripts', 'issue-management', 'index.ts'))).toBe(
-      true,
+    expect(result.output).toContain(ISSUES_LINE);
+    expect(existsSync(join(tree.root, RECORDS_DIR))).toBe(false);
+    expect(readFileSync(join(tree.root, 'issue', 'management', 'index.ts'), 'utf8')).toBe(
+      before.management,
     );
+    expect(readFileSync(join(tree.root, 'issue', 'mutation-check', 'index.ts'), 'utf8')).toBe(
+      before.mutationCheck,
+    );
+    expect(readFileSync(join(tree.root, 'custom.txt'), 'utf8')).toBe(before.custom);
     expect(readFileSync(join(tree.root, 'ROADMAP.md'), 'utf8')).toBe(before.targets.roadmap);
   });
 
@@ -333,9 +364,11 @@ describe('product-ready index', () => {
     expect(readTargets(tree.root)).toEqual(before.targets);
   });
 
-  it('(happy) issueのみのdry-run → headings行が出ない', () => {
+  it('(happy) issueのみのdry-run → 文書の差し替えを含めず記録全体の削除予定だけを示す', () => {
     const { result } = runOnTree([ONLY_FLAG, ISSUES_LABEL]);
     expect(result.status).toBe(0);
+    expect(result.output).toContain(ISSUES_LINE);
+    expect(result.output).not.toContain('replace (');
     expect(result.output).not.toContain('headings:');
   });
 
@@ -373,7 +406,7 @@ describe('product-ready index', () => {
     expectUnchanged(tree, before);
   });
 
-  it('(happy) --only replace → 文書を差し替えても DEFINITION.md には触れない', () => {
+  it('(happy) --only replace → 文書を差し替えても DEFINITION.md と既存の記録には触れない', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG, ONLY_FLAG, REPLACE_LABEL]);
     expect(result.status).toBe(0);
     const after = readTargets(tree.root);
@@ -381,6 +414,10 @@ describe('product-ready index', () => {
     expect(after.roadmap).not.toBe(before.targets.roadmap);
     expect(after.readme).not.toBe(before.targets.readme);
     expect(after.readmeJa).not.toBe(before.targets.readmeJa);
+    expect(
+      readFileSync(join(tree.root, RECORDS_DIR, '01not_yet', '261130_CIM_01.md'), 'utf8'),
+    ).toBe(before.records);
+    expect(readFileSync(join(tree.root, RECORDS_DIR, 'note.txt'), 'utf8')).toBe(before.recordNote);
   });
 });
 

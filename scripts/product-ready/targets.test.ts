@@ -1,7 +1,7 @@
 /**
  * `scripts/product-ready/targets.mjs` の `plan` と `skeletonFor` の振る舞いを試す。
  *
- * ツリーは `tempDir()` で作り、issue のディレクトリとテンプレートを置く。
+ * ツリーは `tempDir()` で作り、記録の初期化は管理側に問い合わせる。
  * 入口 `index.mjs` の通しは `index.test.ts` で試す。
  */
 
@@ -10,39 +10,40 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { writeFile } from '../../test/scripts.fixture.ts';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
-import { issueAt, makeIssueDirs } from './product-ready.fixture.ts';
+import { issueAt } from './product-ready.fixture.ts';
 import { plan, skeletonFor } from './targets.mjs';
 
 describe('plan', () => {
-  it('(happy) issueに2件と_scriptsがある → 2件を集め_scriptsは入れない', () => {
-    const names = makeIssueDirs();
+  it('(empty) 記録領域がない → 削除対象を返さない', () => {
     const root = tempDir();
-    for (const name of names) {
-      mkdirSync(join(root, issueAt(name)), { recursive: true });
-    }
-    mkdirSync(join(root, issueAt('_scripts')), { recursive: true });
-    const found = plan(root);
-    expect(found).toHaveLength(names.length);
-    for (const name of names) {
-      const at = issueAt(name);
-      expect(found).toContainEqual({ action: 'remove', label: 'issues', at, path: join(root, at) });
-    }
+    expect(plan(root)).toEqual([]);
+  });
+
+  it('(happy) 記録領域に記録がある → 記録全体の削除1行だけを返す', () => {
+    const root = tempDir();
+    const at = issueAt('01not_yet');
+    mkdirSync(join(root, at), { recursive: true });
+    expect(plan(root)).toEqual([{ action: 'remove', label: 'issues' }]);
+  });
+
+  it('(boundary) 記録領域が空のフォルダとして存在する → 削除対象を返す', () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'issue', 'records'), { recursive: true });
+    expect(plan(root)).toEqual([{ action: 'remove', label: 'issues' }]);
   });
 
   it("(happy) plan(root, 'issues') → issuesの行だけ", () => {
-    const only = 'issues';
-    const name = '01not_yet';
     const root = tempDir();
-    mkdirSync(join(root, issueAt(name)), { recursive: true });
-    const at = issueAt(name);
-    expect(plan(root, only)).toEqual([{ action: 'remove', label: only, at, path: join(root, at) }]);
+    const at = issueAt('01not_yet');
+    mkdirSync(join(root, at), { recursive: true });
+    expect(plan(root, 'issues')).toEqual([{ action: 'remove', label: 'issues' }]);
   });
 
   it('(empty) 知らないlabelのonly → []', () => {
-    const unknown = 'harness';
     const root = tempDir();
-    mkdirSync(join(root, issueAt('01not_yet')), { recursive: true });
-    expect(plan(root, unknown)).toEqual([]);
+    const at = issueAt('01not_yet');
+    mkdirSync(join(root, at), { recursive: true });
+    expect(plan(root, 'harness')).toEqual([]);
   });
 
   it('(empty) 何も無いroot → []', () => {
@@ -75,10 +76,17 @@ describe('replace', () => {
 
   it('(happy) issue1件とROADMAPありでonlyがreplace → ROADMAP行だけ', () => {
     const root = tempDir();
-    mkdirSync(join(root, issueAt('01not_yet')), { recursive: true });
+    const at = issueAt('01not_yet');
+    mkdirSync(join(root, at), { recursive: true });
     writeFile(root, 'ROADMAP.md', '');
-    const found = plan(root, 'replace');
-    expect(found.map((entry) => entry.at)).toEqual(['ROADMAP.md']);
+    expect(plan(root, 'replace')).toEqual([
+      {
+        action: 'replace',
+        label: 'replace',
+        at: 'ROADMAP.md',
+        path: join(root, 'ROADMAP.md'),
+      },
+    ]);
   });
 
   it('(empty) ROADMAP.mdが無い → 差し替える行を返さない', () => {

@@ -1,25 +1,24 @@
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { hasRecords, initializeRecords } from '../../issue/management/index.ts';
 
 /** テンプレートの出所 */
 /** @typedef {{ readonly file: string, readonly heading: string }} Skeleton */
 
 /** 消す対象の 1 行 */
-/** @typedef {{ readonly action: 'remove', readonly label: string, readonly at: string, readonly pick: 'dirs' | 'files', readonly keep?: readonly string[] }} RemoveTarget */
+/** @typedef {{ readonly action: 'remove', readonly label: 'issues' }} RemoveTarget */
 
 /** テンプレートに差し替える対象の 1 行 */
 /** @typedef {{ readonly action: 'replace', readonly label: string, readonly at: string }} ReplaceTarget */
 
 /** 見つけた 1 行 */
-/** @typedef {(RemoveTarget | ReplaceTarget) & { readonly path: string }} FoundEntry */
+/** @typedef {(RemoveTarget | (ReplaceTarget & { readonly path: string }))} FoundEntry */
 
 /** 表示する 1 行 */
 /** @typedef {{ readonly label: string, readonly verb: 'remove' | 'replace', readonly detail?: string }} Label */
 
-/** スターターだけの物のうち、消す物 */
-export const REMOVE_TARGETS = [
-  { action: 'remove', label: 'issues', at: 'issue', pick: 'dirs', keep: ['_scripts'] },
-];
+/** スターターだけの物のうち、消す物。記録の初期化は管理側に依頼する */
+export const REMOVE_TARGETS = [{ action: 'remove', label: 'issues' }];
 
 /** スターターだけの物のうち、テンプレートに差し替える物 */
 export const REPLACE_TARGETS = [
@@ -33,7 +32,7 @@ export const LABELS = [
   {
     label: 'issues',
     verb: 'remove',
-    detail: 'these directories will be removed (issue/_scripts stays).',
+    detail: 'the whole issue records will be removed.',
   },
   {
     label: 'replace',
@@ -86,11 +85,11 @@ export function skeletonFor(root, at) {
 }
 
 /**
- * 消す物と差し替える物を集める（副作用なし）。
+ * 消す物と差し替える物を集める（副作用なし）。記録の初期化は管理側に記録専用領域の有無だけを聞き、保存先を探索しない。
  *
  * @param {string} root リポジトリのルート
  * @param {string} [only] 絞る label（undefined なら全行）
- * @returns {readonly FoundEntry[]} 見つけた物（`at` の昇順）
+ * @returns {readonly FoundEntry[]} 見つけた物
  */
 export function plan(root, only) {
   if (!existsSync(root)) {
@@ -103,22 +102,8 @@ export function plan(root, only) {
   const out = [];
   for (const row of rows) {
     if (row.action === 'remove') {
-      if (row.pick !== 'dirs') {
-        continue;
-      }
-      const base = join(root, row.at);
-      if (!existsSync(base)) {
-        continue;
-      }
-      for (const entry of readdirSync(base, { withFileTypes: true })) {
-        if (entry.isDirectory() && !row.keep?.includes(entry.name)) {
-          out.push({
-            action: 'remove',
-            label: row.label,
-            at: join(row.at, entry.name),
-            path: join(base, entry.name),
-          });
-        }
+      if (hasRecords(root)) {
+        out.push({ action: 'remove', label: row.label });
       }
       continue;
     }
@@ -127,34 +112,24 @@ export function plan(root, only) {
     }
     out.push({ action: 'replace', label: row.label, at: row.at, path: join(root, row.at) });
   }
-  return out.toSorted((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  return out;
 }
 
 /**
- * 消す物を消す（副作用）。無い物は飛ばす。`action: 'remove'` の行だけを受ける。
+ * 消す物を消す（副作用）。記録の初期化は管理側に依頼する。無い物は飛ばす。
  *
- * @param {readonly (RemoveTarget & { readonly path: string })[]} entries 消す物
- * @returns {readonly string[]} 消した物の `at`
+ * @param {string} root リポジトリのルート
+ * @param {readonly FoundEntry[]} entries 消す物
+ * @returns {readonly string[]} 初期化した物の label
  */
-export function remove(entries) {
+export function remove(root, entries) {
   const removed = [];
   for (const entry of entries) {
-    const path = entry.path;
-    if (!existsSync(path)) {
+    if (entry.action !== 'remove') {
       continue;
     }
-    let isDir = false;
-    try {
-      isDir = statSync(path).isDirectory();
-    } catch (_unused) {
-      continue;
-    }
-    if (isDir) {
-      rmSync(path, { recursive: true, force: true });
-    } else {
-      rmSync(path, { force: true });
-    }
-    removed.push(entry.at);
+    initializeRecords(root);
+    removed.push(entry.label);
   }
   return removed;
 }

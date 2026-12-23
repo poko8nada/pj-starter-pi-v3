@@ -19,6 +19,23 @@ describe('planLines', () => {
     expect(planLines([{ label, verb: 'remove' }], [])).toEqual([`no ${label} to remove`]);
   });
 
+  it('(empty) 記録の初期化対象がない → 記録の削除対象がないことを示す', () => {
+    const detail = 'the whole issue records will be removed.';
+    expect(planLines([{ label: 'issues', verb: 'remove', detail }], [])).toEqual([
+      'no issues to remove',
+    ]);
+  });
+
+  it('(happy) 記録全体の削除予定 → 件数もパスも出さず全体の削除と示す', () => {
+    const detail = 'the whole issue records will be removed.';
+    expect(
+      planLines(
+        [{ label: 'issues', verb: 'remove', detail }],
+        [{ action: 'remove', label: 'issues' }],
+      ),
+    ).toEqual([`issues: ${detail}`]);
+  });
+
   it('(happy) removeの2件 → 見出しと2件の3行', () => {
     const label = 'tests';
     const ats = ['a', 'b'];

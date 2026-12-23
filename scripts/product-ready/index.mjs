@@ -263,7 +263,10 @@ export function main(argv) {
   }
   try {
     writeModeSwitch(change);
-    remove(entries.filter((entry) => entry.action === 'remove'));
+    remove(
+      root,
+      entries.filter((entry) => entry.action === 'remove'),
+    );
     applyJobs(jobs);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
