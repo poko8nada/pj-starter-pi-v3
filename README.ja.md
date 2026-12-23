@@ -43,7 +43,7 @@ English: [README.md](README.md)
 - typecheck:
   - `scripts/checks/typecheck/index.mjs` - push 時に、`tsconfig.json` を持つ各パッケージの型を確認する。
   - `scripts/checks/typecheck-staged/index.mjs` - commit 時に、変更分を最寄りの `tsconfig.json` で確認する。
-- suppression-check: `scripts/checks/suppression-check/index.mjs` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
+- suppression-check: `tooling/checks/suppression-check/index.ts` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
 - git-execution-check: `tooling/checks/git-check/index.ts` - Git の共通モジュール以外で起動された Git を報告し、`GIT_*` を落として Git の操作を提供する公開入口 `tooling/git/index.ts` を案内する。
 - test:
   - `vitest.config.ts` - `harness.config.ts` の `mode` と `harness` を読むテスト設定で、作業ツリーの設定を使う。`starter` では製品（`root`）、ルートのハーネステスト（`harness`）、`.pi`（`pi`）の3つの project を回し、`--project` で1つを選べる。`product` では製品（`root`）だけが残り、ハーネスのテストは除外される。

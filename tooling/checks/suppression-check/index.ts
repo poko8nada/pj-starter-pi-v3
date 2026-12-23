@@ -1,24 +1,55 @@
 // suppression-check: リンターと型チェックの抑制コメントを列挙する。
-// 使い方: node scripts/checks/suppression-check/index.mjs [--report] [file...]
-// 仕組み: コメントの指令を走査し、scripts/checks/suppression-check/suppression-check.json の allow と直前の // Reason: で判定する。
+// 使い方: node tooling/checks/suppression-check/index.ts [--report] [--files] [file...]
+// 仕組み: コメントの指令を走査し、tooling/config/suppression-check.json の allow と直前の // Reason: で判定する。
 // .pi のようなドットで始まるディレクトリは、** が当たらない。設定に書くときは .pi/** と明示する。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { collectFiles, resolveTargets } from '../files.mjs';
+import { collectFiles, resolveTargets } from '../code-targets/index.ts';
 
-/**
- * @typedef {object} Suppression
- * @property {string} file process.cwd() をルートにした / 区切りの相対パス
- * @property {number} line 指令を含むコメントの開始行。1 始まり
- * @property {'oxlint' | 'eslint' | 'biome' | 'tsc'} tool
- * @property {string} directive 例: eslint-disable-next-line
- * @property {'line' | 'next-line' | 'block' | 'file'} scope
- * @property {readonly string[]} rules 空は全ルール
- * @property {string} before 開始行の 1 つ前の行の原文
- */
+/** 抑制指令を出すツールである。 */
+export type SuppressionTool = 'oxlint' | 'eslint' | 'biome' | 'tsc';
 
-const DIRECTIVES = [
+/** 抑制が及ぶ範囲である。 */
+export type SuppressionScope = 'line' | 'next-line' | 'block' | 'file';
+
+/** 検出した抑制コメントである。 */
+export interface Suppression {
+  readonly file: string;
+  readonly line: number;
+  readonly tool: SuppressionTool;
+  readonly directive: string;
+  readonly scope: SuppressionScope;
+  readonly rules: readonly string[];
+  readonly before: string;
+}
+
+/** allow の 1 項目である。 */
+export interface AllowEntry {
+  readonly path: string;
+  readonly rules: readonly string[];
+}
+
+/** 許可判定の結果である。 */
+export interface Judgement {
+  readonly kind: 'allowed' | 'no-reason' | 'not-listed';
+  readonly suppression: Suppression;
+}
+
+/** コマンドライン引数の解析結果である。 */
+export interface SuppressionArgs {
+  readonly report: boolean;
+  readonly explicit: boolean;
+  readonly paths: readonly string[];
+}
+
+/** 抑制コメント検査の結果である。 */
+export type SuppressionResult =
+  | { readonly kind: 'skipped'; readonly output: string }
+  | { readonly kind: 'passed'; readonly output: string }
+  | { readonly kind: 'violated'; readonly output: string };
+
+const DIRECTIVES: readonly (readonly [string, SuppressionTool, SuppressionScope | null])[] = [
   ['oxlint-disable-next-line', 'oxlint', 'next-line'],
   ['oxlint-disable-line', 'oxlint', 'line'],
   ['oxlint-disable', 'oxlint', 'block'],
@@ -38,15 +69,43 @@ const DIRECTIVES = [
 // コメント本文の最初の語を、この表と完全一致で照合する。
 // null の範囲は、抑制ではなく解除を表す。読むが報告しない。
 
-function splitFirstWord(body) {
+interface ParsedDirective {
+  readonly directive: string;
+  readonly tool: SuppressionTool;
+  readonly scope: SuppressionScope;
+  readonly rules: readonly string[];
+}
+
+interface Comment {
+  readonly body: string;
+  readonly line: number;
+}
+
+type ScanStateName = 'code' | 'line' | 'block' | 'single' | 'double' | 'template';
+
+interface ScanState {
+  state: ScanStateName;
+  startLine: number;
+  body: string;
+  line: number;
+  readonly comments: Comment[];
+}
+
+/** 最初の語と残りに分ける。 */
+function splitFirstWord(body: string): { readonly first: string; readonly rest: string } | null {
   const m = body.match(/^\s*(\S+)([\s\S]*)$/);
   if (!m) {
     return null;
   }
-  return { first: m[1], rest: m[2] ?? '' };
+  const first = m[1];
+  if (first === undefined) {
+    return null;
+  }
+  return { first, rest: m[2] ?? '' };
 }
 
-function parseOxEslintRules(rest) {
+/** oxlint / eslint のルール一覧を取り出す。 */
+function parseOxEslintRules(rest: string): readonly string[] {
   const at = rest.search(/\s--+\s/);
   const rulePart = at === -1 ? rest : rest.slice(0, at);
   return rulePart
@@ -55,7 +114,8 @@ function parseOxEslintRules(rest) {
     .filter((s) => s !== '');
 }
 
-function parseBiomeRules(rest) {
+/** biome のルール名を取り出す。 */
+function parseBiomeRules(rest: string): readonly string[] {
   const colon = rest.indexOf(':');
   const targetPart = colon === -1 ? rest : rest.slice(0, colon);
   const trimmed = targetPart.trim();
@@ -63,14 +123,15 @@ function parseBiomeRules(rest) {
     return [];
   }
   const m = trimmed.match(/^(.*?)\s*\([^)]*\)\s*$/);
-  const name = m ? m[1].trim() : trimmed;
+  const name = m ? (m[1] ?? '').trim() : trimmed;
   if (name === '') {
     return [];
   }
   return [name];
 }
 
-function parseDirective(body) {
+/** コメント本文から抑制指令を読む。 */
+function parseDirective(body: string): ParsedDirective | null {
   const split = splitFirstWord(body);
   if (!split) {
     return null;
@@ -101,7 +162,8 @@ function parseDirective(body) {
   };
 }
 
-function scanNewline(st) {
+/** 改行時の状態遷移である。 */
+function scanNewline(st: ScanState): void {
   if (st.state === 'line') {
     st.comments.push({ body: st.body, line: st.startLine });
     st.state = 'code';
@@ -113,12 +175,13 @@ function scanNewline(st) {
   st.line += 1;
 }
 
-function scanComments(text) {
-  const st = { state: 'code', startLine: 0, body: '', line: 1, comments: [] };
+/** コメントを走査する。 */
+function scanComments(text: string): readonly Comment[] {
+  const st: ScanState = { state: 'code', startLine: 0, body: '', line: 1, comments: [] };
   let i = 0;
   while (i < text.length) {
-    const c = text[i];
-    const next = i + 1 < text.length ? text[i + 1] : '';
+    const c = text[i] ?? '';
+    const next = i + 1 < text.length ? (text[i + 1] ?? '') : '';
     if (c === '\n') {
       scanNewline(st);
       i += 1;
@@ -188,9 +251,10 @@ function scanComments(text) {
   return st.comments;
 }
 
-export function findSuppressions(file, text) {
+/** ファイルの抑制コメントを検出する。 */
+export function findSuppressions(file: string, text: string): readonly Suppression[] {
   const lines = text.split('\n');
-  const out = [];
+  const out: Suppression[] = [];
   for (const comment of scanComments(text)) {
     const parsed = parseDirective(comment.body);
     if (!parsed) {
@@ -210,8 +274,9 @@ export function findSuppressions(file, text) {
   return out;
 }
 
-export function findAll(root) {
-  const out = [];
+/** ルート全体の抑制コメントを検出する。 */
+export function findAll(root: string): readonly Suppression[] {
+  const out: Suppression[] = [];
   for (const rel of collectFiles(root)) {
     const abs = path.join(root, ...rel.split('/'));
     const text = fs.readFileSync(abs, 'utf8');
@@ -223,21 +288,15 @@ export function findAll(root) {
   return out;
 }
 
-/**
- * @typedef {object} AllowEntry
- * @property {string} path process.cwd() をルートにした / 区切りの glob
- * @property {readonly string[]} rules 1 つ以上
- */
+/** オブジェクトか判定する。 */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
-export function loadAllow(root) {
-  const configPath = path.join(
-    root,
-    'scripts',
-    'checks',
-    'suppression-check',
-    'suppression-check.json',
-  );
-  let text;
+/** allow の設定を読む。 */
+export function loadAllow(root: string): readonly AllowEntry[] {
+  const configPath = path.join(root, 'tooling', 'config', 'suppression-check.json');
+  let text: string;
   try {
     text = fs.readFileSync(configPath, 'utf8');
   } catch (error) {
@@ -246,41 +305,50 @@ export function loadAllow(root) {
     }
     throw error;
   }
-  let data;
+  let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
     throw new Error('suppression-check.json is not valid JSON');
   }
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+  if (!isRecord(data)) {
     throw new Error('suppression-check.json must have only allow');
   }
   const keys = Object.keys(data);
   if (keys.length !== 1 || keys[0] !== 'allow') {
     throw new Error('suppression-check.json must have only allow');
   }
-  if (!Array.isArray(data.allow)) {
+  const rawAllow = data['allow'];
+  if (!Array.isArray(rawAllow)) {
     throw new Error('suppression-check.json allow must be an array');
   }
-  for (const entry of data.allow) {
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+  const allow: AllowEntry[] = [];
+  for (const entry of rawAllow) {
+    if (!isRecord(entry)) {
       throw new Error('suppression-check.json entry must have path and rules');
     }
-    if (typeof entry.path !== 'string') {
+    const entryPath = entry['path'];
+    if (typeof entryPath !== 'string') {
       throw new Error('suppression-check.json entry path must be a string');
     }
-    const rulesOk =
-      Array.isArray(entry.rules) &&
-      entry.rules.length > 0 &&
-      entry.rules.every((r) => typeof r === 'string');
-    if (!rulesOk) {
+    const entryRules = entry['rules'];
+    if (!Array.isArray(entryRules) || entryRules.length === 0) {
       throw new Error('suppression-check.json entry rules must be a non-empty array of strings');
     }
+    const rules: string[] = [];
+    for (const rule of entryRules) {
+      if (typeof rule !== 'string') {
+        throw new Error('suppression-check.json entry rules must be a non-empty array of strings');
+      }
+      rules.push(rule);
+    }
+    allow.push({ path: entryPath, rules });
   }
-  return data.allow;
+  return allow;
 }
 
-export function hasReason(before) {
+/** 直前の行に Reason があるか判定する。 */
+export function hasReason(before: string): boolean {
   const trimmed = before.trimStart();
   const prefix = '// Reason: ';
   if (!trimmed.startsWith(prefix)) {
@@ -289,7 +357,8 @@ export function hasReason(before) {
   return /\S/.test(trimmed.slice(prefix.length));
 }
 
-export function judge(record, allow) {
+/** 抑制コメントを許可設定と照合する。 */
+export function judge(record: Suppression, allow: readonly AllowEntry[]): Judgement {
   const keys = record.rules.length === 0 ? [record.directive] : record.rules;
   for (const entry of allow) {
     if (!path.matchesGlob(record.file, entry.path)) {
@@ -306,18 +375,18 @@ export function judge(record, allow) {
   return { kind: 'not-listed', suppression: record };
 }
 
-/**
- * @typedef {object} Options
- * @property {boolean} report
- * @property {readonly string[]} paths
- */
-
-export function parseArgs(argv) {
+/** コマンドライン引数を解析する。 */
+export function parseArgs(argv: readonly string[]): SuppressionArgs {
   let report = false;
-  const paths = [];
+  let explicit = false;
+  const paths: string[] = [];
   for (const arg of argv) {
     if (arg === '--report') {
       report = true;
+      continue;
+    }
+    if (arg === '--files') {
+      explicit = true;
       continue;
     }
     if (arg.startsWith('--')) {
@@ -325,10 +394,11 @@ export function parseArgs(argv) {
     }
     paths.push(arg);
   }
-  return { report, paths };
+  return { report, explicit, paths };
 }
 
-function formatRecord(record, kind) {
+/** 1 件の判定結果を表示用に組み立てる。 */
+function formatRecord(record: Suppression, kind: Judgement['kind']): string {
   const rules = record.rules.length === 0 ? 'all' : record.rules.join(', ');
   const verdict =
     kind === 'allowed'
@@ -339,10 +409,21 @@ function formatRecord(record, kind) {
   return `${record.file}:${record.line}: ${record.directive} [${record.tool}] ${rules} ${verdict}`;
 }
 
-export function run(root, options) {
+/**
+ * 抑制コメントを検査する。
+ * @param root 検査するルートの絶対パス
+ * @param targets 全体なら 'all'、指定ファイルならそのパスの一覧
+ * @param options 表示の指定
+ * @returns 検査結果と表示用の出力
+ */
+export function runSuppressionCheck(
+  root: string,
+  targets: 'all' | readonly string[],
+  options: { readonly report: boolean },
+): SuppressionResult {
   const allow = loadAllow(root);
-  const rels = options.paths.length > 0 ? resolveTargets(root, options.paths) : collectFiles(root);
-  const found = [];
+  const rels = targets === 'all' ? collectFiles(root) : resolveTargets(root, targets);
+  const found: Suppression[] = [];
   for (const rel of rels) {
     const text = fs.readFileSync(path.join(root, ...rel.split('/')), 'utf8');
     for (const item of findSuppressions(rel, text)) {
@@ -353,21 +434,33 @@ export function run(root, options) {
   const verdicts = found.map((s) => judge(s, allow));
   const allowed = verdicts.filter((v) => v.kind === 'allowed');
   const violations = verdicts.filter((v) => v.kind !== 'allowed');
-  console.log(
+  const lines = [
     'suppression-check: Report to the owner. A suppressed rule is a bypass unless the whitelist and the Reason line allow it.',
-  );
-  console.log('suppression-check: Fix the code, or ask the owner to allow it.');
+    'suppression-check: Fix the code, or ask the owner to allow it.',
+  ];
   const shown = options.report ? verdicts : violations;
   for (const v of shown) {
-    console.log(formatRecord(v.suppression, v.kind));
+    lines.push(formatRecord(v.suppression, v.kind));
   }
   if (shown.length === 0) {
-    console.log('No findings.');
+    lines.push('No findings.');
   }
-  console.log(
+  lines.push(
     `suppression-check: ${rels.length} files, ${violations.length} violations, ${allowed.length} allowed.`,
   );
-  return violations.length > 0 ? 1 : 0;
+  const output = lines.join('\n');
+  if (rels.length === 0) {
+    return { kind: 'skipped', output };
+  }
+  return { kind: violations.length > 0 ? 'violated' : 'passed', output };
+}
+
+/** コマンドライン引数から検査を実行する。 */
+export function run(root: string, options: SuppressionArgs): number {
+  const targets = options.explicit || options.paths.length > 0 ? options.paths : 'all';
+  const result = runSuppressionCheck(root, targets, { report: options.report });
+  console.log(result.output);
+  return result.kind === 'violated' ? 1 : 0;
 }
 
 const isMain =

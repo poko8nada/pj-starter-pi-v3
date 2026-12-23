@@ -17,7 +17,7 @@
     "format:check": "oxfmt --check",
     "typecheck": "node scripts/checks/typecheck/index.mjs",
     "typecheck:staged": "node scripts/checks/typecheck-staged/index.mjs",
-    "suppression-check": "node scripts/checks/suppression-check/index.mjs",
+    "suppression-check": "node tooling/checks/suppression-check/index.ts",
     "git-check": "node tooling/checks/git-check/index.ts",
     "prepare": "lefthook install"
   },

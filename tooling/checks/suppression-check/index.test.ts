@@ -1,13 +1,22 @@
 /**
- * `scripts/checks/suppression-check/index.mjs` の検出・収集・照合を試す（Unit）。
+ * `tooling/checks/suppression-check/index.ts` の検出・収集・照合を試す（Unit）。
  *
- * 検出と照合は文字列を `findSuppressions` に渡して試す。入口は `scripts/checks/checks.integration.test.ts` で試す。
+ * 検出と照合は文字列を `findSuppressions` に渡して試す。入口は `tooling/checks/checks.integration.test.ts` で試す。
  * ディレクティブと `Reason:` 行は `test/checks.fixture.ts` の factory から作る。
  */
 
 import { describe, expect, it } from 'vitest';
 import { aDirective, aReason, anAllow } from '../../../test/checks.fixture.ts';
-import { findSuppressions, hasReason, judge } from './index.mjs';
+import { findSuppressions, hasReason, judge, type Suppression } from './index.ts';
+
+/** 最初の 1 件を返し、検出できなければ失敗にする。 */
+function firstSuppression(file: string, text: string): Suppression {
+  const [record] = findSuppressions(file, text);
+  if (record === undefined) {
+    throw new Error('suppression was not found');
+  }
+  return record;
+}
 
 describe('suppression-check scan', () => {
   it('(boundary) 文字列の中の//と指令 → コメントとして読まず報告しない', () => {
@@ -169,19 +178,19 @@ describe('suppression-check rules', () => {
 
 describe('suppression-check match', () => {
   it('(happy) globが一致しReasonがある → allowed', () => {
-    const record = findSuppressions(
+    const record = firstSuppression(
       'src/a.ts',
       `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    )[0];
+    );
     const out = judge({ ...record, file: 'src/a.ts', before: aReason() }, [anAllow('src/*.ts')]);
     expect(out.kind).toBe('allowed');
   });
 
   it('(boundary) **/*.{ts,tsx}は.pi/x.tsに当たらない → not-listed', () => {
-    const record = findSuppressions(
+    const record = firstSuppression(
       '.pi/x.ts',
       `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    )[0];
+    );
     const out = judge({ ...record, file: '.pi/x.ts', before: aReason() }, [
       anAllow('**/*.{ts,tsx}'),
     ]);
@@ -189,10 +198,10 @@ describe('suppression-check match', () => {
   });
 
   it('(happy) **/.*/**/*.{ts,tsx}は.pi/x.tsに当たる → allowed', () => {
-    const record = findSuppressions(
+    const record = firstSuppression(
       '.pi/x.ts',
       `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    )[0];
+    );
     const out = judge({ ...record, file: '.pi/x.ts', before: aReason() }, [
       anAllow('**/.*/**/*.{ts,tsx}'),
     ]);
@@ -200,23 +209,23 @@ describe('suppression-check match', () => {
   });
 
   it('(happy) .*.{ts,tsx}は.foo.tsに当たる → allowed', () => {
-    const record = findSuppressions(
+    const record = firstSuppression(
       '.foo.ts',
       `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    )[0];
+    );
     const out = judge({ ...record, file: '.foo.ts', before: aReason() }, [anAllow('.*.{ts,tsx}')]);
     expect(out.kind).toBe('allowed');
   });
 
   it('(happy) ルール名のすべてを含む → allowed', () => {
-    const record = findSuppressions(
+    const record = firstSuppression(
       'a.ts',
       `// ${aDirective({
         tool: 'eslint',
         scope: 'next-line',
         rules: ['max-params', 'no-await-in-loop'],
       })}\n`,
-    )[0];
+    );
     const out = judge({ ...record, file: 'a.ts', before: aReason() }, [
       anAllow('a.ts', ['max-params', 'no-await-in-loop', 'other']),
     ]);
@@ -224,32 +233,32 @@ describe('suppression-check match', () => {
   });
 
   it('(boundary) ルール名の1つが欠ける → not-listed', () => {
-    const record = findSuppressions(
+    const record = firstSuppression(
       'a.ts',
       `// ${aDirective({
         tool: 'eslint',
         scope: 'next-line',
         rules: ['max-params', 'no-await-in-loop'],
       })}\n`,
-    )[0];
+    );
     const out = judge({ ...record, file: 'a.ts', before: aReason() }, [anAllow('a.ts')]);
     expect(out.kind).toBe('not-listed');
   });
 
   it('(boundary) 項目は当たるがReasonがない → no-reason', () => {
-    const record = findSuppressions(
+    const record = firstSuppression(
       'a.ts',
       `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    )[0];
+    );
     const out = judge({ ...record, file: 'a.ts', before: 'const x = 1;' }, [anAllow('a.ts')]);
     expect(out.kind).toBe('no-reason');
   });
 
   it('(happy) ルール名を持たないeslint-disable → 指令の名前でallowed', () => {
-    const record = findSuppressions(
+    const record = firstSuppression(
       'a.ts',
       `// ${aDirective({ tool: 'eslint', scope: 'block', rules: [] })}\n`,
-    )[0];
+    );
     const out = judge({ ...record, file: 'a.ts', before: aReason() }, [
       anAllow('a.ts', ['eslint-disable']),
     ]);

@@ -2,7 +2,7 @@
  * `tooling/checks/` の統合テストを、子プロセスとして実行して試す。
  *
  * fake root は共有の `fakeRoot()`、ファイルと設定は共有の `writeFile` と `writeJson` で作る。
- * Unit のケースは実装の隣（`scripts/checks/suppression-check/index.test.ts`）に置く。
+ * Unit のケースは実装の隣（`tooling/checks/suppression-check/index.test.ts`）に置く。
  */
 
 import { spawnSync } from 'node:child_process';
@@ -307,10 +307,10 @@ describe('ja-check exclude', () => {
 
 const SUPPRESSION_SCRIPT = join(
   process.cwd(),
-  'scripts',
+  'tooling',
   'checks',
   'suppression-check',
-  'index.mjs',
+  'index.ts',
 );
 
 function runCli(
@@ -322,7 +322,7 @@ function runCli(
 }
 
 function writeAllow(root: string, entries: unknown): void {
-  writeJson(root, join('scripts', 'checks', 'suppression-check', 'suppression-check.json'), {
+  writeJson(root, join('tooling', 'config', 'suppression-check.json'), {
     allow: entries,
   });
 }
@@ -388,7 +388,7 @@ describe('suppression-check cli', () => {
     const root = fakeRoot();
     writeTwoViolations(root);
     writeFile(root, 'c.md', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
-    const out = runCli(root, ['a.ts', 'b.ts', 'c.md', 'missing.ts']);
+    const out = runCli(root, ['a.ts', join(root, 'b.ts'), 'c.md', 'missing.ts']);
     expect(out.status).toBe(1);
     expect(out.stdout.indexOf(SUPPRESSION_HEADER_1)).toBe(0);
     expect(out.stdout).toContain(SUPPRESSION_HEADER_2);
@@ -454,11 +454,7 @@ describe('suppression-check display', () => {
 
   it('(error) 抑制指令の設定が不正な JSON → 設定を読めない理由を報告する', () => {
     const root = fakeRoot();
-    writeFile(
-      root,
-      join('scripts', 'checks', 'suppression-check', 'suppression-check.json'),
-      '{not json',
-    );
+    writeFile(root, join('tooling', 'config', 'suppression-check.json'), '{not json');
     writeFile(root, 'a.ts', 'const x = 1;\n');
     const out = runCli(root, ['a.ts']);
     expect(out.status).toBe(1);
@@ -468,22 +464,24 @@ describe('suppression-check display', () => {
 });
 
 describe('suppression-check files', () => {
-  it('(happy) .piの中 → 1ファイル', () => {
+  it('(happy) .piと生成物に同じ違反がある → 生成物を除いた.piの違反だけが報告される', () => {
     const root = fakeRoot();
-    writeFile(root, '.pi/x.ts', 'ok\n');
-    const out = runCli(root, []);
-    expect(out.stdout).toContain('suppression-check: 1 files, 0 violations, 0 allowed.');
-  });
-
-  it('(boundary) 生成物 → 飛ばす', () => {
-    const root = fakeRoot();
-    writeFile(root, 'node_modules/a.ts', 'ok\n');
-    writeFile(root, 'dist/a.ts', 'ok\n');
-    writeFile(root, '.next/a.ts', 'ok\n');
-    writeFile(root, '.git/a.ts', 'ok\n');
+    writeAllow(root, []);
+    const violation = `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`;
+    writeFile(root, '.pi/x.ts', violation);
+    writeFile(root, 'dist/a.ts', violation);
+    writeFile(root, 'node_modules/a.ts', violation);
+    writeFile(root, '.next/a.ts', violation);
+    writeFile(root, '.git/a.ts', violation);
     writeFile(root, 'keep.ts', 'ok\n');
     const out = runCli(root, []);
-    expect(out.stdout).toContain('suppression-check: 1 files, 0 violations, 0 allowed.');
+    expect(out.status).toBe(1);
+    expect(out.stdout).toContain('.pi/x.ts:1:');
+    expect(out.stdout).not.toContain('dist/a.ts');
+    expect(out.stdout).not.toContain('node_modules/a.ts');
+    expect(out.stdout).not.toContain('.next/a.ts');
+    expect(out.stdout).not.toContain('.git/a.ts');
+    expect(out.stdout).toContain('suppression-check: 2 files, 1 violations, 0 allowed.');
   });
 
   it('(empty) mdとjson → 0ファイル', () => {
@@ -503,7 +501,7 @@ describe('suppression-check files', () => {
 
   it('(error) allow以外の鍵 → 理由を出してexit 1', () => {
     const root = fakeRoot();
-    writeJson(root, join('scripts', 'checks', 'suppression-check', 'suppression-check.json'), {
+    writeJson(root, join('tooling', 'config', 'suppression-check.json'), {
       allow: [],
       extra: 1,
     });
@@ -515,7 +513,7 @@ describe('suppression-check files', () => {
 
   it('(error) rulesが空 → 理由を出してexit 1', () => {
     const root = fakeRoot();
-    writeJson(root, join('scripts', 'checks', 'suppression-check', 'suppression-check.json'), {
+    writeJson(root, join('tooling', 'config', 'suppression-check.json'), {
       allow: [anAllow('src/*.ts', [])],
     });
     const out = runCli(root, ['a.ts']);
