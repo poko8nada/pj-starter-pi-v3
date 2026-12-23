@@ -40,9 +40,7 @@ English: [README.md](README.md)
 
 - lint: `tooling/checks/lint/index.ts`（`oxlint`） - 変更した JavaScript と TypeScript に対し、警告があれば失敗とする。
 - format: `tooling/checks/format/index.ts`（`oxfmt`） - JavaScript、TypeScript、Markdown、JSON、YAML、CSS、HTML の書式をそろえる。
-- typecheck:
-  - `scripts/checks/typecheck/index.mjs` - push 時に、`tsconfig.json` を持つ各パッケージの型を確認する。
-  - `scripts/checks/typecheck-staged/index.mjs` - commit 時に、変更分を最寄りの `tsconfig.json` で確認する。
+- typecheck: `tooling/checks/typecheck/index.ts` - push 時に `tsconfig.json` を持つ各パッケージの型を確認し、commit 時には指定ファイルを最寄りの `tsconfig.json` で確認する。
 - suppression-check: `tooling/checks/suppression-check/index.ts` - リンターと型チェックの抑制のうち、ホワイトリストと Reason で許可されていないものを報告する。
 - git-execution-check: `tooling/checks/git-check/index.ts` - Git の共通モジュール以外で起動された Git を報告し、`GIT_*` を落として Git の操作を提供する公開入口 `tooling/git/index.ts` を案内する。
 - test:

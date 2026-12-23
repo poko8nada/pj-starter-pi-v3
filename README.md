@@ -40,9 +40,7 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 
 - lint: `tooling/checks/lint/index.ts` (`oxlint`) - Fails on warnings for changed JavaScript and TypeScript.
 - format: `tooling/checks/format/index.ts` (`oxfmt`) - Formats and verifies JavaScript, TypeScript, Markdown, JSON, YAML, CSS, and HTML.
-- typecheck:
-  - `scripts/checks/typecheck/index.mjs` - Checks every package with a `tsconfig.json` on push.
-  - `scripts/checks/typecheck-staged/index.mjs` - Checks only staged files with the nearest `tsconfig.json` on commit.
+- typecheck: `tooling/checks/typecheck/index.ts` - Checks every package with a `tsconfig.json` on push and checks specified files with the nearest `tsconfig.json` on commit.
 - suppression-check: `tooling/checks/suppression-check/index.ts` - Reports linter and typecheck suppressions that the allowlist and the Reason line do not permit.
 - git-execution-check: `tooling/checks/git-check/index.ts` - Reports Git launched outside the shared Git module and points to `tooling/git/index.ts`, which drops `GIT_*` and provides the Git operations.
 - test:

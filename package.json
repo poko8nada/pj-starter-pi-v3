@@ -15,8 +15,8 @@
     "lint:fix": "node tooling/checks/lint/index.ts --fix",
     "format": "node tooling/checks/format/index.ts",
     "format:check": "node tooling/checks/format/index.ts --check",
-    "typecheck": "node scripts/checks/typecheck/index.mjs",
-    "typecheck:staged": "node scripts/checks/typecheck-staged/index.mjs",
+    "typecheck": "node tooling/checks/typecheck/index.ts",
+    "typecheck:staged": "node tooling/checks/typecheck/index.ts --files",
     "suppression-check": "node tooling/checks/suppression-check/index.ts",
     "git-check": "node tooling/checks/git-check/index.ts",
     "prepare": "lefthook install"

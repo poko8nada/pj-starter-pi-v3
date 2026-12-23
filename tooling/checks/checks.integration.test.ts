@@ -541,7 +541,7 @@ describe('suppression-check files', () => {
   });
 });
 
-const TYPECHECK_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'typecheck', 'index.mjs');
+const TYPECHECK_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'typecheck', 'index.ts');
 
 interface TypecheckRunOut {
   readonly status: number;
@@ -583,6 +583,9 @@ describe('typecheck', () => {
     expect(out.stdout).toContain(statusLine(scope, OK));
     expect(out.stdout).toContain(join(root, 'tsconfig.json'));
     expect(out.stdout).toContain(join(root, scope, 'tsconfig.json'));
+    expect(out.stdout.indexOf(join(root, 'tsconfig.json'))).toBeLessThan(
+      out.stdout.indexOf(join(root, scope, 'tsconfig.json')),
+    );
   });
 
   it('(error) 1つの範囲が失敗する → その範囲だけfailedの行を出してexit 1', () => {
@@ -622,7 +625,7 @@ describe('typecheck', () => {
   });
 });
 
-const STAGED_SCRIPT = join(process.cwd(), 'scripts', 'checks', 'typecheck-staged', 'index.mjs');
+const STAGED_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'typecheck', 'index.ts');
 const STUB_MARK = 'stub -p';
 
 interface StagedRunOut {
@@ -632,7 +635,7 @@ interface StagedRunOut {
 }
 
 function runStaged(root: string, args: readonly string[]): StagedRunOut {
-  const result = spawnSync('node', [STAGED_SCRIPT, ...args], {
+  const result = spawnSync('node', [STAGED_SCRIPT, '--files', ...args], {
     encoding: 'utf8',
     cwd: root,
     env: { ...process.env, STUB_FAIL: '' },
