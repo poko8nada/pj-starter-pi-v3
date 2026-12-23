@@ -1,7 +1,6 @@
-export type Reason = 'changed' | 'regression' | 'critical';
+import type { Simplify } from '../../../../tooling/mutator/index.ts';
 
-/** コードを消してよいかを判断する手がかり。削除を勧める証拠ではない。 */
-export type Simplify = 'statement' | 'block' | 'condition' | 'optionalChain' | 'methodCall';
+export type Reason = 'changed' | 'regression' | 'critical';
 
 /** 同じ位置にまとめても、判断と記録は変異ごとにできるようにする。 */
 export interface Variant {
@@ -13,10 +12,4 @@ export interface Variant {
   readonly coveredByCount: number;
   readonly simplify?: Simplify;
   readonly childProcess?: boolean;
-}
-
-export interface AgentGap extends Variant {
-  readonly file: string;
-  readonly line: number;
-  readonly critical?: boolean;
 }

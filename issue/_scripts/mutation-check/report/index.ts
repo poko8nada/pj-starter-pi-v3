@@ -1,21 +1,7 @@
 import { classifyGaps } from './classify.ts';
 import type { ChangedLines } from '../range/index.ts';
-import type { AgentGap, Reason, Simplify, Variant } from './types.ts';
-
-interface Warning {
-  readonly kind: string;
-  readonly message: string;
-}
-
-interface AgentReport {
-  readonly version: 1;
-  readonly score: number | null;
-  readonly counts: Readonly<Record<string, number>>;
-  readonly gaps: readonly AgentGap[];
-  readonly warnings: readonly Warning[];
-  readonly comparison: 'available' | 'unavailable';
-  readonly findings: readonly { readonly kind: string; readonly key?: string }[];
-}
+import type { Reason, Variant } from './types.ts';
+import type { MutationReport, MutationWarning } from '../../../../tooling/mutator/index.ts';
 
 interface GapGroup {
   readonly file: string;
@@ -24,79 +10,15 @@ interface GapGroup {
   readonly variants: readonly Variant[];
 }
 
-export interface WorkReport extends Pick<
-  AgentReport,
-  'score' | 'counts' | 'warnings' | 'comparison'
-> {
+export interface WorkReport {
+  readonly score: number | null;
+  readonly counts: Readonly<Record<string, number>>;
+  readonly warnings: readonly MutationWarning[];
+  readonly comparison: 'available' | 'unavailable';
   readonly actionableCount: number;
   readonly actionable: readonly GapGroup[];
   readonly reference: number;
   readonly childProcessTest: number;
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function records(value: unknown, valid: (item: Record<string, unknown>) => boolean): boolean {
-  return Array.isArray(value) && value.every((item: unknown) => record(item) && valid(item));
-}
-
-const SIMPLIFY_KINDS: ReadonlySet<string> = new Set([
-  'statement',
-  'block',
-  'condition',
-  'optionalChain',
-  'methodCall',
-]);
-
-function isSimplify(value: unknown): value is Simplify {
-  return typeof value === 'string' && SIMPLIFY_KINDS.has(value);
-}
-
-function validReport(value: unknown): value is AgentReport {
-  return (
-    record(value) &&
-    value.version === 1 &&
-    (value.score === null ||
-      (typeof value.score === 'number' && value.score >= 0 && value.score <= 1)) &&
-    record(value.counts) &&
-    Object.values(value.counts).every(
-      (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0,
-    ) &&
-    records(
-      value.gaps,
-      (item) =>
-        typeof item.key === 'string' &&
-        typeof item.file === 'string' &&
-        typeof item.gap === 'string' &&
-        typeof item.line === 'number' &&
-        Number.isInteger(item.line) &&
-        item.line > 0 &&
-        typeof item.column === 'number' &&
-        Number.isInteger(item.column) &&
-        item.column > 0 &&
-        typeof item.original === 'string' &&
-        typeof item.replacement === 'string' &&
-        typeof item.coveredByCount === 'number' &&
-        Number.isInteger(item.coveredByCount) &&
-        item.coveredByCount >= 0 &&
-        (item.simplify === undefined || isSimplify(item.simplify)) &&
-        (item.childProcess === undefined || typeof item.childProcess === 'boolean') &&
-        (item.critical === undefined || typeof item.critical === 'boolean'),
-    ) &&
-    records(
-      value.warnings,
-      (item) => typeof item.kind === 'string' && typeof item.message === 'string',
-    ) &&
-    (value.comparison === 'available' || value.comparison === 'unavailable') &&
-    records(
-      value.findings,
-      (item) =>
-        typeof item.kind === 'string' &&
-        (item.kind !== 'detectionRegression' || typeof item.key === 'string'),
-    )
-  );
 }
 
 /** 同じファイル・開始行・抽出理由ごとにまとめ、詳細は元のレポートに残す。 */
@@ -133,11 +55,9 @@ function groupGaps(selected: ReturnType<typeof classifyGaps>): readonly GapGroup
 }
 
 export function extractReport(
-  raw: string,
+  report: MutationReport,
   changes: ReadonlyMap<string, readonly ChangedLines[]>,
 ): WorkReport {
-  const report: unknown = JSON.parse(raw);
-  if (!validReport(report)) throw new Error('invalid mutator agent report');
   const regressions = new Set<string>();
   for (const finding of report.findings) {
     if (finding.kind === 'detectionRegression' && finding.key !== undefined) {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { classifyGaps } from './classify.ts';
+import type { MutationGap } from '../../../../tooling/mutator/index.ts';
 import type { ChangedLines } from '../range/index.ts';
-import type { AgentGap } from './types.ts';
 
-function gap(parts: Partial<AgentGap> = {}): AgentGap {
+function gap(parts: Partial<MutationGap> = {}): MutationGap {
   return {
     key: 'k1',
     file: 'a.ts',
@@ -31,7 +31,7 @@ describe('classifyGaps', () => {
   });
 
   /** 変更行に重ならない変異。`a.ts` の変更行は 4 行目だけ、`b.ts` は削除だけで空 */
-  const outsiders: readonly { readonly name: string; readonly item: AgentGap }[] = [
+  const outsiders: readonly { readonly name: string; readonly item: MutationGap }[] = [
     { name: '直前で終わる', item: gap({ key: 'before', line: 2, original: 'a &&\n b' }) },
     { name: '直後から始まる', item: gap({ key: 'after', line: 5 }) },
     {

@@ -1,10 +1,14 @@
 /** work 専用。issue の履歴を確認してから mutator を実行する。 */
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import config from '../../../harness.config.ts';
 import { createGit } from '../../../tooling/git/index.ts';
-import { runIsolatedMutator } from '../../../lib/mutator-sandbox.mjs';
+import {
+  discardReport,
+  runMutationCheck,
+  type MutationCheckOutcome,
+} from '../../../tooling/mutator/index.ts';
 import { directoryOf, locate, read, ROOT, write } from '../issue-management/index.ts';
 import { scopeOf, type ChangedLines, type ScopeIo } from './range/index.ts';
 import { prepareRecord } from './record/index.ts';
@@ -23,20 +27,23 @@ Progress goes to stderr. The work summary goes to stdout.
 The original agent report is saved to .mutator/agent.json.
 For manual runs, use pnpm mutator --help.`;
 
-/** 隔離して mutator を起動する窓口である。 */
-export type MutatorSandbox = (options: {
-  readonly root: string;
-  readonly args: readonly string[];
-  readonly env: NodeJS.ProcessEnv;
-  readonly stdout: number | 'inherit';
-  readonly stderr: number | 'inherit';
-  readonly signal?: AbortSignal;
-}) => Promise<number>;
+/** 条件付き検査を依頼する窓口である。 */
+export interface MutatorPort {
+  readonly run: (options: {
+    readonly root: string;
+    readonly since: string;
+    readonly includeTestChanges: boolean;
+    readonly saveReport: boolean;
+    readonly env: Readonly<NodeJS.ProcessEnv>;
+    readonly progressFd: number;
+  }) => Promise<MutationCheckOutcome>;
+  readonly discard: (root: string) => void;
+}
 
 export interface WrapperIo extends ScopeIo {
   readonly progressFd: number;
   readonly env: NodeJS.ProcessEnv;
-  readonly isolate: MutatorSandbox;
+  readonly mutator: MutatorPort;
 }
 
 export type WrapperOutcome =
@@ -61,6 +68,22 @@ type Target =
   | { readonly kind: 'skipped' }
   | { readonly kind: 'notRun'; readonly reason: string };
 
+function removeQuietly(path: string): void {
+  try {
+    rmSync(path, { force: true });
+  } catch {
+    // 後始末の失敗で結果を隠さない
+  }
+}
+
+function discardQuietly(io: WrapperIo): void {
+  try {
+    io.mutator.discard(io.root);
+  } catch {
+    // 後始末の失敗で結果を隠さない
+  }
+}
+
 function target(io: WrapperIo, name: string, verify: boolean): Target {
   const place = join(io.root, ROOT);
   const path = locate(place, name);
@@ -81,31 +104,29 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
   if ((!verify && argv.length !== 2) || argv[0] !== '--issue' || !argv[1]) {
     return { kind: 'notRun', exitCode: 1, reason: USAGE };
   }
-  const file = join(io.root, '.mutator', 'agent.json');
   const candidates = join(io.root, '.mutator', 'candidates.md');
   const name = argv[1];
   let started = false;
   try {
-    const dir = dirname(file);
     const scope = target(io, name, verify);
     if (scope.kind === 'skipped') return { kind: 'skipped', exitCode: 0 };
     if (scope.kind === 'notRun') return { ...scope, exitCode: 1 };
-    mkdirSync(dir, { recursive: true });
-    rmSync(file, { force: true });
+    mkdirSync(dirname(candidates), { recursive: true });
     rmSync(candidates, { force: true });
     started = true;
-    const exitCode = await execute(io, file, [
-      '--since',
-      scope.since,
-      '--include-test-changes',
-      '--reporter',
-      'agent',
-    ]);
-    if (exitCode !== 0 && exitCode !== 2) {
-      rmSync(file, { force: true });
-      return { kind: 'error', exitCode, reason: `mutator exited with ${exitCode}` };
+    const outcome = await io.mutator.run({
+      root: io.root,
+      since: scope.since,
+      includeTestChanges: true,
+      saveReport: true,
+      env: io.env,
+      progressFd: io.progressFd,
+    });
+    if (outcome.kind === 'failed') {
+      removeQuietly(candidates);
+      return { kind: 'error', exitCode: outcome.exitCode, reason: outcome.reason };
     }
-    const report = extractReport(readFileSync(file, 'utf8'), scope.changes);
+    const report = extractReport(outcome.report, scope.changes);
     const place = join(io.root, ROOT);
     const path = locate(place, name);
     if (
@@ -117,33 +138,17 @@ export async function run(argv: readonly string[], io: WrapperIo): Promise<Wrapp
     }
     writeFileSync(candidates, `${candidatesTable(report)}\n`);
     write(place, name, scope.record.complete(scope.since, report));
-    return { kind: 'result', exitCode, since: scope.since, report };
+    return { kind: 'result', exitCode: outcome.exitCode, since: scope.since, report };
   } catch (error) {
     if (started) {
-      rmSync(file, { force: true });
-      rmSync(candidates, { force: true });
+      discardQuietly(io);
+      removeQuietly(candidates);
     }
     return {
       kind: 'error',
       exitCode: 1,
       reason: error instanceof Error ? error.message : String(error),
     };
-  }
-}
-
-/** mutator の標準出力は保存先へ直接書き、進捗だけを端末へ流す。 */
-async function execute(io: WrapperIo, file: string, args: readonly string[]): Promise<number> {
-  const fd = openSync(file, 'w');
-  try {
-    return await io.isolate({
-      root: io.root,
-      args,
-      env: io.env,
-      stdout: fd,
-      stderr: io.progressFd,
-    });
-  } finally {
-    closeSync(fd);
   }
 }
 
@@ -157,7 +162,7 @@ if (isMain) {
     progressFd: process.stderr.fd,
     env: process.env,
     git: createGit(process.env),
-    isolate: runIsolatedMutator,
+    mutator: { run: runMutationCheck, discard: discardReport },
   });
   if (outcome.kind === 'result') {
     console.log(JSON.stringify({ since: outcome.since, ...outcome.report }));

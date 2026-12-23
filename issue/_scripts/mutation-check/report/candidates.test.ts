@@ -4,6 +4,7 @@
  * 候補の並び、ID、省略する列、表を崩さないためのコードの扱いを見る。
  */
 import { describe, expect, it } from 'vitest';
+import { verifyReport } from '../../../../tooling/mutator/index.ts';
 import { candidatesTable, extractReport } from './index.ts';
 
 /** 候補の1件を作る。 */
@@ -42,7 +43,7 @@ function report(...gaps: readonly Readonly<Record<string, unknown>>[]) {
     gaps,
     warnings: [],
   });
-  return extractReport(raw, changes);
+  return extractReport(verifyReport(raw), changes);
 }
 
 /** 表のデータ行を、逃がした縦棒で分けずにセルへ分ける。 */
