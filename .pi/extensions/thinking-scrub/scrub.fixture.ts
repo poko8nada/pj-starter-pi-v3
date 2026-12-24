@@ -9,12 +9,13 @@
  * テストの外から読まれても、何も起きずに止まらない。
  */
 import type { MessageEndEvent } from '@earendil-works/pi-coding-agent';
+import type { Usage } from '@earendil-works/pi-ai';
 import type { ThinkingBlock } from './scrub/message.ts';
 
 type PiAssistantMessage = MessageEndEvent['message'];
 
 /** pi の `usage` を作る */
-function piUsage() {
+function piUsage(): Usage {
   return {
     input: 1,
     output: 1,

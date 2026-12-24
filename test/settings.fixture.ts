@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { tempDir } from './temp-dir.fixture.ts';
 
 /** 一時ディレクトリに指定した名前の設定ファイルを書いて、そのディレクトリを返す */
-export function settingsDirWith(document: unknown, fileName = 'settings.json'): string {
+export function settingsDirWith(document: unknown, fileName: string): string {
   const dir = tempDir();
   const body = typeof document === 'string' ? document : JSON.stringify(document);
   writeFileSync(join(dir, fileName), body);

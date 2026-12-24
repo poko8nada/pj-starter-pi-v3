@@ -264,21 +264,26 @@ function handleCommand(
   ctx: CommandCtx,
 ): void {
   const command = parseCommand(args);
-  const lines = runCommand(
-    {
-      settings: () => options.readSettings(),
-      status: () => state.status,
-      writeEnabled: (enabled) => {
-        writeEnabled(options.settingsDir, enabled);
+  try {
+    const lines = runCommand(
+      {
+        settings: () => options.readSettings(),
+        status: () => state.status,
+        writeEnabled: (enabled) => {
+          writeEnabled(options.settingsDir, enabled);
+        },
+        writeShow: (show) => {
+          writeShow(options.settingsDir, show);
+        },
       },
-      writeShow: (show) => {
-        writeShow(options.settingsDir, show);
-      },
-    },
-    command,
-  );
-  state.settings = settingsOf(options.readSettings());
-  ctx.ui.notify(lines.join('\n'));
+      command,
+    );
+    state.settings = settingsOf(options.readSettings());
+    ctx.ui.notify(lines.join('\n'));
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    ctx.ui.notify(`thinking-scrub settings: could not write (${detail})`, 'warning');
+  }
 }
 
 export interface CommandCtx {
@@ -352,7 +357,7 @@ export function registerScrub(pi: PiPort, options: WiringOptions): void {
 }
 
 export default function (pi: ExtensionAPI): void {
-  const settingsDir = dirname(fileURLToPath(import.meta.url));
+  const settingsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'config');
   registerScrub(pi, {
     settingsDir,
     now: Date.now,

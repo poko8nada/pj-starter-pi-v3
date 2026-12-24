@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type {
@@ -40,7 +40,7 @@ function scrubWiring(
     readonly followUp?: (content: string) => void;
   } = {},
 ): ScrubWiring {
-  const dir = options.settingsDir ?? settingsDirWith({});
+  const dir = options.settingsDir ?? settingsDirWith({}, 'thinking-scrub.json');
   return createScrubWiring({
     settingsDir: dir,
     now: () => 7,
@@ -198,14 +198,14 @@ describe('メッセージ終了時の除去', () => {
   });
 
   it('(boundary) 設定が無効 → 何も返さず状態も増えない', () => {
-    const dir = settingsDirWith({ enabled: false });
+    const dir = settingsDirWith({ enabled: false }, 'thinking-scrub.json');
     const wiring = scrubWiring({ settingsDir: dir });
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
     expect(wiring.getStatus().removed).toBe(0);
   });
 
   it('(error) 設定が壊れている → 既定で差し替える', () => {
-    const dir = settingsDirWith('{');
+    const dir = settingsDirWith('{', 'thinking-scrub.json');
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     const result = wiring.onMessageEnd(messageEnd(assistantMessage()));
     expect(result).toBeDefined();
@@ -402,7 +402,7 @@ describe('生成中の監視', () => {
       ...defaultSettings(),
       live: { ...defaultSettings().live, minThinking: 5000 },
     };
-    const dir = settingsDirWith(custom);
+    const dir = settingsDirWith(custom, 'thinking-scrub.json');
     let calls = 0;
     const wiring = scrubWiring({
       settingsDir: dir,
@@ -412,7 +412,7 @@ describe('生成中の監視', () => {
       },
     });
     expect(calls).toBe(1);
-    writeFileSync(join(dir, 'settings.json'), JSON.stringify(defaultSettings()));
+    writeFileSync(join(dir, 'thinking-scrub.json'), JSON.stringify(defaultSettings()));
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
     expect(calls).toBe(2);
     const fake = fakeCmdCtx();
@@ -562,7 +562,7 @@ describe('実行の終わりの通知', () => {
   });
 
   it('(boundary) show が false → 通知しない', () => {
-    const dir = settingsDirWith({ enabled: true, show: false });
+    const dir = settingsDirWith({ enabled: true, show: false }, 'thinking-scrub.json');
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
     const { notified, ctx } = fakeCmdCtx();
@@ -641,20 +641,52 @@ describe('二工程', () => {
 });
 
 describe('設定の読み込み', () => {
-  it('(happy) 3 グループを持つ設定ファイル → その設定が読まれる', () => {
-    const settings = defaultSettings();
-    const dir = settingsDirWith(settings);
-    expect(readSettings(dir)).toEqual({ kind: 'ok', settings });
+  it('(happy) 3 グループに独自の調整値がある設定ファイル → その値が反映される', () => {
+    const custom = {
+      ...defaultSettings(),
+      live: {
+        ...defaultSettings().live,
+        minThinking: 5000,
+        scanEvery: 1000,
+        tail: 8000,
+        maxAborts: 4,
+      },
+      sentence: {
+        ...defaultSettings().sentence,
+        minCycles: 4,
+        minRunChars: 300,
+        maxPeriodUnits: 32,
+      },
+      char: {
+        ...defaultSettings().char,
+        minPeriod: 5,
+        maxPeriod: 100,
+        minRepeats: 4,
+        minLength: 30,
+      },
+    };
+    const dir = settingsDirWith(custom, 'thinking-scrub.json');
+    expect(readSettings(dir)).toEqual({ kind: 'ok', settings: custom });
   });
 
-  it('(empty) 設定ファイルがない → 既定の設定が読まれる', () => {
-    expect(readSettings(tempDir())).toEqual({ kind: 'ok', settings: defaultSettings() });
-  });
-
-  it('(error) 設定ファイルがディレクトリ → broken になる', () => {
+  it('(empty) 設定ファイルがない → 除去と報告が有効な既定値で動く', () => {
     const dir = tempDir();
-    mkdirSync(join(dir, 'settings.json'));
-    expect(readSettings(dir).kind).toBe('broken');
+    expect(readSettings(dir)).toEqual({ kind: 'ok', settings: defaultSettings() });
+    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
+    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
+    const { notified, ctx } = fakeCmdCtx();
+    wiring.onAgentEnd(ctx);
+    expect(notified).toHaveLength(1);
+  });
+
+  it('(error) 設定ファイルがディレクトリ → 読み取り不能として broken になる', () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, 'thinking-scrub.json'));
+    const read = readSettings(dir);
+    expect(read.kind).toBe('broken');
+    if (read.kind === 'broken') {
+      expect(read.reason).toContain('could not read');
+    }
   });
 });
 
@@ -663,7 +695,7 @@ describe('コマンドの実行', () => {
     const dir = tempDir();
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     wiring.onCommand('off', fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
+    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
       ...defaultSettings(),
       enabled: false,
     });
@@ -671,17 +703,17 @@ describe('コマンドの実行', () => {
   });
 
   it('(boundary) 壊れた設定ファイルに on → 既定の 3 グループと enabled true のファイルになる', () => {
-    const dir = settingsDirWith('{');
+    const dir = settingsDirWith('{', 'thinking-scrub.json');
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     wiring.onCommand('on', fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
+    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
       ...defaultSettings(),
       enabled: true,
     });
   });
 
   it('(happy) on → 次の message_end が差し替えを返す', () => {
-    const dir = settingsDirWith({ enabled: false });
+    const dir = settingsDirWith({ enabled: false }, 'thinking-scrub.json');
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
     wiring.onCommand('on', fakeCmdCtx().ctx);
@@ -695,25 +727,32 @@ describe('コマンドの実行', () => {
     expect(notified).toHaveLength(1);
   });
 
-  it('(happy) hide → show が false になり enabled は保たれる', () => {
-    const dir = settingsDirWith({ enabled: true, show: true });
+  it('(happy) 独自の調整値がある拡張側で hide → 報告表示だけが無効になり作業ディレクトリ側は変わらない', () => {
+    const dir = settingsDirWith(
+      { enabled: true, show: true, live: { minThinking: 5000 } },
+      'thinking-scrub.json',
+    );
+    const workDir = settingsDirWith({ enabled: false, show: true }, 'thinking-scrub.json');
+    const workBefore = readFileSync(join(workDir, 'thinking-scrub.json'), 'utf8');
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     wiring.onCommand('hide', fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
+    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
       ...defaultSettings(),
       enabled: true,
       show: false,
+      live: { ...defaultSettings().live, minThinking: 5000 },
     });
+    expect(readFileSync(join(workDir, 'thinking-scrub.json'), 'utf8')).toBe(workBefore);
   });
 
   it.each([
     ['off', false],
     ['on', true],
   ] as const)('(boundary) %s → 既存の show false が保たれる', (command, enabled) => {
-    const dir = settingsDirWith({ enabled: !enabled, show: false });
+    const dir = settingsDirWith({ enabled: !enabled, show: false }, 'thinking-scrub.json');
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     wiring.onCommand(command, fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
+    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
       ...defaultSettings(),
       enabled,
       show: false,
@@ -724,14 +763,36 @@ describe('コマンドの実行', () => {
     ['off', false],
     ['on', true],
   ] as const)('(boundary) %s → 独自キーが残り enabled が切り替わる', (command, enabled) => {
-    const dir = settingsDirWith({ customTop: 'kept', live: { customLive: 'kept' } });
+    const dir = settingsDirWith(
+      { customTop: 'kept', live: { customLive: 'kept' } },
+      'thinking-scrub.json',
+    );
     const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
     wiring.onCommand(command, fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
+    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
       ...defaultSettings(),
       customTop: 'kept',
       enabled,
       live: { ...defaultSettings().live, customLive: 'kept' },
     });
+  });
+
+  it('(error) 有効な設定を読み込んだ後で書き込めない → 成功を通知せず内容を変えない', () => {
+    if (typeof process.getuid === 'function' && process.getuid() === 0) return;
+    const dir = settingsDirWith(defaultSettings(), 'thinking-scrub.json');
+    const file = join(dir, 'thinking-scrub.json');
+    const before = readFileSync(file, 'utf8');
+    chmodSync(file, 0o444);
+    try {
+      const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
+      const { notified, levels, ctx } = fakeCmdCtx();
+      wiring.onCommand('hide', ctx);
+      expect(notified).toHaveLength(1);
+      expect(levels.at(0)).toBe('warning');
+      expect(notified.at(0)).not.toContain('thinking-scrub: hide');
+      expect(readFileSync(file, 'utf8')).toBe(before);
+    } finally {
+      chmodSync(file, 0o644);
+    }
   });
 });

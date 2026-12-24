@@ -1,5 +1,5 @@
 /**
- * thinking-scrub の設定である。`settings.json` と 1 対 1 に対応する。
+ * thinking-scrub の設定である。`.pi/config/thinking-scrub.json` と 1 対 1 に対応する。
  *
  * 壊れているときは例外を投げずに broken で返す。入口が既定で動く旨と合わせて通知する。
  */
@@ -39,7 +39,7 @@ export type SettingsRead =
   | { readonly kind: 'ok'; readonly settings: Settings }
   | { readonly kind: 'broken'; readonly reason: string };
 
-export const SETTINGS_FILE = 'settings.json';
+export const SETTINGS_FILE = 'thinking-scrub.json';
 
 /** 既定の設定を返す。 */
 export function defaultSettings(): Settings {
