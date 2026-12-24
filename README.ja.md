@@ -59,19 +59,19 @@ English: [README.md](README.md)
 
 スターターとプロダクトの間の移動は、明示的で再現可能な形で行う。
 
-- harness-sync: `scripts/harness-sync/*` - `harness.config.ts` の `sync` からスターターの場所と pull/push の対象を読み、スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`.pi` の install が要るときはその手順を出す。`harness.config.ts` は上書きしない。既定の pull 対象は `.pi/extensions`・`.pi/skills`・`.pi/package.json`・`.pi/config/assistant.json` で、push に `.pi/config/` は含まれない。
-- product-ready: `scripts/product-ready/*` - `DEFINITION.md` はそのまま残し、ロードマップと日英の README をテンプレートに置き換え、`issue/management/index.ts` に記録専用領域 `issue/records/` 全体の初期化を依頼し（管理と変異検査の実装は残す）、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。`harness` と `sync` は保つ。
+- harness-sync: `starter/sync/*` - `starter/config/sync.json` の `starter` と方向別の `pull`/`push` 対象を読み、スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`--run` なしでは方向・同期元・同期先・`missing` と `copy` の件数と明細を表示し、`--run` では未存在またはバイト列が異なるファイルだけをコピーして `copied` を示し、不足や失敗では終了コード1を返す。`pnpm install` は `.pi/package.json` を実際にコピーしたとき（dry-run ではコピー予定にあるとき）だけ同期先ルートで案内する。コピー前に両方向を検証する。`.pi/config/`・`tooling/config/`・`starter/config/` の配下は一括同期から外し、その方向にファイルパスを直接書いたときだけコピーする。`starter/config/sync.json`・`starter/product-ready/.starter`・`issue/records/`・`node_modules/`・`.git` は常に保護する。シンボリックリンクは辿らずコピーしない。既定の pull と push の対象は `.pi/extensions`・`.pi/skills`・`.pi/package.json`・`.pi/test-support`・`tooling`・`starter`・`issue/management`・`issue/mutation-check`・`rules` で、pull だけに `.pi/config/assistant.json` を加える。`AGENTS.md`・`lefthook.yaml`・`tsconfig.json`・`.oxlintrc.json`・`.oxfmtrc.json`・`.github/workflows/` は初期提供のみで、方向別に追加できる。`pnpm harness-sync:pull` でスターターから取り込み、`pnpm harness-sync:push` で書き戻す。
+- product-ready: `scripts/product-ready/*` - `DEFINITION.md` はそのまま残し、ロードマップと日英の README をテンプレートに置き換え、`issue/management/index.ts` に記録専用領域 `issue/records/` 全体の初期化を依頼し（管理と変異検査の実装は残す）、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。`harness` は保つ。
 
 ### Extension settings
 
-各拡張の設定ファイルは `.pi/config/` に `assistant.json`・`preset.json`・`thinking-scrub.json`・`context-precompact.json` として置く。ファイルは読み込まれた拡張の位置を基準に読み、作業ディレクトリやワークツリーに応じて切り替えない。キー・既定値・コマンドは各拡張の README を参照する。同梱ファイルは初期提供である。
+各拡張の設定ファイルは `.pi/config/` に `assistant.json`・`preset.json`・`thinking-scrub.json`・`context-precompact.json` として置く。ファイルは読み込まれた拡張の位置を基準に読み、作業ディレクトリやワークツリーに応じて切り替えない。キー・既定値・コマンドは各拡張の README を参照する。同梱ファイルは初期提供である。設定はファイル単位でコピーし、内容をマージしない。
 
 既存プロダクトで初回 pull の前に:
 
 1. 中身を変えずに移す。`.pi/extensions/assistant/types.json` を `.pi/config/assistant.json` へ、`.pi/extensions/context-precompact/settings.json`・`.pi/extensions/thinking-scrub/settings.json`・`.pi/extensions/preset/settings.json` をそれぞれ `.pi/config/<拡張名>.json` へ移す。
-2. プロダクトの `harness.config.ts` で、`sync.copy` の `.pi` を `.pi/extensions`・`.pi/skills`・`.pi/package.json`・`.pi/config/assistant.json` に置き換える。`sync.push` は変えない。
-3. プロダクト独自の assistant 設定を保つ場合は、`sync.copy` から `.pi/config/assistant.json` を外す。ほかの3設定はローカルに残る。
-4. `pnpm harness-sync:pull` で変更予定を確認し、`pnpm harness-sync:pull --run` で適用する。`.pi/package.json` が変わるときや install の案内が出たときは、ルートで `pnpm install` を実行する。
+2. プロダクトに `starter/config/sync.json` を作り、`starter` と方向別の `pull`・`push` の配列に、既存の同期相手と独自の対象を新しいパス規則に合わせて引き継ぐ。
+3. プロダクト独自の assistant 設定を保つ場合は、`pull` から `.pi/config/assistant.json` を外す。ほかの3設定はローカルに残る。
+4. プロダクトのルートを作業ディレクトリにして `node /path/to/starter/starter/sync/index.ts pull` で変更予定を確認し、`--run` を付けて適用する。スターター側の入口はプロダクト側の `starter/config/sync.json` を読む。初回 pull の後、プロダクトの `package.json` のコマンドと同期対象外の関連設定を新しい入口に更新し、新しい経路の動作を確認してから不要になった旧実装を手動で整理する。`.pi/package.json` をコピーしたときや install の案内が出たときは、同期先のルートで `pnpm install` を実行する。
 5. 既存プロダクトでは `product:ready` を実行しない。
 
 ### CI
