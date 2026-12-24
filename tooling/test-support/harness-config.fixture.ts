@@ -10,7 +10,7 @@
  * - 書く先は渡された root の下だけ。プロセスもソケットも開かない。
  */
 import { writeFileSync } from 'node:fs';
-import { configPath, type HarnessRange, type Mode, type Sync } from '../harness.config.ts';
+import { configPath, type HarnessRange, type Mode, type Sync } from '../../harness.config.ts';
 
 export interface HarnessConfigOptions {
   readonly mode?: Mode;

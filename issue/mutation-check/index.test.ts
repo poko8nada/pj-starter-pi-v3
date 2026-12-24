@@ -14,8 +14,11 @@ import {
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HARNESS_CONFIG_FILE, type Mode } from '../../harness.config.ts';
-import { harnessConfigText, writeHarnessConfig } from '../../test/harness-config.fixture.ts';
-import { fakeRoot, writeFile } from '../../test/scripts.fixture.ts';
+import {
+  harnessConfigText,
+  writeHarnessConfig,
+} from '../../tooling/test-support/harness-config.fixture.ts';
+import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
 import { interpretCheckResult } from '../../tooling/mutator/index.ts';
 import { mutationGit, PARENT, type GitState } from './git.fixture.ts';
 import { run, type MutatorPort, type WrapperIo } from './index.ts';

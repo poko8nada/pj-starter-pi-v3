@@ -10,7 +10,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { configPath } from '../../harness.config.ts';
 import { fakeRoot, writeFile, writeJson } from '../../tooling/test-support/file-tree.fixture.ts';
-import { harnessConfigText, writeHarnessConfig } from '../../test/harness-config.fixture.ts';
+import {
+  harnessConfigText,
+  writeHarnessConfig,
+} from '../../tooling/test-support/harness-config.fixture.ts';
 import { ONLY_FLAG, RUN_FLAG, configLine, countLine } from './product-ready.fixture.ts';
 
 // 入口は子プロセスで直に呼ぶ。`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない。

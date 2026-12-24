@@ -10,7 +10,10 @@ import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import config, { HARNESS_CONFIG_FILE, configPath } from '../../harness.config.ts';
 import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
-import { writeHarnessConfig, writeSyncConfig } from '../../test/harness-config.fixture.ts';
+import {
+  writeHarnessConfig,
+  writeSyncConfig,
+} from '../../tooling/test-support/harness-config.fixture.ts';
 import {
   COPY,
   EXTENSION_CONFIG_FILES,
@@ -397,7 +400,6 @@ function piTree(): { readonly origin: string; readonly local: string } {
   writeFile(origin, '.pi/package.json', '{}');
   return { origin, local };
 }
-
 describe('harness install', () => {
   it('(happy) 元に .pi/package.json がある pull → install: .pi の行が出る', () => {
     const { local } = piTree();
