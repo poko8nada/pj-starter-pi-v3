@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../test-support/file-tree.fixture.ts';
-import { stubTsc } from '../../../test/tsc.fixture.ts';
+import { stubTsc } from '../test-support/tsc.fixture.ts';
 import type { Exec } from '../tool-exec/index.ts';
 import { runTypecheck } from './index.ts';
 

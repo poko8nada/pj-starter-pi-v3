@@ -2,11 +2,11 @@
  * `tooling/checks/suppression-check/index.ts` の検出・収集・照合を試す（Unit）。
  *
  * 検出と照合は文字列を `findSuppressions` に渡して試す。入口は `tooling/checks/checks.integration.test.ts` で試す。
- * ディレクティブと `Reason:` 行は `test/checks.fixture.ts` の factory から作る。
+ * ディレクティブと `Reason:` 行は `tooling/checks/test-support/checks.fixture.ts` の factory から作る。
  */
 
 import { describe, expect, it } from 'vitest';
-import { aDirective, aReason, anAllow } from '../../../test/checks.fixture.ts';
+import { aDirective, aReason, anAllow } from '../test-support/checks.fixture.ts';
 import { findSuppressions, hasReason, judge, type Suppression } from './index.ts';
 
 /** 最初の 1 件を返し、検出できなければ失敗にする。 */

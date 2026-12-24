@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { writeFile, writeJson } from '../test-support/file-tree.fixture.ts';
-import { aDirective, aReason, anAllow } from '../../test/checks.fixture.ts';
+import { aDirective, aReason, anAllow } from './test-support/checks.fixture.ts';
 
 export const WARN_WORD = '骨';
 export const ERROR_WORD = '雛形';

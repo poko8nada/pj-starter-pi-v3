@@ -17,8 +17,8 @@ import {
   writeFile,
   writeJson,
 } from '../test-support/file-tree.fixture.ts';
-import { stubTsc } from '../../test/tsc.fixture.ts';
-import { aDirective, anAllow } from '../../test/checks.fixture.ts';
+import { stubTsc } from './test-support/tsc.fixture.ts';
+import { aDirective, anAllow } from './test-support/checks.fixture.ts';
 import {
   ERROR_WORD,
   FAILED,
@@ -947,7 +947,6 @@ describe('pre-commit format', () => {
     rmSync(join(repo.dir, 'deleted.css'));
     writeFile(repo.dir, 'unstaged.ts', 'const b=2\n');
     repo.git.stagePaths(repo.dir, ['deleted.css']);
-
     const result = runPreCommitFormat(repo.dir);
 
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);

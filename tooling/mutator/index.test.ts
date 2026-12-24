@@ -41,10 +41,22 @@ describe('classifyFile', () => {
     expect(classifyFile('contest/helper.ts', 'starter')).toBe('mutation');
   });
 
-  it('(happy) 検査範囲内にtest・spec・fixtureの各ファイルがある → 変異させず変更時の再評価だけに使う', () => {
-    for (const file of ['src/a.test.ts', 'src/b.spec.ts', 'src/c.fixture.ts', 'test/helper.ts']) {
+  it('(happy) 検査範囲内のModule直下やtest-supportに専用の補助ファイルがある → いずれのFixtureも変異を加えず再評価だけを行う対象になる', () => {
+    for (const file of [
+      'src/a.test.ts',
+      'src/b.spec.ts',
+      'src/c.fixture.ts',
+      '.pi/extensions/assistant/child-process.fixture.ts',
+      '.pi/test-support/settings.fixture.ts',
+      'tooling/checks/test-support/checks.fixture.ts',
+      'tooling/test-support/file-tree.fixture.ts',
+    ]) {
       expect(classifyFile(file, 'starter')).toBe('reevaluation');
     }
+  });
+
+  it('(happy) プロダクトのtest配下にFixture名ではない補助コードがある → 従来どおり補助コード自体には変異を加えない', () => {
+    expect(classifyFile('test/helper.ts', 'product')).toBe('reevaluation');
   });
 
   it('(happy) ルートと.pi配下のdist・node_modulesにテストやFixtureがある → 除外領域のファイルは再評価にも含まれない', () => {
