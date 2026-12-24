@@ -209,17 +209,16 @@ describe('reviewTypes', () => {
     expect(reviewTypes(withFiles(['src/a.ts        update']))).toEqual(['A', 'B', 'C', 'D']);
   });
 
-  it.each(['a.test.ts', 'a.spec.ts', 'a.fixture.ts'])(
-    '(happy) %s の追加だけ → 責務と依存関係を含め、実装ではなくテストを選ぶ',
-    (name) => {
-      expect(reviewTypes(withFiles([`src/${name}   add`, 'src/a.ts']))).toEqual([
-        'A',
-        'B',
-        'C',
-        'E',
-      ]);
-    },
-  );
+  it.each([
+    'src/a.test.ts',
+    'src/a.spec.ts',
+    'src/c.fixture.ts',
+    'tooling/test-support/temp-dir.fixture.ts',
+    'tooling/checks/test-support/tsc.fixture.ts',
+    '.pi/test-support/settings.fixture.ts',
+  ])('(happy) %s の追加だけ → 責務と依存関係を含め、実装ではなくテストを選ぶ', (path) => {
+    expect(reviewTypes(withFiles([`${path}   add`]))).toEqual(['A', 'B', 'C', 'E']);
+  });
 
   it('(error) ## Files がない本文 → 拒否する', () => {
     expect(() => reviewTypes('# 題名:mid\n\n## Purpose & Description\n')).toThrow(/no ## Files/);

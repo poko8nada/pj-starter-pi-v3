@@ -9,7 +9,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tempDir } from '../tooling/test-support/temp-dir.fixture.ts';
+import { tempDir } from '../../tooling/test-support/temp-dir.fixture.ts';
 
 /** 一時ディレクトリに指定した名前の設定ファイルを書いて、そのディレクトリを返す */
 export function settingsDirWith(document: unknown, fileName: string): string {

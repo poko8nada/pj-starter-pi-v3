@@ -20,7 +20,7 @@ import {
   degenerateExpected,
   thinkingWithRun,
 } from './scrub.fixture.ts';
-import { settingsDirWith } from '../../../test/settings.fixture.ts';
+import { settingsDirWith } from '../../test-support/settings.fixture.ts';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { createScrubWiring, registerScrub, type PiPort, type ScrubWiring } from './index.ts';
 import { FOLLOWUP_TEXT } from './live/guard.ts';

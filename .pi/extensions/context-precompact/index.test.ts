@@ -10,7 +10,7 @@ import type {
 import { llmUsage } from './llm-usage.fixture.ts';
 import { modelFake } from './model.fixture.ts';
 import { sessionWithTurns } from './session-entries.fixture.ts';
-import { settingsDirWith } from '../../../test/settings.fixture.ts';
+import { settingsDirWith } from '../../test-support/settings.fixture.ts';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { usageText } from './command/precompact.ts';
 import { createPrecompactWiring, type PiPort, type PrecompactCtx } from './index.ts';
@@ -647,7 +647,6 @@ describe('コマンドの応答', () => {
     setup.release();
     await setup.wiring.flush();
   });
-
   it('(happy) 実行中の now が終わる → ready を通知する', async () => {
     const setup = await nowRunning();
     setup.release();
@@ -697,7 +696,6 @@ function okResult(
     details: { readFiles: [], modifiedFiles: [] },
   };
 }
-
 async function nowSetup(compactFn: SummaryCtx['compactFn'] = compactOk()): Promise<{
   readonly branch: readonly SessionEntry[];
   readonly wiring: ReturnType<typeof createPrecompactWiring>;
