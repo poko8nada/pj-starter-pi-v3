@@ -281,6 +281,26 @@ function walkDirectory(
   }
 }
 
+/** 同期元の直接指定がリンクやリンク配下を通るなら拒否する */
+function assertNoSourceSymbolicLink(sideRoot: string, rel: string): void {
+  let current = sideRoot;
+  for (const segment of rel.split('/')) {
+    current = path.join(current, segment);
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (error) {
+      if (isMissingError(error)) {
+        return;
+      }
+      throw new Error(`cannot read source "${rel}": ${errorMessageOf(error)}`, { cause: error });
+    }
+    if (stat.isSymbolicLink()) {
+      throw new Error(`the sync source is a symbolic link: ${rel}`);
+    }
+  }
+}
+
 /** 文字列の指定を 1 件展開する。一致したら true、存在しなければ false */
 function collectLiteral(
   sideRoot: string,
@@ -288,6 +308,7 @@ function collectLiteral(
   direct: ReadonlySet<string>,
   files: Set<string>,
 ): boolean {
+  assertNoSourceSymbolicLink(sideRoot, rel);
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(path.join(sideRoot, rel));

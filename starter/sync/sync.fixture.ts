@@ -53,8 +53,8 @@ export function sameLine(target: string): string {
 }
 
 /** `install: <target> — run ...` の形を作る */
-export function installLine(target: string): string {
-  return `install: ${target} — run \`pnpm install\` at the root after copying.`;
+export function installLine(target: string, at: string): string {
+  return `install: ${target} — run \`pnpm install\` at ${at} after copying.`;
 }
 
 /** 4つの拡張設定の相対パス */

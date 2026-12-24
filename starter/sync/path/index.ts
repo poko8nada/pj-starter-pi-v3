@@ -72,10 +72,10 @@ export function resolveStarter(root: string, starter: string, home: Home): Start
   const rootReal = fs.realpathSync(rootAbs);
   const starterReal = fs.realpathSync(starterPath);
   if (starterReal === rootReal) {
-    return { kind: 'self', path: starterPath };
+    return { kind: 'self', path: rootAbs };
   }
   if (isAncestor(rootReal, starterReal) || isAncestor(starterReal, rootReal)) {
     throw new Error(`the sync roots overlap: ${rootAbs} and ${starterPath}`);
   }
-  return { kind: 'other', path: starterPath };
+  return { kind: 'other', path: starterReal };
 }
