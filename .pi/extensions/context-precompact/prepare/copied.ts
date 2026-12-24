@@ -27,6 +27,10 @@ function createFileOps(): FileOperations {
   return { read: new Set(), written: new Set(), edited: new Set() };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function isCutPointMessage(message: PreparedMessage): boolean {
   switch (message.role) {
     case 'user':
@@ -298,11 +302,9 @@ function extractFileOperations(
       prevCompaction !== undefined &&
       prevCompaction.type === 'compaction' &&
       !prevCompaction.fromHook &&
-      prevCompaction.details !== undefined &&
-      typeof prevCompaction.details === 'object' &&
-      prevCompaction.details !== null
+      isRecord(prevCompaction.details)
     ) {
-      const details = prevCompaction.details as { readFiles?: unknown; modifiedFiles?: unknown };
+      const details = prevCompaction.details;
       if (Array.isArray(details.readFiles)) {
         for (const f of details.readFiles) {
           if (typeof f === 'string') {

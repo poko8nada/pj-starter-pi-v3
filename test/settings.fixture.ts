@@ -1,7 +1,7 @@
 /**
- * テストが使う settings.json のファクトリ。
+ * テストが使う設定ファイルのファクトリ。
  *
- * 一時ディレクトリを作り、settings.json を書いて、そのディレクトリを返す。
+ * 一時ディレクトリを作り、指定した名前の設定ファイルを書いて、そのディレクトリを返す。
  * thinking-scrub、context-precompact のテストが読む共有の品。
  *
  * 値と文字列を組み立て、一時ファイルを開く。
@@ -11,10 +11,10 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tempDir } from './temp-dir.fixture.ts';
 
-/** 一時ディレクトリに settings.json を書いて、そのディレクトリを返す */
-export function settingsDirWith(document: unknown): string {
+/** 一時ディレクトリに指定した名前の設定ファイルを書いて、そのディレクトリを返す */
+export function settingsDirWith(document: unknown, fileName = 'settings.json'): string {
   const dir = tempDir();
   const body = typeof document === 'string' ? document : JSON.stringify(document);
-  writeFileSync(join(dir, 'settings.json'), body);
+  writeFileSync(join(dir, fileName), body);
   return dir;
 }

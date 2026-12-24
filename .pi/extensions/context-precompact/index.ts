@@ -4,7 +4,7 @@
  * 設定は毎回読み直す。壊れていれば 1 回だけ通知し、何もしない。
  * 標準コンパクションは置き換えない。失敗、stale、不一致のときは Pi の既定の動作に任せる。
  */
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   compact,
@@ -515,7 +515,7 @@ export function createPrecompactWiring(port: PiPort, options: WiringOptions): Pr
 
 /** 拡張を配線する。5 つのイベントと 1 つのコマンドをつなぐ。 */
 export function registerPrecompact(pi: PiPort): void {
-  const settingsDir = dirname(fileURLToPath(import.meta.url));
+  const settingsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'config');
   const wiring = createPrecompactWiring(pi, { settingsDir, now: Date.now });
   pi.on('turn_end', (_event, ctx) => wiring.onTurnEnd(ctx));
   pi.on('agent_before_settle', (_event, ctx) => wiring.onBeforeSettle(ctx));

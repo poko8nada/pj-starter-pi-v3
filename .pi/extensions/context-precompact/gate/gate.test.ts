@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { LEAD_RATIO, MIN_OLD_RATIO, REARM_RATIO } from '../settings/constants.ts';
+import { defaultSettings } from '../settings/schema.ts';
 import { gate, type GateInput } from './gate.ts';
 
 const CONTEXT_WINDOW = 200_000;
 const SMALL_CONTEXT_WINDOW = 20_000;
-const THRESHOLD_RATIO = 0.8;
-const KEEP_RECENT_TOKENS = 20_000;
+const { thresholdRatio: THRESHOLD_RATIO, keepRecentTokens: KEEP_RECENT_TOKENS } = defaultSettings();
 
 function makeInput(overrides: Partial<GateInput> = {}): GateInput {
   return {

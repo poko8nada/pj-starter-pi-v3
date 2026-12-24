@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type {
@@ -19,7 +19,7 @@ import { projectEntries, registryFake } from './prepared.fixture.ts';
 import { NO_MODEL_REASON, type SessionPort, type SummaryCtx } from './run/ports.ts';
 import { DEFAULT_THRESHOLD_RATIO, LEAD_RATIO, RESERVE_TOKENS } from './settings/constants.ts';
 import { readSettings, writeEnabled } from './settings/read.ts';
-import { defaultSettings, type Settings } from './settings/schema.ts';
+import type { Settings } from './settings/schema.ts';
 import {
   brokenText,
   chatText,
@@ -144,7 +144,7 @@ function fakePi(piEnabled = true): PiPort {
 function wiringWith(dir?: string) {
   const pi = fakePi();
   return createPrecompactWiring(pi, {
-    settingsDir: dir ?? settingsDirWith(settingsDocument()),
+    settingsDir: dir ?? settingsDirWith(settingsDocument(), 'context-precompact.json'),
     now: () => 0,
     compactFn: compactOk(),
   });
@@ -227,12 +227,17 @@ const APPLY_ENTRIES: readonly Entry[] = [TURN_END, BEFORE_SETTLE];
 const GUARD_ENTRIES: readonly Entry[] = [TURN_END, BEFORE_SETTLE, SESSION_BEFORE_COMPACT];
 
 describe('設定ファイルの読み書き', () => {
-  it('(empty) settings.json がない → 既定の設定になる', () => {
-    expect(readSettings(tempDir())).toEqual({ kind: 'ok', settings: defaultSettings() });
+  it('(empty) context-precompact.json がない → 有効・保持20,000トークン・適用比率0.8の既定値になる', () => {
+    expect(readSettings(tempDir())).toEqual({
+      kind: 'ok',
+      settings: { enabled: true, keepRecentTokens: 20_000, thresholdRatio: 0.8 },
+    });
   });
 
-  it('(happy) enabled を false にした settings.json がある → enabled が false になる', () => {
-    const read = readSettings(settingsDirWith(settingsDocument({ enabled: false })));
+  it('(happy) enabled を false にした context-precompact.json がある → enabled が false になる', () => {
+    const read = readSettings(
+      settingsDirWith(settingsDocument({ enabled: false }), 'context-precompact.json'),
+    );
     if (read.kind !== 'ok') {
       throw new Error('settings must be readable');
     }
@@ -241,7 +246,7 @@ describe('設定ファイルの読み書き', () => {
 
   it('(error) 壊れた JSON がある → broken を返す', () => {
     const dir = tempDir();
-    writeFileSync(join(dir, 'settings.json'), '{');
+    writeFileSync(join(dir, 'context-precompact.json'), '{');
     expect(readSettings(dir).kind).toBe('broken');
   });
 
@@ -373,7 +378,7 @@ describe('照合と Pi の境界', () => {
 describe('壊れた設定の通知', () => {
   it('(error) 設定が壊れていれば → 1 回だけ通知する', async () => {
     const dir = tempDir();
-    writeFileSync(join(dir, 'settings.json'), '{');
+    writeFileSync(join(dir, 'context-precompact.json'), '{');
     const broken = readSettings(dir);
     if (broken.kind !== 'broken') {
       throw new Error('settings must be broken');
@@ -402,7 +407,7 @@ describe('要約の失敗理由', () => {
     const { branch } = sessionWithTurns(3);
     const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
-      settingsDir: settingsDirWith(settingsDocument()),
+      settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
       now: () => 0,
       compactFn: compactOnceOk(),
     });
@@ -425,7 +430,7 @@ describe('要約の失敗理由', () => {
     const { branch } = sessionWithTurns(3);
     const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
-      settingsDir: settingsDirWith(settingsDocument()),
+      settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
       now: () => 0,
       compactFn: compactOk(),
     });
@@ -451,7 +456,10 @@ describe('now の応答', () => {
       name: '拡張が off',
       make: () =>
         createPrecompactWiring(fakePi(), {
-          settingsDir: settingsDirWith(settingsDocument({ enabled: false })),
+          settingsDir: settingsDirWith(
+            settingsDocument({ enabled: false }),
+            'context-precompact.json',
+          ),
           now: () => 0,
           compactFn: compactOk(),
         }),
@@ -460,7 +468,7 @@ describe('now の応答', () => {
       name: 'Pi が off',
       make: () =>
         createPrecompactWiring(fakePi(false), {
-          settingsDir: settingsDirWith(settingsDocument()),
+          settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
           now: () => 0,
           compactFn: compactOk(),
         }),
@@ -513,8 +521,11 @@ describe('コマンドの応答', () => {
     expect(setup.notified[0]?.message).toBe(usageText());
   });
 
-  it('(happy) off を渡す → enabled が false になり off を通知する', async () => {
-    const dir = settingsDirWith(settingsDocument());
+  it('(happy) 独自の保持量と比率がある状態で off を渡す → enabled だけが false になり off を通知する', async () => {
+    const dir = settingsDirWith(
+      settingsDocument({ keepRecentTokens: 3000, thresholdRatio: 0.75 }),
+      'context-precompact.json',
+    );
     const wiring = createPrecompactWiring(fakePi(), {
       settingsDir: dir,
       now: () => 0,
@@ -530,11 +541,62 @@ describe('コマンドの応答', () => {
     if (after.kind !== 'ok') {
       throw new Error('settings must stay readable');
     }
-    expect(after.settings.enabled).toBe(false);
+    expect(after.settings).toEqual({
+      enabled: false,
+      keepRecentTokens: 3000,
+      thresholdRatio: 0.75,
+    });
+  });
+
+  it('(happy) 拡張側の設定が無効で作業ディレクトリに別の設定がある → 拡張側の context-precompact.json だけが有効になる', async () => {
+    const extensionDir = settingsDirWith(
+      settingsDocument({ enabled: false }),
+      'context-precompact.json',
+    );
+    const workDir = settingsDirWith(
+      settingsDocument({ enabled: false }),
+      'context-precompact.json',
+    );
+    const wiring = createPrecompactWiring(fakePi(), {
+      settingsDir: extensionDir,
+      now: () => 0,
+      compactFn: compactOk(),
+    });
+    const setup = fakeCtx({ branch: [], usage: undefined });
+    await wiring.onCommand('on', setup.ctx);
+    const extension = readSettings(extensionDir);
+    const work = readSettings(workDir);
+    if (extension.kind !== 'ok' || work.kind !== 'ok') {
+      throw new Error('settings must be readable');
+    }
+    expect(extension.settings.enabled).toBe(true);
+    expect(work.settings.enabled).toBe(false);
+  });
+
+  it('(error) 有効な設定を読み込んだ後で書き込めない → 警告を通知し内容を変えない', async () => {
+    if (typeof process.getuid === 'function' && process.getuid() === 0) return;
+    const dir = settingsDirWith(settingsDocument(), 'context-precompact.json');
+    const file = join(dir, 'context-precompact.json');
+    const before = readFileSync(file, 'utf8');
+    chmodSync(file, 0o444);
+    try {
+      const wiring = createPrecompactWiring(fakePi(), {
+        settingsDir: dir,
+        now: () => 0,
+        compactFn: compactOk(),
+      });
+      const setup = fakeCtx({ branch: [], usage: undefined });
+      await wiring.onCommand('off', setup.ctx);
+      expect(setup.notified).toHaveLength(1);
+      expect(setup.notified[0]?.type).toBe('warning');
+      expect(readFileSync(file, 'utf8')).toBe(before);
+    } finally {
+      chmodSync(file, 0o644);
+    }
   });
 
   it('(happy) on を渡す → enabled が true になり on を通知する', async () => {
-    const dir = settingsDirWith(settingsDocument({ enabled: false }));
+    const dir = settingsDirWith(settingsDocument({ enabled: false }), 'context-precompact.json');
     const wiring = createPrecompactWiring(fakePi(), {
       settingsDir: dir,
       now: () => 0,
@@ -596,7 +658,7 @@ describe('コマンドの応答', () => {
     const { branch } = sessionWithTurns(3);
     const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
-      settingsDir: settingsDirWith(settingsDocument()),
+      settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
       now: () => 0,
       compactFn: async () => {
         throw new Error(BOOM);
@@ -635,7 +697,7 @@ async function nowSetup(compactFn: SummaryCtx['compactFn'] = compactOk()): Promi
 }> {
   const { branch } = sessionWithTurns(3);
   const pi = fakePi();
-  const dir = settingsDirWith(settingsDocument());
+  const dir = settingsDirWith(settingsDocument(), 'context-precompact.json');
   const wiring = createPrecompactWiring(pi, { settingsDir: dir, now: () => 0, compactFn });
   const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
   await wiring.onCommand('now', lead.ctx);
@@ -676,7 +738,7 @@ async function nowRunning(): Promise<{
   const pi = fakePi();
   const { compactFn, calls, release } = deferredCompact();
   const wiring = createPrecompactWiring(pi, {
-    settingsDir: settingsDirWith(settingsDocument()),
+    settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
     now: () => 0,
     compactFn,
   });
@@ -708,7 +770,7 @@ describe('now の準備の適用', () => {
     };
     const { branch } = sessionWithTurns(3);
     const wiring = createPrecompactWiring(fakePi(), {
-      settingsDir: settingsDirWith(settingsDocument()),
+      settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
       now: () => 0,
       compactFn: onceFails,
     });
@@ -752,7 +814,7 @@ describe('拡張と Pi が off の見送り', () => {
   it.each(GUARD_ENTRIES)('(error) 拡張が off なら → $name は何も返さない', async ({ run }) => {
     const setup = await nowSetup();
     writeFileSync(
-      join(setup.dir, 'settings.json'),
+      join(setup.dir, 'context-precompact.json'),
       JSON.stringify(settingsDocument({ enabled: false })),
     );
     const hot = fakeCtx({ branch: setup.branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
@@ -793,7 +855,7 @@ describe('session の切替', () => {
     const pi = fakePi();
     const { compactFn, release } = deferredCompact();
     const wiring = createPrecompactWiring(pi, {
-      settingsDir: settingsDirWith(settingsDocument()),
+      settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
       now: () => 0,
       compactFn,
     });
@@ -817,7 +879,7 @@ describe('session の切替', () => {
     const { branch } = sessionWithTurns(3);
     const pi = fakePi();
     const wiring = createPrecompactWiring(pi, {
-      settingsDir: settingsDirWith(settingsDocument()),
+      settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
       now: () => 0,
       compactFn,
     });
@@ -845,10 +907,11 @@ describe('session の切替', () => {
 
 describe('壊れた設定でのコマンド', () => {
   it.each(['on', 'off'] as const)(
-    '(error) 壊れた settings で $command → warning になる',
+    '(error) 壊れた設定で $command を渡す → 警告を通知しファイルを上書きしない',
     async (command) => {
       const dir = tempDir();
-      writeFileSync(join(dir, 'settings.json'), '{');
+      const file = join(dir, 'context-precompact.json');
+      writeFileSync(file, '{');
       const wiring = createPrecompactWiring(fakePi(), {
         settingsDir: dir,
         now: () => 0,
@@ -857,6 +920,7 @@ describe('壊れた設定でのコマンド', () => {
       const setup = fakeCtx({ branch: [], usage: undefined });
       await wiring.onCommand(command, setup.ctx);
       expect(setup.notified[0]?.type, command).toBe('warning');
+      expect(readFileSync(file, 'utf8'), command).toBe('{');
     },
   );
 });

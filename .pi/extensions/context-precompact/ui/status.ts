@@ -63,7 +63,7 @@ export function failureText(reason: string): string {
   return `precompact: failed (${reason}); default compaction will run`;
 }
 
-/** `settings.json` が壊れているときの警告である。 */
+/** `context-precompact.json` が壊れているときの警告である。 */
 export function brokenText(reason: string): string {
   return `context-precompact: settings broken (${reason})`;
 }

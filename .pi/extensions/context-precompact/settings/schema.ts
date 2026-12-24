@@ -1,5 +1,5 @@
 /**
- * context-precompact の設定である。`settings.json` と 1 対 1 に対応する。
+ * context-precompact の設定である。`.pi/config/context-precompact.json` と 1 対 1 に対応する。
  *
  * 書いていない欄は既定のままにする。書いてある欄が知らないキー、範囲外、別の型の場合は broken を返す。
  */
