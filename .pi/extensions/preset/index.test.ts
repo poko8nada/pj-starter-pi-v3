@@ -1,4 +1,7 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import { wire } from './index.ts';
 import {
   aCatalog,
@@ -48,11 +51,15 @@ describe('wire', () => {
     expect(fake.shortcuts.map((registered) => registered.shortcut)).toEqual(['ctrl+alt+p']);
   });
 
-  it('(error) shortcut の形式が不正 → 既定のキーを登録し、開始時に警告する', () => {
+  it('(error) shortcut の形式が不正 → 既定の ctrl+alt+m を登録する', () => {
     const fake = aPort();
     wire(fake.port, { readText: () => settingsText([aPreset()], 'ctrl+alt') });
     expect(fake.shortcuts.map((registered) => registered.shortcut)).toEqual([DEFAULT_SHORTCUT]);
+  });
 
+  it('(error) 不正な shortcut が指定されている → セッション開始時に既定キーへ切り替える旨を警告する', () => {
+    const fake = aPort();
+    wire(fake.port, { readText: () => settingsText([aPreset()], 'ctrl+alt') });
     const fakeRuntime = aRuntime(aCatalog([MODEL]));
     fake.startSession(fakeRuntime.runtime);
     expect(fakeRuntime.notices).toEqual([
@@ -106,6 +113,50 @@ describe('wire', () => {
     const fakeRuntime = aRuntime(aCatalog([MODEL]));
     await play(fake, fakeRuntime, ['tui.select.cancel']);
     expect(fakeRuntime.opens).toHaveLength(1);
+  });
+
+  it('(happy) 拡張と作業ディレクトリで preset.json の内容が異なる → 読み込んだ拡張側の候補が表示される', async () => {
+    const extensionRoot = tempDir();
+    const workRoot = tempDir();
+    const extensionDir = join(extensionRoot, '.pi', 'config');
+    const workDir = join(workRoot, '.pi', 'config');
+    mkdirSync(extensionDir, { recursive: true });
+    mkdirSync(workDir, { recursive: true });
+    const extensionConfig = join(extensionDir, 'preset.json');
+    writeFileSync(
+      extensionConfig,
+      settingsText([aPreset({ name: 'extension', model: 'opencode-go/hy4-flash:low' })]),
+    );
+    writeFileSync(
+      join(workDir, 'preset.json'),
+      settingsText([aPreset({ name: 'work', model: 'opencode-go/hy4-flash:high' })]),
+    );
+    const fake = aPort();
+    wire(fake.port, { readText: () => readFileSync(extensionConfig, 'utf8') });
+    await play(fake, aRuntime(aCatalog([MODEL])), ['tui.select.confirm']);
+    expect(fake.efforts).toEqual(['low']);
+  });
+
+  it('(happy) 拡張の読み込み後に preset.json を書き換える → 再読み込み後に初めて新しい候補が表示される', async () => {
+    const dir = tempDir();
+    const config = join(dir, 'preset.json');
+    writeFileSync(
+      config,
+      settingsText([aPreset({ name: 'old', model: 'opencode-go/hy4-flash:low' })]),
+    );
+    const readText = () => readFileSync(config, 'utf8');
+    const first = aPort();
+    wire(first.port, { readText });
+    writeFileSync(
+      config,
+      settingsText([aPreset({ name: 'new', model: 'opencode-go/hy4-flash:high' })]),
+    );
+    await play(first, aRuntime(aCatalog([MODEL])), ['tui.select.confirm']);
+    expect(first.efforts).toEqual(['low']);
+    const second = aPort();
+    wire(second.port, { readText });
+    await play(second, aRuntime(aCatalog([MODEL])), ['tui.select.confirm']);
+    expect(second.efforts).toEqual(['high']);
   });
 });
 

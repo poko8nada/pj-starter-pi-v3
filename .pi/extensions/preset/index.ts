@@ -1,7 +1,7 @@
 /**
  * preset 拡張の入口。
  *
- * 拡張の直下の `settings.json` を読み、`/preset` とショートカットに一覧を結び付ける。
+ * `.pi/config/preset.json` を読み、`/preset` とショートカットに一覧を結び付ける。
  * 設定が読めないときは通知だけして一覧を開かない。`shortcut` の形式が不正なときは既定のキーへ戻し、
  * 記録した警告をセッションの開始時に出す（読み込み時にはまだ UI がないため）。
  */
@@ -31,11 +31,14 @@ import {
   type SettingsFailure,
 } from './settings/index.ts';
 
-/** 拡張のルート。`settings.json` はここに置く */
-const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
-
-/** `settings.json` の場所 */
-const SETTINGS_FILE = join(EXTENSION_DIR, 'settings.json');
+/** 設定を置く `.pi/config/preset.json` の場所。読み込まれた実装の位置を基準にする */
+const SETTINGS_FILE = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'config',
+  'preset.json',
+);
 
 /** `/preset` の説明。ショートカットにも同じ説明を付ける */
 const DESCRIPTION = 'プロバイダ・モデル・エフォートのプリセットを選ぶ';
@@ -81,7 +84,7 @@ export interface PresetPort {
 
 /** 配線に要る材料 */
 export interface PresetDeps {
-  /** `settings.json` の本文を読む。読めなければ例外を投げてよい */
+  /** `preset.json` の本文を読む。読めなければ例外を投げてよい */
   readonly readText: () => string;
 }
 
@@ -179,7 +182,7 @@ async function apply(port: PresetPort, runtime: PresetRuntime, content: Target):
 
 /**
  * 設定を読む。読めない場合も理由として返す。
- * @param readText `settings.json` の本文を読む
+ * @param readText `preset.json` の本文を読む
  * @returns 設定、または読めなかった理由
  */
 function load(readText: () => string): ReturnType<typeof readSettings> {

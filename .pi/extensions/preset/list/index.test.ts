@@ -1,19 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { aCatalog, aModel, aPreset } from '../preset.fixture.ts';
+import { aCatalog, aModel, aPreset, KEYBINDINGS, STYLE } from '../preset.fixture.ts';
 import { buildRows, presetList, type Component, type ListRow } from './index.ts';
 
 /** 判定の対象にするモデル */
 const MODEL = aModel({ id: 'hy4-flash', provider: 'opencode-go' });
-
-/** 一覧のテストが使うキー割り当て。入力はキーの id そのもの */
-const KEYBINDINGS = { matches: (data: string, keybinding: string) => data === keybinding };
-
-/** 一覧のテストが使う装飾。色を付けない */
-const STYLE = {
-  accent: (text: string) => text,
-  dim: (text: string) => text,
-  warning: (text: string) => text,
-};
 
 /**
  * 一覧の部品を 1 つ作る。

@@ -53,7 +53,7 @@ export function aPreset(overrides: Partial<Preset> = {}): Preset {
  * 設定の本文にする。
  * @param presets 並べるプリセット
  * @param shortcut キーの指定。undefined なら書かない
- * @returns `settings.json` の本文
+ * @returns `preset.json` の本文
  */
 export function settingsText(presets: readonly Preset[], shortcut?: string): string {
   return JSON.stringify(shortcut === undefined ? { presets } : { shortcut, presets });
@@ -137,10 +137,14 @@ export function aPort(): FakePort {
 }
 
 /** 一覧のテストが使うキー割り当て。入力はキーの id そのもの */
-const KEYBINDINGS: Keybindings = { matches: (data, keybinding) => data === keybinding };
+export const KEYBINDINGS: Keybindings = { matches: (data, keybinding) => data === keybinding };
 
 /** 一覧のテストが使う装飾。色を付けない */
-const STYLE: Style = { accent: (text) => text, dim: (text) => text, warning: (text) => text };
+export const STYLE: Style = {
+  accent: (text) => text,
+  dim: (text) => text,
+  warning: (text) => text,
+};
 
 /** 偽の文脈。通知と、開いた一覧を覚える */
 export interface FakeRuntime {

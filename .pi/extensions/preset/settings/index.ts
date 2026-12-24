@@ -1,7 +1,7 @@
 /**
- * `settings.json` の読み込みと、`shortcut` の検証。
+ * `.pi/config/preset.json` の読み込みと、`shortcut` の検証。
  *
- * 設定は拡張の直下に置く。壊れていれば理由を返し、通知するかどうかは呼び出し側が決める。
+ * 設定は `.pi/config/` に置く。壊れていれば理由を返し、通知するかどうかは呼び出し側が決める。
  * `shortcut` の形は pi のキー指定に合わせ、修飾キーは ctrl / shift / alt / super、
  * キーは a-z と 0-9 に限る。空文字と未指定は既定のキーになる。
  */
@@ -54,7 +54,7 @@ export type ShortcutRead =
 
 /**
  * 設定の本文を読む。
- * @param text `settings.json` の本文
+ * @param text `preset.json` の本文
  * @returns 読めたら設定、読めなければ理由
  */
 export function readSettings(text: string): SettingsRead {
