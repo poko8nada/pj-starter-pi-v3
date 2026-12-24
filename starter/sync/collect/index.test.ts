@@ -4,7 +4,7 @@
  * 設定は `starter/config/sync.json` に書き、収集は fake root のファイル・ディレクトリ・リンクで確かめる。
  */
 
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../../tooling/test-support/file-tree.fixture.ts';
@@ -23,7 +23,9 @@ function errorOf(run: () => unknown): string {
 describe('readSyncConfig', () => {
   it('(error) sync.jsonが存在しない → 設定先を示す読み込みエラーになる', () => {
     const root = fakeRoot();
-    expect(errorOf(() => readSyncConfig(root))).toContain(syncConfigPath(root));
+    const message = errorOf(() => readSyncConfig(root));
+    expect(message).toContain('no such file');
+    expect(message).toContain(syncConfigPath(root));
   });
 
   it('(error) 設定ファイルを読み取れない → 空の設定で代用せず読み込み失敗を報告する', () => {
@@ -53,7 +55,9 @@ describe('readSyncConfig', () => {
   it('(error) starterが欠けている → 同期相手の指定漏れを報告する', () => {
     const root = fakeRoot();
     writeSyncConfig(root, { pull: [], push: [] });
-    expect(errorOf(() => readSyncConfig(root))).toContain('missing starter');
+    const message = errorOf(() => readSyncConfig(root));
+    expect(message).toContain('missing starter');
+    expect(message).toContain(syncConfigPath(root));
   });
 
   it('(error) starterが文字列以外か空文字・空白のみ → 有効なパスとして受け付けない', () => {
@@ -92,10 +96,36 @@ describe('readSyncConfig', () => {
 
   it('(error) 必須項目に加えて旧copyなど未知のキーがある → 未知のキーを示して拒否する', () => {
     const root = fakeRoot();
-    writeSyncConfig(root, { starter: '~/s', pull: [], push: [], copy: [] });
+    writeSyncConfig(root, { starter: '~/s', pull: [], push: [], copy: [], extra: [] });
     const message = errorOf(() => readSyncConfig(root));
     expect(message).toContain('unknown');
     expect(message).toContain('copy');
+    expect(message).toContain('extra');
+    expect(message).toContain(syncConfigPath(root));
+  });
+
+  it('(error) 方向の配列に文字列以外を含む → 文字列の指定として拒否する', () => {
+    const root = fakeRoot();
+    writeSyncConfig(root, { starter: '~/s', pull: [42], push: [] });
+    const message = errorOf(() => readSyncConfig(root));
+    expect(message).toContain('expected a string');
+    expect(message).toContain(syncConfigPath(root));
+  });
+
+  it('(happy) 対象に途中のC:を含む相対パス → ルート相対として受け付ける', () => {
+    const root = fakeRoot();
+    writeSyncConfig(root, { starter: '~/s', pull: ['notes/C:/file.txt'], push: [] });
+    expect(readSyncConfig(root)).toEqual({
+      starter: '~/s',
+      pull: ['notes/C:/file.txt'],
+      push: [],
+    });
+  });
+
+  it('(happy) 保護領域の配下をglobで指定する → 自動除外する対象として受け付ける', () => {
+    const root = fakeRoot();
+    writeSyncConfig(root, { starter: '~/s', pull: ['issue/records/*'], push: [] });
+    expect(readSyncConfig(root).pull).toEqual(['issue/records/*']);
   });
 
   it('(empty) pullとpushが空配列 → 空配列のまま返す', () => {
@@ -124,7 +154,13 @@ describe('readSyncConfig', () => {
 
   it('(error) 対象に絶対パス・Windowsの絶対パス・ホーム基準のパスがある → ルート基準でない指定を拒否する', () => {
     const root = fakeRoot();
-    for (const target of ['/tmp/a', 'C:\\work\\a', 'C:/work/a', '~/project/a']) {
+    for (const target of [
+      '/tmp/a',
+      'C:\\work\\a',
+      'C:/work/a',
+      '~/project/a',
+      '\\\\server\\share',
+    ]) {
       writeSyncConfig(root, { starter: '~/s', pull: [target], push: [] });
       expect(errorOf(() => readSyncConfig(root))).toContain('relative to the project root');
     }
@@ -164,7 +200,17 @@ describe('readSyncConfig', () => {
       },
       {
         direction: 'push',
+        target: 'starter/config/sync.json/child',
+        reason: 'starter/config/sync.json is protected',
+      },
+      {
+        direction: 'push',
         target: 'starter/product-ready/.starter',
+        reason: 'starter/product-ready/.starter is protected',
+      },
+      {
+        direction: 'pull',
+        target: 'starter/product-ready/.starter/child',
         reason: 'starter/product-ready/.starter is protected',
       },
       { direction: 'pull', target: 'issue/records', reason: 'issue/records is protected' },
@@ -211,6 +257,7 @@ describe('collect', () => {
     const expected = { paths: ['tooling/a.ts', 'tooling/sub/b.ts'], missing: [] };
     expect(collect(root, ['tooling'])).toEqual(expected);
     expect(collect(root, ['tooling/'])).toEqual(expected);
+    expect(collect(root, ['tooling///'])).toEqual(expected);
   });
 
   it('(happy) 直接指定とディレクトリ配下のglobが重なる → 重複のない辞書順の一覧になる', () => {
@@ -277,5 +324,84 @@ describe('collect', () => {
     symlinkSync(join(root, 'outside', 'secret.txt'), join(root, 'tree', 'link-file'));
     symlinkSync(join(root, 'nowhere'), join(root, 'tree', 'broken'));
     expect(collect(root, ['tree'])).toEqual({ paths: ['tree/keep.txt'], missing: [] });
+    expect(collect(root, ['tree/**/*.txt'])).toEqual({ paths: ['tree/keep.txt'], missing: [] });
+  });
+
+  it('(error) 対象が空 → collectも設定と同じ規則で拒否する', () => {
+    const root = fakeRoot();
+    const message = errorOf(() => collect(root, ['']));
+    expect(message).toContain('invalid sync target');
+    expect(message).not.toContain('undefined');
+  });
+
+  it('(empty) 指定したファイルが同期元にない → missingに入る', () => {
+    const root = fakeRoot();
+    expect(collect(root, ['tooling/missing.txt'])).toEqual({
+      paths: [],
+      missing: ['tooling/missing.txt'],
+    });
+  });
+
+  it('(boundary) 親が通常ファイルの配下を指定する → 存在しないものとしてmissingに入る', () => {
+    const root = fakeRoot();
+    writeFile(root, 'tooling/file', 'file\n');
+    expect(collect(root, ['tooling/file/child.txt'])).toEqual({
+      paths: [],
+      missing: ['tooling/file/child.txt'],
+    });
+  });
+
+  it('(happy) 未整列の複数指定 → 辞書順の重複のない一覧になる', () => {
+    const root = fakeRoot();
+    for (const name of ['z.ts', 'a.ts', 'm.ts']) {
+      writeFile(root, join('tooling', name), 'x\n');
+    }
+    expect(collect(root, ['tooling/z.ts', 'tooling/a.ts', 'tooling/m.ts', 'tooling/a.ts'])).toEqual(
+      {
+        paths: ['tooling/a.ts', 'tooling/m.ts', 'tooling/z.ts'],
+        missing: [],
+      },
+    );
+  });
+
+  it('(error) 同期元の非保護ディレクトリやパスを読めない → missingと区別してエラーにする', () => {
+    const root = fakeRoot();
+    const locked = join(root, 'locked');
+    mkdirSync(locked);
+    writeFile(root, 'locked/file.txt', 'x\n');
+    chmodSync(locked, 0o000);
+    try {
+      expect(errorOf(() => collect(root, ['locked']))).toContain('cannot read source directory');
+      const message = errorOf(() => collect(root, ['locked/file.txt']));
+      expect(message).toContain('locked/file.txt');
+      expect(message).toMatch(/EACCES|permission denied/u);
+    } finally {
+      chmodSync(locked, 0o755);
+    }
+  });
+
+  it('(happy) 保護ディレクトリが読めない → 読み取らず対象から外す', () => {
+    const root = fakeRoot();
+    writeFile(root, 'wrap/keep.txt', 'keep\n');
+    writeFile(root, 'wrap/node_modules/secret.js', 'x\n');
+    const protectedDir = join(root, 'wrap/node_modules');
+    chmodSync(protectedDir, 0o000);
+    try {
+      const expected = { paths: ['wrap/keep.txt'], missing: [] };
+      expect(collect(root, ['wrap'])).toEqual(expected);
+      expect(collect(root, ['wrap/*'])).toEqual(expected);
+    } finally {
+      chmodSync(protectedDir, 0o755);
+    }
+  });
+
+  it('(happy) globがディレクトリに一致する → 配下のファイルも集まる', () => {
+    const root = fakeRoot();
+    writeFile(root, 'tooling/a.ts', 'a\n');
+    writeFile(root, 'tooling/sub/b.ts', 'b\n');
+    expect(collect(root, ['tooling/*'])).toEqual({
+      paths: ['tooling/a.ts', 'tooling/sub/b.ts'],
+      missing: [],
+    });
   });
 });

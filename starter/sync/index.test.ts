@@ -1,16 +1,17 @@
 /**
- * `starter/sync/index.ts` の CLI を通しで試す。
+ * `starter/sync/index.ts` の入口を通しで試す。
  *
- * 一時プロジェクトと一時スターターを作り、子プロセスで同期入口を呼ぶ。
+ * 一時プロジェクトと一時スターターを作り、ルートを渡して `main` を直接呼ぶ。
  * 表示の細部は `display/index.test.ts`、収集と検証は `collect/index.test.ts` で確かめる。
  */
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
 import { readSyncConfig } from './collect/index.ts';
+import { main } from './index.ts';
 import { installLine, pullLine, pushLine, sameLine, writeSyncConfig } from './sync.fixture.ts';
 
 const CLI = join(process.cwd(), 'starter', 'sync', 'index.ts');
@@ -40,12 +41,20 @@ const DEFAULT_FILES: readonly (readonly [string, string])[] = [
 ];
 
 function runCli(cwd: string, args: readonly string[]): RunResult {
-  const result = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8' });
-  return {
-    status: result.status,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-  };
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const log = vi.spyOn(console, 'log').mockImplementation((...values: unknown[]) => {
+    stdout.push(values.map(String).join(' '));
+  });
+  const error = vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => {
+    stderr.push(values.map(String).join(' '));
+  });
+  try {
+    return { status: main(args, cwd, cwd), stdout: stdout.join('\n'), stderr: stderr.join('\n') };
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+  }
 }
 
 function pair(): Pair {
@@ -107,6 +116,30 @@ describe('starter sync CLI errors', () => {
     const result = runCli(product, []);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('missing direction');
+  });
+
+  it('(error) 未知のオプションがある → 不明な引数として異常終了する', () => {
+    const { product, origin } = pair();
+    writeConfig(product, origin, [], []);
+    const result = runCli(product, ['--bad']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown argument: --bad');
+  });
+
+  it('(error) 余分な位置引数がある → 不明な引数として異常終了する', () => {
+    const { product, origin } = pair();
+    writeConfig(product, origin, [], []);
+    const result = runCli(product, ['pull', 'extra']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown argument: extra');
+  });
+
+  it('(error) 未知の方向を指定した → 不明な方向として異常終了する', () => {
+    const { product, origin } = pair();
+    writeConfig(product, origin, [], []);
+    const result = runCli(product, ['sync']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown direction: sync');
   });
 
   it('(error) 同期相手が存在しない → 存在しない場所を示して異常終了する', () => {
@@ -194,6 +227,7 @@ describe('starter sync direction and roots', () => {
     const result = runCli(product, ['pull', '--run']);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('copy: none');
+    expect(result.stdout).not.toContain('copied');
   });
 
   it('(happy) 同期元に変更がある → --runなしでは同期先のツリーが変わらない', () => {
@@ -589,6 +623,16 @@ describe('starter sync default targets and migration', () => {
 });
 
 describe('starter sync apply and failure', () => {
+  it('(happy) 入れ子の新しいディレクトリへコピーする → ディレクトリを作ってファイルを置く', () => {
+    const { product, origin } = pair();
+    writeFile(origin, 'tooling/sub/deep/b.txt', 'B\n');
+    writeConfig(product, origin, ['tooling'], []);
+    const result = runCli(product, ['pull', '--run']);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('copied (1):');
+    expect(readFileSync(join(product, 'tooling/sub/deep/b.txt'), 'utf8')).toBe('B\n');
+  });
+
   it('(happy) 複数の差分のコピーに成功する → 完了件数が予定とは別にcopiedで示される', () => {
     const { product, origin } = pair();
     writeFile(origin, 'tooling/a.ts', 'a\n');
@@ -654,6 +698,17 @@ describe('starter sync apply and failure', () => {
 });
 
 describe('starter sync display through CLI', () => {
+  it('(happy) モジュールを読み込むだけでは終了コードを変えない → process.exitCodeは未設定のまま', () => {
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('(happy) CLIとして起動する → 方向指定漏れを標準エラーに出して終了コード1になる', () => {
+    const { product, origin } = pair();
+    writeConfig(product, origin, [], []);
+    const result = spawnSync(process.execPath, [CLI], { cwd: product, encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('missing direction');
+  });
   it('(happy) pull --runで方向・missing・copy・copiedが同じ計画から示される', () => {
     const { product, origin } = pair();
     writeFile(origin, 'tooling/a.ts', 'a\n');

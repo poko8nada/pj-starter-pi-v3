@@ -33,9 +33,6 @@ export function resolvePath(root: string, starter: string, home: Home): string {
     expanded = path.join(home, expanded.slice(2));
   }
   const rootAbs = path.resolve(root);
-  if (path.isAbsolute(expanded)) {
-    return path.resolve(expanded);
-  }
   return path.resolve(rootAbs, expanded);
 }
 

@@ -5,7 +5,7 @@
  * 実パスの親子関係を確かめて `self` か `other` を返す。
  */
 
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../../tooling/test-support/file-tree.fixture.ts';
@@ -86,15 +86,52 @@ describe('resolveStarter', () => {
     expect(() => resolveStarter(root, file, toHome(root))).toThrow(/not a directory/u);
   });
 
+  it('(error) 同期相手が存在しない → 存在しない場所と no such directory を示す1行エラーになる', () => {
+    const root = fakeRoot();
+    const missing = join(root, 'no-such-starter');
+    let message = '';
+    try {
+      resolveStarter(root, missing, toHome(root));
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain(missing);
+    expect(message).toContain('no such directory');
+    expect(message.trim().split('\n')).toHaveLength(1);
+  });
+
+  it('(error) 同期相手の確認で権限エラーになる → 存在しない扱いにせず元のエラーを投げる', () => {
+    const base = fakeRoot();
+    const locked = join(base, 'locked');
+    const child = join(locked, 'child');
+    mkdirSync(child, { recursive: true });
+    chmodSync(locked, 0o000);
+    try {
+      let message = '';
+      try {
+        resolveStarter(base, child, toHome(base));
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error);
+      }
+      expect(message).not.toContain('no such directory');
+      expect(message).toMatch(/EACCES|permission denied/u);
+    } finally {
+      chmodSync(locked, 0o755);
+    }
+  });
+
   it('(boundary) 実パスで一方が他方の祖先になる → リンク経由を含め入れ子のルートを拒否する', () => {
     const base = fakeRoot();
     const parent = join(base, 'starter');
     const child = join(parent, 'product');
     const link = join(base, 'link');
-    mkdirSync(child, { recursive: true });
+    const deep = join(child, 'deep');
+    mkdirSync(deep, { recursive: true });
     symlinkSync(child, link, 'dir');
     expect(() => resolveStarter(child, parent, toHome(base))).toThrow(/overlap/u);
     expect(() => resolveStarter(parent, child, toHome(base))).toThrow(/overlap/u);
     expect(() => resolveStarter(parent, link, toHome(base))).toThrow(/overlap/u);
+    expect(() => resolveStarter(deep, parent, toHome(base))).toThrow(/overlap/u);
+    expect(() => resolveStarter(parent, deep, toHome(base))).toThrow(/overlap/u);
   });
 });

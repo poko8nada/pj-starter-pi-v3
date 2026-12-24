@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  COPIED,
   COPY,
   MISSING,
   countLine,
@@ -106,5 +107,71 @@ describe('formatLines', () => {
       run: false,
     });
     expect(lines.join('\n')).not.toContain('pnpm install');
+  });
+
+  it('(happy) 実行でコピーが完了する → 予定と別にcopiedの件数・説明・明細が示される', () => {
+    const copied = ['.pi/a.ts', '.pi/b.ts'];
+    const lines = formatLines('pull', {
+      starter: STARTER,
+      root: ROOT,
+      diff: { copy: copied, missing: [] },
+      install: null,
+      run: true,
+      copied,
+    });
+    expect(lines).toContain(`${countLine(COPIED, 2)} these files were copied.`);
+    expect(lines).toContain(indented('.pi/a.ts'));
+    expect(lines).toContain(indented('.pi/b.ts'));
+  });
+
+  it('(happy) 実行でコピーが0件のまま失敗する → copied (0): none と失敗行が出る', () => {
+    const lines = formatLines('pull', {
+      starter: STARTER,
+      root: ROOT,
+      diff: { copy: ['.pi/a.ts'], missing: [] },
+      install: null,
+      run: true,
+      copied: [],
+      failure: { path: '.pi/a.ts', reason: 'EACCES' },
+    });
+    expect(lines).toContain('copied (0): none');
+    expect(lines).toContain('failed: .pi/a.ts — EACCES');
+  });
+
+  it('(happy) 実行でpackageをコピーした → pullの同期先ルートでインストールを案内する', () => {
+    const lines = formatLines('pull', {
+      starter: STARTER,
+      root: ROOT,
+      diff: { copy: ['.pi/package.json'], missing: [] },
+      install: '.pi',
+      run: true,
+      copied: ['.pi/package.json'],
+    });
+    expect(lines[1]).toBe(installLine('.pi', ROOT));
+  });
+
+  it('(boundary) 実行でpackageをコピーした後に失敗した → インストールを案内しない', () => {
+    const lines = formatLines('pull', {
+      starter: STARTER,
+      root: ROOT,
+      diff: { copy: ['.pi/package.json', '.pi/a.ts'], missing: [] },
+      install: '.pi',
+      run: true,
+      copied: ['.pi/package.json'],
+      failure: { path: '.pi/a.ts', reason: 'EACCES' },
+    });
+    expect(lines.join('\n')).not.toContain('pnpm install');
+    expect(lines).toContain('failed: .pi/a.ts — EACCES');
+  });
+
+  it('(happy) pushでpackageをコピー予定 → スターターのルートでインストールを案内する', () => {
+    const lines = formatLines('push', {
+      starter: STARTER,
+      root: ROOT,
+      diff: { copy: ['.pi/package.json'], missing: [] },
+      install: '.pi',
+      run: false,
+    });
+    expect(lines[1]).toBe(installLine('.pi', STARTER));
   });
 });

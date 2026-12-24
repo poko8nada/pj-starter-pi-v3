@@ -240,11 +240,8 @@ function sorted(values: readonly string[]): readonly string[] {
   return [...new Set(values)].toSorted(compareText);
 }
 
-/** 1 ファイルを対象に加える（保護・設定ディレクトリの規則を適用する） */
+/** 1 ファイルを対象に加える（設定ディレクトリの規則を適用する） */
 function addFile(rel: string, direct: ReadonlySet<string>, files: Set<string>): void {
-  if (isProtectedPath(rel)) {
-    return;
-  }
   if (isConfigPath(rel) && !direct.has(rel)) {
     return;
   }
@@ -317,9 +314,6 @@ function collectLiteral(
       return false;
     }
     throw new Error(`cannot read source "${rel}": ${errorMessageOf(error)}`, { cause: error });
-  }
-  if (stat.isSymbolicLink()) {
-    throw new Error(`the sync source is a symbolic link: ${rel}`);
   }
   if (stat.isDirectory()) {
     walkDirectory(sideRoot, rel, direct, files);

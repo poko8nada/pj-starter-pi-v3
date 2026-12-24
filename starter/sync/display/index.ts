@@ -40,17 +40,13 @@ function destinationRoot(direction: Direction, plan: DisplayPlan): string {
 }
 
 /** インストールを案内すべきか */
-function shouldAnnounceInstall(direction: Direction, plan: DisplayPlan): boolean {
+function shouldAnnounceInstall(plan: DisplayPlan): boolean {
   if (plan.install === null || plan.diff.missing.length > 0) {
     return false;
   }
   const packagePath = '.pi/package.json';
   if (plan.run) {
-    return (
-      plan.failure === undefined &&
-      (plan.copied ?? []).includes(packagePath) &&
-      destinationRoot(direction, plan) !== ''
-    );
+    return plan.failure === undefined && (plan.copied ?? []).includes(packagePath);
   }
   return plan.diff.copy.includes(packagePath);
 }
@@ -69,7 +65,7 @@ function sectionLines(name: string, note: string, values: readonly string[]): re
  */
 export function formatLines(direction: Direction, plan: DisplayPlan): readonly string[] {
   const lines: string[] = [directionLine(direction, plan)];
-  if (shouldAnnounceInstall(direction, plan) && plan.install !== null) {
+  if (shouldAnnounceInstall(plan) && plan.install !== null) {
     const at = destinationRoot(direction, plan);
     lines.push(`install: ${plan.install} — run \`pnpm install\` at ${at} after copying.`);
   }

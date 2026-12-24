@@ -46,6 +46,15 @@ describe('diffPaths', () => {
     );
     expect(diffPaths([rel], [rel], (r) => sameFile(fromRoot, toRoot, r))).toEqual([]);
   });
+
+  it('(happy) 未整列の複数ファイル → 辞書順の一覧になる', () => {
+    const rels = ['tooling/z.ts', 'tooling/a.ts', 'tooling/m.ts'];
+    expect(diffPaths(rels, [], () => true)).toEqual([
+      'tooling/a.ts',
+      'tooling/m.ts',
+      'tooling/z.ts',
+    ]);
+  });
 });
 
 describe('sameFile', () => {

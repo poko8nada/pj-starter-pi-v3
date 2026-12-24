@@ -36,24 +36,19 @@ function errorMessageOf(error: unknown): string {
 
 /** 存在しないことを表すエラーか */
 function isMissingError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('code' in error)) {
-    return false;
-  }
-  const code = error.code;
-  return code === 'ENOENT' || code === 'ENOTDIR';
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
 /** 引数を解釈する */
 function parseArgs(argv: readonly string[]): Args {
   let run = false;
   const positionals: string[] = [];
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
+  for (const arg of argv) {
     if (arg === '--run') {
       run = true;
-    } else if (arg !== undefined && arg.startsWith('--')) {
+    } else if (arg.startsWith('--')) {
       throw new Error(`unknown argument: ${arg}`);
-    } else if (arg !== undefined) {
+    } else {
       positionals.push(arg);
     }
   }
@@ -74,8 +69,7 @@ function parseArgs(argv: readonly string[]): Args {
 function validateDestinationPath(toRoot: string, rel: string): void {
   const segments = rel.split('/');
   let current = toRoot;
-  for (let index = 0; index < segments.length; index += 1) {
-    const segment = segments[index] ?? '';
+  for (const [index, segment] of segments.entries()) {
     current = path.join(current, segment);
     let stat: fs.Stats;
     try {
@@ -152,7 +146,11 @@ function printLines(lines: readonly string[]): void {
 }
 
 /** 入口。既定は表示だけ、`--run` で実行する */
-export function main(argv: readonly string[], home: string): number {
+export function main(
+  argv: readonly string[],
+  home: string,
+  rootDir: string = process.cwd(),
+): number {
   let args: Args;
   try {
     args = parseArgs(argv);
@@ -160,7 +158,7 @@ export function main(argv: readonly string[], home: string): number {
     console.error(errorMessageOf(error));
     return 1;
   }
-  const root = path.resolve(process.cwd());
+  const root = path.resolve(rootDir);
   let config: ReturnType<typeof readSyncConfig>;
   let starter: ReturnType<typeof resolveStarter>;
   try {
