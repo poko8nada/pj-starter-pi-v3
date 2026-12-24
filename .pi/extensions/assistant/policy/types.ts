@@ -1,5 +1,5 @@
 /**
- * ロール設定（`types.json`）の読み込み。
+ * ロール設定（`.pi/config/assistant.json`）の読み込み。
  *
  * ロールは子の走り方の一式を持つ。モデルの候補、使わせるツール、実行場所、書けるパス、
  * 打てる bash、上限、役割の文。呼び出し側が選べるのはロールの名前だけ。
@@ -14,7 +14,7 @@ import { Type, type Static } from 'typebox';
 import { Check, Errors } from 'typebox/value';
 import { messageOf } from '../error.ts';
 
-export const CONFIG_FILE = 'types.json';
+export const CONFIG_FILE = 'assistant.json';
 
 const LimitsSchema = Type.Object({
   /** ターン数の上限。0 以下は許さない */
@@ -58,7 +58,7 @@ export class TypesError extends Error {
   readonly code: TypesFailure;
 
   constructor(code: TypesFailure, message: string, options?: { readonly cause?: unknown }) {
-    super(`assistant types: ${message}`, options);
+    super(`assistant config: ${message}`, options);
     this.code = code;
   }
 }
@@ -104,7 +104,7 @@ export function parseRoles(text: string, available: ReadonlySet<string>): readon
   return document.types;
 }
 
-/** `<dir>/types.json` を読んでロールの一覧にする。毎回読む */
+/** `<dir>/assistant.json` を読んでロールの一覧にする。毎回読む */
 export function loadRoles(dir: string, available: ReadonlySet<string>): readonly Role[] {
   const file = join(dir, CONFIG_FILE);
   let text: string;

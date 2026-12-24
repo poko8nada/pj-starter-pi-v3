@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ import type { Spawn, SpawnOptions } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { AssistantGit } from './run/worktree.ts';
 import { loadRoles, type Role } from './policy/types.ts';
-import { parseLimits } from './policy/access.ts';
+import { judgeToolCall, parseLimits } from './policy/access.ts';
 import type { AssistantDetails, AssistantTool } from './tool/assistant.ts';
 
 /** 1 回分の道具の戻り値から本文を取る。取れなければ空 */
@@ -135,6 +135,7 @@ function aContext(cwd: string, id: string): SessionContext {
 function aRig(
   options: {
     readonly roles?: readonly Role[];
+    readonly rolesOf?: () => readonly Role[];
     readonly install?: InstallRunner;
     readonly git?: AssistantGit;
     readonly repo?: string;
@@ -158,6 +159,7 @@ function aRig(
     removeWorktree: () => ({ kind: 'removed' }),
   };
   const roles = options.roles ?? [aRole({ name: 'review', worktree: false })];
+  const rolesOf = options.rolesOf ?? (() => roles);
   const ports = {
     spawn,
     killGroup: () => {
@@ -167,7 +169,7 @@ function aRig(
     install: options.install ?? (() => Promise.resolve({ kind: 'ok' })),
   };
   const run = createAssistant({
-    roles: () => roles,
+    roles: rolesOf,
     pathless: options.pathless ?? (() => new Set()),
     session: () => 'session-1',
     root: () => root,
@@ -188,16 +190,21 @@ function aRig(
 }
 
 /** 1 件走らせて、子に渡った引数を返す */
-async function launched(rig: Rig, role = 'review'): Promise<readonly string[]> {
-  const done = rig.run('call-1', { tasks: [{ role, task: 'x' }] }, undefined, undefined, {
+async function launched(rig: Rig, role = 'review', callId = 'call-1'): Promise<readonly string[]> {
+  const index = rig.calls.length;
+  const done = rig.run(callId, { tasks: [{ role, task: 'x' }] }, undefined, undefined, {
     cwd: rig.repo,
   });
   await vi.waitFor(() => {
-    expect(rig.children.length).toBe(1);
+    expect(rig.children.length).toBeGreaterThan(index);
   });
-  close(first(rig.children), 0);
+  const child = rig.children[index];
+  if (child === undefined) {
+    throw new Error('no child was started');
+  }
+  close(child, 0);
   await done;
-  return rig.calls[0] ?? [];
+  return rig.calls[index] ?? [];
 }
 
 /** 起動引数のうち、`--extension` で渡したパス */
@@ -228,24 +235,56 @@ describe('子の起動引数', () => {
     expect(args[args.indexOf('--session') + 1]).toBe(conversationFile(rig.place, 'review-01'));
   });
 
-  it('(happy) JSON の許可が子のツール一覧に載る', async () => {
-    const roles = loadRoles(fileURLToPath(new URL('.', import.meta.url)), AVAILABLE);
+  it('(happy) 拡張の配置先と作業ディレクトリに異なるロール設定がある → 読み込んだ拡張側のロールが許可したツールだけが子に渡る', async () => {
+    const extensionConfigDir = tempDir();
+    writeFileSync(
+      join(extensionConfigDir, 'assistant.json'),
+      JSON.stringify({
+        types: [aRole({ name: 'research', tools: ['read', 'grep'], worktree: false })],
+      }),
+    );
+    const roles = loadRoles(extensionConfigDir, AVAILABLE);
     const rig = aRig({ roles });
-    const role = roles.find((entry) => entry.name === 'research');
-    if (role === undefined) {
-      throw new Error('the roles have no research');
-    }
+    mkdirSync(join(rig.repo, '.pi', 'config'), { recursive: true });
+    writeFileSync(
+      join(rig.repo, '.pi', 'config', 'assistant.json'),
+      JSON.stringify({ types: [aRole({ name: 'research', tools: ['read'], worktree: false })] }),
+    );
     const args = await launched(rig, 'research');
-    expect(args[args.indexOf('--tools') + 1]).toBe(role.tools.join(','));
+    expect(args[args.indexOf('--tools') + 1]).toBe('read,grep');
   });
 
-  it('(happy) 子はガードを自分で読む', async () => {
-    const args = await launched(aRig());
-    expect(extensionsOf(args).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
+  it('(happy) 同じセッションの依頼間でロールの許可を変更した → 変更後の許可が子に渡る', async () => {
+    let roles: readonly Role[] = [aRole({ name: 'research', tools: ['read'], worktree: false })];
+    const rig = aRig({ rolesOf: () => roles });
+    const firstArgs = await launched(rig, 'research', 'call-1');
+    expect(firstArgs[firstArgs.indexOf('--tools') + 1]).toBe('read');
+    roles = [aRole({ name: 'research', tools: ['read', 'grep'], worktree: false })];
+    const secondArgs = await launched(rig, 'research', 'call-2');
+    expect(secondArgs[secondArgs.indexOf('--tools') + 1]).toBe('read,grep');
+  });
+
+  it('(boundary) 専用worktreeの利用条件だけが異なる → どちらにもガードを渡しworktreeの子だけにquality-gateを明示する', async () => {
+    const withoutTree = await launched(
+      aRig({ roles: [aRole({ name: 'review', worktree: false })] }),
+      'review',
+    );
+    const withTree = await launched(
+      aRig({ roles: [aRole({ name: 'review', worktree: true })] }),
+      'review',
+    );
+    expect(extensionsOf(withoutTree).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
+    expect(extensionsOf(withTree).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
+    expect(extensionsOf(withoutTree).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(
+      false,
+    );
+    expect(extensionsOf(withTree).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(
+      true,
+    );
   });
 
   it('(happy) 書き込み先のない review の bash 許可が子のガードに届く', async () => {
-    const roles = loadRoles(fileURLToPath(new URL('.', import.meta.url)), AVAILABLE);
+    const roles = loadRoles(fileURLToPath(new URL('../../config', import.meta.url)), AVAILABLE);
     const rig = aRig({ roles });
     await launched(rig, 'review');
     expect(parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY)).toMatchObject({
@@ -255,19 +294,24 @@ describe('子の起動引数', () => {
     });
   });
 
-  it('(happy) 実際の校正担当に指定ファイルの日本語検査コマンドを渡す → 子のガードが正規の検査コマンドを許可する', async () => {
-    const roles = loadRoles(fileURLToPath(new URL('.', import.meta.url)), AVAILABLE);
+  it('(happy) 実際の校正担当に指定ファイルの日本語検査コマンドを渡す → 子のガードが移管後の検査コマンドを許可する', async () => {
+    const roles = loadRoles(fileURLToPath(new URL('../../config', import.meta.url)), AVAILABLE);
     const rig = aRig({ roles });
     await launched(rig, 'proofreader');
-    expect(parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY)).toMatchObject({
+    const limits = parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY);
+    expect(limits).toMatchObject({
       state: 'set',
       bash: ['node tooling/checks/ja-check/index.ts'],
     });
-  });
-
-  it('(happy) ワークツリーの trial は quality-gate を明示で読む', async () => {
-    const args = await launched(aRig({ roles: [aRole({ name: 'trial' })] }), 'trial');
-    expect(extensionsOf(args).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(true);
+    const verdict = judgeToolCall(
+      'bash',
+      { command: 'node tooling/checks/ja-check/index.ts issue/records/10wip/261222_RST_05.md' },
+      { cwd: rig.repo, limits, realpath: (value) => value },
+    );
+    expect(verdict).toEqual({ kind: 'allow' });
+    const role = roles.find((entry) => entry.name === 'proofreader');
+    expect(role?.role).toContain('node tooling/checks/ja-check/index.ts');
+    expect(role?.role).toContain('tooling/config/ja-check.json');
   });
 });
 

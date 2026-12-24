@@ -1,7 +1,7 @@
 /**
  * assistant 拡張の入口。
  *
- * 道具を 1 つ登録する。役割（ロール）は毎回 `types.json` から読み、pi が公開しているツール名と
+ * 道具を 1 つ登録する。役割（ロール）は毎回 `.pi/config/assistant.json` から読み、pi が公開しているツール名と
  * 突き合わせる。子の起動・停止・git・依存の導入は、この入口で本物の実装を配線する。
  *
  * 親セッションの開始時は、自分の場所のロックを取ってから、このリポジトリの一時データのうち、
@@ -9,7 +9,7 @@
  * `/reload` では、同じ親セッションが続くので消さない。
  */
 
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TSchema } from 'typebox';
@@ -33,8 +33,8 @@ import { renderCall, renderResult, type AssistantRenderState } from './view/rend
 
 export { createAssistant } from './tool/assistant.ts';
 
-/** 拡張のルート。`types.json` はここに置く */
-const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
+/** 設定を置く `.pi/config` の場所。読み込まれた実装の位置を基準にする */
+const CONFIG_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'config');
 
 /** 入力をパスに取らない道具の名前。pi に登録された定義から決める */
 export function pathlessOf(
@@ -190,7 +190,7 @@ export default function (pi: ExtensionAPI): void {
       },
     },
     {
-      roles: () => loadRoles(EXTENSION_DIR, new Set(pi.getAllTools().map((tool) => tool.name))),
+      roles: () => loadRoles(CONFIG_DIR, new Set(pi.getAllTools().map((tool) => tool.name))),
       pathless: () => pathlessOf(pi.getAllTools()),
       root: () => rootFor(process.getuid?.()),
       env: process.env,
