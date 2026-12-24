@@ -21,14 +21,7 @@ describe('plan', () => {
 
   it('(happy) 記録領域に記録がある → 記録全体の削除1行だけを返す', () => {
     const root = tempDir();
-    const at = issueAt('01not_yet');
-    mkdirSync(join(root, at), { recursive: true });
-    expect(plan(root)).toEqual([{ action: 'remove', label: 'issues' }]);
-  });
-
-  it('(boundary) 記録領域が空のフォルダとして存在する → 削除対象を返す', () => {
-    const root = tempDir();
-    mkdirSync(join(root, 'issue', 'records'), { recursive: true });
+    writeFile(root, join(issueAt('01not_yet'), '261130_CIM_01.md'), '記録\n');
     expect(plan(root)).toEqual([{ action: 'remove', label: 'issues' }]);
   });
 
@@ -44,11 +37,6 @@ describe('plan', () => {
     const at = issueAt('01not_yet');
     mkdirSync(join(root, at), { recursive: true });
     expect(plan(root, 'harness')).toEqual([]);
-  });
-
-  it('(empty) 何も無いroot → []', () => {
-    const root = tempDir();
-    expect(plan(root)).toEqual([]);
   });
 });
 

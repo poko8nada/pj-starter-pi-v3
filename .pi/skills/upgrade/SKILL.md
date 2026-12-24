@@ -196,7 +196,7 @@ The stage starts at the issue in `in_review` and ends with `Related issues`; the
 Steps:
 
 1. Run `node issue/management/index.ts --list in_review`, and show the owner the upgrade issues (the list shows each issue's kind). Take the one they name.
-2. Read the issue in full, and read the issue ID from the file name without `.md`.
+2. Take the issue ID from the list, get its file with `--path <ID>`, and read the issue in full.
 3. Establish the review base from the issue record.
    - For an update, use the parent of the `<YYMMDD_VOO_NN> todos created:` commit.
    - For a confirmed no-update decision, use the recorded baseline instead. Check the commits and working tree for unexpected changes beyond the issue record. Stop and resolve any discrepancy before proceeding.

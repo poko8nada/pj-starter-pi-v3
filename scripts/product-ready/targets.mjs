@@ -17,7 +17,7 @@ import { hasRecords, initializeRecords } from '../../issue/management/index.ts';
 /** 表示する 1 行 */
 /** @typedef {{ readonly label: string, readonly verb: 'remove' | 'replace', readonly detail?: string }} Label */
 
-/** スターターだけの物のうち、消す物。記録の初期化は管理側に依頼する */
+/** 記録専用領域の初期化を管理側に依頼する対象 */
 export const REMOVE_TARGETS = [{ action: 'remove', label: 'issues' }];
 
 /** スターターだけの物のうち、テンプレートに差し替える物 */

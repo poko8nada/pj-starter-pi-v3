@@ -3,7 +3,7 @@
  *
  * 何をする物か
  * - OS の一時領域にプロジェクトのルートを作り、その下の `issue/records/` に置きたい issue を `<状態のフォルダ>/<名>.md` に書く。
- * - 保存場所だけを見るテストが使う。中身まで見るテストは `store` の `write` で自分で入れる。
+ * - 保存場所だけを見るテストと、本文を指定して記録を置くテストが使う。
  *
  * どう呼ぶか
  * - `const root = issueRoot([['wip', '261130_CIM_01']]);`
@@ -16,6 +16,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
+import { getIssue } from './index.ts';
 import { fileName, type IssueName } from './name/index.ts';
 import { directoryOf, type State } from './store/index.ts';
 
@@ -49,4 +50,21 @@ export function issueRoot(placed: readonly Placed[] = []): string {
     placeRecord(root, state, name, body ?? '');
   }
   return root;
+}
+
+/** ID から取得した記録を返す。見つからなければ投げる */
+export function foundIssue(
+  root: string,
+  name: IssueName,
+): { readonly state: State; readonly body: string } {
+  const found = getIssue(root, name);
+  if (found.kind !== 'found') {
+    throw new Error(`the issue must be found: ${name}`);
+  }
+  return { state: found.state, body: found.body };
+}
+
+/** 取得と更新のケースで使う wip の記録を 1 件置いたルートを作る */
+export function wipRoot(name: IssueName, body: string): string {
+  return issueRoot([['wip', name, body]]);
 }

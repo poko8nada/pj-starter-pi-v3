@@ -5,7 +5,7 @@
  * `plan` と `skeletonFor` の単体は `targets.test.ts` で試す。
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { configPath } from '../../harness.config.ts';
@@ -46,8 +46,7 @@ type Before = {
   readonly harness: string;
   readonly vitest: string;
   readonly targets: Targets;
-  readonly records: string;
-  readonly recordNote: string;
+  readonly recordsTree: Readonly<Record<string, string>>;
   readonly management: string;
   readonly mutationCheck: string;
   readonly custom: string;
@@ -56,6 +55,26 @@ type Before = {
 /** ファイルがあれば中身、無ければ空文字を返す */
 function readOrEmpty(path: string): string {
   return existsSync(path) ? readFileSync(path, 'utf8') : '';
+}
+
+/** ディレクトリ配下のファイル内容とディレクトリを相対パスで返す */
+function snapTree(dir: string): Readonly<Record<string, string>> {
+  if (!existsSync(dir)) return {};
+  const out: Record<string, string> = {};
+  const walk = (current: string, prefix: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) {
+        out[`${rel}/`] = '<dir>';
+        walk(full, rel);
+      } else if (entry.isFile()) {
+        out[rel] = readFileSync(full, 'utf8');
+      }
+    }
+  };
+  walk(dir, '');
+  return out;
 }
 
 function writePackageJson(root: string, scripts: Record<string, string>): void {
@@ -246,8 +265,7 @@ function snapshot(tree: Tree): Before {
     harness: readFileSync(configPath(tree.root), 'utf8'),
     vitest: readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8'),
     targets: readTargets(tree.root),
-    records: readOrEmpty(join(tree.root, RECORDS_DIR, '01not_yet', '261130_CIM_01.md')),
-    recordNote: readOrEmpty(join(tree.root, RECORDS_DIR, 'note.txt')),
+    recordsTree: snapTree(join(tree.root, RECORDS_DIR)),
     management: readOrEmpty(join(tree.root, 'issue', 'management', 'index.ts')),
     mutationCheck: readOrEmpty(join(tree.root, 'issue', 'mutation-check', 'index.ts')),
     custom: readOrEmpty(join(tree.root, 'custom.txt')),
@@ -255,11 +273,7 @@ function snapshot(tree: Tree): Before {
 }
 
 function expectUnchanged(tree: Tree, before: Before): void {
-  expect(existsSync(join(tree.root, RECORDS_DIR))).toBe(before.records !== '');
-  expect(readOrEmpty(join(tree.root, RECORDS_DIR, '01not_yet', '261130_CIM_01.md'))).toBe(
-    before.records,
-  );
-  expect(readOrEmpty(join(tree.root, RECORDS_DIR, 'note.txt'))).toBe(before.recordNote);
+  expect(snapTree(join(tree.root, RECORDS_DIR))).toEqual(before.recordsTree);
   expect(readOrEmpty(join(tree.root, 'issue', 'management', 'index.ts'))).toBe(before.management);
   expect(readOrEmpty(join(tree.root, 'issue', 'mutation-check', 'index.ts'))).toBe(
     before.mutationCheck,
@@ -414,10 +428,7 @@ describe('product-ready index', () => {
     expect(after.roadmap).not.toBe(before.targets.roadmap);
     expect(after.readme).not.toBe(before.targets.readme);
     expect(after.readmeJa).not.toBe(before.targets.readmeJa);
-    expect(
-      readFileSync(join(tree.root, RECORDS_DIR, '01not_yet', '261130_CIM_01.md'), 'utf8'),
-    ).toBe(before.records);
-    expect(readFileSync(join(tree.root, RECORDS_DIR, 'note.txt'), 'utf8')).toBe(before.recordNote);
+    expect(snapTree(join(tree.root, RECORDS_DIR))).toEqual(before.recordsTree);
   });
 });
 

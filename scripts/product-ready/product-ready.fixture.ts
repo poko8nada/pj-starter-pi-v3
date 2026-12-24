@@ -1,7 +1,7 @@
 /**
  * `scripts/product-ready/` のテストが使う記録の場所と表示の形。
  *
- * - `issueAt` は記録領域のルートからの相対パスを作る。
+ * - `issueAt` はプロジェクトのルートからの記録の相対パスを作る。
  * - `configLine` は `config: <path>` の形を作る。
  *
  * 何をしないか

@@ -38,10 +38,10 @@ export function parseArgs(argv) {
 }
 
 /**
- * 表示の行を作る（副作用なし）。label ごとに、無ければ `no <label> to <verb>`、パスを持たない物は見出しと説明だけ、パスを持つ物は件数と中身を出す。見出しがあれば末尾に足す。
+ * 表示の行を作る（副作用なし）。label ごとに、無ければ `no <label> to <verb>`、表示するパス（at）を持たない物は見出しと説明だけ、at を持つ物は件数と中身を出す。見出しがあれば末尾に足す。
  *
  * @param {readonly Label[]} labels 出す label（一覧の順）
- * @param {readonly { readonly action?: string, readonly label: string, readonly at?: string, readonly path?: string }[]} plan 見つけた物
+ * @param {readonly { readonly action?: string, readonly label: string, readonly at?: string }[]} plan 見つけた物
  * @param {readonly string[]} [headings] 並べた見出し（空なら行を足さない）
  * @returns {readonly string[]} 表示の行
  */

@@ -1,7 +1,7 @@
 /**
  * `issue/management/content/index.ts` の振る舞いを試す。
  *
- * 骨組み、Affected のパス、Files のツリー、wip と in_review の差し込み、review の型を見る。
+ * 骨組み、Affected のパス、Files のツリー、wip と in_review の差し込み、変異検査欄、review の型を見る。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -70,6 +70,9 @@ describe('scaffold', () => {
     const fact = lines.indexOf('  - <知見や事実>');
     expect(fact).toBeGreaterThanOrEqual(0);
     expect(lines[fact + 1]).toBe('    - [出典名](url)');
+  });
+
+  it('(happy) 通常の scaffold → Research & Trial の直後が Scope 見出しで upgrade 専用欄を含まない', () => {
     expect(scaffold('題名', 'mid')).toContain('- <試行の要否は未判定>\n\n## Scope');
   });
 });
@@ -173,7 +176,7 @@ describe('addWip', () => {
     expect(wip).toContain('### Code');
   });
 
-  it('(error) タイトル行がない本文 → 拒否して本文を変えない', () => {
+  it('(error) タイトル行がない本文 → 拒否する', () => {
     const body = withCode(['- Path: `src/a.ts`', '  - Kind: `module`']).replace(
       '# 題名:mid\n\n',
       '',

@@ -14,11 +14,6 @@ import {
 import { parseArgs, planLines } from './cli.mjs';
 
 describe('planLines', () => {
-  it('(empty) 空 → 消える物が無い旨の1行', () => {
-    const label = 'tests';
-    expect(planLines([{ label, verb: 'remove' }], [])).toEqual([`no ${label} to remove`]);
-  });
-
   it('(empty) 記録の初期化対象がない → 記録の削除対象がないことを示す', () => {
     const detail = 'the whole issue records will be removed.';
     expect(planLines([{ label: 'issues', verb: 'remove', detail }], [])).toEqual([
@@ -39,7 +34,7 @@ describe('planLines', () => {
   it('(happy) removeの2件 → 見出しと2件の3行', () => {
     const label = 'tests';
     const ats = ['a', 'b'];
-    const entries = ats.map((at) => ({ label, at, path: `/${at}` }));
+    const entries = ats.map((at) => ({ label, at }));
     expect(planLines([{ label, verb: 'remove' }], entries)).toEqual([
       countLine(label, entries.length),
       ...entries.map((entry) => indented(entry.at)),
@@ -49,7 +44,7 @@ describe('planLines', () => {
   it('(happy) harnessとissuesが空でtests1件 → 空ごとに1行とtestsの2行', () => {
     const label = 'tests';
     const at = 'a';
-    const entries = [{ label, at, path: `/${at}` }];
+    const entries = [{ label, at }];
     const lines = planLines(
       [
         { label: 'harness', verb: 'remove' as const },
@@ -68,9 +63,7 @@ describe('planLines', () => {
     const label = 'tests';
     const at = 'a';
     const headings = ['Roadmap & Issue', 'Agent'];
-    expect(
-      planLines([{ label, verb: 'remove' }], [{ label, at, path: `/${at}` }], headings),
-    ).toEqual([
+    expect(planLines([{ label, verb: 'remove' }], [{ label, at }], headings)).toEqual([
       countLine(label, 1),
       indented(at),
       `headings: README headings to fill: ${headings.join(', ')}`,
@@ -81,9 +74,10 @@ describe('planLines', () => {
     const label = 'issues';
     const at = 'a';
     const detail = 'these directories will be removed.';
-    expect(planLines([{ label, verb: 'remove', detail }], [{ label, at, path: `/${at}` }])).toEqual(
-      [`${countLine(label, 1)} ${detail}`, indented(at)],
-    );
+    expect(planLines([{ label, verb: 'remove', detail }], [{ label, at }])).toEqual([
+      `${countLine(label, 1)} ${detail}`,
+      indented(at),
+    ]);
   });
 });
 

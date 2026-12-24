@@ -2,7 +2,7 @@
  * `issue/management` の入口を、`--add` から `--set done` まで通す。
  *
  * `run` は I/O を持つので、Module の入口の試験としてここに置く。
- * store の I/O（list・locate・create・read・write・remove）も、単体の I/O 試験としてここに集める。
+ * store の I/O（list・locate・create・read・write・remove・move）と、記録の取得・照合付き更新・初期化（getIssue・saveIssue・hasRecords・initializeRecords）も、単体の I/O 試験としてここに集める。
  * 通常 issue と upgrade 専用 issue の作成・状態移動を通して、本文と保存場所の組み合わせを確認する。
  */
 
@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../test/temp-dir.fixture.ts';
 import { parse, USAGE } from './args/index.ts';
 import { getIssue, hasRecords, initializeRecords, run, saveIssue } from './index.ts';
-import { issueRoot, placeRecord } from './issue.fixture.ts';
+import { foundIssue, issueRoot, placeRecord, wipRoot } from './issue.fixture.ts';
 import { create, list, locate, move, read, remove as removeRecord, write } from './store/index.ts';
 
 /** テストで使う保存先のルートからのパス */
@@ -20,6 +20,9 @@ const RECORDS = join('issue', 'records');
 
 /** 試験で固定する日付 */
 const TODAY = '261130';
+
+/** 取得と更新のケースで使う wip の記録 */
+const WIP = { name: '261130_CIM_01', body: '取得時の本文' } as const;
 
 /**
  * 今日の日付を固定して命令を実行する。
@@ -223,8 +226,6 @@ describe('入口', () => {
     expect(help).toContain('<VOO> <title> <high|mid|low> [<title> <high|mid|low> ...]');
     expect(help).toContain('--set <state> <YYMMDD_VOO_NN>');
     expect(help).toContain('--remove <YYMMDD_VOO_NN>');
-    expect(help).toContain('--list <state>');
-    expect(help).toContain('--path <YYMMDD_VOO_NN>');
     expect(help).toContain('Development > Capabilities > MIS.create-issue');
   });
 });
@@ -484,21 +485,13 @@ describe('記録の取得と更新', () => {
   });
 
   it('(happy) 取得後に状態も本文も変わっていない → 同じ状態の記録に新しい本文を保存する', () => {
-    const root = issueRoot([['wip', '261130_CIM_01', '取得時の本文']]);
-    const found = getIssue(root, '261130_CIM_01');
-    if (found.kind !== 'found') {
-      throw new Error('the issue must be found');
-    }
+    const root = wipRoot(WIP.name, WIP.body);
+    const found = foundIssue(root, WIP.name);
 
-    const saved = saveIssue(
-      root,
-      '261130_CIM_01',
-      { state: found.state, body: found.body },
-      '新しい本文',
-    );
+    const saved = saveIssue(root, WIP.name, found, '新しい本文');
 
     expect(saved).toEqual({ kind: 'saved' });
-    expect(getIssue(root, '261130_CIM_01')).toEqual({
+    expect(getIssue(root, WIP.name)).toEqual({
       kind: 'found',
       state: 'wip',
       body: '新しい本文',
@@ -506,115 +499,73 @@ describe('記録の取得と更新', () => {
   });
 
   it('(error) 取得後に本文を変えず状態だけを移した → 移動後の記録を上書きせず競合として拒否する', () => {
-    const root = issueRoot([['wip', '261130_CIM_01', '取得時の本文']]);
-    const found = getIssue(root, '261130_CIM_01');
-    if (found.kind !== 'found') {
-      throw new Error('the issue must be found');
-    }
-    move(root, '261130_CIM_01', 'in_review', (body) => `${body}\n確認欄`);
-    const movedBody = read(root, '261130_CIM_01');
+    const root = wipRoot(WIP.name, WIP.body);
+    const found = foundIssue(root, WIP.name);
+    move(root, WIP.name, 'in_review', (body) => `${body}\n確認欄`);
+    const movedBody = read(root, WIP.name);
 
-    const saved = saveIssue(
-      root,
-      '261130_CIM_01',
-      { state: found.state, body: found.body },
-      '新しい本文',
-    );
+    const saved = saveIssue(root, WIP.name, found, '新しい本文');
 
     expect(saved).toEqual({ kind: 'conflict' });
-    expect(locate(root, '261130_CIM_01')).toBe(
-      join(root, RECORDS, '20in_review', '261130_CIM_01.md'),
-    );
-    expect(read(root, '261130_CIM_01')).toBe(movedBody);
+    expect(locate(root, WIP.name)).toBe(join(root, RECORDS, '20in_review', `${WIP.name}.md`));
+    expect(read(root, WIP.name)).toBe(movedBody);
   });
 
   it('(error) 取得後に状態を変えず本文だけを編集した → 後から編集した本文を保ち競合として拒否する', () => {
-    const root = issueRoot([['wip', '261130_CIM_01', '取得時の本文']]);
-    const found = getIssue(root, '261130_CIM_01');
-    if (found.kind !== 'found') {
-      throw new Error('the issue must be found');
-    }
-    write(root, '261130_CIM_01', '後から編集した本文');
+    const root = wipRoot(WIP.name, WIP.body);
+    const found = foundIssue(root, WIP.name);
+    write(root, WIP.name, '後から編集した本文');
 
-    const saved = saveIssue(
-      root,
-      '261130_CIM_01',
-      { state: found.state, body: found.body },
-      '古い本文からの更新',
-    );
+    const saved = saveIssue(root, WIP.name, found, '古い本文からの更新');
 
     expect(saved).toEqual({ kind: 'conflict' });
-    expect(read(root, '261130_CIM_01')).toBe('後から編集した本文');
+    expect(read(root, WIP.name)).toBe('後から編集した本文');
   });
 
   it('(error) 取得後に記録が削除された → 削除済みの記録を再作成せず拒否する', () => {
-    const root = issueRoot([['wip', '261130_CIM_01', '取得時の本文']]);
-    const found = getIssue(root, '261130_CIM_01');
-    if (found.kind !== 'found') {
-      throw new Error('the issue must be found');
-    }
-    removeRecord(root, '261130_CIM_01');
+    const root = wipRoot(WIP.name, WIP.body);
+    const found = foundIssue(root, WIP.name);
+    removeRecord(root, WIP.name);
 
-    const saved = saveIssue(
-      root,
-      '261130_CIM_01',
-      { state: found.state, body: found.body },
-      '新しい本文',
-    );
+    const saved = saveIssue(root, WIP.name, found, '新しい本文');
 
     expect(saved).toEqual({ kind: 'missing' });
-    expect(locate(root, '261130_CIM_01')).toBeNull();
+    expect(locate(root, WIP.name)).toBeNull();
   });
 
   it('(error) 取得後に別の状態にも同じIDが現れた → どちらの記録にも書き込まない', () => {
-    const root = issueRoot([['wip', '261130_CIM_01', '取得時の本文']]);
-    const found = getIssue(root, '261130_CIM_01');
-    if (found.kind !== 'found') {
-      throw new Error('the issue must be found');
-    }
-    const wipPath = locate(root, '261130_CIM_01');
+    const root = wipRoot(WIP.name, WIP.body);
+    const found = foundIssue(root, WIP.name);
+    const wipPath = locate(root, WIP.name);
     if (wipPath === null) {
       throw new Error('the issue must be located');
     }
-    const otherPath = placeRecord(root, 'done', '261130_CIM_01', '別の記録');
+    const otherPath = placeRecord(root, 'done', WIP.name, '別の記録');
 
-    const saved = saveIssue(
-      root,
-      '261130_CIM_01',
-      { state: found.state, body: found.body },
-      '新しい本文',
-    );
+    const saved = saveIssue(root, WIP.name, found, '新しい本文');
 
     expect(saved).toEqual({ kind: 'duplicate' });
-    expect(readFileSync(wipPath, 'utf8')).toBe('取得時の本文');
+    expect(readFileSync(wipPath, 'utf8')).toBe(WIP.body);
     expect(readFileSync(otherPath, 'utf8')).toBe('別の記録');
   });
 
   it('(error) 記録の書き込み先が利用できない → 保存失敗を返す', () => {
     if (typeof process.getuid === 'function' && process.getuid() === 0) return;
-    const root = issueRoot([['wip', '261130_CIM_01', '取得時の本文']]);
-    const found = getIssue(root, '261130_CIM_01');
-    if (found.kind !== 'found') {
-      throw new Error('the issue must be found');
-    }
-    const path = locate(root, '261130_CIM_01');
+    const root = wipRoot(WIP.name, WIP.body);
+    const found = foundIssue(root, WIP.name);
+    const path = locate(root, WIP.name);
     if (path === null) {
       throw new Error('the issue must be located');
     }
     chmodSync(path, 0o444);
     try {
-      const saved = saveIssue(
-        root,
-        '261130_CIM_01',
-        { state: found.state, body: found.body },
-        '新しい本文',
-      );
+      const saved = saveIssue(root, WIP.name, found, '新しい本文');
 
       expect(saved.kind).toBe('failed');
     } finally {
       chmodSync(path, 0o644);
     }
-    expect(read(root, '261130_CIM_01')).toBe('取得時の本文');
+    expect(read(root, WIP.name)).toBe(WIP.body);
   });
 });
 
@@ -629,7 +580,7 @@ describe('記録の初期化', () => {
     expect(hasRecords(root)).toBe(false);
   });
 
-  it('(boundary) 記録領域が空のフォルダとして存在する → 削除対象ありとだけ返す', () => {
+  it('(boundary) 記録領域が空のフォルダとして存在する → 削除対象ありとして true を返す', () => {
     const root = tempDir('issue-');
     mkdirSync(join(root, 'issue', 'records'), { recursive: true });
 

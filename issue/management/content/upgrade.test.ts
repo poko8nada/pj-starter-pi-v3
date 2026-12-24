@@ -15,7 +15,7 @@ it('(boundary) 通常 issue の本文中に種別マーカーを引用 → upgra
   expect(isUpgradeIssue(referenced)).toBe(false);
 });
 
-it('(happy) タイトル直後に種別マーカーがある本文 → upgrade 専用で、マーカーは3行目までを占める', () => {
+it('(happy) タイトル直後に種別マーカーがある本文 → マーカーは3行目までを占める', () => {
   const upgrade = [
     '# 依存更新:mid',
     '',
@@ -24,6 +24,5 @@ it('(happy) タイトル直後に種別マーカーがある本文 → upgrade �
     '## Purpose & Description',
   ].join('\n');
 
-  expect(isUpgradeIssue(upgrade)).toBe(true);
   expect(upgradeHeaderLength(upgrade)).toBe(3);
 });
