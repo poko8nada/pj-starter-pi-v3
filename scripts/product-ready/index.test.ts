@@ -429,10 +429,9 @@ describe('product-ready index', () => {
 describe('product-ready mode', () => {
   const CUSTOM = {
     harness: { dirs: ['.pi', 'src/harness'], files: ['src/harness.ts'] },
-    sync: { starter: '~/custom-starter', copy: ['src/harness'], push: ['src/harness'] },
   } as const;
 
-  it('(happy) starter で独自の検査範囲と同期設定を指定している → 検査範囲と同期設定を保ったままモードだけが product に変わる', () => {
+  it('(happy) starter で独自の検査範囲を指定している → 検査範囲を保ったままモードだけが product に変わる', () => {
     const custom = harnessConfigText(CUSTOM);
     const { tree, result } = runOnTree([RUN_FLAG], (t) => {
       writeHarnessConfig(t.root, custom);

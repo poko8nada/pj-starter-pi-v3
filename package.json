@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "clean": "rm -rf dist",
-    "harness-sync:pull": "node scripts/harness-sync/index.mjs pull",
-    "harness-sync:push": "node scripts/harness-sync/index.mjs push",
+    "harness-sync:pull": "node starter/sync/index.ts pull",
+    "harness-sync:push": "node starter/sync/index.ts push",
     "product:ready": "node scripts/product-ready/index.mjs",
     "test": "node tooling/vitest/index.ts",
     "test:run": "node tooling/vitest/index.ts run",
