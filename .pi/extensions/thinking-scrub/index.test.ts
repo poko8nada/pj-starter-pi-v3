@@ -720,11 +720,12 @@ describe('コマンドの実行', () => {
     expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
   });
 
-  it('(empty) 引数なし → 状態を 1 回通知する', () => {
+  it('(empty) 引数なし → 状態を改行で区切った複数行で通知する', () => {
     const wiring = scrubWiring();
     const { notified, ctx } = fakeCmdCtx();
     wiring.onCommand('', ctx);
     expect(notified).toHaveLength(1);
+    expect(notified[0]?.split('\n')).toHaveLength(4);
   });
 
   it('(happy) 独自の調整値がある拡張側で hide → 報告表示だけが無効になり作業ディレクトリ側は変わらない', () => {
@@ -789,6 +790,7 @@ describe('コマンドの実行', () => {
       wiring.onCommand('hide', ctx);
       expect(notified).toHaveLength(1);
       expect(levels.at(0)).toBe('warning');
+      expect(notified.at(0)).toContain('could not write');
       expect(notified.at(0)).not.toContain('thinking-scrub: hide');
       expect(readFileSync(file, 'utf8')).toBe(before);
     } finally {

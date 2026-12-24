@@ -6,9 +6,15 @@
  * キーは a-z と 0-9 に限る。空文字と未指定は既定のキーになる。
  */
 
+import { join } from 'node:path';
 import type { KeyId } from '@earendil-works/pi-tui';
 import { Type, type Static } from 'typebox';
 import { Check, Errors } from 'typebox/value';
+
+/** 拡張のルートから `.pi/config/preset.json` のパスを返す */
+export function settingsFileOf(extensionDir: string): string {
+  return join(extensionDir, '..', '..', 'config', 'preset.json');
+}
 
 /** 既定のショートカット */
 export const DEFAULT_SHORTCUT: KeyId = 'ctrl+alt+m';

@@ -28,6 +28,7 @@ import {
 } from './live/guard.ts';
 import { scrubMessage } from './scrub/message.ts';
 import {
+  configDirOf,
   defaultSettings,
   SETTINGS_FILE,
   type Settings,
@@ -357,7 +358,7 @@ export function registerScrub(pi: PiPort, options: WiringOptions): void {
 }
 
 export default function (pi: ExtensionAPI): void {
-  const settingsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'config');
+  const settingsDir = configDirOf(dirname(fileURLToPath(import.meta.url)));
   registerScrub(pi, {
     settingsDir,
     now: Date.now,

@@ -9,13 +9,13 @@
  * `/reload` では、同じ親セッションが続くので消さない。
  */
 
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TSchema } from 'typebox';
 import { createGit } from '../../../tooling/git/index.ts';
 import { takesPath } from './policy/access.ts';
-import { loadRoles } from './policy/types.ts';
+import { configDirOf, loadRoles } from './policy/types.ts';
 import { aliveByKill, writeLock } from './run/lock.ts';
 import { ensurePlace, placeFor, projectKey, rootFor, type Place } from './run/place.ts';
 import { killProcessGroup, spawnChild } from './run/proc.ts';
@@ -34,7 +34,7 @@ import { renderCall, renderResult, type AssistantRenderState } from './view/rend
 export { createAssistant } from './tool/assistant.ts';
 
 /** 設定を置く `.pi/config` の場所。読み込まれた実装の位置を基準にする */
-const CONFIG_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'config');
+const CONFIG_DIR = configDirOf(dirname(fileURLToPath(import.meta.url)));
 
 /** 入力をパスに取らない道具の名前。pi に登録された定義から決める */
 export function pathlessOf(

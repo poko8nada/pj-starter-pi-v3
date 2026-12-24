@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { errorCode } from '../error.ts';
 import { AVAILABLE } from '../assistant.fixture.ts';
-import { loadRoles, parseRoles } from './types.ts';
+import { configDirOf, loadRoles, parseRoles } from './types.ts';
 
 /** スキーマに合う 1 つのロール。変えたい所だけ渡す */
 function aRole(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -34,6 +34,13 @@ function codeOf(run: () => unknown): string | undefined {
     return errorCode(error);
   }
 }
+
+describe('configDirOf', () => {
+  it('(happy) 拡張のルート → 同じ .pi の config ディレクトリを返す', () => {
+    const extensionDir = join('/repo', '.pi', 'extensions', 'assistant');
+    expect(configDirOf(extensionDir)).toBe(join('/repo', '.pi', 'config'));
+  });
+});
 
 describe('parseRoles', () => {
   it('(happy) 正しい本文 → その名前のロール', () => {

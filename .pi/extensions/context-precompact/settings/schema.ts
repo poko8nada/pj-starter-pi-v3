@@ -3,6 +3,7 @@
  *
  * 書いていない欄は既定のままにする。書いてある欄が知らないキー、範囲外、別の型の場合は broken を返す。
  */
+import { join } from 'node:path';
 import {
   DEFAULT_KEEP_RECENT_TOKENS,
   DEFAULT_THRESHOLD_RATIO,
@@ -20,6 +21,11 @@ export interface Settings {
 export type SettingsRead =
   | { readonly kind: 'ok'; readonly settings: Settings }
   | { readonly kind: 'broken'; readonly reason: string };
+
+/** 拡張のルートから同じ `.pi` の `config` ディレクトリを返す */
+export function configDirOf(extensionDir: string): string {
+  return join(extensionDir, '..', '..', 'config');
+}
 
 /** 既定の設定を返す。 */
 export function defaultSettings(): Settings {

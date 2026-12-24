@@ -589,6 +589,7 @@ describe('コマンドの応答', () => {
       await wiring.onCommand('off', setup.ctx);
       expect(setup.notified).toHaveLength(1);
       expect(setup.notified[0]?.type).toBe('warning');
+      expect(setup.notified[0]?.message).toContain('could not write');
       expect(readFileSync(file, 'utf8')).toBe(before);
     } finally {
       chmodSync(file, 0o644);

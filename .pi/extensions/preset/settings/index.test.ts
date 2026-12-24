@@ -1,6 +1,14 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { aPreset, settingsText } from '../preset.fixture.ts';
-import { DEFAULT_SHORTCUT, readSettings, readShortcut } from './index.ts';
+import { DEFAULT_SHORTCUT, readSettings, readShortcut, settingsFileOf } from './index.ts';
+
+describe('settingsFileOf', () => {
+  it('(happy) 拡張のルート → 同じ .pi の config 配下の preset.json を返す', () => {
+    const extensionDir = join('/repo', '.pi', 'extensions', 'preset');
+    expect(settingsFileOf(extensionDir)).toBe(join('/repo', '.pi', 'config', 'preset.json'));
+  });
+});
 
 describe('readShortcut', () => {
   it('(empty) 空と未指定 → 既定のキー', () => {

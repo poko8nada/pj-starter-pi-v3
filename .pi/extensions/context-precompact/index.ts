@@ -4,7 +4,7 @@
  * 設定は毎回読み直す。壊れていれば 1 回だけ通知し、何もしない。
  * 標準コンパクションは置き換えない。失敗、stale、不一致のときは Pi の既定の動作に任せる。
  */
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   compact,
@@ -17,7 +17,7 @@ import {
   type SessionEntry,
 } from '@earendil-works/pi-coding-agent';
 import { readSettings, writeEnabled } from './settings/read.ts';
-import type { Settings } from './settings/schema.ts';
+import { configDirOf, type Settings } from './settings/schema.ts';
 import { SUMMARY_TIMEOUT_MS } from './settings/constants.ts';
 import { gate } from './gate/gate.ts';
 import { compare } from './prepare/compare.ts';
@@ -515,7 +515,7 @@ export function createPrecompactWiring(port: PiPort, options: WiringOptions): Pr
 
 /** 拡張を配線する。5 つのイベントと 1 つのコマンドをつなぐ。 */
 export function registerPrecompact(pi: PiPort): void {
-  const settingsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'config');
+  const settingsDir = configDirOf(dirname(fileURLToPath(import.meta.url)));
   const wiring = createPrecompactWiring(pi, { settingsDir, now: Date.now });
   pi.on('turn_end', (_event, ctx) => wiring.onTurnEnd(ctx));
   pi.on('agent_before_settle', (_event, ctx) => wiring.onBeforeSettle(ctx));

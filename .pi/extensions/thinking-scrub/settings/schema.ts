@@ -3,6 +3,12 @@
  *
  * 壊れているときは例外を投げずに broken で返す。入口が既定で動く旨と合わせて通知する。
  */
+import { join } from 'node:path';
+
+/** 拡張のルートから同じ `.pi` の `config` ディレクトリを返す */
+export function configDirOf(extensionDir: string): string {
+  return join(extensionDir, '..', '..', 'config');
+}
 
 export interface LiveTuning {
   readonly minThinking: number;

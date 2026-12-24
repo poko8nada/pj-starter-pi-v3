@@ -1,5 +1,13 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { defaultSettings, parseSettings } from './schema.ts';
+import { configDirOf, defaultSettings, parseSettings } from './schema.ts';
+
+describe('configDirOf', () => {
+  it('(happy) 拡張のルート → 同じ .pi の config ディレクトリを返す', () => {
+    const extensionDir = join('/repo', '.pi', 'extensions', 'thinking-scrub');
+    expect(configDirOf(extensionDir)).toBe(join('/repo', '.pi', 'config'));
+  });
+});
 
 describe('設定の解析', () => {
   it('(happy) 3 グループとフラグを持つ文書 → その値の設定になる', () => {

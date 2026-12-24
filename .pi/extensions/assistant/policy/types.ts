@@ -104,6 +104,11 @@ export function parseRoles(text: string, available: ReadonlySet<string>): readon
   return document.types;
 }
 
+/** 拡張のルートから同じ `.pi` の `config` ディレクトリを返す */
+export function configDirOf(extensionDir: string): string {
+  return join(extensionDir, '..', '..', 'config');
+}
+
 /** `<dir>/assistant.json` を読んでロールの一覧にする。毎回読む */
 export function loadRoles(dir: string, available: ReadonlySet<string>): readonly Role[] {
   const file = join(dir, CONFIG_FILE);

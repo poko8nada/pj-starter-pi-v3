@@ -7,7 +7,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExtensionAPI, ExtensionContext, Theme } from '@earendil-works/pi-coding-agent';
 import type { Api, Model } from '@earendil-works/pi-ai';
@@ -27,18 +27,13 @@ import {
   describeFailure,
   readSettings,
   readShortcut,
+  settingsFileOf,
   type Preset,
   type SettingsFailure,
 } from './settings/index.ts';
 
 /** 設定を置く `.pi/config/preset.json` の場所。読み込まれた実装の位置を基準にする */
-const SETTINGS_FILE = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  '..',
-  'config',
-  'preset.json',
-);
+const SETTINGS_FILE = settingsFileOf(dirname(fileURLToPath(import.meta.url)));
 
 /** `/preset` の説明。ショートカットにも同じ説明を付ける */
 const DESCRIPTION = 'プロバイダ・モデル・エフォートのプリセットを選ぶ';

@@ -113,6 +113,21 @@ describe('prepareFromProjection の準備', () => {
     expect(prepared?.fileOps.read.has('prev.ts')).toBe(true);
   });
 
+  it('(boundary) 前回の compaction の details が null → fileOps は空のまま準備する', () => {
+    const { session, branch: turns } = sessionWithTurns(3);
+    const prev = session.compaction('prev', { details: null });
+    const pathEntries = [prev, ...turns];
+    const prepared = prepareFromProjection({
+      projectedEntries: projectEntries(pathEntries),
+      pathEntries,
+      settings: settingsOf(KEEP_RECENT_TOKENS),
+      tokensBefore: TOKENS_BEFORE,
+    });
+    expect(prepared?.fileOps.read.size).toBe(0);
+    expect(prepared?.fileOps.written.size).toBe(0);
+    expect(prepared?.fileOps.edited.size).toBe(0);
+  });
+
   it('(boundary) 切れ目の位置に toolResult の entry がある → その entry を切れ目にしない', () => {
     const { session, branch } = sessionWithTurns(2);
     const call = session.toolCall('read', 'a.ts');

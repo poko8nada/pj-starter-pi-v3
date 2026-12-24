@@ -1,10 +1,11 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KEEP_RECENT_TOKENS,
   MAX_THRESHOLD_RATIO,
   MIN_THRESHOLD_RATIO,
 } from './constants.ts';
-import { defaultSettings, parseSettings } from './schema.ts';
+import { configDirOf, defaultSettings, parseSettings } from './schema.ts';
 
 const KEEP_RECENT_TOKENS = DEFAULT_KEEP_RECENT_TOKENS * 2;
 const THRESHOLD_RATIO = (MIN_THRESHOLD_RATIO + MAX_THRESHOLD_RATIO) / 2;
@@ -12,6 +13,13 @@ const THRESHOLD_RATIO = (MIN_THRESHOLD_RATIO + MAX_THRESHOLD_RATIO) / 2;
 function documentOf(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return { keepRecentTokens: KEEP_RECENT_TOKENS, thresholdRatio: THRESHOLD_RATIO, ...overrides };
 }
+
+describe('configDirOf', () => {
+  it('(happy) 拡張のルート → 同じ .pi の config ディレクトリを返す', () => {
+    const extensionDir = join('/repo', '.pi', 'extensions', 'context-precompact');
+    expect(configDirOf(extensionDir)).toBe(join('/repo', '.pi', 'config'));
+  });
+});
 
 describe('parseSettings の解析', () => {
   it('(empty) 空の文書 → 既定の 3 値になる', () => {
