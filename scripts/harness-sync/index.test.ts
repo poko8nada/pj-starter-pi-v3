@@ -210,6 +210,19 @@ describe('harness setting', () => {
     for (const pattern of copy) {
       writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
     }
+    const helpers = [
+      '.pi/extensions/assistant/child-process.fixture.ts',
+      '.pi/test-support/settings.fixture.ts',
+      'tooling/checks/test-support/checks.fixture.ts',
+      'tooling/checks/test-support/tsc.fixture.ts',
+      'tooling/test-support/file-tree.fixture.ts',
+      'tooling/test-support/harness-config.fixture.ts',
+      'tooling/test-support/temp-dir.fixture.ts',
+      'scripts/harness-sync/harness-sync.fixture.ts',
+    ];
+    for (const rel of helpers) {
+      writeFile(origin, rel, `from ${rel}\n`);
+    }
     writeFile(origin, 'tooling/git/index.ts', 'starter git implementation\n');
     writeFile(origin, 'tooling/checks/lint/index.ts', 'starter check implementation\n');
     writeFile(origin, 'tooling/vitest/index.ts', 'starter vitest implementation\n');
@@ -251,6 +264,9 @@ describe('harness setting', () => {
       }
       expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
     }
+    for (const rel of helpers) {
+      expect(readFileSync(join(local, rel), 'utf8')).toBe(`from ${rel}\n`);
+    }
     expect(out.stdout).not.toContain('.pi/config/context-precompact.json');
     expect(out.stdout).not.toContain('.pi/config/preset.json');
     expect(out.stdout).not.toContain('.pi/config/thinking-scrub.json');
@@ -290,6 +306,31 @@ describe('harness setting', () => {
     for (const pattern of config.sync.push) {
       writeFile(local, aPathFor(pattern), `product ${pattern}\n`);
     }
+    const helpers = [
+      '.pi/test-support/settings.fixture.ts',
+      'tooling/checks/test-support/checks.fixture.ts',
+      'tooling/checks/test-support/tsc.fixture.ts',
+      'tooling/test-support/file-tree.fixture.ts',
+      'tooling/test-support/harness-config.fixture.ts',
+      'tooling/test-support/temp-dir.fixture.ts',
+      'scripts/harness-sync/harness-sync.fixture.ts',
+    ];
+    for (const rel of helpers) {
+      writeFile(local, rel, `product ${rel}\n`);
+      writeFile(origin, rel, `starter ${rel}\n`);
+    }
+    writeFile(
+      local,
+      '.pi/extensions/assistant/child-process.fixture.ts',
+      'product child-process\n',
+    );
+    writeFile(
+      origin,
+      '.pi/extensions/assistant/child-process.fixture.ts',
+      'starter child-process\n',
+    );
+    writeFile(local, '.pi/extensions/assistant/index.ts', 'product unrelated extension\n');
+    writeFile(origin, '.pi/extensions/assistant/index.ts', 'starter unrelated extension\n');
     const changes = [
       'tooling/git/index.ts',
       'tooling/checks/lint/index.ts',
@@ -323,6 +364,19 @@ describe('harness setting', () => {
       expect(readFileSync(join(origin, rel), 'utf8')).toBe(`starter ${rel}\n`);
       expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
     }
+    for (const rel of helpers) {
+      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`product ${rel}\n`);
+    }
+    expect(
+      readFileSync(join(origin, '.pi/extensions/assistant/child-process.fixture.ts'), 'utf8'),
+    ).toBe('product child-process\n');
+    expect(readFileSync(join(origin, '.pi/extensions/assistant/index.ts'), 'utf8')).toBe(
+      'starter unrelated extension\n',
+    );
+    expect(readFileSync(join(local, '.pi/extensions/assistant/index.ts'), 'utf8')).toBe(
+      'product unrelated extension\n',
+    );
+    expect(out.stdout).not.toContain('.pi/extensions/assistant/index.ts');
     expect(out.stdout).not.toContain('.pi/config/');
   });
 

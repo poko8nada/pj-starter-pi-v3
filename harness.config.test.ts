@@ -12,7 +12,10 @@ const HARNESS_FILES = [
   '.pi/config/context-precompact.json',
   '.pi/config/preset.json',
   '.pi/config/thinking-scrub.json',
+  '.pi/extensions/assistant/child-process.fixture.ts',
   '.pi/extensions/preset/index.ts',
+  '.pi/test-support/discovery.integration.test.ts',
+  '.pi/test-support/settings.fixture.ts',
   '.pi/extensions/preset/index.test.ts',
   'issue/management/index.ts',
   'issue/management/index.test.ts',
@@ -41,13 +44,19 @@ const HARNESS_FILES = [
   'tooling/mutator/index.test.ts',
   'tooling/mutator/index.ts',
   'tooling/mutator/sandbox.ts',
+  'tooling/checks/test-support/checks.fixture.ts',
+  'tooling/checks/test-support/tsc.fixture.ts',
+  'tooling/test-support/file-tree.fixture.ts',
+  'tooling/test-support/file-tree.integration.test.ts',
   'tooling/test-support/git-repo.fixture.ts',
+  'tooling/test-support/harness-config.fixture.ts',
+  'tooling/test-support/temp-dir.fixture.ts',
+  'tooling/test-support/temp-dir.integration.test.ts',
   'tooling/vitest/index.integration.test.ts',
   'tooling/vitest/index.ts',
   'harness.config.ts',
   'harness.config.test.ts',
 ];
-
 /** プロダクト独自のファイル。scripts と lib にあってもハーネスにしない */
 const PRODUCT_FILES = [
   'src/app.ts',
