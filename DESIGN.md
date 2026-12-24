@@ -48,6 +48,7 @@ root/                                      # プロダクトの構成は規定�
 │   │
 │   └── test-support/                      # 領域をまたいで共有するフィクスチャとヘルパー
 │       ├── file-tree.fixture.ts           # 一時ルートの実パス取得とファイル・JSONの書き込み、node_modulesリンク（tooling・starter・issue）
+│       ├── git-repo.fixture.ts            # 実Gitを使う結合テストの一時リポジトリ準備（tooling・.pi）
 │       ├── harness-config.fixture.ts      # ハーネス設定のテキスト生成とテスト用ルートへの書き込み
 │       └── temp-dir.fixture.ts            # 一時ディレクトリの作成・テスト後の削除（.pi・tooling・starter・issue）
 │

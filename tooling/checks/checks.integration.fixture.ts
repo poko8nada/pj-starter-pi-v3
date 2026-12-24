@@ -1,5 +1,5 @@
 /**
- * `tooling/checks/checks.integration.test.ts` が使う共有データと一時ツリーの helper。
+ * `tooling/checks/checks.integration.test.ts` が使う共有データ、一時ツリーの helper、表示の印と行を作る補助。
  */
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';

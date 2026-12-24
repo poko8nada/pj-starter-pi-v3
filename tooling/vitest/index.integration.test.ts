@@ -189,7 +189,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { shared } from '../shared.fixture.ts';
 
-it('uses shared', () => {
+it('(happy) 共有Fixtureを参照する → 値が読み込める', () => {
   expect(shared).toBe(1);
   writeFileSync(join(process.cwd(), 'uses.ran'), '');
 });
@@ -202,7 +202,7 @@ it('uses shared', () => {
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
-it('unrelated', () => {
+it('(happy) 無関係なテストを実行する → テストが成功する', () => {
   expect(1).toBe(1);
   writeFileSync(join(process.cwd(), 'unrelated.ran'), '');
 });

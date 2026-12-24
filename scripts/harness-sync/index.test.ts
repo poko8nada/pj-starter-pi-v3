@@ -203,25 +203,84 @@ describe('harness starter', () => {
   });
 });
 
-describe('harness setting', () => {
-  it('(happy) 双方に異なる記録と管理・変異検査の実装がある → 実装の取り込み後もプロダクト側の記録は変わらない', () => {
+/** 偽ツリーに同期対象のパターンごとのファイルを書く */
+function seedPatterns(root: string, patterns: readonly string[], side: string): void {
+  for (const pattern of patterns) {
+    writeFile(root, aPathFor(pattern), `${side} ${pattern}\n`);
+  }
+}
+
+const SHARED_HELPERS = [
+  '.pi/extensions/assistant/child-process.fixture.ts',
+  '.pi/test-support/settings.fixture.ts',
+  'tooling/checks/test-support/checks.fixture.ts',
+  'tooling/checks/test-support/tsc.fixture.ts',
+  'tooling/test-support/file-tree.fixture.ts',
+  'tooling/test-support/harness-config.fixture.ts',
+  'tooling/test-support/temp-dir.fixture.ts',
+  'scripts/harness-sync/harness-sync.fixture.ts',
+] as const;
+
+const PUSH_HELPERS = SHARED_HELPERS.filter(
+  (rel) => rel !== '.pi/extensions/assistant/child-process.fixture.ts',
+);
+
+describe('harness setting pull', () => {
+  it('(happy) 既定のpull対象がある → 対象の全パターンがプロダクト側へ取り込まれる', () => {
     const copy = config.sync.copy;
     const { origin, local } = pair(copy, config.sync.push);
     for (const pattern of copy) {
       writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
     }
-    const helpers = [
-      '.pi/extensions/assistant/child-process.fixture.ts',
-      '.pi/test-support/settings.fixture.ts',
-      'tooling/checks/test-support/checks.fixture.ts',
-      'tooling/checks/test-support/tsc.fixture.ts',
-      'tooling/test-support/file-tree.fixture.ts',
-      'tooling/test-support/harness-config.fixture.ts',
-      'tooling/test-support/temp-dir.fixture.ts',
-      'scripts/harness-sync/harness-sync.fixture.ts',
-    ];
-    for (const rel of helpers) {
-      writeFile(origin, rel, `from ${rel}\n`);
+    const out = run(['pull', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    for (const pattern of copy) {
+      expect(readFileSync(join(local, aPathFor(pattern)), 'utf8')).toBe(`from ${pattern}\n`);
+    }
+  });
+
+  it('(happy) 同期元に共通設定のファイルがある → pullでプロダクト側の共通設定は変わらない', () => {
+    const copy = config.sync.copy;
+    const { origin, local } = pair(copy, config.sync.push);
+    for (const pattern of copy) {
+      writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
+    }
+    const localConfig = readFileSync(configPath(local), 'utf8');
+    writeHarnessConfig(origin, 'starter harness.config.ts\n');
+    const out = run(['pull', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    expect(readFileSync(configPath(local), 'utf8')).toBe(localConfig);
+  });
+
+  it('(happy) 同期元に4つの拡張設定がある → assistant.jsonだけが更新されほかの3設定を保つ', () => {
+    const copy = config.sync.copy;
+    const { origin, local } = pair(copy, config.sync.push);
+    for (const pattern of copy) {
+      writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
+    }
+    writeExtensionConfigs(origin, 'starter');
+    writeExtensionConfigs(local, 'product');
+    const out = run(['pull', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    expect(readFileSync(join(local, '.pi/config/assistant.json'), 'utf8')).toBe(
+      'starter .pi/config/assistant.json\n',
+    );
+    for (const rel of EXTENSION_CONFIG_FILES) {
+      if (rel === '.pi/config/assistant.json') {
+        continue;
+      }
+      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
+    }
+    expect(out.stdout).not.toContain('.pi/config/context-precompact.json');
+    expect(out.stdout).not.toContain('.pi/config/preset.json');
+    expect(out.stdout).not.toContain('.pi/config/thinking-scrub.json');
+  });
+
+  it('(happy) 双方に異なる記録と管理・変異検査の実装がある → 実装の取り込み後もプロダクト側の記録は変わらない', () => {
+    const copy = config.sync.copy;
+    const { origin, local } = pair(copy, config.sync.push);
+    for (const pattern of copy) {
+      writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
     }
     writeFile(origin, 'tooling/git/index.ts', 'starter git implementation\n');
     writeFile(origin, 'tooling/checks/lint/index.ts', 'starter check implementation\n');
@@ -238,8 +297,6 @@ describe('harness setting', () => {
     writeFile(local, 'issue/mutation-check/index.ts', 'product mutation-check implementation\n');
     writeFile(origin, 'package.json', '{"name":"starter"}\n');
     writeFile(local, 'package.json', '{"name":"product","type":"module"}\n');
-    writeExtensionConfigs(origin, 'starter');
-    writeExtensionConfigs(local, 'product');
     const kept = ['pnpm-lock.yaml', 'mutator.config.ts'];
     for (const rel of kept) {
       writeFile(origin, rel, `starter ${rel}\n`);
@@ -249,27 +306,6 @@ describe('harness setting', () => {
     writeHarnessConfig(origin, 'starter harness.config.ts\n');
     const out = run(['pull', RUN_FLAG], local);
     expect(out.status).toBe(0);
-    for (const pattern of copy) {
-      if (pattern === '.pi/config/assistant.json') {
-        continue;
-      }
-      expect(readFileSync(join(local, aPathFor(pattern)), 'utf8')).toBe(`from ${pattern}\n`);
-    }
-    expect(readFileSync(join(local, '.pi/config/assistant.json'), 'utf8')).toBe(
-      'starter .pi/config/assistant.json\n',
-    );
-    for (const rel of EXTENSION_CONFIG_FILES) {
-      if (rel === '.pi/config/assistant.json') {
-        continue;
-      }
-      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
-    }
-    for (const rel of helpers) {
-      expect(readFileSync(join(local, rel), 'utf8')).toBe(`from ${rel}\n`);
-    }
-    expect(out.stdout).not.toContain('.pi/config/context-precompact.json');
-    expect(out.stdout).not.toContain('.pi/config/preset.json');
-    expect(out.stdout).not.toContain('.pi/config/thinking-scrub.json');
     expect(readFileSync(join(local, 'tooling/git/index.ts'), 'utf8')).toBe(
       'starter git implementation\n',
     );
@@ -301,83 +337,28 @@ describe('harness setting', () => {
     expect(readFileSync(configPath(local), 'utf8')).toBe(localConfig);
   });
 
-  it('(happy) 双方に異なる記録と管理・変異検査の実装がある → 実装の書き戻し後もスターター側の記録は変わらない', () => {
-    const { origin, local } = pair([], config.sync.push);
-    for (const pattern of config.sync.push) {
-      writeFile(local, aPathFor(pattern), `product ${pattern}\n`);
+  it('(happy) 同期元に共有補助を使うテストと補助がある → pullで必要な共有fixtureが取り込まれ参照できる', () => {
+    const copy = config.sync.copy;
+    const { origin, local } = pair(copy, config.sync.push);
+    for (const pattern of copy) {
+      writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
     }
-    const helpers = [
-      '.pi/test-support/settings.fixture.ts',
-      'tooling/checks/test-support/checks.fixture.ts',
-      'tooling/checks/test-support/tsc.fixture.ts',
-      'tooling/test-support/file-tree.fixture.ts',
-      'tooling/test-support/harness-config.fixture.ts',
-      'tooling/test-support/temp-dir.fixture.ts',
-      'scripts/harness-sync/harness-sync.fixture.ts',
-    ];
-    for (const rel of helpers) {
-      writeFile(local, rel, `product ${rel}\n`);
-      writeFile(origin, rel, `starter ${rel}\n`);
+    for (const rel of SHARED_HELPERS) {
+      writeFile(origin, rel, `from ${rel}\n`);
     }
-    writeFile(
-      local,
-      '.pi/extensions/assistant/child-process.fixture.ts',
-      'product child-process\n',
-    );
     writeFile(
       origin,
-      '.pi/extensions/assistant/child-process.fixture.ts',
-      'starter child-process\n',
+      'scripts/harness-sync/index.test.ts',
+      "import './harness-sync.fixture.ts';\n",
     );
-    writeFile(local, '.pi/extensions/assistant/index.ts', 'product unrelated extension\n');
-    writeFile(origin, '.pi/extensions/assistant/index.ts', 'starter unrelated extension\n');
-    const changes = [
-      'tooling/git/index.ts',
-      'tooling/checks/lint/index.ts',
-      'tooling/vitest/index.ts',
-      'tooling/mutator/index.ts',
-      'issue/management/index.ts',
-      'issue/mutation-check/index.ts',
-    ];
-    for (const rel of changes) {
-      writeFile(local, rel, `product ${rel}\n`);
-      writeFile(origin, rel, `starter ${rel}\n`);
-    }
-    writeFile(local, 'tooling/config/suppression-check.json', 'product check config\n');
-    writeFile(origin, 'tooling/config/suppression-check.json', 'starter check config\n');
-    writeExtensionConfigs(origin, 'starter');
-    writeExtensionConfigs(local, 'product');
-    const records = 'issue/records/10wip/261130_CIM_01.md';
-    writeFile(origin, records, 'starter records\n');
-    writeFile(local, records, 'product records\n');
-    const out = run(['push', RUN_FLAG], local);
+    const out = run(['pull', RUN_FLAG], local);
     expect(out.status).toBe(0);
-    for (const rel of changes) {
-      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`product ${rel}\n`);
+    for (const rel of SHARED_HELPERS) {
+      expect(readFileSync(join(local, rel), 'utf8')).toBe(`from ${rel}\n`);
     }
-    expect(readFileSync(join(origin, records), 'utf8')).toBe('starter records\n');
-    expect(readFileSync(join(local, records), 'utf8')).toBe('product records\n');
-    expect(readFileSync(join(origin, 'tooling/config/suppression-check.json'), 'utf8')).toBe(
-      'starter check config\n',
+    expect(readFileSync(join(local, 'scripts/harness-sync/index.test.ts'), 'utf8')).toBe(
+      "import './harness-sync.fixture.ts';\n",
     );
-    for (const rel of EXTENSION_CONFIG_FILES) {
-      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`starter ${rel}\n`);
-      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
-    }
-    for (const rel of helpers) {
-      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`product ${rel}\n`);
-    }
-    expect(
-      readFileSync(join(origin, '.pi/extensions/assistant/child-process.fixture.ts'), 'utf8'),
-    ).toBe('product child-process\n');
-    expect(readFileSync(join(origin, '.pi/extensions/assistant/index.ts'), 'utf8')).toBe(
-      'starter unrelated extension\n',
-    );
-    expect(readFileSync(join(local, '.pi/extensions/assistant/index.ts'), 'utf8')).toBe(
-      'product unrelated extension\n',
-    );
-    expect(out.stdout).not.toContain('.pi/extensions/assistant/index.ts');
-    expect(out.stdout).not.toContain('.pi/config/');
   });
 
   it('(happy) 独自のassistant.jsonをpull対象から外している → 独自のassistant.jsonを保ち拡張の更新を取り込む', () => {
@@ -396,6 +377,94 @@ describe('harness setting', () => {
     expect(readFileSync(join(local, '.pi/extensions/a.ts'), 'utf8')).toBe('from .pi/extensions\n');
     expect(out.stdout).not.toContain('.pi/config/assistant.json');
   });
+});
+
+describe('harness setting push', () => {
+  it('(happy) 同期先に共有補助を使うテストがある → 必要な共有fixtureが書き戻される', () => {
+    const { origin, local } = pair([], config.sync.push);
+    seedPatterns(local, config.sync.push, 'product');
+    for (const rel of PUSH_HELPERS) {
+      writeFile(local, rel, `product ${rel}\n`);
+      writeFile(origin, rel, `starter ${rel}\n`);
+    }
+    writeFile(local, 'scripts/harness-sync/index.test.ts', "import './harness-sync.fixture.ts';\n");
+    writeFile(origin, 'scripts/harness-sync/index.test.ts', 'starter test\n');
+    const out = run(['push', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    for (const rel of PUSH_HELPERS) {
+      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`product ${rel}\n`);
+    }
+    expect(readFileSync(join(origin, 'scripts/harness-sync/index.test.ts'), 'utf8')).toBe(
+      "import './harness-sync.fixture.ts';\n",
+    );
+  });
+
+  it('(happy) プロダクト側で4つの拡張設定を変更した → pushで4設定がスターターへ書き戻されない', () => {
+    const { origin, local } = pair([], config.sync.push);
+    seedPatterns(local, config.sync.push, 'product');
+    writeExtensionConfigs(origin, 'starter');
+    writeExtensionConfigs(local, 'product');
+    const out = run(['push', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    for (const rel of EXTENSION_CONFIG_FILES) {
+      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`starter ${rel}\n`);
+      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
+    }
+    expect(out.stdout).not.toContain('.pi/config/');
+  });
+
+  it('(happy) プロダクト側で子プロセスのfixtureと無関係な拡張を変更した → 子プロセスfixtureだけが書き戻される', () => {
+    const { origin, local } = pair([], config.sync.push);
+    seedPatterns(local, config.sync.push, 'product');
+    const childProcess = '.pi/extensions/assistant/child-process.fixture.ts';
+    writeFile(local, childProcess, 'product child-process\n');
+    writeFile(origin, childProcess, 'starter child-process\n');
+    const unrelated = ['.pi/extensions/assistant/index.ts', '.pi/extensions/preset/index.ts'];
+    for (const rel of unrelated) {
+      writeFile(local, rel, `product ${rel}\n`);
+      writeFile(origin, rel, `starter ${rel}\n`);
+    }
+    const out = run(['push', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    expect(readFileSync(join(origin, childProcess), 'utf8')).toBe('product child-process\n');
+    for (const rel of unrelated) {
+      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`starter ${rel}\n`);
+      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
+      expect(out.stdout).not.toContain(rel);
+    }
+  });
+
+  it('(happy) 双方に異なる記録と管理・変異検査の実装がある → 実装の書き戻し後もスターター側の記録は変わらない', () => {
+    const { origin, local } = pair([], config.sync.push);
+    seedPatterns(local, config.sync.push, 'product');
+    const changes = [
+      'tooling/git/index.ts',
+      'tooling/checks/lint/index.ts',
+      'tooling/vitest/index.ts',
+      'tooling/mutator/index.ts',
+      'issue/management/index.ts',
+      'issue/mutation-check/index.ts',
+    ];
+    for (const rel of changes) {
+      writeFile(local, rel, `product ${rel}\n`);
+      writeFile(origin, rel, `starter ${rel}\n`);
+    }
+    writeFile(local, 'tooling/config/suppression-check.json', 'product check config\n');
+    writeFile(origin, 'tooling/config/suppression-check.json', 'starter check config\n');
+    const records = 'issue/records/10wip/261130_CIM_01.md';
+    writeFile(origin, records, 'starter records\n');
+    writeFile(local, records, 'product records\n');
+    const out = run(['push', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    for (const rel of changes) {
+      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`product ${rel}\n`);
+    }
+    expect(readFileSync(join(origin, records), 'utf8')).toBe('starter records\n');
+    expect(readFileSync(join(local, records), 'utf8')).toBe('product records\n');
+    expect(readFileSync(join(origin, 'tooling/config/suppression-check.json'), 'utf8')).toBe(
+      'starter check config\n',
+    );
+  });
 
   it('(boundary) push の指定が共通設定と通常の同期対象に一致する → 通常の対象を同期してもスターター側の共通設定は変わらない', () => {
     const { origin, local } = pair(['.pi'], [HARNESS_CONFIG_FILE, '.pi']);
@@ -408,7 +477,6 @@ describe('harness setting', () => {
     expect(readFileSync(configPath(origin), 'utf8')).toBe('starter config\n');
   });
 });
-
 /** 一覧の 1 項目から、偽ツリーに置く 1 つのパスを作る */
 function aPathFor(pattern: string): string {
   if (pattern.includes('*')) {

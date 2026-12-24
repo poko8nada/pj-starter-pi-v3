@@ -10,8 +10,8 @@
  * - テストの中か `beforeEach` で `fakeRoot()` を呼び、後始末は `temp-dir.fixture.ts` の `afterEach` に任せる。
  *
  * テストの外での挙動
- * - 書き込む先は渡されたルートの下だけ。プロセスもソケットも開かず、待ち続けずに返る。
- * - `fakeRoot()` をテストの外で呼ぶとその場で一時ディレクトリを作るが、最初のテストの後に消される。テストの外では呼ばない。
+ * - この fixture は `temp-dir.fixture.ts` を読み込み、その `afterEach` が `vitest` の外では使えないため、テストの外で読むと読み込みの時点で拒否される。hang はしない。
+ * - 書き込む先は渡されたルートの下だけ。プロセスもソケットも開かない。
  */
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

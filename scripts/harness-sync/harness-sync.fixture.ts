@@ -6,7 +6,8 @@
  * - `writeExtensionConfigs` は4つの拡張設定を偽ルートの `.pi/config/` に書く。
  *
  * 何をしないか
- * - 表示の補助はファイルもディレクトリも作らない。プロセスもソケットも開かず、テストの外から呼ばれても拒否せず返る。
+ * - 表示の補助はファイルもディレクトリも作らない。プロセスもソケットも開かない。
+ * - `writeExtensionConfigs` は渡されたルートの下に書く。この fixture は `file-tree.fixture.ts` を読み込み、その先の `temp-dir.fixture.ts` が `vitest` の `afterEach` を使うため、テストの外で読むと読み込みの時点で拒否される。hang はしない。
  */
 
 import { writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
