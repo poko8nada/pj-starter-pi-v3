@@ -1,0 +1,26 @@
+{
+  "starter": "~/Desktop/main/_pj-starter-pi-v3",
+  "pull": [
+    ".pi/extensions",
+    ".pi/skills",
+    ".pi/package.json",
+    ".pi/test-support",
+    ".pi/config/assistant.json",
+    "tooling",
+    "starter",
+    "issue/management",
+    "issue/mutation-check",
+    "rules"
+  ],
+  "push": [
+    ".pi/extensions",
+    ".pi/skills",
+    ".pi/package.json",
+    ".pi/test-support",
+    "tooling",
+    "starter",
+    "issue/management",
+    "issue/mutation-check",
+    "rules"
+  ]
+}
