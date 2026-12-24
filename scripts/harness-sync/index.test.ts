@@ -9,22 +9,19 @@ import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import config, { HARNESS_CONFIG_FILE, configPath } from '../../harness.config.ts';
+import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
+import { writeHarnessConfig, writeSyncConfig } from '../../test/harness-config.fixture.ts';
 import {
   COPY,
+  EXTENSION_CONFIG_FILES,
   MISSING,
   RUN_FLAG,
   countLine,
-  fakeRoot,
   indented,
+  installLine,
   pullLine,
   pushLine,
   sameLine,
-  writeFile,
-} from '../../test/scripts.fixture.ts';
-import { writeHarnessConfig, writeSyncConfig } from '../../test/harness-config.fixture.ts';
-import {
-  EXTENSION_CONFIG_FILES,
-  installLine,
   writeExtensionConfigs,
 } from './harness-sync.fixture.ts';
 

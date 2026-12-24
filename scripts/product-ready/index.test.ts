@@ -9,16 +9,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:f
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { configPath } from '../../harness.config.ts';
-import {
-  ONLY_FLAG,
-  RUN_FLAG,
-  countLine,
-  fakeRoot,
-  writeFile,
-  writeJson,
-} from '../../test/scripts.fixture.ts';
+import { fakeRoot, writeFile, writeJson } from '../../tooling/test-support/file-tree.fixture.ts';
 import { harnessConfigText, writeHarnessConfig } from '../../test/harness-config.fixture.ts';
-import { configLine } from './product-ready.fixture.ts';
+import { ONLY_FLAG, RUN_FLAG, configLine, countLine } from './product-ready.fixture.ts';
 
 // 入口は子プロセスで直に呼ぶ。`.mjs` を import すると底の 1 行がそのまま走るので、ここでは読まない。
 
@@ -247,7 +240,6 @@ function run(script: string, args: readonly string[], cwd: string): RunOut {
   const result = spawnSync('node', [script, ...args], { encoding: 'utf8', cwd });
   return { status: result.status ?? 1, output: result.stdout ?? '', errors: result.stderr ?? '' };
 }
-
 function runOnTree(
   args: readonly string[],
   setup?: (tree: Tree) => void,
@@ -297,7 +289,6 @@ describe('product-ready index', () => {
     );
     expect(readFileSync(join(tree.root, VITEST_CONFIG_AT), 'utf8')).toBe(before.vitest);
   });
-
   it('(happy) 別の見出しにもコードブロックがある → 指定した本文だけに差し替える', () => {
     const { tree, result } = runOnTree([RUN_FLAG], (t) => {
       writeFile(t.root, join('rules', 'roadmap.md'), roadmapTemplateWithOtherBlock());
@@ -447,7 +438,6 @@ describe('product-ready mode', () => {
     const text = readFileSync(configPath(tree.root), 'utf8');
     expect(text).toBe(harnessConfigText({ ...CUSTOM, mode: 'product' }));
   });
-
   it('(error) モードを切り替えられない設定で初期化対象がある → Issue と文書を初期化する前に停止する', () => {
     const { tree, before, result } = runOnTree([RUN_FLAG], (t) => {
       writeHarnessConfig(t.root, harnessConfigText({ mode: 'product' }));

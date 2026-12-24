@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, linkNodeBin, writeFile } from '../../../test/scripts.fixture.ts';
+import { fakeRoot, linkNodeBin, writeFile } from '../../test-support/file-tree.fixture.ts';
 import type { Exec } from '../tool-exec/index.ts';
 import { runFormat, selectFormatTargets } from './index.ts';
 

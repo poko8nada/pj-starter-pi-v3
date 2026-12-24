@@ -1,16 +1,10 @@
 /**
  * `scripts/product-ready/cli.mjs` の `planLines` と `parseArgs` の振る舞いを試す。
  *
- * 子プロセスは開かない。表示の行は `test/scripts.fixture.ts` の `countLine` と `indented` から組み立てる。
+ * 子プロセスは開かない。表示の行は `product-ready.fixture.ts` の `countLine` と `indented` から組み立てる。
  */
 import { describe, expect, it } from 'vitest';
-import {
-  ONLY_FLAG,
-  RUN_FLAG,
-  countLine,
-  indented,
-  onlyEquals,
-} from '../../test/scripts.fixture.ts';
+import { ONLY_FLAG, RUN_FLAG, countLine, indented, onlyEquals } from './product-ready.fixture.ts';
 import { parseArgs, planLines } from './cli.mjs';
 
 describe('planLines', () => {

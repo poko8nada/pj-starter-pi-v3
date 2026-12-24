@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
+import { fakeRoot, writeFile } from '../../test-support/file-tree.fixture.ts';
 import { analyze } from './index.ts';
 
 const GIT_CHECK_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'git-check', 'index.ts');
@@ -97,7 +97,6 @@ describe('git-check', () => {
         '\n',
       ),
     );
-
     const result = spawnSync('node', [GIT_CHECK_SCRIPT], { encoding: 'utf8', cwd: root });
 
     expect(result.status).toBe(1);

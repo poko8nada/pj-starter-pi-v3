@@ -8,7 +8,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { writeFile } from '../../test/scripts.fixture.ts';
+import { writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
 import { tempDir } from '../../tooling/test-support/temp-dir.fixture.ts';
 import { issueAt } from './product-ready.fixture.ts';
 import { plan, skeletonFor } from './targets.mjs';

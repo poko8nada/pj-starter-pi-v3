@@ -6,14 +6,14 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  COPY,
+  MISSING,
   countLine,
   indented,
-  MISSING,
-  COPY,
+  installLine,
   pullLine,
   pushLine,
-} from '../../../test/scripts.fixture.ts';
-import { installLine } from '../harness-sync.fixture.ts';
+} from '../harness-sync.fixture.ts';
 import { formatLines } from './index.mjs';
 
 describe('formatLines', () => {

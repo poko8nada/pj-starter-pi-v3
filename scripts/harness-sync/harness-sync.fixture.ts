@@ -1,14 +1,49 @@
 /**
- * `scripts/harness-sync/` のテストが使う表示の行。
+ * `scripts/harness-sync/` のテストが使う表示の行・旗・同期用の準備。
  *
+ * - 表示の印と区画名、CLI旗、行の形は同期のテストだけで使う。
  * - `installLine` は `install: .pi — ...` の形を作る。
+ * - `writeExtensionConfigs` は4つの拡張設定を偽ルートの `.pi/config/` に書く。
  *
  * 何をしないか
- * - ファイルもディレクトリも作らない。プロセスもソケットも開かない。
- * - テストの外から呼ばれても、拒否せず、待ち続けずに返る。
+ * - 表示の補助はファイルもディレクトリも作らない。プロセスもソケットも開かず、テストの外から呼ばれても拒否せず返る。
  */
 
-import { writeFile } from '../../test/scripts.fixture.ts';
+import { writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
+
+/** 区画の名: 写す物 */
+export const COPY = 'copy';
+
+/** 区画の名: 見つからなかった物 */
+export const MISSING = 'missing';
+
+/** 旗: 実行する */
+export const RUN_FLAG = '--run';
+
+/** `copy (n):` の形を作る */
+export function countLine(name: string, count: number): string {
+  return `${name} (${count}):`;
+}
+
+/** `  <rel>` の形を作る */
+export function indented(value: string): string {
+  return `  ${value}`;
+}
+
+/** `pull: <from> → <to>` の形を作る */
+export function pullLine(from: string, to: string): string {
+  return `pull: ${from} → ${to}`;
+}
+
+/** `push: <from> → <to>` の形を作る */
+export function pushLine(from: string, to: string): string {
+  return `push: ${from} → ${to}`;
+}
+
+/** `same: <target>` の形を作る */
+export function sameLine(target: string): string {
+  return `same: ${target}`;
+}
 
 /** 4つの拡張設定の相対パス */
 export const EXTENSION_CONFIG_FILES = [

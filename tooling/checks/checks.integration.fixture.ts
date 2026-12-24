@@ -3,7 +3,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { writeFile, writeJson } from '../../test/scripts.fixture.ts';
+import { writeFile, writeJson } from '../test-support/file-tree.fixture.ts';
 import { aDirective, aReason, anAllow } from '../../test/checks.fixture.ts';
 
 export const WARN_WORD = '骨';
@@ -113,4 +113,15 @@ export function writeViolationTree(root: string): void {
 export function writeTwoViolations(root: string): void {
   writeViolationTree(root);
   writeFile(root, 'b.ts', `// ${aDirective({ tool: 'tsc', scope: 'next-line' })}\n`);
+}
+
+/** 表示の印: 成功 */
+export const OK = 'ok';
+
+/** 表示の印: 失敗 */
+export const FAILED = 'failed';
+
+/** `<name>: <status>` の形を作る */
+export function statusLine(name: string, status: string): string {
+  return `${name}: ${status}`;
 }

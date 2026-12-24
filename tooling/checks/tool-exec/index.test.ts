@@ -3,7 +3,7 @@
  */
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot } from '../../../test/scripts.fixture.ts';
+import { fakeRoot } from '../../test-support/file-tree.fixture.ts';
 import { spawnExec } from './index.ts';
 
 describe('spawnExec', () => {

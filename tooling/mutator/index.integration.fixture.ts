@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { linkNodeModule } from '../../test/scripts.fixture.ts';
+import { linkNodeModule } from '../test-support/file-tree.fixture.ts';
 import { tempDir } from '../test-support/temp-dir.fixture.ts';
 import { gitRepo } from '../test-support/git-repo.fixture.ts';
 import type { Git, RepositoryState } from '../git/index.ts';

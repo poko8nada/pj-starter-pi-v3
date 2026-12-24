@@ -7,7 +7,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
+import { fakeRoot, writeFile } from '../../../tooling/test-support/file-tree.fixture.ts';
 import { collect } from './index.mjs';
 
 describe('collect', () => {
@@ -47,7 +47,6 @@ describe('collect', () => {
     expect(got.paths).toEqual(['.pi/a.ts', '.pi/sub/b.ts']);
     expect(got.missing).toEqual([]);
   });
-
   it('(happy) 直接指定と glob が重なる → 一致するパスだけを一度ずつ返す', () => {
     const root = fakeRoot();
     for (const name of ['a.ts', 'b.ts', 'guide.md', 'other.md']) {

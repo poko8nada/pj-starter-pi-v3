@@ -11,26 +11,26 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gitRepo, type GitRepo } from '../test-support/git-repo.fixture.ts';
 import {
-  FAILED,
-  OK,
   fakeRoot,
   linkNodeBin,
   linkNodeModule,
-  statusLine,
   writeFile,
   writeJson,
-} from '../../test/scripts.fixture.ts';
+} from '../test-support/file-tree.fixture.ts';
 import { stubTsc } from '../../test/tsc.fixture.ts';
 import { aDirective, anAllow } from '../../test/checks.fixture.ts';
 import {
   ERROR_WORD,
+  FAILED,
   FORMAT_CONFIG,
   JA_HEADER_1,
   JA_HEADER_2,
+  OK,
   SUPPRESSION_HEADER_1,
   SUPPRESSION_HEADER_2,
   WARN_WORD,
   runJa,
+  statusLine,
   typecheckTestConfig,
   validJaConfig,
   writeAllow,
@@ -697,7 +697,6 @@ describe('typecheck', () => {
     linkNodeBin(root, 'tsc');
     writeFile(root, 'tsconfig.json', typecheckTestConfig());
     writeFile(root, 'a.ts', 'export const value = 1;\n');
-
     const out = runTypecheck(root);
 
     expect(out.status).toBe(0);
@@ -997,7 +996,6 @@ describe('git-check', () => {
     expect(result.stdout).toContain('No findings.');
     expect(result.stdout).toContain('git-check: 1 files, 0 violations.');
   });
-
   it('(happy) --filesで指定したファイルだけを検査する → 別ファイルの違反を無視してexit 0', () => {
     const root = fakeRoot();
     writeFile(root, 'ok.ts', 'export const value = 1;\n');

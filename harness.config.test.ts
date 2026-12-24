@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { configPath, isChecked, readSync } from './harness.config.ts';
-import { fakeRoot } from './test/scripts.fixture.ts';
+import { fakeRoot } from './tooling/test-support/file-tree.fixture.ts';
 import { writeHarnessConfig, writeSyncConfig } from './test/harness-config.fixture.ts';
 
 /** ハーネスに属する実装・結合テスト・補助ファイルと共通設定のテスト */

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, linkNodeBin, writeFile } from '../../../test/scripts.fixture.ts';
+import { fakeRoot, linkNodeBin, writeFile } from '../../test-support/file-tree.fixture.ts';
 import type { Exec } from '../tool-exec/index.ts';
 import { runLint, selectLintTargets } from './index.ts';
 
@@ -47,7 +47,6 @@ describe('lint CLI', () => {
     const root = lintProject({ rules: { curly: 'error' } });
     writeFile(root, 'a.ts', "const a = true;\nif (a) console.log('a');\n");
     writeFile(root, 'b.ts', "const b = true;\nif (b) console.log('b');\n");
-
     const result = spawnSync('node', [LINT_SCRIPT, '--fix', 'a.ts'], {
       encoding: 'utf8',
       cwd: root,

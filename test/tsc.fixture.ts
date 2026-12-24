@@ -6,7 +6,7 @@
  */
 import { chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeFile } from './scripts.fixture.ts';
+import { writeFile } from '../tooling/test-support/file-tree.fixture.ts';
 
 export function stubTsc(root: string): void {
   const stub = writeFile(

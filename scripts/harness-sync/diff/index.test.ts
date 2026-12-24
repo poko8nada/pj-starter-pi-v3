@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
+import { fakeRoot, writeFile } from '../../../tooling/test-support/file-tree.fixture.ts';
 import { diffPaths, sameFile } from './index.mjs';
 
 describe('diffPaths', () => {

@@ -6,7 +6,7 @@
 import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile } from '../../../test/scripts.fixture.ts';
+import { fakeRoot, writeFile } from '../../test-support/file-tree.fixture.ts';
 import { collectFiles } from './index.ts';
 
 describe('collectFiles', () => {

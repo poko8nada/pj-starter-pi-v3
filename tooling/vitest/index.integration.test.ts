@@ -6,10 +6,15 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, readFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile } from '../../test/scripts.fixture.ts';
+import {
+  fakeRoot,
+  linkNodeBin,
+  linkNodeModule,
+  writeFile,
+} from '../test-support/file-tree.fixture.ts';
 import { runVitest } from './index.ts';
 
 interface RunResult {
@@ -168,5 +173,55 @@ describe('vitest launch', () => {
     if (result.kind === 'failed') {
       expect(result.reason).toContain('vitest');
     }
+  });
+
+  it('(happy) 一時プロジェクトに共有Fixtureを利用するテストと無関係のテストがある → 共有Fixtureに依存するテストだけが実行される', () => {
+    const root = fakeRoot();
+    linkNodeBin(root, 'vitest');
+    linkNodeModule(root, 'vitest');
+    writeFile(root, 'package.json', '{"type":"module"}\n');
+    writeFile(root, 'shared.fixture.ts', 'export const shared = 1;\n');
+    writeFile(
+      root,
+      'src/uses.test.ts',
+      `import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+import { shared } from '../shared.fixture.ts';
+
+it('uses shared', () => {
+  expect(shared).toBe(1);
+  writeFileSync(join(process.cwd(), 'uses.ran'), '');
+});
+`,
+    );
+    writeFile(
+      root,
+      'src/unrelated.test.ts',
+      `import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+
+it('unrelated', () => {
+  expect(1).toBe(1);
+  writeFileSync(join(process.cwd(), 'unrelated.ran'), '');
+});
+`,
+    );
+
+    const result = spawnSync(
+      process.execPath,
+      [
+        join(process.cwd(), 'tooling', 'vitest', 'index.ts'),
+        'related',
+        '--run',
+        'shared.fixture.ts',
+      ],
+      { cwd: root, encoding: 'utf8', env: { ...process.env } },
+    );
+
+    expect(result.status).toBe(0);
+    expect(existsSync(join(root, 'uses.ran'))).toBe(true);
+    expect(existsSync(join(root, 'unrelated.ran'))).toBe(false);
   });
 });
