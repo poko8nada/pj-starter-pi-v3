@@ -33,6 +33,7 @@ English: [README.md](README.md)
   - `context-precompact`: しきい値に達する前にバックグラウンドで準備し、境界で適用する。
   - `thinking-scrub`: 同じ思考の繰り返しを生成中に止めて取り除き、次のターンに持ち越さない。
   - `preset`: 名前付きプリセットを一覧から選び、プロバイダ・モデル・エフォートをまとめて切り替える。
+  - 設定: `.pi/config/` に `assistant.json`・`preset.json`・`thinking-scrub.json`・`context-precompact.json` を置く。各拡張は読み込まれた実装の位置から自分のファイルを読み、作業ディレクトリに応じて切り替えない。キー・既定値・コマンドは各拡張の README を参照する。同梱ファイルは初期提供であり、`.pi/config/` は一括同期の対象外、既定の pull 対象は `assistant.json` だけである。
 
 ### Checks
 
@@ -58,8 +59,20 @@ English: [README.md](README.md)
 
 スターターとプロダクトの間の移動は、明示的で再現可能な形で行う。
 
-- harness-sync: `scripts/harness-sync/*` - `harness.config.ts` の `sync` からスターターの場所と pull/push の対象を読み、スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`.pi` の install が要るときはその手順を出す。`harness.config.ts` は上書きしない。
+- harness-sync: `scripts/harness-sync/*` - `harness.config.ts` の `sync` からスターターの場所と pull/push の対象を読み、スターターの部品を取り込み、プロジェクトの部品を戻し、ファイルは削除しない。`.pi` の install が要るときはその手順を出す。`harness.config.ts` は上書きしない。既定の pull 対象は `.pi/extensions`・`.pi/skills`・`.pi/package.json`・`.pi/config/assistant.json` で、push に `.pi/config/` は含まれない。
 - product-ready: `scripts/product-ready/*` - `DEFINITION.md` はそのまま残し、ロードマップと日英の README をテンプレートに置き換え、`issue/management/index.ts` に記録専用領域 `issue/records/` 全体の初期化を依頼し（管理と変異検査の実装は残す）、`harness.config.ts` の `mode` を `starter` から `product` に切り替える。`harness` と `sync` は保つ。
+
+### Extension settings
+
+各拡張の設定ファイルは `.pi/config/` に `assistant.json`・`preset.json`・`thinking-scrub.json`・`context-precompact.json` として置く。ファイルは読み込まれた拡張の位置を基準に読み、作業ディレクトリやワークツリーに応じて切り替えない。キー・既定値・コマンドは各拡張の README を参照する。同梱ファイルは初期提供である。
+
+既存プロダクトで初回 pull の前に:
+
+1. 中身を変えずに移す。`.pi/extensions/assistant/types.json` を `.pi/config/assistant.json` へ、`.pi/extensions/context-precompact/settings.json`・`.pi/extensions/thinking-scrub/settings.json`・`.pi/extensions/preset/settings.json` をそれぞれ `.pi/config/<拡張名>.json` へ移す。
+2. プロダクトの `harness.config.ts` で、`sync.copy` の `.pi` を `.pi/extensions`・`.pi/skills`・`.pi/package.json`・`.pi/config/assistant.json` に置き換える。`sync.push` は変えない。
+3. プロダクト独自の assistant 設定を保つ場合は、`sync.copy` から `.pi/config/assistant.json` を外す。ほかの3設定はローカルに残る。
+4. `pnpm harness-sync:pull` で変更予定を確認し、`pnpm harness-sync:pull --run` で適用する。`.pi/package.json` が変わるときや install の案内が出たときは、ルートで `pnpm install` を実行する。
+5. 既存プロダクトでは `product:ready` を実行しない。
 
 ### CI
 

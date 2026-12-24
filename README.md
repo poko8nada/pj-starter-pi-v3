@@ -33,6 +33,7 @@ Daily work runs through a pi harness with settled roles and bounded duties.
   - `context-precompact`: Prepares context in the background before the threshold and applies it at the boundary.
   - `thinking-scrub`: Stops looped thinking during generation and keeps it out of the next turn.
   - `preset`: Switches provider, model and effort together with a named preset picked from a list.
+  - Settings: `.pi/config/` holds `assistant.json`, `preset.json`, `thinking-scrub.json` and `context-precompact.json`. Each extension reads its own file from the loaded extension's location, independent of the working directory. See each extension's README for keys, defaults and commands. The bundled files are initial copies; `.pi/config/` is excluded from bulk sync, and only `assistant.json` is in the default pull target.
 
 ### Checks
 
@@ -58,8 +59,20 @@ Automated gates keep style, correctness, behavior, and wording consistent on eve
 
 Moving work between starter and product stays explicit and repeatable.
 
-- harness-sync: `scripts/harness-sync/*` - Reads the starter location and pull/push targets from `sync` in `harness.config.ts`, brings starter parts in and returns project parts back without deleting files, and prints the `pnpm install` step when `.pi` needs it. It never overwrites `harness.config.ts`.
+- harness-sync: `scripts/harness-sync/*` - Reads the starter location and pull/push targets from `sync` in `harness.config.ts`, brings starter parts in and returns project parts back without deleting files, and prints the `pnpm install` step when `.pi` needs it. It never overwrites `harness.config.ts`. The default pull targets are `.pi/extensions`, `.pi/skills`, `.pi/package.json` and `.pi/config/assistant.json`; push does not include `.pi/config/`.
 - product-ready: `scripts/product-ready/*` - Leaves `DEFINITION.md` intact, replaces the roadmap and both READMEs with templates, asks `issue/management/index.ts` to initialize the whole issue records area while keeping the management and mutation-check implementations, and switches `mode` in `harness.config.ts` from `starter` to `product` while keeping `harness` and `sync`.
+
+### Extension settings
+
+Each extension's settings file lives in `.pi/config/` as `assistant.json`, `preset.json`, `thinking-scrub.json` or `context-precompact.json`. The file is read relative to the loaded extension, not the working directory or a worktree; see the extension's README for keys, defaults and commands. The bundled files are initial copies.
+
+Before the first pull in an existing product:
+
+1. Move the contents unchanged: `.pi/extensions/assistant/types.json` to `.pi/config/assistant.json`, and each of `.pi/extensions/context-precompact/settings.json`, `.pi/extensions/thinking-scrub/settings.json` and `.pi/extensions/preset/settings.json` to `.pi/config/<extension>.json`.
+2. In the product's `harness.config.ts`, replace `.pi` in `sync.copy` with `.pi/extensions`, `.pi/skills`, `.pi/package.json` and `.pi/config/assistant.json`. Leave `sync.push` unchanged.
+3. To keep a product-specific assistant config, remove `.pi/config/assistant.json` from `sync.copy`; the other three files stay local.
+4. Preview with `pnpm harness-sync:pull`, then apply with `pnpm harness-sync:pull --run`. Run `pnpm install` at the root when `.pi/package.json` changes or the install notice appears.
+5. Do not run `product:ready` on an existing product.
 
 ### CI
 
