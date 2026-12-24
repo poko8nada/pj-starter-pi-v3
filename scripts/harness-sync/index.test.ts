@@ -22,7 +22,11 @@ import {
   writeFile,
 } from '../../test/scripts.fixture.ts';
 import { writeHarnessConfig, writeSyncConfig } from '../../test/harness-config.fixture.ts';
-import { installLine } from './harness-sync.fixture.ts';
+import {
+  EXTENSION_CONFIG_FILES,
+  installLine,
+  writeExtensionConfigs,
+} from './harness-sync.fixture.ts';
 
 const SCRIPT = join(process.cwd(), 'scripts', 'harness-sync', 'index.mjs');
 
@@ -221,6 +225,8 @@ describe('harness setting', () => {
     writeFile(local, 'issue/mutation-check/index.ts', 'product mutation-check implementation\n');
     writeFile(origin, 'package.json', '{"name":"starter"}\n');
     writeFile(local, 'package.json', '{"name":"product","type":"module"}\n');
+    writeExtensionConfigs(origin, 'starter');
+    writeExtensionConfigs(local, 'product');
     const kept = ['pnpm-lock.yaml', 'mutator.config.ts'];
     for (const rel of kept) {
       writeFile(origin, rel, `starter ${rel}\n`);
@@ -231,8 +237,23 @@ describe('harness setting', () => {
     const out = run(['pull', RUN_FLAG], local);
     expect(out.status).toBe(0);
     for (const pattern of copy) {
+      if (pattern === '.pi/config/assistant.json') {
+        continue;
+      }
       expect(readFileSync(join(local, aPathFor(pattern)), 'utf8')).toBe(`from ${pattern}\n`);
     }
+    expect(readFileSync(join(local, '.pi/config/assistant.json'), 'utf8')).toBe(
+      'starter .pi/config/assistant.json\n',
+    );
+    for (const rel of EXTENSION_CONFIG_FILES) {
+      if (rel === '.pi/config/assistant.json') {
+        continue;
+      }
+      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
+    }
+    expect(out.stdout).not.toContain('.pi/config/context-precompact.json');
+    expect(out.stdout).not.toContain('.pi/config/preset.json');
+    expect(out.stdout).not.toContain('.pi/config/thinking-scrub.json');
     expect(readFileSync(join(local, 'tooling/git/index.ts'), 'utf8')).toBe(
       'starter git implementation\n',
     );
@@ -283,6 +304,8 @@ describe('harness setting', () => {
     }
     writeFile(local, 'tooling/config/suppression-check.json', 'product check config\n');
     writeFile(origin, 'tooling/config/suppression-check.json', 'starter check config\n');
+    writeExtensionConfigs(origin, 'starter');
+    writeExtensionConfigs(local, 'product');
     const records = 'issue/records/10wip/261130_CIM_01.md';
     writeFile(origin, records, 'starter records\n');
     writeFile(local, records, 'product records\n');
@@ -296,6 +319,28 @@ describe('harness setting', () => {
     expect(readFileSync(join(origin, 'tooling/config/suppression-check.json'), 'utf8')).toBe(
       'starter check config\n',
     );
+    for (const rel of EXTENSION_CONFIG_FILES) {
+      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`starter ${rel}\n`);
+      expect(readFileSync(join(local, rel), 'utf8')).toBe(`product ${rel}\n`);
+    }
+    expect(out.stdout).not.toContain('.pi/config/');
+  });
+
+  it('(happy) 独自のassistant.jsonをpull対象から外している → 独自のassistant.jsonを保ち拡張の更新を取り込む', () => {
+    const copy = config.sync.copy.filter((pattern) => pattern !== '.pi/config/assistant.json');
+    const { origin, local } = pair(copy, config.sync.push);
+    for (const pattern of copy) {
+      writeFile(origin, aPathFor(pattern), `from ${pattern}\n`);
+    }
+    writeFile(origin, '.pi/config/assistant.json', 'starter assistant\n');
+    writeFile(local, '.pi/config/assistant.json', 'product assistant\n');
+    const out = run(['pull', RUN_FLAG], local);
+    expect(out.status).toBe(0);
+    expect(readFileSync(join(local, '.pi/config/assistant.json'), 'utf8')).toBe(
+      'product assistant\n',
+    );
+    expect(readFileSync(join(local, '.pi/extensions/a.ts'), 'utf8')).toBe('from .pi/extensions\n');
+    expect(out.stdout).not.toContain('.pi/config/assistant.json');
   });
 
   it('(boundary) push の指定が共通設定と通常の同期対象に一致する → 通常の対象を同期してもスターター側の共通設定は変わらない', () => {

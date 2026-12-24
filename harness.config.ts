@@ -46,7 +46,10 @@ const config: HarnessConfig = {
   sync: {
     starter: '~/Desktop/main/_pj-starter-pi-v3',
     copy: [
-      '.pi',
+      '.pi/extensions',
+      '.pi/skills',
+      '.pi/package.json',
+      '.pi/config/assistant.json',
       'rules',
       'issue/management',
       'issue/mutation-check',

@@ -5,6 +5,10 @@ import { writeHarnessConfig, writeSyncConfig } from './test/harness-config.fixtu
 
 /** ハーネスに属する実装・結合テスト・補助ファイルと共通設定のテスト */
 const HARNESS_FILES = [
+  '.pi/config/assistant.json',
+  '.pi/config/context-precompact.json',
+  '.pi/config/preset.json',
+  '.pi/config/thinking-scrub.json',
   '.pi/extensions/preset/index.ts',
   '.pi/extensions/preset/index.test.ts',
   'issue/management/index.ts',
