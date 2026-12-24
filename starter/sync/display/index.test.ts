@@ -28,8 +28,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: [rel], missing: [missing] },
-      install: null,
       run: false,
+      outcome: 'planned',
     });
     expect(lines[0]).toBe(pullLine(STARTER, ROOT));
     expect(lines[1]).toBe(`${countLine(MISSING, 1)} these patterns matched nothing in the source.`);
@@ -46,8 +46,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: [], missing: [] },
-      install: null,
       run: false,
+      outcome: 'planned',
     });
     expect(lines).toEqual([pullLine(STARTER, ROOT), 'missing: none', 'copy: none']);
   });
@@ -57,8 +57,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: [], missing: [] },
-      install: null,
       run: false,
+      outcome: 'planned',
     });
     expect(lines[0]).toBe(pushLine(ROOT, STARTER));
   });
@@ -68,23 +68,13 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: ['.pi/a.ts'], missing: [] },
-      install: null,
     };
-    expect(formatLines('pull', { ...base, run: false })).toContain('dry run. Add --run to copy.');
-    expect(formatLines('pull', { ...base, run: true })).not.toContain(
+    expect(formatLines('pull', { ...base, run: false, outcome: 'planned' })).toContain(
       'dry run. Add --run to copy.',
     );
-  });
-
-  it('(happy) 不足により同期が中止された → コピー予定を実行しなかったことが分かる', () => {
-    const lines = formatLines('pull', {
-      starter: STARTER,
-      root: ROOT,
-      diff: { copy: ['.pi/a.ts'], missing: ['.pi/b.ts'] },
-      install: null,
-      run: true,
-    });
-    expect(lines).toContain('not copied: sync stopped because some patterns matched nothing.');
+    expect(formatLines('pull', { ...base, run: true, outcome: 'planned' })).not.toContain(
+      'dry run. Add --run to copy.',
+    );
   });
 
   it('(happy) .pi/package.jsonに実行可能な差分がある → 同期先ルートでのpnpm installが案内される', () => {
@@ -92,8 +82,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: ['.pi/package.json'], missing: [] },
-      install: '.pi',
       run: false,
+      outcome: 'planned',
     });
     expect(lines[1]).toBe(installLine('.pi', ROOT));
   });
@@ -103,8 +93,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: ['.pi/package.json'], missing: ['.pi/missing.ts'] },
-      install: '.pi',
       run: false,
+      outcome: 'planned',
     });
     expect(lines.join('\n')).not.toContain('pnpm install');
   });
@@ -115,8 +105,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: copied, missing: [] },
-      install: null,
       run: true,
+      outcome: 'copied',
       copied,
     });
     expect(lines).toContain(`${countLine(COPIED, 2)} these files were copied.`);
@@ -129,8 +119,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: ['.pi/a.ts'], missing: [] },
-      install: null,
       run: true,
+      outcome: 'failed',
       copied: [],
       failure: { path: '.pi/a.ts', reason: 'EACCES' },
     });
@@ -143,8 +133,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: ['.pi/package.json'], missing: [] },
-      install: '.pi',
       run: true,
+      outcome: 'copied',
       copied: ['.pi/package.json'],
     });
     expect(lines[1]).toBe(installLine('.pi', ROOT));
@@ -155,8 +145,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: ['.pi/package.json', '.pi/a.ts'], missing: [] },
-      install: '.pi',
       run: true,
+      outcome: 'failed',
       copied: ['.pi/package.json'],
       failure: { path: '.pi/a.ts', reason: 'EACCES' },
     });
@@ -169,8 +159,8 @@ describe('formatLines', () => {
       starter: STARTER,
       root: ROOT,
       diff: { copy: ['.pi/package.json'], missing: [] },
-      install: '.pi',
       run: false,
+      outcome: 'planned',
     });
     expect(lines[1]).toBe(installLine('.pi', STARTER));
   });

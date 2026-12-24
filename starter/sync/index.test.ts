@@ -40,6 +40,24 @@ const DEFAULT_FILES: readonly (readonly [string, string])[] = [
   ['rules/work.rules.md', 'rules\n'],
 ];
 
+/** 既定6領域の共有Fixtureと、それを参照するテストの組 */
+function domainFixtureFiles(): readonly (readonly [string, string])[] {
+  return [
+    ['.pi/test-support/shared.fixture.ts', 'export const shared = true;\n'],
+    ['.pi/extensions/example/index.test.ts', "import '../../test-support/shared.fixture.ts';\n"],
+    ['tooling/test-support/shared.fixture.ts', 'export const shared = true;\n'],
+    ['tooling/vitest/index.test.ts', "import '../test-support/shared.fixture.ts';\n"],
+    ['starter/test-support/shared.fixture.ts', 'export const shared = true;\n'],
+    ['starter/sync/index.test.ts', "import '../test-support/shared.fixture.ts';\n"],
+    ['issue/management/shared.fixture.ts', 'export const shared = true;\n'],
+    ['issue/management/content/index.test.ts', "import '../shared.fixture.ts';\n"],
+    ['issue/mutation-check/shared.fixture.ts', 'export const shared = true;\n'],
+    ['issue/mutation-check/index.test.ts', "import './shared.fixture.ts';\n"],
+    ['rules/shared.fixture.ts', 'export const shared = true;\n'],
+    ['rules/check.test.ts', "import './shared.fixture.ts';\n"],
+  ];
+}
+
 function runCli(cwd: string, args: readonly string[]): RunResult {
   const stdout: string[] = [];
   const stderr: string[] = [];
@@ -548,25 +566,15 @@ describe('starter sync default targets and migration', () => {
     seedDefault(origin);
     seedDefault(product);
     const targets = defaultTargets();
-    const newFiles = [
-      '.pi/test-support/shared.fixture.ts',
-      '.pi/extensions/example/index.test.ts',
-      'tooling/test-support/shared.fixture.ts',
-      'tooling/vitest/index.test.ts',
-      'starter/test-support/shared.fixture.ts',
-      'starter/sync/index.test.ts',
-      'issue/management/content/index.test.ts',
-      'issue/mutation-check/index.test.ts',
-      'rules/helper.md',
-    ];
-    for (const rel of newFiles) {
-      writeFile(origin, rel, `content ${rel}\n`);
+    const newFiles = domainFixtureFiles();
+    for (const [rel, content] of newFiles) {
+      writeFile(origin, rel, content);
     }
     writeConfig(product, origin, targets.pull, targets.push);
     const result = runCli(product, ['pull', '--run']);
     expect(result.status).toBe(0);
-    for (const rel of newFiles) {
-      expect(readFileSync(join(product, rel), 'utf8')).toBe(`content ${rel}\n`);
+    for (const [rel, content] of newFiles) {
+      expect(readFileSync(join(product, rel), 'utf8')).toBe(content);
     }
   });
 
@@ -575,25 +583,15 @@ describe('starter sync default targets and migration', () => {
     seedDefault(origin);
     seedDefault(product);
     const targets = defaultTargets();
-    const changedFiles = [
-      '.pi/test-support/shared.fixture.ts',
-      '.pi/extensions/example/index.test.ts',
-      'tooling/test-support/shared.fixture.ts',
-      'tooling/vitest/index.test.ts',
-      'starter/test-support/shared.fixture.ts',
-      'starter/sync/index.test.ts',
-      'issue/management/content/index.test.ts',
-      'issue/mutation-check/index.test.ts',
-      'rules/helper.md',
-    ];
-    for (const rel of changedFiles) {
-      writeFile(product, rel, `product ${rel}\n`);
+    const changedFiles = domainFixtureFiles();
+    for (const [rel, content] of changedFiles) {
+      writeFile(product, rel, `// product\n${content}`);
     }
     writeConfig(product, origin, targets.pull, targets.push);
     const result = runCli(product, ['push', '--run']);
     expect(result.status).toBe(0);
-    for (const rel of changedFiles) {
-      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`product ${rel}\n`);
+    for (const [rel, content] of changedFiles) {
+      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`// product\n${content}`);
     }
   });
 
@@ -697,7 +695,7 @@ describe('starter sync apply and failure', () => {
   });
 });
 
-describe('starter sync display through CLI', () => {
+describe('starter sync entry', () => {
   it('(happy) モジュールを読み込むだけでは終了コードを変えない → process.exitCodeは未設定のまま', () => {
     expect(process.exitCode).toBeUndefined();
   });
@@ -709,6 +707,9 @@ describe('starter sync display through CLI', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('missing direction');
   });
+});
+
+describe('starter sync display through CLI', () => {
   it('(happy) pull --runで方向・missing・copy・copiedが同じ計画から示される', () => {
     const { product, origin } = pair();
     writeFile(origin, 'tooling/a.ts', 'a\n');

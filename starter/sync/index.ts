@@ -7,20 +7,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect, readSyncConfig } from './collect/index.ts';
-import { diffPaths, sameFile } from './diff/index.ts';
-import { formatLines, type DisplayPlan, type Direction } from './display/index.ts';
+import { diffPaths, sameFile, type Diff } from './diff/index.ts';
+import { formatLines, type Direction } from './display/index.ts';
 import { resolveStarter, toHome } from './path/index.ts';
 
 /** 引数（副作用なし） */
 interface Args {
   readonly direction: Direction;
   readonly run: boolean;
-}
-
-/** 差分の計画 */
-interface Plan {
-  readonly copy: readonly string[];
-  readonly missing: readonly string[];
 }
 
 /** 実行で写した物と、起きた失敗 */
@@ -109,7 +103,7 @@ function validateDestinations(toRoot: string, copy: readonly string[]): void {
 }
 
 /** 両側を集めて差分の計画を作る */
-function buildPlan(fromRoot: string, toRoot: string, patterns: readonly string[]): Plan {
+function buildPlan(fromRoot: string, toRoot: string, patterns: readonly string[]): Diff {
   const fromSide = collect(fromRoot, patterns);
   const toSide = collect(toRoot, patterns);
   let copy: readonly string[];
@@ -123,7 +117,7 @@ function buildPlan(fromRoot: string, toRoot: string, patterns: readonly string[]
 }
 
 /** 差分を先頭から順に写す（副作用）。失敗したらそこまでの完了分と失敗を返す */
-function applyTo(fromRoot: string, toRoot: string, diff: Plan): Applied {
+function applyTo(fromRoot: string, toRoot: string, diff: Diff): Applied {
   const copied: string[] = [];
   for (const rel of diff.copy) {
     try {
@@ -175,26 +169,25 @@ export function main(
   const patterns = args.direction === 'pull' ? config.pull : config.push;
   const fromRoot = args.direction === 'pull' ? starter.path : root;
   const toRoot = args.direction === 'pull' ? root : starter.path;
-  let plan: Plan;
+  let plan: Diff;
   try {
     plan = buildPlan(fromRoot, toRoot, patterns);
   } catch (error) {
     console.error(errorMessageOf(error));
     return 1;
   }
-  const base: DisplayPlan = {
+  const base = {
     starter: starter.path,
     root,
     diff: plan,
-    install: '.pi',
     run: args.run,
   };
   if (plan.missing.length > 0 || !args.run) {
-    printLines(formatLines(args.direction, base));
+    printLines(formatLines(args.direction, { ...base, outcome: 'planned' }));
     return plan.missing.length > 0 ? 1 : 0;
   }
   if (plan.copy.length === 0) {
-    printLines(formatLines(args.direction, base));
+    printLines(formatLines(args.direction, { ...base, outcome: 'planned' }));
     return 0;
   }
   const applied = applyTo(fromRoot, toRoot, plan);
@@ -202,13 +195,20 @@ export function main(
     printLines(
       formatLines(args.direction, {
         ...base,
+        outcome: 'failed',
         copied: applied.copied,
         failure: applied.failure,
       }),
     );
     return 1;
   }
-  printLines(formatLines(args.direction, { ...base, copied: applied.copied }));
+  printLines(
+    formatLines(args.direction, {
+      ...base,
+      outcome: 'copied',
+      copied: applied.copied,
+    }),
+  );
   return 0;
 }
 

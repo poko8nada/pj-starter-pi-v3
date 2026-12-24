@@ -10,17 +10,37 @@ export interface CopyFailure {
   readonly reason: string;
 }
 
-/** 表示に使う材料 */
-export interface DisplayPlan {
+/** 表示の共通材料 */
+interface DisplayBase {
   readonly starter: string;
   readonly root: string;
   readonly diff: Diff;
-  readonly install: string | null;
   readonly run: boolean;
-  readonly copied?: readonly string[];
-  readonly failure?: CopyFailure;
 }
 
+/** 計画だけを表示する状態 */
+export interface PlannedDisplayPlan extends DisplayBase {
+  readonly outcome: 'planned';
+}
+
+/** コピー完了を表示する状態 */
+export interface CopiedDisplayPlan extends DisplayBase {
+  readonly outcome: 'copied';
+  readonly copied: readonly string[];
+}
+
+/** 途中失敗を表示する状態 */
+export interface FailedDisplayPlan extends DisplayBase {
+  readonly outcome: 'failed';
+  readonly copied: readonly string[];
+  readonly failure: CopyFailure;
+}
+
+/** 表示に使う材料 */
+export type DisplayPlan = PlannedDisplayPlan | CopiedDisplayPlan | FailedDisplayPlan;
+
+const PACKAGE_PATH = '.pi/package.json';
+const INSTALL_TARGET = '.pi';
 const MISSING_NOTE = 'these patterns matched nothing in the source.';
 const COPY_NOTE = 'these files are new or different and will be copied.';
 const COPIED_NOTE = 'these files were copied.';
@@ -41,14 +61,13 @@ function destinationRoot(direction: Direction, plan: DisplayPlan): string {
 
 /** インストールを案内すべきか */
 function shouldAnnounceInstall(plan: DisplayPlan): boolean {
-  if (plan.install === null || plan.diff.missing.length > 0) {
+  if (plan.diff.missing.length > 0) {
     return false;
   }
-  const packagePath = '.pi/package.json';
   if (plan.run) {
-    return plan.failure === undefined && (plan.copied ?? []).includes(packagePath);
+    return plan.outcome === 'copied' && plan.copied.includes(PACKAGE_PATH);
   }
-  return plan.diff.copy.includes(packagePath);
+  return plan.diff.copy.includes(PACKAGE_PATH);
 }
 
 /** 区画の行（0 件なら none）を作る */
@@ -65,9 +84,9 @@ function sectionLines(name: string, note: string, values: readonly string[]): re
  */
 export function formatLines(direction: Direction, plan: DisplayPlan): readonly string[] {
   const lines: string[] = [directionLine(direction, plan)];
-  if (shouldAnnounceInstall(plan) && plan.install !== null) {
+  if (shouldAnnounceInstall(plan)) {
     const at = destinationRoot(direction, plan);
-    lines.push(`install: ${plan.install} — run \`pnpm install\` at ${at} after copying.`);
+    lines.push(`install: ${INSTALL_TARGET} — run \`pnpm install\` at ${at} after copying.`);
   }
   lines.push(...sectionLines('missing', MISSING_NOTE, plan.diff.missing));
   lines.push(...sectionLines('copy', COPY_NOTE, plan.diff.copy));
@@ -75,7 +94,7 @@ export function formatLines(direction: Direction, plan: DisplayPlan): readonly s
     lines.push(NOT_COPIED_LINE);
     return lines;
   }
-  if (plan.copied !== undefined) {
+  if (plan.outcome === 'copied' || plan.outcome === 'failed') {
     if (plan.copied.length === 0) {
       lines.push('copied (0): none');
     } else {
@@ -83,7 +102,7 @@ export function formatLines(direction: Direction, plan: DisplayPlan): readonly s
       lines.push(...plan.copied.map((value) => `  ${value}`));
     }
   }
-  if (plan.failure !== undefined) {
+  if (plan.outcome === 'failed') {
     lines.push(`failed: ${plan.failure.path} — ${plan.failure.reason}`);
   }
   if (!plan.run && plan.diff.copy.length > 0) {

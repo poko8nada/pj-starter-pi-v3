@@ -20,7 +20,7 @@ export function sameFile(fromRoot: string, toRoot: string, rel: string): boolean
 
 /**
  * 写す物を作る（副作用なし）。`isSame` が中身の比較。
- * 結果は辞書順で、重複しない。
+ * 結果は辞書順で、`fromPaths` に重複があると同じパスも残る。
  */
 export function diffPaths(
   fromPaths: readonly string[],

@@ -94,7 +94,7 @@ function isConfigPath(rel: string): boolean {
   return CONFIG_DIR_PREFIXES.some((prefix) => rel.startsWith(prefix));
 }
 
-/** 対象 1 件のパスを検証し、前後の `./` と末尾の `/` を除いた形にそろえる */
+/** 対象 1 件のパスを検証し、先頭の `./` と末尾の `/` を除いた形にそろえる */
 function normalizeTarget(raw: unknown, context: string, file: string | undefined): string {
   if (typeof raw !== 'string') {
     throw invalidTarget(context, String(raw), 'expected a string', file);

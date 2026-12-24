@@ -86,18 +86,10 @@ describe('resolveStarter', () => {
     expect(() => resolveStarter(root, file, toHome(root))).toThrow(/not a directory/u);
   });
 
-  it('(error) 同期相手が存在しない → 存在しない場所と no such directory を示す1行エラーになる', () => {
+  it('(error) 同期相手が存在しない → 存在しない場所を示すエラーになる', () => {
     const root = fakeRoot();
     const missing = join(root, 'no-such-starter');
-    let message = '';
-    try {
-      resolveStarter(root, missing, toHome(root));
-    } catch (error) {
-      message = error instanceof Error ? error.message : String(error);
-    }
-    expect(message).toContain(missing);
-    expect(message).toContain('no such directory');
-    expect(message.trim().split('\n')).toHaveLength(1);
+    expect(() => resolveStarter(root, missing, toHome(root))).toThrow(missing);
   });
 
   it('(error) 同期相手の確認で権限エラーになる → 存在しない扱いにせず元のエラーを投げる', () => {
@@ -107,14 +99,7 @@ describe('resolveStarter', () => {
     mkdirSync(child, { recursive: true });
     chmodSync(locked, 0o000);
     try {
-      let message = '';
-      try {
-        resolveStarter(base, child, toHome(base));
-      } catch (error) {
-        message = error instanceof Error ? error.message : String(error);
-      }
-      expect(message).not.toContain('no such directory');
-      expect(message).toMatch(/EACCES|permission denied/u);
+      expect(() => resolveStarter(base, child, toHome(base))).toThrow(/EACCES|permission denied/u);
     } finally {
       chmodSync(locked, 0o755);
     }

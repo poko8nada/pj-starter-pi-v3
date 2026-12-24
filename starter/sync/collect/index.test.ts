@@ -83,14 +83,33 @@ describe('readSyncConfig', () => {
   it('(error) 方向別の値が配列でないか文字列以外の要素を含む → 不正な方向の設定を拒否する', () => {
     const root = fakeRoot();
     const cases = [
-      { config: { starter: '~/s', pull: 'x', push: [] }, direction: 'pull' },
-      { config: { starter: '~/s', pull: [42], push: [] }, direction: 'pull' },
-      { config: { starter: '~/s', pull: [], push: 'x' }, direction: 'push' },
-      { config: { starter: '~/s', pull: [], push: [true] }, direction: 'push' },
+      {
+        config: { starter: '~/s', pull: 'x', push: [] },
+        direction: 'pull',
+        needed: 'array of strings',
+      },
+      {
+        config: { starter: '~/s', pull: [42], push: [] },
+        direction: 'pull',
+        needed: 'expected a string',
+      },
+      {
+        config: { starter: '~/s', pull: [], push: 'x' },
+        direction: 'push',
+        needed: 'array of strings',
+      },
+      {
+        config: { starter: '~/s', pull: [], push: [true] },
+        direction: 'push',
+        needed: 'expected a string',
+      },
     ] as const;
-    for (const { config, direction } of cases) {
+    for (const { config, direction, needed } of cases) {
       writeSyncConfig(root, config);
-      expect(errorOf(() => readSyncConfig(root))).toContain(direction);
+      const message = errorOf(() => readSyncConfig(root));
+      expect(message).toContain(direction);
+      expect(message).toContain(needed);
+      expect(message).toContain(syncConfigPath(root));
     }
   });
 
@@ -101,14 +120,6 @@ describe('readSyncConfig', () => {
     expect(message).toContain('unknown');
     expect(message).toContain('copy');
     expect(message).toContain('extra');
-    expect(message).toContain(syncConfigPath(root));
-  });
-
-  it('(error) 方向の配列に文字列以外を含む → 文字列の指定として拒否する', () => {
-    const root = fakeRoot();
-    writeSyncConfig(root, { starter: '~/s', pull: [42], push: [] });
-    const message = errorOf(() => readSyncConfig(root));
-    expect(message).toContain('expected a string');
     expect(message).toContain(syncConfigPath(root));
   });
 
