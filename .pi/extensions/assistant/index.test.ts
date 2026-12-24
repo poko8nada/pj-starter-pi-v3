@@ -5,14 +5,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFakeSpawn, type FakeChild } from '../../../test/child-process.fixture.ts';
 import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import { gitRepo } from '../../../tooling/test-support/git-repo.fixture.ts';
-import { createAssistant, pathlessOf, wire, type PiPort, type SessionContext } from './index.ts';
+import assistantExtension, {
+  createAssistant,
+  pathlessOf,
+  wire,
+  type AssistantExtensionApi,
+  type PiPort,
+  type SessionContext,
+} from './index.ts';
 import { AVAILABLE, aRole } from './assistant.fixture.ts';
 import { conversationFile, ensurePlace, placeFor, projectKey, worktreePath } from './run/place.ts';
 import { writeLock } from './run/lock.ts';
 import type { Spawn, SpawnOptions } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { AssistantGit } from './run/worktree.ts';
-import { loadRoles, type Role } from './policy/types.ts';
+import { configDirOf, loadRoles, type Role } from './policy/types.ts';
 import { judgeToolCall, parseLimits } from './policy/access.ts';
 import type { AssistantDetails, AssistantTool } from './tool/assistant.ts';
 
@@ -236,7 +243,10 @@ describe('子の起動引数', () => {
   });
 
   it('(happy) 拡張の配置先と作業ディレクトリに異なるロール設定がある → 読み込んだ拡張側のロールが許可したツールだけが子に渡る', async () => {
-    const extensionConfigDir = tempDir();
+    const extensionRoot = tempDir();
+    const extensionModuleDir = join(extensionRoot, '.pi', 'extensions', 'assistant');
+    const extensionConfigDir = configDirOf(extensionModuleDir);
+    mkdirSync(extensionConfigDir, { recursive: true });
     writeFileSync(
       join(extensionConfigDir, 'assistant.json'),
       JSON.stringify({
@@ -246,12 +256,31 @@ describe('子の起動引数', () => {
     const roles = loadRoles(extensionConfigDir, AVAILABLE);
     const rig = aRig({ roles });
     mkdirSync(join(rig.repo, '.pi', 'config'), { recursive: true });
-    writeFileSync(
-      join(rig.repo, '.pi', 'config', 'assistant.json'),
-      JSON.stringify({ types: [aRole({ name: 'research', tools: ['read'], worktree: false })] }),
-    );
+    writeFileSync(join(rig.repo, '.pi', 'config', 'assistant.json'), '{');
     const args = await launched(rig, 'research');
     expect(args[args.indexOf('--tools') + 1]).toBe('read,grep');
+
+    const tools = [...AVAILABLE].map((name) => ({
+      name,
+      parameters: { type: 'object', properties: {} },
+    }));
+    const registered: unknown[] = [];
+    const api: AssistantExtensionApi = {
+      on: () => undefined,
+      registerTool: (tool) => {
+        registered.push(tool);
+      },
+      getAllTools: () => tools,
+    };
+    assistantExtension(api);
+    const tool = registered[0];
+    if (!isAssistantTool(tool)) {
+      throw new Error('assistant tool was not registered');
+    }
+    const result = await tool.execute('call-1', { tasks: [] }, undefined, undefined, {
+      cwd: rig.repo,
+    });
+    expect(result.isError).toBe(true);
   });
 
   it('(happy) 同じセッションの依頼間でロールの許可を変更した → 変更後の許可が子に渡る', async () => {
@@ -264,7 +293,7 @@ describe('子の起動引数', () => {
     expect(secondArgs[secondArgs.indexOf('--tools') + 1]).toBe('read,grep');
   });
 
-  it('(boundary) 専用worktreeの利用条件だけが異なる → どちらにもガードを渡しworktreeの子だけにquality-gateを明示する', async () => {
+  it('(happy) worktreeを使う子と使わない子がいる → どちらの子にもガードが適用される', async () => {
     const withoutTree = await launched(
       aRig({ roles: [aRole({ name: 'review', worktree: false })] }),
       'review',
@@ -275,6 +304,17 @@ describe('子の起動引数', () => {
     );
     expect(extensionsOf(withoutTree).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
     expect(extensionsOf(withTree).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
+  });
+
+  it('(boundary) 専用worktreeの利用条件だけが異なる → worktreeを使う子だけにquality-gateの公開入口が明示される', async () => {
+    const withoutTree = await launched(
+      aRig({ roles: [aRole({ name: 'review', worktree: false })] }),
+      'review',
+    );
+    const withTree = await launched(
+      aRig({ roles: [aRole({ name: 'review', worktree: true })] }),
+      'review',
+    );
     expect(extensionsOf(withoutTree).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(
       false,
     );

@@ -11,7 +11,7 @@
 
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TSchema } from 'typebox';
 import { createGit } from '../../../tooling/git/index.ts';
 import { takesPath } from './policy/access.ts';
@@ -35,6 +35,16 @@ export { createAssistant } from './tool/assistant.ts';
 
 /** 設定を置く `.pi/config` の場所。読み込まれた実装の位置を基準にする */
 const CONFIG_DIR = configDirOf(dirname(fileURLToPath(import.meta.url)));
+
+/** 既定の入口が pi に求める窓口。ExtensionAPI のうち、入口が使う部分だけを持つ */
+export interface AssistantExtensionApi {
+  readonly on: (
+    event: 'session_start' | 'session_shutdown',
+    handler: (event: { readonly reason: string }, ctx: SessionContext) => unknown,
+  ) => void;
+  readonly registerTool: (tool: unknown) => void;
+  readonly getAllTools: () => readonly { readonly name: string; readonly parameters: unknown }[];
+}
 
 /** 入力をパスに取らない道具の名前。pi に登録された定義から決める */
 export function pathlessOf(
@@ -174,7 +184,7 @@ export function wire(port: PiPort, input: WireInput): void {
   port.registerTool(assistantTool(execute));
 }
 
-export default function (pi: ExtensionAPI): void {
+export default function (pi: AssistantExtensionApi): void {
   wire(
     {
       onSessionStart: (handler) => {

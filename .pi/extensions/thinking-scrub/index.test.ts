@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   AgentSettledEvent,
   BeforeAgentStartEvent,
@@ -26,7 +26,7 @@ import { createScrubWiring, registerScrub, type PiPort, type ScrubWiring } from 
 import { FOLLOWUP_TEXT } from './live/guard.ts';
 import type { ThinkingBlock } from './scrub/message.ts';
 import { readSettings } from './settings/read.ts';
-import { defaultSettings, type SettingsRead } from './settings/schema.ts';
+import { configDirOf, defaultSettings, type SettingsRead } from './settings/schema.ts';
 
 function okSettings(): SettingsRead {
   return { kind: 'ok', settings: defaultSettings() };
@@ -729,21 +729,38 @@ describe('コマンドの実行', () => {
   });
 
   it('(happy) 独自の調整値がある拡張側で hide → 報告表示だけが無効になり作業ディレクトリ側は変わらない', () => {
-    const dir = settingsDirWith(
-      { enabled: true, show: true, live: { minThinking: 5000 } },
-      'thinking-scrub.json',
+    const extensionRoot = tempDir();
+    const extensionModuleDir = join(extensionRoot, '.pi', 'extensions', 'thinking-scrub');
+    const extensionConfigDir = configDirOf(extensionModuleDir);
+    mkdirSync(extensionConfigDir, { recursive: true });
+    const extensionFile = join(extensionConfigDir, 'thinking-scrub.json');
+    writeFileSync(
+      extensionFile,
+      JSON.stringify({ enabled: true, show: true, live: { minThinking: 5000 } }),
     );
-    const workDir = settingsDirWith({ enabled: false, show: true }, 'thinking-scrub.json');
-    const workBefore = readFileSync(join(workDir, 'thinking-scrub.json'), 'utf8');
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-    wiring.onCommand('hide', fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
-      ...defaultSettings(),
-      enabled: true,
-      show: false,
-      live: { ...defaultSettings().live, minThinking: 5000 },
-    });
-    expect(readFileSync(join(workDir, 'thinking-scrub.json'), 'utf8')).toBe(workBefore);
+    const workRoot = tempDir();
+    const workConfigDir = join(workRoot, '.pi', 'config');
+    mkdirSync(workConfigDir, { recursive: true });
+    const workFile = join(workConfigDir, 'thinking-scrub.json');
+    writeFileSync(workFile, JSON.stringify({ enabled: false, show: true }));
+    const workBefore = readFileSync(workFile, 'utf8');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(workRoot);
+    try {
+      const wiring = scrubWiring({
+        settingsDir: extensionConfigDir,
+        readSettings: () => readSettings(extensionConfigDir),
+      });
+      wiring.onCommand('hide', fakeCmdCtx().ctx);
+      expect(JSON.parse(readFileSync(extensionFile, 'utf8'))).toEqual({
+        ...defaultSettings(),
+        enabled: true,
+        show: false,
+        live: { ...defaultSettings().live, minThinking: 5000 },
+      });
+      expect(readFileSync(workFile, 'utf8')).toBe(workBefore);
+    } finally {
+      cwd.mockRestore();
+    }
   });
 
   it.each([

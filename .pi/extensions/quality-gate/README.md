@@ -29,7 +29,7 @@ When every check is skipped because no changed file is in any tool's targets, th
 
 Targets come from git through the `changedFiles` and `ignoredPaths` operations of `tooling/git/index.ts`, with `GIT_*` removed from the environment by `tooling/git/exec/index.ts`, so a hook cannot redirect it. The working tree is fingerprinted when a run starts, at every turn, and when the run ends, so what differs is checked — a file written by a script or a formatter counts, not just one written through `edit` or `write`. Paths those tools reported are added on top, so a mid-run `git commit` cannot hide them. Git-ignored paths never appear in the list, and deleted files are not handed to the tools.
 
-The extension calls the public operations of each check Module under `tooling/checks/` directly instead of running the pnpm scripts. The calls go through `ExecPort` (`exec`, supplied by `tooling/checks/tool-exec/index.ts` as `Exec`, and `git`, supplied by `tooling/git/index.ts` as `GateGit`). This extension has no settings file.
+The extension calls the public operations of each check Module under `tooling/checks/` directly instead of running the pnpm scripts. The calls go through `ExecPort`: `git` is the extension's `GateGit` from `gate/targets.ts`, wired at the entry to `createGit(process.env)` from `tooling/git/index.ts`; `exec` is Pi's `pi.exec` passed at the entry and typed as `Exec` from `tooling/checks/tool-exec/index.ts`. This extension has no settings file.
 
 | Phase  | Check         | Public operation                                           | On failure                                     |
 | ------ | ------------- | ---------------------------------------------------------- | ---------------------------------------------- |

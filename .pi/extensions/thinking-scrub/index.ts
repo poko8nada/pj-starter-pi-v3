@@ -332,7 +332,7 @@ export function createScrubWiring(options: WiringOptions): ScrubWiring {
   };
 }
 
-/** 拡張を配線する。既定の export は自分のディレクトリと時計でこれを呼ぶ。 */
+/** 拡張を配線する。既定の export は実装位置から求めた .pi/config と時計でこれを呼ぶ。 */
 export function registerScrub(pi: PiPort, options: WiringOptions): void {
   const wiring = createScrubWiring(options);
   pi.on('message_update', (event, ctx) => {

@@ -29,7 +29,7 @@ English: [README.md](README.md)
 
 対象は `tooling/git/index.ts` の `changedFiles` と `ignoredPaths` を通じて Git から得ます。環境から `GIT_*` を除くため、フックが向き先を変えることはできません。作業ツリーのフィンガープリント（`mtimeNs`、`ctimeNs`、`size`）を、実行の開始時、各ターン、実行の終了時に取り、差分を調べます。スクリプトやフォーマッターが書いたファイルも対象になり、`edit` や `write` を通したファイルに限りません。それらのツールが報告したパスも加えるため、実行の途中の `git commit` で変更が隠れることもありません。Git の無視対象は一覧に現れず、削除されたファイルはツールに渡しません。
 
-拡張は pnpm スクリプトを起動せず、`tooling/checks/` 配下の各検査 Module の公開操作を直接呼びます。呼び出しは `ExecPort`（`tooling/checks/tool-exec/index.ts` の `Exec` を供給する `exec` と、`tooling/git/index.ts` の `GateGit` を供給する `git`）を通ります。この拡張には設定ファイルがありません。
+拡張は pnpm スクリプトを起動せず、`tooling/checks/` 配下の各検査 Module の公開操作を直接呼びます。呼び出しは `ExecPort` を通ります。`git` は `gate/targets.ts` の拡張側ポート `GateGit` で、入口で `tooling/git/index.ts` の `createGit(process.env)` に結線されます。`exec` は入口で渡される Pi の `pi.exec` を `tooling/checks/tool-exec/index.ts` の `Exec` 型として扱うものです。この拡張には設定ファイルがありません。
 
 | 段階   | 検査          | 公開操作                                                    | 失敗したとき                     |
 | ------ | ------------- | ----------------------------------------------------------- | -------------------------------- |

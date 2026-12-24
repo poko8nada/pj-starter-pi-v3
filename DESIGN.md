@@ -21,7 +21,7 @@ root/                                      # プロダクトの構成は規定�
 │   │
 │   ├── skills/                            # 開発手順（ROADMAP.md と連携し、Issue管理を利用）
 │   └── test-support/                      # Pi内で共有するテスト補助（拡張の自動検出対象外）
-│       └── settings.fixture.ts            # テスト用の settings.json を生成（thinking-scrub・context-precompact）
+│       └── settings.fixture.ts            # テスト用の設定ファイルを生成（thinking-scrub・context-precompact）
 │
 ├── tooling/                               # プロジェクトの開発・品質管理基盤
 │   ├── config/                            # 自作検査のプロジェクト別設定（一括同期対象外）

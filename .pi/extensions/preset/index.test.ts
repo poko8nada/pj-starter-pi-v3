@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../test/temp-dir.fixture.ts';
 import { wire } from './index.ts';
 import {
@@ -13,7 +13,7 @@ import {
   type FakeRuntime,
   settingsText,
 } from './preset.fixture.ts';
-import { DEFAULT_SHORTCUT } from './settings/index.ts';
+import { DEFAULT_SHORTCUT, settingsFileOf } from './settings/index.ts';
 
 /** 判定の対象にするモデル */
 const MODEL = aModel({ id: 'hy4-flash', provider: 'opencode-go' });
@@ -117,24 +117,29 @@ describe('wire', () => {
 
   it('(happy) 拡張と作業ディレクトリで preset.json の内容が異なる → 読み込んだ拡張側の候補が表示される', async () => {
     const extensionRoot = tempDir();
-    const workRoot = tempDir();
-    const extensionDir = join(extensionRoot, '.pi', 'config');
-    const workDir = join(workRoot, '.pi', 'config');
-    mkdirSync(extensionDir, { recursive: true });
-    mkdirSync(workDir, { recursive: true });
-    const extensionConfig = join(extensionDir, 'preset.json');
+    const extensionModuleDir = join(extensionRoot, '.pi', 'extensions', 'preset');
+    const extensionConfig = settingsFileOf(extensionModuleDir);
+    mkdirSync(join(extensionRoot, '.pi', 'config'), { recursive: true });
     writeFileSync(
       extensionConfig,
       settingsText([aPreset({ name: 'extension', model: 'opencode-go/hy4-flash:low' })]),
     );
+    const workRoot = tempDir();
+    const workConfigDir = join(workRoot, '.pi', 'config');
+    mkdirSync(workConfigDir, { recursive: true });
     writeFileSync(
-      join(workDir, 'preset.json'),
+      join(workConfigDir, 'preset.json'),
       settingsText([aPreset({ name: 'work', model: 'opencode-go/hy4-flash:high' })]),
     );
-    const fake = aPort();
-    wire(fake.port, { readText: () => readFileSync(extensionConfig, 'utf8') });
-    await play(fake, aRuntime(aCatalog([MODEL])), ['tui.select.confirm']);
-    expect(fake.efforts).toEqual(['low']);
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(workRoot);
+    try {
+      const fake = aPort();
+      wire(fake.port, { readText: () => readFileSync(extensionConfig, 'utf8') });
+      await play(fake, aRuntime(aCatalog([MODEL])), ['tui.select.confirm']);
+      expect(fake.efforts).toEqual(['low']);
+    } finally {
+      cwd.mockRestore();
+    }
   });
 
   it('(happy) 拡張の読み込み後に preset.json を書き換える → 再読み込み後に初めて新しい候補が表示される', async () => {

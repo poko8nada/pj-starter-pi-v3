@@ -1,6 +1,6 @@
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   ContextUsage,
   ExtensionContext,
@@ -19,7 +19,7 @@ import { projectEntries, registryFake } from './prepared.fixture.ts';
 import { NO_MODEL_REASON, type SessionPort, type SummaryCtx } from './run/ports.ts';
 import { DEFAULT_THRESHOLD_RATIO, LEAD_RATIO, RESERVE_TOKENS } from './settings/constants.ts';
 import { readSettings, writeEnabled } from './settings/read.ts';
-import type { Settings } from './settings/schema.ts';
+import { configDirOf, type Settings } from './settings/schema.ts';
 import {
   brokenText,
   chatText,
@@ -549,28 +549,39 @@ describe('コマンドの応答', () => {
   });
 
   it('(happy) 拡張側の設定が無効で作業ディレクトリに別の設定がある → 拡張側の context-precompact.json だけが有効になる', async () => {
-    const extensionDir = settingsDirWith(
-      settingsDocument({ enabled: false }),
-      'context-precompact.json',
+    const extensionRoot = tempDir();
+    const extensionModuleDir = join(extensionRoot, '.pi', 'extensions', 'context-precompact');
+    const extensionConfigDir = configDirOf(extensionModuleDir);
+    mkdirSync(extensionConfigDir, { recursive: true });
+    const extensionFile = join(extensionConfigDir, 'context-precompact.json');
+    writeFileSync(extensionFile, JSON.stringify(settingsDocument({ enabled: false })));
+    const workRoot = tempDir();
+    const workConfigDir = join(workRoot, '.pi', 'config');
+    mkdirSync(workConfigDir, { recursive: true });
+    const workFile = join(workConfigDir, 'context-precompact.json');
+    writeFileSync(
+      workFile,
+      JSON.stringify(settingsDocument({ enabled: true, keepRecentTokens: 7777 })),
     );
-    const workDir = settingsDirWith(
-      settingsDocument({ enabled: false }),
-      'context-precompact.json',
-    );
-    const wiring = createPrecompactWiring(fakePi(), {
-      settingsDir: extensionDir,
-      now: () => 0,
-      compactFn: compactOk(),
-    });
-    const setup = fakeCtx({ branch: [], usage: undefined });
-    await wiring.onCommand('on', setup.ctx);
-    const extension = readSettings(extensionDir);
-    const work = readSettings(workDir);
-    if (extension.kind !== 'ok' || work.kind !== 'ok') {
-      throw new Error('settings must be readable');
+    const workBefore = readFileSync(workFile, 'utf8');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(workRoot);
+    try {
+      const wiring = createPrecompactWiring(fakePi(), {
+        settingsDir: extensionConfigDir,
+        now: () => 0,
+        compactFn: compactOk(),
+      });
+      const setup = fakeCtx({ branch: [], usage: undefined });
+      await wiring.onCommand('on', setup.ctx);
+      const extension = readSettings(extensionConfigDir);
+      if (extension.kind !== 'ok') {
+        throw new Error('settings must be readable');
+      }
+      expect(extension.settings.enabled).toBe(true);
+      expect(readFileSync(workFile, 'utf8')).toBe(workBefore);
+    } finally {
+      cwd.mockRestore();
     }
-    expect(extension.settings.enabled).toBe(true);
-    expect(work.settings.enabled).toBe(false);
   });
 
   it('(error) 有効な設定を読み込んだ後で書き込めない → 警告を通知し内容を変えない', async () => {
