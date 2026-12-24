@@ -16,7 +16,7 @@ interface ExecCall {
   readonly args: readonly string[];
 }
 
-interface ScriptResult {
+export interface ScriptResult {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -40,7 +40,7 @@ interface FakePi {
 }
 
 /** 実行コマンドと引数から論理的な検査名を返す。 */
-function toolName(command: string, args: readonly string[]): string {
+export function toolName(command: string, args: readonly string[]): string {
   const name = basename(command);
   if (name === 'oxlint') {
     return args.includes('--fix') ? 'lint:fix' : 'lint';

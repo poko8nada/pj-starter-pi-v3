@@ -14,6 +14,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ExecResult, SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
 import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { toolName, type ScriptResult } from './checks.fixture.ts';
 import {
   createQualityGateWiring,
   type AgentEndInput,
@@ -22,13 +23,6 @@ import {
   type GateWiring,
   type TurnEndInput,
 } from './index.ts';
-
-/** 検査の結果を決めるための値である。 */
-interface ScriptResult {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
 
 /** 1 回の `exec` または `git` 呼び出しである。 */
 interface ExecCall {
@@ -69,21 +63,6 @@ export interface WiringSetup {
 /** `exec` の戻り値を作る。 */
 function execResult(code: number, stdout = '', stderr = ''): ExecResult {
   return { code, stdout, stderr, killed: false, truncated: false };
-}
-
-/** 実行コマンドと引数から論理的な検査名を返す。 */
-function toolName(command: string, args: readonly string[]): string {
-  const name = basename(command);
-  if (name === 'oxlint') {
-    return args.includes('--fix') ? 'lint:fix' : 'lint';
-  }
-  if (name === 'oxfmt') {
-    return args.includes('--check') ? 'format:check' : 'format';
-  }
-  if (name === 'tsc') {
-    return 'typecheck:staged';
-  }
-  return name;
 }
 
 /** 型検査の一時設定から対象ファイルを記録する。 */

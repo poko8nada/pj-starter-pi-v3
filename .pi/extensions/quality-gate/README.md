@@ -1,5 +1,7 @@
 # quality-gate
 
+日本語: [README.ja.md](README.ja.md)
+
 Checks the files the agent changed twice: lint and typecheck at the end of every turn that changed something, and the full suite — fix, format, lint, suppression, git-check, typecheck — when the run ends. Failures go back to the same session, so the agent fixes its own mistakes.
 
 ## Install
@@ -25,18 +27,18 @@ A check that could not run — killed, or its output cut off — is reported as 
 
 When every check is skipped because no changed file is in any tool's targets, the run reports neither a pass nor a violation. The previous failure state and retry count are kept, so an unchanged failure still surfaces through the next turn's unresolved notice.
 
-Targets come from git through the `changedFiles` operation of `tooling/git/index.ts`, with `GIT_*` removed from the environment, so a hook cannot redirect it. The working tree is fingerprinted when a run starts, at every turn, and when the run ends, so what differs is checked — a file written by a script or a formatter counts, not just one written through `edit` or `write`. Paths those tools reported are added on top, so a mid-run `git commit` cannot hide them. Git-ignored paths never appear in the list, and deleted files are not handed to the tools.
+Targets come from git through the `changedFiles` and `ignoredPaths` operations of `tooling/git/index.ts`, with `GIT_*` removed from the environment by `tooling/git/exec/index.ts`, so a hook cannot redirect it. The working tree is fingerprinted when a run starts, at every turn, and when the run ends, so what differs is checked — a file written by a script or a formatter counts, not just one written through `edit` or `write`. Paths those tools reported are added on top, so a mid-run `git commit` cannot hide them. Git-ignored paths never appear in the list, and deleted files are not handed to the tools.
 
-The extension calls the public operations of `tooling/checks/` directly instead of running the pnpm scripts.
+The extension calls the public operations of each check Module under `tooling/checks/` directly instead of running the pnpm scripts. The calls go through `ExecPort` (`exec`, supplied by `tooling/checks/tool-exec/index.ts` as `Exec`, and `git`, supplied by `tooling/git/index.ts` as `GateGit`). This extension has no settings file.
 
-| Phase  | Check         | Module                                          | On failure                                     |
-| ------ | ------------- | ----------------------------------------------- | ---------------------------------------------- |
-| fix    | `lint:fix`    | `tooling/checks/lint/index.ts` (`--fix`)        | ignored, the verify phase reports what remains |
-| fix    | `format`      | `tooling/checks/format/index.ts`                | ignored, same                                  |
-| verify | `lint`        | `tooling/checks/lint/index.ts`                  | reported                                       |
-| verify | `suppression` | `tooling/checks/suppression-check/index.ts`     | reported                                       |
-| verify | `git-check`   | `tooling/checks/git-check/index.ts`             | reported                                       |
-| verify | `typecheck`   | `tooling/checks/typecheck/index.ts` (`--files`) | reported                                       |
+| Phase  | Check         | Public operation                                           | On failure                                     |
+| ------ | ------------- | ---------------------------------------------------------- | ---------------------------------------------- |
+| fix    | `lint:fix`    | `tooling/checks/lint` — `runLint` with fix                 | ignored, the verify phase reports what remains |
+| fix    | `format`      | `tooling/checks/format` — `runFormat`                      | ignored, same                                  |
+| verify | `lint`        | `tooling/checks/lint` — `runLint`                          | reported                                       |
+| verify | `suppression` | `tooling/checks/suppression-check` — `runSuppressionCheck` | reported                                       |
+| verify | `git-check`   | `tooling/checks/git-check` — `runGitCheck`                 | reported                                       |
+| verify | `typecheck`   | `tooling/checks/typecheck` — `runTypecheck`                | reported                                       |
 
 The fix phase only applies changes that cannot alter meaning. `oxlint --fix` can leave braces in a shape the formatter disagrees with, which is why `format` runs after it. Anything needing a judgement call (`eqeqeq`, `no-unused-vars`) is left for the agent.
 
