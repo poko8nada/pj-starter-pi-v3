@@ -24,9 +24,11 @@
 
 ## ロール
 
-ロールは [types.json](types.json) に、1ロール1項目で置いてある。各項目は、モデルの候補、ツール、ワークツリーで走らせるか、書けるパス、打てるコマンド、上限、役割の文を持つ。ロールごとの違いは、このファイルを読めば分かる。
+ロールは [.pi/config/assistant.json](../../config/assistant.json) に、1ロール1項目で置いてある。拡張は読み込まれた実装の隣の `.pi/config/` から読み、作業ディレクトリやワークツリーに応じて切り替えない。各項目は、モデルの候補、ツール、ワークツリーで走らせるか、書けるパス、打てるコマンド、上限、役割の文を持つ。ロールごとの違いは、このファイルを読めば分かる。
 
 `tools` が子の使える道具を決める。`research` には、グローバルに入れた `pi-web-access` が登録する `web_search`・`fetch_content`・`get_search_content` を並べてある。別のロールに許可するときは、そのロールの `tools` に名前を足すだけで、起動の処理は変えない。この Pi が公開していない名前は、ロールを読むときに拒否する。
+
+`proofreader` ロールは `node tooling/checks/ja-check/index.ts` の実行を許可され、指示から `tooling/config/ja-check.json` の `exception` と `exclude` を参照する。
 
 子は `--no-approve --no-skills --no-mcp` とロールのツールだけで起動する。`--no-approve` によりこのプロジェクトの `.pi` は読まれず、ユーザー（グローバル）の拡張を発見して読む（`pi-web-access` を含む）。プロジェクトの拡張は、発見の対象から外れる。
 

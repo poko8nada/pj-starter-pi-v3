@@ -2,11 +2,11 @@
 
 日本語: [README.ja.md](README.ja.md)
 
-Switches the provider, the model and the thinking effort together with a named preset picked from a list. The presets live in `settings.json` next to this file, so the set you use every day is one keystroke away.
+Switches the provider, the model and the thinking effort together with a named preset picked from a list. The presets live in [preset.json](../../config/preset.json) under `.pi/config/`, so the set you use every day is one keystroke away.
 
 ## Open the list
 
-Run `/preset`, or press the shortcut, which is `ctrl+alt+m` unless `settings.json` says otherwise.
+Run `/preset`, or press the shortcut, which is `ctrl+alt+m` unless `preset.json` says otherwise.
 
 | key     | what it does                        |
 | ------- | ----------------------------------- |
@@ -18,7 +18,7 @@ A row that cannot be applied stays in the list and carries its reason below it; 
 
 ## Settings
 
-`settings.json` sits next to this file and is read once when the extension loads. Restart pi, or run `/reload`, after an edit.
+`preset.json` sits in `.pi/config/` and is read once when the extension loads. Its path is resolved from the loaded extension's location, not the working directory or a worktree. Restart pi, or run `/reload`, after an edit.
 
 ```json
 {

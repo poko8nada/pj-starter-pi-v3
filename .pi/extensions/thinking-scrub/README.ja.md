@@ -6,7 +6,7 @@ English: [README.md](README.md)
 
 ## コマンド
 
-`/thinking-scrub` は scrub の有効化・無効化と、実行終わりの報告の表示・非表示を切り替え、セッションの状態を表示する。`settings.json` を書き換えるのは `on` / `off` / `show` / `hide` の場合に限られる。
+`/thinking-scrub` は scrub の有効化・無効化と、実行終わりの報告の表示・非表示を切り替え、セッションの状態を表示する。`thinking-scrub.json` を書き換えるのは `on` / `off` / `show` / `hide` の場合に限られる。
 
 ```
 /thinking-scrub        有効状態・削除回数・最後の scrub 時刻を見る
@@ -20,7 +20,7 @@ English: [README.md](README.md)
 
 ## 設定
 
-`settings.json` はこのファイルの隣にあり、`enabled` と `show`、`live`・`sentence`・`char` の 3 グループを持つ。直接編集した内容は次のスキャンから反映され、`message_end` とコマンドではすぐに読み直される。ファイルがない場合は有効かつ報告ありとして動作し、ファイルが壊れている場合は既定値で動作する。
+`.pi/config/` の [thinking-scrub.json](../../config/thinking-scrub.json) は、`enabled` と `show`、`live`・`sentence`・`char` の 3 グループを持つ。パスは読み込まれた実装の位置を基準に決まり、作業ディレクトリやワークツリーに応じて切り替えない。直接編集した内容は次のスキャンから反映され、`message_end` とコマンドではすぐに読み直される。ファイルがない場合は有効かつ報告ありとして下記の既定値で動作し、ファイルが壊れている場合は既定値で動作する。同梱の設定はこのセクションの最後にある調整例（`8000` / `1000` / `350`）を使う。
 
 ```json
 {
@@ -68,13 +68,13 @@ English: [README.md](README.md)
 ### 組み合わせ
 
 - 検出条件を変えずに早く反応させるには、`live.minThinking` と `live.scanEvery` を一緒に下げる（例：`8000` / `1000`）。`sentence` と `char` の設定は変えない。
-- 長いランだけ静かにまとめるには、`sentence.minRunChars`（例：`350` からさらに上げる）と `char.minLength` を一緒に上げる。
+- 長いランだけをまとめるには、`sentence.minRunChars`（例：`350` からさらに上げる）と `char.minLength` を一緒に上げる。
 - スキャンを軽くするには、`live.tail`、`sentence.maxPeriodUnits`、`char.maxPeriod` を一緒に下げる。1 回に読む範囲が狭くなる。
 - `live.scanEvery` を `live.tail` より大きくしてはならない。`char.minPeriod` を `char.maxPeriod` より大きくしてはならない。いずれに該当する場合も不正とみなされる。
 
 ### 調整例：`8000` / `1000` / `350`
 
-定数を外出しした後の最初の調整では、検出条件を保ったまま早く反応させる：
+同梱の設定は、定数を外出しした後の最初の調整として、検出条件を保ったまま早く反応させる設定を使う：
 
 ```json
 {

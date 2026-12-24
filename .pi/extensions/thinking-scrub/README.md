@@ -6,7 +6,7 @@ Looped thinking is stopped while it is generated at 20,000 chars with a sentence
 
 ## Commands
 
-`/thinking-scrub` switches the scrub on/off, switches the end-of-run report on/off, and shows the session state. Only `on` / `off` / `show` / `hide` rewrite `settings.json`.
+`/thinking-scrub` switches the scrub on/off, switches the end-of-run report on/off, and shows the session state. Only `on` / `off` / `show` / `hide` rewrite `thinking-scrub.json`.
 
 ```
 /thinking-scrub        show enabled, removed count, and last scrub time
@@ -20,7 +20,7 @@ Any other argument prints the usage instead of throwing.
 
 ## Settings
 
-`settings.json` sits next to this file and holds `enabled`, `show`, and the `live`, `sentence`, `char` tuning groups. Hand edits apply at the next scan; `message_end` and commands re-read immediately. When the file is missing, the scrub runs enabled and the report shows; when it is broken, the scrub runs with defaults.
+[thinking-scrub.json](../../config/thinking-scrub.json) sits in `.pi/config/` and holds `enabled`, `show`, and the `live`, `sentence`, `char` tuning groups. Its path is resolved from the loaded extension's location, not the working directory or a worktree. Hand edits apply at the next scan; `message_end` and commands re-read immediately. When the file is missing, the scrub runs enabled and the report shows with the defaults shown below; when it is broken, the scrub runs with defaults. The bundled file uses the tuning example at the end of this section (`8000` / `1000` / `350`).
 
 ```json
 {
@@ -74,7 +74,7 @@ Missing keys fall back to the defaults above. A wrong type, an out-of-range valu
 
 ### Tuning example: `8000` / `1000` / `350`
 
-The first adjustment after extracting the settings keeps the loop definition and reacts earlier:
+The bundled settings use the first adjustment after extracting the settings, which keeps the loop definition and reacts earlier:
 
 ```json
 {
