@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../../tooling/test-support/temp-dir.fixture.ts';
 import { writeLock } from './lock.ts';
 import { ensurePlace, placeFor } from './place.ts';
 import { sweepPlaces } from './sweep.ts';

@@ -15,7 +15,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tempDir } from '../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../tooling/test-support/temp-dir.fixture.ts';
 import { getIssue } from './index.ts';
 import { fileName, type IssueName } from './name/index.ts';
 import { directoryOf, type State } from './store/index.ts';

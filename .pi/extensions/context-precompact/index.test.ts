@@ -11,7 +11,7 @@ import { llmUsage } from './llm-usage.fixture.ts';
 import { modelFake } from './model.fixture.ts';
 import { sessionWithTurns } from './session-entries.fixture.ts';
 import { settingsDirWith } from '../../../test/settings.fixture.ts';
-import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { usageText } from './command/precompact.ts';
 import { createPrecompactWiring, type PiPort, type PrecompactCtx } from './index.ts';
 import { prepareFromProjection } from './prepare/copied.ts';
@@ -547,7 +547,6 @@ describe('コマンドの応答', () => {
       thresholdRatio: 0.75,
     });
   });
-
   it('(happy) 拡張側の設定が無効で作業ディレクトリに別の設定がある → 拡張側の context-precompact.json だけが有効になる', async () => {
     const extensionRoot = tempDir();
     const extensionModuleDir = join(extensionRoot, '.pi', 'extensions', 'context-precompact');
@@ -797,7 +796,6 @@ describe('now の準備の適用', () => {
     expect(await wiring.onTurnEnd(cold.ctx)).toBeUndefined();
   });
 });
-
 describe('適用後の数', () => {
   it('(boundary) usage が不明なら → turn_end の適用前は準備時の値になる', async () => {
     const setup = await nowSetup();
@@ -847,7 +845,6 @@ describe('取得と通知の失敗', () => {
     await wiring.flush();
     expect(wiring.getState().status.kind, throws).toBe('failed');
   });
-
   it('(error) notify が例外を投げると → now は reject し running が戻る', async () => {
     const { branch } = sessionWithTurns(3);
     const wiring = wiringWith();

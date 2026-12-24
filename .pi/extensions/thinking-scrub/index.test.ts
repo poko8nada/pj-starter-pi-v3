@@ -21,7 +21,7 @@ import {
   thinkingWithRun,
 } from './scrub.fixture.ts';
 import { settingsDirWith } from '../../../test/settings.fixture.ts';
-import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { createScrubWiring, registerScrub, type PiPort, type ScrubWiring } from './index.ts';
 import { FOLLOWUP_TEXT } from './live/guard.ts';
 import type { ThinkingBlock } from './scrub/message.ts';

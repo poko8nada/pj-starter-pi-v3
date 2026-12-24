@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { linkNodeModule } from '../../test/scripts.fixture.ts';
-import { tempDir } from '../../test/temp-dir.fixture.ts';
+import { tempDir } from '../test-support/temp-dir.fixture.ts';
 import { gitRepo } from '../test-support/git-repo.fixture.ts';
 import type { Git, RepositoryState } from '../git/index.ts';
 import { runIsolatedMutator } from './sandbox.ts';
@@ -297,7 +297,6 @@ export function hookEnv(repo: RepoSetup, trace: string, binDir: string): NodeJS.
     KEEP_ME: 'keep',
   };
 }
-
 /** 指定した bin を先頭にし、元の PATH から pnpm を含むディレクトリを除く */
 export function pathWithoutPnpm(binDir: string): string {
   const segments = (process.env.PATH ?? '')

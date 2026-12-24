@@ -6,14 +6,14 @@
  * - 操作は公開入口の `createGit` の操作だけで行い、Git の引数や出力形式をテストへ持ち込まない。
  *
  * どう呼ぶか
- * - テストの中か `beforeEach` で呼ぶ。後始末は `test/temp-dir.fixture.ts` の `afterEach` が行う。
+ * - テストの中か `beforeEach` で呼ぶ。後始末は `tooling/test-support/temp-dir.fixture.ts` の `afterEach` が行う。
  *
  * テストの外での挙動
  * - 読み込みに使う `temp-dir.fixture.ts` が vitest の外では使えないため、読み込み時に拒否する。
  */
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { tempDir } from '../../test/temp-dir.fixture.ts';
+import { tempDir } from './temp-dir.fixture.ts';
 import { createGit } from '../git/index.ts';
 import type { Git, Identity } from '../git/index.ts';
 

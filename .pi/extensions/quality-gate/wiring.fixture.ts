@@ -6,14 +6,14 @@
  * `git` の変更一覧がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
  * 外部ツールと `git` は起動しない。偽の `exec` の command と args、偽の `git` の操作を記録し、戻り値はテストが決める。
  *
- * この fixture はテストの中だけで使う。テストの外で読むと、`test/temp-dir.fixture.ts` の `afterEach` が
+ * この fixture はテストの中だけで使う。テストの外で読むと、`tooling/test-support/temp-dir.fixture.ts` の `afterEach` が
  * `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ExecResult, SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
-import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { toolName, type ScriptResult } from './checks.fixture.ts';
 import {
   createQualityGateWiring,

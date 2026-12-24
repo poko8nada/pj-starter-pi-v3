@@ -8,7 +8,7 @@
 
 import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import type { ExecPort } from './gate/checks.ts';
 
 interface ExecCall {

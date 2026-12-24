@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { tempDir } from '../../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../../tooling/test-support/temp-dir.fixture.ts';
 import {
   judgeToolCall,
   realPath,
@@ -13,7 +13,7 @@ import {
 
 /**
  * 判定に使うファイルツリーを作る。判定は解決後のパスを見るので、実体が要る。
- * 保存場所は `test/temp-dir.fixture.ts` の fixture。後始末は fixture がする。
+ * 保存場所は `tooling/test-support/temp-dir.fixture.ts` の fixture。後始末は fixture がする。
  */
 function aRepo(): string {
   const dir = tempDir();
@@ -147,7 +147,6 @@ describe('秘密のファイルの判定', () => {
     expect(judgeToolCall('read', { path: 'README.md' }, anAccess())).toEqual({ kind: 'allow' });
   });
 });
-
 describe('シェルコマンドの判定', () => {
   it('(error) 許可されたコマンドに許可外の処理が連結されている → コマンド全体を拒む', () => {
     expect(judgeToolCall('bash', { command: 'git grep x && rm -rf /' }, anAccess())).toMatchObject({
@@ -197,7 +196,6 @@ describe('解決できないパス', () => {
     });
   });
 });
-
 describe('子からの assistant の呼び出し', () => {
   it('(error) 子が assistant を呼ぶ → 拒む', () => {
     expect(judgeToolCall('assistant', {}, anAccess())).toMatchObject({

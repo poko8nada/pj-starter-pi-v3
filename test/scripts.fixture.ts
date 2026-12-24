@@ -17,7 +17,7 @@
 
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { tempDir } from './temp-dir.fixture.ts';
+import { tempDir } from '../tooling/test-support/temp-dir.fixture.ts';
 
 /** 表示の印: 成功 */
 export const OK = 'ok';

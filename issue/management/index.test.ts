@@ -9,7 +9,7 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../tooling/test-support/temp-dir.fixture.ts';
 import { parse, USAGE } from './args/index.ts';
 import { getIssue, hasRecords, initializeRecords, run, saveIssue } from './index.ts';
 import { foundIssue, issueRoot, placeRecord, wipRoot } from './issue.fixture.ts';
@@ -497,7 +497,6 @@ describe('記録の取得と更新', () => {
       body: '新しい本文',
     });
   });
-
   it('(error) 取得後に本文を変えず状態だけを移した → 移動後の記録を上書きせず競合として拒否する', () => {
     const root = wipRoot(WIP.name, WIP.body);
     const found = foundIssue(root, WIP.name);

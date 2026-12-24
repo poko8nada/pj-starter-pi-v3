@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../../tooling/test-support/temp-dir.fixture.ts';
 import { aliveByKill, lockFile, lockHeld, readLock, removeLock, writeLock } from './lock.ts';
 
 /** セッションのディレクトリを 1 つ作る */

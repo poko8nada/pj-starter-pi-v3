@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeSpawn, type FakeChild } from '../../../test/child-process.fixture.ts';
-import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { gitRepo } from '../../../tooling/test-support/git-repo.fixture.ts';
 import assistantExtension, {
   createAssistant,

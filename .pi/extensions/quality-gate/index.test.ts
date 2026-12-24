@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { checksSetup } from './checks.fixture.ts';
 import { runChecks } from './gate/checks.ts';
 import { fingerprint } from './gate/targets.ts';
@@ -47,7 +47,6 @@ describe('prepareTargets（runChecks 越しに見る）', () => {
   it('(empty) すべて削除済みの対象 → git を実行せず、すべて skipped に入る', async () => {
     const setup = checksSetup();
     const targets = [join(setup.dir, 'a.ts'), join(setup.dir, 'b.ts')];
-
     const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, targets);
 
     expect(setup.fake.calls.map((call) => call.command)).not.toContain('git');
@@ -247,7 +246,6 @@ describe('早期検査の配線', () => {
     const b = setup.file('b.ts');
     setup.setStatus(['a.ts', 'b.ts']);
     await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
-
     const lints = callsTo(setup.calls, 'oxlint').filter((call) =>
       call.args.includes('--deny-warnings'),
     );
@@ -397,7 +395,6 @@ describe('修正依頼の上限と中断', () => {
     );
 
     await setup.wiring.onAgentEnd(agentEnd('aborted'), setup.ctx);
-
     expect(setup.scripts()).toEqual([]);
     expect(setup.sent).toEqual([]);
   });

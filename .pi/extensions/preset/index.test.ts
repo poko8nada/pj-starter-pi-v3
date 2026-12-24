@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { tempDir } from '../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { wire } from './index.ts';
 import {
   aCatalog,
@@ -197,7 +197,6 @@ describe('確定', () => {
     expect(fake.models).toEqual([]);
     expect(fake.efforts).toEqual([]);
   });
-
   it('(error) 使えない候補だけで Enter → 確定せず、Esc で閉じる', async () => {
     const fake = aPort();
     wire(fake.port, {

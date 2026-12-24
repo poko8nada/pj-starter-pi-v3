@@ -17,7 +17,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { tempDir } from '../../test/temp-dir.fixture.ts';
+import { tempDir } from '../test-support/temp-dir.fixture.ts';
 import { gitRepo } from '../test-support/git-repo.fixture.ts';
 import { createGit } from './index.ts';
 import type { Git } from './index.ts';
@@ -297,7 +297,6 @@ describe('worktree の操作', () => {
     expect(created.head).toBe(head);
     expect(created.branch).toBeNull();
   });
-
   it('(happy) 保存先と名前の似た隣のディレクトリにも登録がある → 実パスで保存先配下にある登録だけが候補になる', () => {
     const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
     const root = realpathSync(tempDir());

@@ -16,7 +16,7 @@ import {
 } from 'node:fs';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { tempDir } from '../../test/temp-dir.fixture.ts';
+import { tempDir } from '../test-support/temp-dir.fixture.ts';
 import { createGit } from '../git/index.ts';
 import type { Git } from '../git/index.ts';
 import { discardReport, runMutationCheck } from './index.ts';
@@ -197,7 +197,6 @@ describe('mutator-sandbox', () => {
     const trace = join(tempDir(), 'trace.jsonl');
     const controller = new AbortController();
     controller.abort();
-
     await expect(
       runSandbox(repo.origin, {
         env: { ...process.env, SANDBOX_TRACE: trace },
@@ -297,7 +296,6 @@ describe('mutator manual CLI', () => {
       expect(state.cwd).toBe(origin);
     }
   });
-
   it('(happy) mutator の手動実行 → 隔離された clone で起動し、元ツリーの未コミット変更を写さない', () => {
     const { origin, head, binDir, outDir } = setupCli(0);
     writeFileSync(join(origin, 'seed.txt'), 'dirty\n');
@@ -347,7 +345,6 @@ describe('mutator manual CLI', () => {
     };
 
     const result = runCliScript(origin, ['--since', 'HEAD'], env);
-
     expect(result.status).toBe(2);
   });
 
@@ -597,7 +594,6 @@ describe('runMutationCheck failures and environment', () => {
     expect(process.listenerCount('SIGINT')).toBe(beforeInt);
     expect(process.listenerCount('SIGTERM')).toBe(beforeTerm);
   });
-
   it('(happy) シンボリックリンクのルート → 実体パスを指す環境変数とPATHのルート要素を除く', async () => {
     const repo = setupRepo();
     const binDir = tempDir();

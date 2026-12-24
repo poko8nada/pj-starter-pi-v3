@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../../test/temp-dir.fixture.ts';
+import { tempDir } from '../../../../tooling/test-support/temp-dir.fixture.ts';
 import { aRole } from '../assistant.fixture.ts';
 import { placeFor, worktreePath } from './place.ts';
 import {
