@@ -46,9 +46,9 @@ root/                                      # プロダクトの構成は規定�
 │   │   ├── sandbox/                       # 実行引数の組み立て・隔離環境での実行・終了コードの解釈
 │   │   └── report/                        # Mutatorの出力形式の検証・解析
 │   │
-│   └── test-support/                      # 領域をまたいで共有するフィクスチャとヘルパー（以下は配置案）
-│       ├── fake-git.fixture.ts            # Gitの代役（.pi・issue）
-│       ├── file-tree.fixture.ts           # 一時ルートの実パス取得とファイル・JSONの書き込み（tooling・starter・issue）
+│   └── test-support/                      # 領域をまたいで共有するフィクスチャとヘルパー
+│       ├── file-tree.fixture.ts           # 一時ルートの実パス取得とファイル・JSONの書き込み、node_modulesリンク（tooling・starter・issue）
+│       ├── harness-config.fixture.ts      # ハーネス設定のテキスト生成とテスト用ルートへの書き込み
 │       └── temp-dir.fixture.ts            # 一時ディレクトリの作成・テスト後の削除（.pi・tooling・starter・issue）
 │
 ├── starter/                               # スターターの維持・管理
@@ -168,7 +168,7 @@ root/                                      # プロダクトの構成は規定�
 - テスト専用の補助ファイルはヘルパーも含めて `<name>.fixture.ts` に統一する。`rules/work.rules.md` の利用範囲による配置に従い、領域をまたぐ補助は `tooling/test-support/` に置く。
 - 1テストだけならその隣、同じModuleの複数テストならModule直下、同じ領域の複数Moduleなら最も近い共通の親の `test-support/` に置く。共有先は必要な場合だけ作る。
 - `child-process.fixture.ts` は唯一の利用先である `assistant/index.test.ts` の隣に置く。`settings.fixture.ts` は拡張の自動検出を避けて `.pi/test-support/` に置く。
-- `scripts.fixture.ts` のファイル操作は `file-tree.fixture.ts` に分ける案。`fakeRoot()` は従来どおり `temp-dir.fixture.ts` の `tempDir()` を利用し、作成と削除を重複させない。CLI引数や表示形式の補助は利用するテストの近くに置き、同期と移行で共有するものだけを `starter/test-support/` に置く。
+- `scripts.fixture.ts` のファイル操作は `tooling/test-support/file-tree.fixture.ts` に分け、型検査の成否表示、同期の方向・差分表示、移行の `--only` などの補助はそれぞれ利用するテストの近くで管理する。`fakeRoot()` は `temp-dir.fixture.ts` の `tempDir()` を利用し、作成と削除を重複させない。共有先は必要な場合だけ作る。
 
 ## 移行時の棚卸し
 
