@@ -12,16 +12,11 @@ import {
   writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { HARNESS_CONFIG_FILE, type Mode } from '../../harness.config.ts';
-import {
-  harnessConfigText,
-  writeHarnessConfig,
-} from '../../tooling/test-support/harness-config.fixture.ts';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
 import { interpretCheckResult } from '../../tooling/mutator/index.ts';
 import { mutationGit, PARENT, type GitState } from './git.fixture.ts';
-import { run, type MutatorPort, type WrapperIo } from './index.ts';
+import { run, type MutatorPort, type WrapperIo, type WrapperOutcome } from './index.ts';
 import { anIssueBody } from './issue.fixture.ts';
 
 const ID = '261130_AAA_01';
@@ -105,12 +100,7 @@ function decide(body: string): string {
 }
 
 /** テスト用に Mutator の窓口を差し替え、検査条件と結果を確かめる。Git は偽物が返すだけで、書き込まない。 */
-function setup(
-  exitCode: number,
-  stdout: string,
-  state: GitState = {},
-  mode: Mode = 'starter',
-): TestIo {
+function setup(exitCode: number, stdout: string, state: GitState = {}): TestIo {
   const root = fakeRoot();
   writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
   const fake = mutationGit({ changes: [ISSUE], ...state });
@@ -118,7 +108,6 @@ function setup(
   const discards: string[] = [];
   return {
     root,
-    mode,
     progressFd: process.stderr.fd,
     env: process.env,
     git: fake.git,
@@ -126,6 +115,32 @@ function setup(
     calls,
     discards,
   };
+}
+
+/** 移行後の Mutator 設定を模した状態で、指定した入口を実行する */
+async function runWithMigratedConfig(
+  argv: readonly string[],
+  io: WrapperIo,
+): Promise<WrapperOutcome> {
+  const areas = [
+    '.pi/**',
+    'tooling/**',
+    'starter/**',
+    'issue/management/**',
+    'issue/mutation-check/**',
+  ];
+  vi.resetModules();
+  vi.doMock('../../mutator.config.ts', () => ({
+    default: { exclude: areas },
+    EXCLUDED_AREAS: areas,
+  }));
+  try {
+    const module = await import('./index.ts');
+    return await module.run(argv, io);
+  } finally {
+    vi.doUnmock('../../mutator.config.ts');
+    vi.resetModules();
+  }
 }
 
 describe('mutation-check: arguments and execution scope', () => {
@@ -187,51 +202,51 @@ describe('mutation-check: arguments and execution scope', () => {
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
   });
 
-  it('(empty) product で移管後の開発基盤の実装・テスト・Fixtureだけを変更する → 変異検査の実行を見送る', async () => {
-    const io = setup(
-      0,
-      agentJson(),
-      {
-        files: [
-          'tooling/git/index.ts',
-          '.pi/extensions/example.test.ts',
-          'tooling/mutator/index.test.ts',
-          'tooling/test-support/git-repo.fixture.ts',
-        ],
-      },
-      'product',
-    );
-    expect(await run(ARGS, io)).toEqual({ kind: 'skipped', exitCode: 0 });
+  it('(empty) 移行後に5つの除外領域の実装・テスト・Fixtureだけを変更する → 変異検査の実行を見送る', async () => {
+    const io = setup(0, agentJson(), {
+      files: [
+        '.pi/extensions/example/index.ts',
+        '.pi/extensions/example.test.ts',
+        'tooling/git/index.ts',
+        'tooling/mutator/index.test.ts',
+        'starter/sync/index.ts',
+        'starter/product-ready/product-ready.fixture.ts',
+        'issue/management/index.ts',
+        'issue/management/index.test.ts',
+        'issue/mutation-check/index.ts',
+        'issue/mutation-check/index.test.ts',
+      ],
+    });
+    expect(await runWithMigratedConfig(ARGS, io)).toEqual({ kind: 'skipped', exitCode: 0 });
     expect(io.calls).toHaveLength(0);
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
   });
 
-  it('(happy) product でGit基盤とプロダクトの両方を変更する → プロダクトの変更が検査に渡る', async () => {
-    const io = setup(0, agentJson(), { files: ['tooling/git/index.ts', 'lib/b.ts'] }, 'product');
-    expect((await run(ARGS, io)).kind).toBe('result');
+  it('(happy) 移行後に除外領域の変更とプロダクトの変更が混在する → プロダクトの変更だけが評価に使われる', async () => {
+    const excludedGap = { ...DEFAULT_GAP, key: 'k2', file: 'tooling/git/index.ts' };
+    const io = setup(0, agentJson([excludedGap, DEFAULT_GAP]), {
+      files: ['tooling/git/index.ts', 'lib/b.ts'],
+    });
+    const result = await runWithMigratedConfig(ARGS, io);
+    expect(result).toMatchObject({ kind: 'result', report: { actionableCount: 1 } });
     expect(io.calls).toHaveLength(1);
+    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).not.toContain('tooling/git/index.ts');
+    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).toContain('lib/b.ts');
     expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(
-      `| Check | ${PARENT} | 0.0% | 1 | 0 |`,
+      `| Check | ${PARENT} | 0.0% | 1 | 1 |`,
     );
   });
 
-  it('(happy) starter で pi の実装だけを変更 → 変異検査を実行する', async () => {
-    const io = setup(0, agentJson(), { files: ['.pi/extensions/example/index.ts'] }, 'starter');
+  it.each([
+    '.pi/extensions/example/index.ts',
+    'tooling/git/index.ts',
+    'starter/sync/index.ts',
+    'issue/management/index.ts',
+    'issue/mutation-check/index.ts',
+  ])('(happy) 移行前に5領域の%sだけを変更する → 変異検査を実行する', async (file) => {
+    const io = setup(0, agentJson(), { files: [file] });
     expect((await run(ARGS, io)).kind).toBe('result');
     expect(io.calls).toHaveLength(1);
-  });
-
-  it('(error) 共通設定のモード変更が未コミット → 検査対象の確定前に未コミット変更を理由に停止する', async () => {
-    const io = setup(0, agentJson(), {
-      changes: [HARNESS_CONFIG_FILE, ISSUE],
-    });
-    writeHarnessConfig(io.root, harnessConfigText({ mode: 'product' }));
-    expect(await run(ARGS, io)).toEqual({
-      kind: 'notRun',
-      exitCode: 1,
-      reason: `the working tree has changes: ${HARNESS_CONFIG_FILE}`,
-    });
-    expect(io.calls).toHaveLength(0);
   });
 
   it.each(['src/example.test.ts', 'test/example.fixture.ts'])(

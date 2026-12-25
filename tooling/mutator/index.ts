@@ -5,9 +5,8 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Mode } from '../../harness.config.ts';
 import { gitEnv, type Git } from '../git/index.ts';
-import mutatorConfig, { EXCLUDED_AREAS, excludedAreas } from '../../mutator.config.ts';
+import mutatorConfig, { EXCLUDED_AREAS } from '../../mutator.config.ts';
 import { mutatorBin, runIsolatedMutator } from './sandbox.ts';
 
 /** ファイルの検査上の分類である。 */
@@ -86,7 +85,7 @@ const NON_RUN_SUBCOMMANDS: ReadonlySet<string> = new Set([
   'init-skill',
 ]);
 
-/** モードに依存しない変異専用の除外である。 */
+/** 変異専用の除外である。 */
 const MUTATION_ONLY = (mutatorConfig.exclude ?? []).filter(
   (pattern) => !EXCLUDED_AREAS.includes(pattern),
 );
@@ -102,15 +101,14 @@ const SIMPLIFY_KINDS: ReadonlySet<string> = new Set([
 /**
  * 設定に従い、ファイルを変異対象・再評価のみ・対象外に分類する。
  * @param file ルートからの相対パス
- * @param mode 検査のモード
  * @returns ファイルの分類
  */
-export function classifyFile(file: string, mode: Mode): TargetClass {
+export function classifyFile(file: string): TargetClass {
   const include = mutatorConfig.include;
   if (include !== undefined && !include.some((pattern) => matchesGlob(file, pattern))) {
     return 'outside';
   }
-  if (excludedAreas(mode).some((pattern) => matchesGlob(file, pattern))) {
+  if (EXCLUDED_AREAS.some((pattern) => matchesGlob(file, pattern))) {
     return 'outside';
   }
   if (TEST_OR_FIXTURE.test(file)) {

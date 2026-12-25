@@ -34,7 +34,7 @@ describe('scopeOf', () => {
   it.each(FAILURES)('(error) $given → $result', ({ operation, expected }) => {
     const io = mutationGit({ failOn: operation });
     const result = scopeOf(
-      { root: '.', git: io.git, mode: 'starter' },
+      { root: '.', git: io.git },
       anIssueBody(['aaaaaaa', 'bbbbbbb']),
       { since: null, commits: [] },
       false,
@@ -46,5 +46,23 @@ describe('scopeOf', () => {
     }
     expect(result.reason).toContain(expected);
     expect(result.reason).toContain('fatal: repository error');
+  });
+
+  it('(happy) 対象外のファイルと対象のファイルが混在する → 対象の変更だけを返す', () => {
+    const io = mutationGit({
+      files: ['issue/records/10wip/261130_AAA_01.md', 'lib/b.ts'],
+    });
+    const result = scopeOf(
+      { root: '.', git: io.git },
+      anIssueBody(['aaaaaaa', 'bbbbbbb']),
+      { since: null, commits: [] },
+      false,
+    );
+
+    expect(result.kind).toBe('ready');
+    if (result.kind !== 'ready') {
+      throw new Error('scopeOf must be ready');
+    }
+    expect([...result.changes.keys()]).toEqual(['lib/b.ts']);
   });
 });

@@ -36,9 +36,9 @@ function raw(
 }
 
 describe('classifyFile', () => {
-  it('(happy) app/main.ts がincludeに一致し、除外に該当しない → 変異と変更時の再評価の両方に使う', () => {
-    expect(classifyFile('app/main.ts', 'starter')).toBe('mutation');
-    expect(classifyFile('contest/helper.ts', 'starter')).toBe('mutation');
+  it('(happy) app/main.ts がincludeに一致し、除外に該当しない → 変異の対象になる', () => {
+    expect(classifyFile('app/main.ts')).toBe('mutation');
+    expect(classifyFile('contest/helper.ts')).toBe('mutation');
   });
 
   it('(happy) 検査範囲内のModule直下やtest-supportに専用の補助ファイルがある → いずれのFixtureも変異を加えず再評価だけを行う対象になる', () => {
@@ -51,12 +51,12 @@ describe('classifyFile', () => {
       'tooling/checks/test-support/checks.fixture.ts',
       'tooling/test-support/file-tree.fixture.ts',
     ]) {
-      expect(classifyFile(file, 'starter')).toBe('reevaluation');
+      expect(classifyFile(file)).toBe('reevaluation');
     }
   });
 
-  it('(happy) プロダクトのtest配下にFixture名ではない補助コードがある → 従来どおり補助コード自体には変異を加えない', () => {
-    expect(classifyFile('test/helper.ts', 'product')).toBe('reevaluation');
+  it('(happy) test配下にFixture名ではない補助コードがある → 従来どおり補助コード自体には変異を加えない', () => {
+    expect(classifyFile('test/helper.ts')).toBe('reevaluation');
   });
 
   it('(happy) ルートと.pi配下のdist・node_modulesにテストやFixtureがある → 除外領域のファイルは再評価にも含まれない', () => {
@@ -66,18 +66,25 @@ describe('classifyFile', () => {
       'node_modules/pkg/a.fixture.ts',
       '.pi/node_modules/pkg/b.test.ts',
     ]) {
-      expect(classifyFile(file, 'starter')).toBe('outside');
+      expect(classifyFile(file)).toBe('outside');
     }
   });
 
   it('(happy) 領域除外に該当しない通常の型宣言や設定ファイルがあり、テスト・Fixtureには該当しない → 変異にも再評価にも使わない対象外の分類になる', () => {
-    expect(classifyFile('types/a.d.ts', 'starter')).toBe('outside');
-    expect(classifyFile('vite.config.ts', 'starter')).toBe('outside');
+    expect(classifyFile('types/a.d.ts')).toBe('outside');
+    expect(classifyFile('vite.config.ts')).toBe('outside');
   });
 
-  it('(happy) product で開発基盤の実装を判定する → 再評価にも含めず対象外にする', () => {
-    expect(classifyFile('tooling/git/index.ts', 'product')).toBe('outside');
-    expect(classifyFile('tooling/git/index.ts', 'starter')).toBe('mutation');
+  it('(happy) 移行前の5領域にある実装を判定する → 変異の対象になる', () => {
+    for (const file of [
+      '.pi/extensions/example/index.ts',
+      'tooling/git/index.ts',
+      'starter/sync/index.ts',
+      'issue/management/index.ts',
+      'issue/mutation-check/index.ts',
+    ]) {
+      expect(classifyFile(file)).toBe('mutation');
+    }
   });
 });
 

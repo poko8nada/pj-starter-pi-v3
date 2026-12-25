@@ -101,7 +101,6 @@ export function setupCli(exitCode: number): CliSetup {
     recursive: true,
   });
   cpSync(join(process.cwd(), 'mutator.config.ts'), join(origin, 'mutator.config.ts'));
-  cpSync(join(process.cwd(), 'harness.config.ts'), join(origin, 'harness.config.ts'));
   repo.git.stageAll(origin);
   repo.git.commit(origin, 'tooling');
   const head = repo.git.headCommit(origin);

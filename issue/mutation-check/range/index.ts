@@ -1,4 +1,3 @@
-import type { Mode } from '../../../harness.config.ts';
 import type { ChangedLines } from '../../../tooling/git/index.ts';
 import { classifyFile } from '../../../tooling/mutator/index.ts';
 import { decide, diffOf, type GitIo } from './git.ts';
@@ -6,10 +5,8 @@ import { recordedCommits, todosOf } from './judge.ts';
 export type { GitIo } from './git.ts';
 export type { ChangedLines } from '../../../tooling/git/index.ts';
 
-/** モードを含む実行の受け皿。 */
-export interface ScopeIo extends GitIo {
-  readonly mode: Mode;
-}
+/** 範囲の判定に使う実行の受け皿。 */
+export type ScopeIo = GitIo;
 
 type Scope =
   | {
@@ -21,8 +18,8 @@ type Scope =
   | { readonly kind: 'notRun'; readonly reason: string };
 
 /** 変異または変更時の再評価の対象か判定する。 */
-function applicable(file: string, mode: Mode): boolean {
-  return classifyFile(file, mode) !== 'outside';
+function applicable(file: string): boolean {
+  return classifyFile(file) !== 'outside';
 }
 
 interface RecordInput {
@@ -38,6 +35,6 @@ export function scopeOf(io: ScopeIo, body: string, record: RecordInput, verify: 
     return { kind: 'notRun', reason: 'Verify must use the same Since as Check' };
   }
 
-  const diff = diffOf(io, range.since, (file) => applicable(file, io.mode), verify);
+  const diff = diffOf(io, range.since, applicable, verify);
   return diff.kind === 'ready' ? { ...range, changes: diff.changes } : diff;
 }

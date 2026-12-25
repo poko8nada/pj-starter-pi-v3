@@ -27,11 +27,12 @@ export function diffOf(
   if (diff.kind === 'failed') {
     return { kind: 'notRun', reason: `git diff failed: ${oneLine(diff.reason)}` };
   }
-  if (!verify && !diff.files.some(applicable)) {
+  const files = diff.files.filter(applicable);
+  if (!verify && files.length === 0) {
     return { kind: 'skipped' };
   }
   const changes = new Map<string, readonly ChangedLines[]>();
-  for (const file of diff.files) {
+  for (const file of files) {
     const patch = io.git.diffChangedLines(io.root, since, file);
     if (patch.kind === 'failed') {
       return { kind: 'notRun', reason: `git diff failed: ${file}: ${oneLine(patch.reason)}` };

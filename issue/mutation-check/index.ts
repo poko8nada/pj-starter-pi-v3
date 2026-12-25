@@ -2,7 +2,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import config from '../../harness.config.ts';
 import { createGit } from '../../tooling/git/index.ts';
 import {
   discardReport,
@@ -154,7 +153,6 @@ if (isMain) {
   const root = process.cwd();
   const outcome = await run(process.argv.slice(2), {
     root,
-    mode: config.mode,
     progressFd: process.stderr.fd,
     env: process.env,
     git: createGit(process.env),
