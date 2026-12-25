@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { classifyFile } from '../../../tooling/mutator/index.ts';
 import { mutationGit } from '../git.fixture.ts';
 import { anIssueBody } from '../issue.fixture.ts';
 import { scopeOf } from './index.ts';
@@ -34,7 +35,7 @@ describe('scopeOf', () => {
   it.each(FAILURES)('(error) $given → $result', ({ operation, expected }) => {
     const io = mutationGit({ failOn: operation });
     const result = scopeOf(
-      { root: '.', git: io.git },
+      { root: '.', git: io.git, classifyFile },
       anIssueBody(['aaaaaaa', 'bbbbbbb']),
       { since: null, commits: [] },
       false,
@@ -53,7 +54,7 @@ describe('scopeOf', () => {
       files: ['issue/records/10wip/261130_AAA_01.md', 'lib/b.ts'],
     });
     const result = scopeOf(
-      { root: '.', git: io.git },
+      { root: '.', git: io.git, classifyFile },
       anIssueBody(['aaaaaaa', 'bbbbbbb']),
       { since: null, commits: [] },
       false,

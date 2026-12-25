@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createGit } from '../../tooling/git/index.ts';
 import {
+  classifyFile,
   discardReport,
   runMutationCheck,
   type MutationCheckConditions,
@@ -156,6 +157,7 @@ if (isMain) {
     progressFd: process.stderr.fd,
     env: process.env,
     git: createGit(process.env),
+    classifyFile,
     mutator: { run: runMutationCheck, discard: discardReport },
   });
   if (outcome.kind === 'result') {

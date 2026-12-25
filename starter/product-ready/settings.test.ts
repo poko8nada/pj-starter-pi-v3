@@ -123,13 +123,14 @@ describe('migrateVitestConfig', () => {
   );
 
   it('(error) 開始と終了の順序が逆になっている → 範囲を確定せず拒否する', () => {
-    const broken = swapLines(VITEST_CONFIG_TEXT, TEST_START, TEST_END);
-    expect(() => migrateVitestConfig(broken)).toThrow(/invalid migration markers/);
-  });
-
-  it('(error) プロジェクト定義の開始と終了の順序が逆になっている → 範囲を確定せず拒否する', () => {
-    const broken = swapLines(VITEST_CONFIG_TEXT, PROJECT_START, PROJECT_END);
-    expect(() => migrateVitestConfig(broken)).toThrow(/invalid migration markers/);
+    const pairs = [
+      [TEST_START, TEST_END],
+      [PROJECT_START, PROJECT_END],
+    ] as const;
+    for (const [start, end] of pairs) {
+      const broken = swapLines(VITEST_CONFIG_TEXT, start, end);
+      expect(() => migrateVitestConfig(broken)).toThrow(/invalid migration markers/);
+    }
   });
 
   it.each([

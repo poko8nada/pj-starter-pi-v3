@@ -44,7 +44,8 @@ const files = globSync([...include], { cwd: root, exclude })
   .toSorted();
 console.log(JSON.stringify(files));
 `;
-const PROBE = `import { run } from './issue/mutation-check/index.ts';
+const PROBE = `import { classifyFile } from './tooling/mutator/index.ts';
+import { run } from './issue/mutation-check/index.ts';
 
 const id = '261231_NEW_01';
 const issuePath = 'issue/records/10wip/' + id + '.md';
@@ -73,6 +74,7 @@ const outcome = await run(['--issue', id], {
   progressFd: process.stderr.fd,
   env: process.env,
   git,
+  classifyFile,
   mutator,
 });
 console.log(JSON.stringify({ kind: outcome.kind, exitCode: outcome.exitCode }));
@@ -170,6 +172,21 @@ function copyProductTooling(root: string): void {
   }
 }
 
+function migratedSyncProject(): { readonly product: string; readonly starter: string } {
+  const product = makeProject();
+  const starter = fakeRoot();
+  writeFile(starter, 'starter/product-ready/.starter', '');
+  writeFile(starter, 'starter/product-ready/improvement.ts', 'export const improved = 1;\n');
+  writeFile(starter, 'rules/roadmap.md', '# starter roadmap\n');
+  writeFile(product, 'rules/roadmap.md', '# product roadmap\n');
+  writeJson(product, 'starter/config/sync.json', {
+    starter,
+    pull: ['rules', 'starter'],
+    push: ['rules', 'starter'],
+  });
+  return { product, starter };
+}
+
 function writeDocs(root: string): void {
   writeFile(root, 'ROADMAP.md', '# Roadmap\n\n## old\n');
   writeFile(root, 'DEFINITION.md', '# DEFINITION\n\n記入済み\n');
@@ -190,7 +207,7 @@ Second.
 }
 
 describe('migration: vitest projects', () => {
-  it('(int) 移行前にプロダクトと開発基盤のテストがある → root・harness・piで該当するテストが重複なく実行される', () => {
+  it('(happy) 移行前にプロダクトと開発基盤のテストがある → root・harness・piで該当するテストが重複なく実行される', () => {
     const root = makeProject();
     linkVitest(root);
     const entries: readonly (readonly [string, string])[] = [
@@ -209,7 +226,7 @@ describe('migration: vitest projects', () => {
     expect(runsOf(root).toSorted()).toEqual(entries.map(([, label]) => label).toSorted());
   });
 
-  it('(int) 移行後にプロダクト独自の配置と開発基盤が共存する → プロダクトのテストだけが配置を限定されず実行される', () => {
+  it('(happy) 移行後にプロダクト独自の配置と開発基盤が共存する → プロダクトのテストだけが配置を限定されず実行される', () => {
     const root = makeProject();
     linkVitest(root);
     const entries: readonly (readonly [string, string])[] = [
@@ -228,7 +245,7 @@ describe('migration: vitest projects', () => {
     expect(runsOf(root).toSorted()).toEqual(['product-app', 'product-lib', 'product-src']);
   });
 
-  it('(int) --onlyで初期化対象を絞った → 通常の移行と同じ開発基盤の除外範囲になる', () => {
+  it('(happy) --onlyで初期化対象を絞った → 通常の移行と同じ開発基盤の除外範囲になる', () => {
     const cases: readonly (readonly string[])[] = [
       [RUN_FLAG],
       [RUN_FLAG, ONLY_FLAG, 'issues'],
@@ -248,7 +265,7 @@ describe('migration: vitest projects', () => {
     expect(results[2]).toEqual(normal);
   });
 
-  it('(int) 移行直後にプロダクトのテストがない → テストが0件であることだけでは失敗しない', () => {
+  it('(empty) 移行直後にプロダクトのテストがない → テストが0件であることだけでは失敗しない', () => {
     const root = makeProject();
     linkVitest(root);
     addTest(root, 'tooling/sample.test.ts', 'harness');
@@ -260,7 +277,7 @@ describe('migration: vitest projects', () => {
 });
 
 describe('migration: mutator targets', () => {
-  it('(int) 移行前は5領域の実装が変異対象に含まれ、移行後はプロダクトの実装だけが対象になる', () => {
+  it('(happy) 移行前と移行後に5領域とプロダクトの実装がある → 移行前は両方、移行後はプロダクトの実装だけが変異対象になる', () => {
     const root = makeProject();
     linkNodeModule(root, '@mizchi/mutator');
     for (const file of [...AREA_FILES, 'src/product.ts']) {
@@ -276,7 +293,7 @@ describe('migration: mutator targets', () => {
     expect(after).toEqual(['src/product.ts']);
   });
 
-  it('(int) 移行後にMutatorの除外領域だけを変更する → 追加した除外領域のFixtureは再評価に使われない', () => {
+  it('(happy) 移行後にMutatorの除外領域だけを変更する → 追加した除外領域のFixtureは再評価に使われない', () => {
     const root = makeProject();
     linkNodeModule(root, '@mizchi/mutator');
     copyProductTooling(root);
@@ -303,7 +320,7 @@ describe('migration: mutator targets', () => {
     expect(after.output.trim()).toBe('outside');
   });
 
-  it('(int) 移行後にVitestの検査範囲だけを変更する → Mutatorの設定を変えずに新しいテスト範囲が反映される', () => {
+  it('(happy) 移行後にVitestの検査範囲だけを変更する → Mutatorの設定を変えずに新しいテスト範囲が反映される', () => {
     const root = makeProject();
     linkVitest(root);
     addTest(root, 'src/a.test.ts', 'src');
@@ -337,19 +354,18 @@ describe('migration: mutator targets', () => {
 });
 
 describe('migration: sync and post-migration checks', () => {
-  it('(int) 移行後のプロダクトとスターターを双方向に同期する → 移行許可が復活せず再実行を拒否し、除外範囲を維持する', () => {
-    const product = makeProject();
-    const starter = fakeRoot();
-    writeFile(starter, 'starter/product-ready/.starter', '');
-    writeFile(starter, 'starter/product-ready/improvement.ts', 'export const improved = 1;\n');
-    writeFile(starter, 'rules/roadmap.md', '# starter roadmap\n');
-    writeFile(product, 'rules/roadmap.md', '# product roadmap\n');
-    writeFile(product, 'starter/product-ready/body.ts', 'export const body = 1;\n');
-    writeJson(product, 'starter/config/sync.json', {
-      starter,
-      pull: ['rules', 'starter'],
-      push: ['rules', 'starter'],
-    });
+  it('(error) 移行後のプロダクトでスターターの改善を取り込んでから初期化を要求する → 移行許可が復活せず拒否する', () => {
+    const { product, starter } = migratedSyncProject();
+    expect(runProductReady(product, [RUN_FLAG]).status).toBe(0);
+    expect(syncMain(['pull', '--run'], homedir(), product)).toBe(0);
+    expect(existsSync(join(product, 'starter/product-ready/improvement.ts'))).toBe(true);
+    expect(existsSync(join(product, STARTER_AT))).toBe(false);
+    expect(existsSync(join(starter, STARTER_AT))).toBe(true);
+    expect(runProductReady(product, [RUN_FLAG]).status).toBe(1);
+  });
+
+  it('(happy) 移行済みのプロダクトとスターターで双方向に同期する → 同期後も開発基盤の除外が維持される', () => {
+    const { product, starter } = migratedSyncProject();
     linkNodeModule(product, '@mizchi/mutator');
     for (const file of [...AREA_FILES, 'src/product.ts']) {
       writeFile(product, file, 'export const value = 1;\n');
@@ -357,11 +373,6 @@ describe('migration: sync and post-migration checks', () => {
     expect(runProductReady(product, [RUN_FLAG]).status).toBe(0);
     const vitestBefore = readFileSync(join(product, 'vitest.config.ts'), 'utf8');
     const mutatorBefore = readFileSync(join(product, 'mutator.config.ts'), 'utf8');
-    expect(syncMain(['pull', '--run'], homedir(), product)).toBe(0);
-    expect(existsSync(join(product, 'starter/product-ready/improvement.ts'))).toBe(true);
-    expect(existsSync(join(product, STARTER_AT))).toBe(false);
-    expect(existsSync(join(starter, STARTER_AT))).toBe(true);
-    expect(runProductReady(product, [RUN_FLAG]).status).toBe(1);
     writeFile(product, 'rules/roadmap.md', '# product changed\n');
     expect(syncMain(['push', '--run'], homedir(), product)).toBe(0);
     expect(readFileSync(join(starter, 'rules/roadmap.md'), 'utf8')).toBe('# product changed\n');
@@ -374,7 +385,7 @@ describe('migration: sync and post-migration checks', () => {
     expect(manualTargets(product)).toEqual(['src/product.ts']);
   });
 
-  it('(int) 移行後の一時プロジェクトからstarterを取り除く → スターター管理機能なしで品質検査とテストを実行できる', () => {
+  it('(happy) 移行後の一時プロジェクトからstarterを取り除く → スターター管理機能なしで品質検査とテストを実行できる', () => {
     const root = makeProject();
     copyProductTooling(root);
     linkVitest(root);
@@ -396,7 +407,7 @@ describe('migration: sync and post-migration checks', () => {
     expect(runsOf(root)).toEqual(['product']);
   });
 
-  it('(int) 移行後の一時プロジェクトからstarterを取り除く → 新規Issueの変更を変異検査できる', () => {
+  it('(happy) 移行後の一時プロジェクトからstarterを取り除く → 新規Issueの変更を変異検査できる', () => {
     const root = makeProject();
     copyProductTooling(root);
     linkNodeModule(root, '@mizchi/mutator');
@@ -422,7 +433,7 @@ describe('migration: sync and post-migration checks', () => {
     expect(existsSync(join(root, 'starter'))).toBe(false);
   });
 
-  it('(int) 途中失敗後にREADMEの手順どおり戻して原因を解消する → 再実行して移行できる', () => {
+  it('(happy) 途中失敗後にREADMEの手順どおり戻して原因を解消する → 再実行して移行できる', () => {
     if (typeof process.getuid === 'function' && process.getuid() === 0) {
       return;
     }

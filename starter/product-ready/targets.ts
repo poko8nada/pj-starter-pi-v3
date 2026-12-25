@@ -14,9 +14,6 @@ export type Only = 'issues' | 'replace';
 /** 指定できる `--only` の値 */
 export const ONLY_VALUES: readonly Only[] = ['issues', 'replace'];
 
-/** 移行許可ファイルのルートからの相対パス */
-export const STARTER_FILE = 'starter/product-ready/.starter';
-
 /** テンプレートの出所 */
 export interface Skeleton {
   readonly file: string;
@@ -43,7 +40,7 @@ export type FoundEntry = RemoveTarget | (ReplaceTarget & { readonly path: string
 export interface Label {
   readonly label: string;
   readonly verb: 'remove' | 'replace';
-  readonly detail?: string;
+  readonly detail: string;
 }
 
 /** テンプレートに差し替える文書 */
@@ -239,7 +236,7 @@ function h2Range(
  * @param lines 行の並び
  * @param index `###` の行位置
  * @param end 範囲の末尾
- * @returns 空行までの本文を空白でつないだ物
+ * @returns 段落の本文。次の空行または見出しまでを空白でつないだ物で、無ければ null
  */
 function paragraphAfter(lines: readonly string[], index: number, end: number): string | null {
   const parts: string[] = [];

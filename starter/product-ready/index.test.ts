@@ -663,6 +663,8 @@ describe('product-ready apply failures', () => {
     const before = snapTree(root);
     const second = run(root, [RUN_FLAG]);
     expect(second.status).toBe(1);
+    expect(second.output).toBe('');
+    expect(second.errors.trim().split('\n')).toHaveLength(1);
     expect(second.errors).toContain('no migration permission');
     expect(snapTree(root)).toEqual(before);
   });
@@ -675,19 +677,21 @@ describe('product-ready apply failures', () => {
     const before = snapTree(root);
     const second = run(root, [RUN_FLAG]);
     expect(second.status).toBe(1);
+    expect(second.output).toBe('');
+    expect(second.errors.trim().split('\n')).toHaveLength(1);
     expect(snapTree(root)).toEqual(before);
   });
 });
 
 describe('product-ready entry', () => {
-  it('(happy) モジュールを読み込むだけでは終了コードを変えない', async () => {
+  it('(happy) モジュールを読み込むだけ → 終了コードを変えない', async () => {
     const before = process.exitCode;
     vi.resetModules();
     await import('./index.ts');
     expect(process.exitCode).toBe(before);
   });
 
-  it('(happy) ルートを省略すると現在の作業ディレクトリで実行する', () => {
+  it('(happy) ルートを省略する → 現在の作業ディレクトリで実行する', () => {
     const { root } = makeTree();
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
     const output: string[] = [];

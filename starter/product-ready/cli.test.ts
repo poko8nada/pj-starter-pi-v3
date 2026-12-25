@@ -100,15 +100,6 @@ describe('planLines', () => {
     expect(lines).toContain('  ROADMAP.md');
   });
 
-  it('(happy) detailを持たないラベルに対象がある → 説明を付けずに表示する', () => {
-    const lines = planLines({
-      labels: [{ label: 'custom', verb: 'remove' }],
-      entries: [{ label: 'custom' }],
-      headings: [],
-    });
-    expect(lines).toContain('custom:');
-  });
-
   it('(happy) 置換する文書が3件ある → 件数とパスを示す', () => {
     const entries = ['ROADMAP.md', 'README.md', 'README.ja.md'].map((at) => ({
       label: 'replace',
@@ -121,7 +112,7 @@ describe('planLines', () => {
     }
   });
 
-  it('(happy) 1件の見出し付き → headings行を出す', () => {
+  it('(happy) 2件の見出しがある → headings行を出す', () => {
     const headings = ['Roadmap & Issue', 'Agent'];
     const lines = planLines({
       labels: labels('replace'),
@@ -135,6 +126,7 @@ describe('planLines', () => {
 describe('resultLines', () => {
   it('(happy) 両検査設定の保存後に文書の保存が失敗した結果 → 完了した処理と失敗箇所・理由を区別できる', () => {
     const lines = resultLines({
+      kind: 'failed',
       completed: ['vitest.config.ts', 'mutator.config.ts'],
       failure: { at: 'README.md', reason: 'EACCES: permission denied' },
     });
@@ -146,6 +138,7 @@ describe('resultLines', () => {
 
   it('(empty) 完了した処理がない失敗 → completed: none と失敗行を示す', () => {
     const lines = resultLines({
+      kind: 'failed',
       completed: [],
       failure: { at: 'vitest.config.ts', reason: 'EACCES: permission denied' },
     });
@@ -156,7 +149,7 @@ describe('resultLines', () => {
   });
 
   it('(happy) 失敗がない結果 → 完了した処理だけを示す', () => {
-    expect(resultLines({ completed: ['vitest.config.ts'], failure: undefined })).toEqual([
+    expect(resultLines({ kind: 'completed', completed: ['vitest.config.ts'] })).toEqual([
       'completed: vitest.config.ts',
     ]);
   });

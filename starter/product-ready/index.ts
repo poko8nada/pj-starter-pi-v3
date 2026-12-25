@@ -12,29 +12,28 @@ import { parseArgs, planLines, resultLines } from './cli.ts';
 import type { Args, RunFailure, RunOutcome } from './cli.ts';
 import {
   MUTATOR_CONFIG_FILE,
+  STARTER_FILE,
   VITEST_CONFIG_FILE,
   migrateMutatorConfig,
   migrateVitestConfig,
 } from './settings.ts';
-import { STARTER_FILE, headingsOf, jobsFor, labels, plan, removeRecords } from './targets.ts';
+import { headingsOf, jobsFor, labels, plan, removeRecords } from './targets.ts';
 import type { FoundEntry, Job } from './targets.ts';
 
 /** 設定ファイルの変更案 */
 interface ConfigEdit {
-  readonly file: string;
-  readonly path: string;
   readonly text: string;
 }
 
 /** 移行許可の確認結果 */
 type Permission = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
-/** エラーから表示用の1行を取り出す */
+/** エラーから表示用のメッセージを取り出す */
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** 指定したコードのファイルシステムエラーか */
+/** 指定したコードを持つエラーか */
 function hasCode(error: unknown, code: string): boolean {
   return (
     typeof error === 'object' &&
@@ -76,7 +75,7 @@ function prepareConfig(root: string, file: string, migrate: (text: string) => st
     throw new Error(`cannot read ${file}: ${messageOf(error)}`, { cause: error });
   }
   try {
-    return { file, path, text: migrate(raw) };
+    return { text: migrate(raw) };
   } catch (error) {
     throw new Error(`${file}: ${messageOf(error)}`, { cause: error });
   }
@@ -94,58 +93,49 @@ interface ApplyInput {
 /** 準備済みの変更を順に適用し、完了した処理と最初の失敗を返す */
 function applyChanges(input: ApplyInput): RunOutcome {
   const completed: string[] = [];
-  let failure: RunFailure | undefined;
-  const step = (at: string, action: () => void): boolean => {
+  const finish = (failure: RunFailure | null): RunOutcome =>
+    failure === null ? { kind: 'completed', completed } : { kind: 'failed', completed, failure };
+  const step = (at: string, action: () => void): RunFailure | null => {
     try {
       action();
       completed.push(at);
-      return true;
+      return null;
     } catch (error) {
-      failure = { at, reason: messageOf(error) };
-      return false;
+      return { at, reason: messageOf(error) };
     }
   };
-  const outcome = (): RunOutcome => ({ completed, failure });
-  if (
-    !step(VITEST_CONFIG_FILE, () => {
-      writeFileSync(input.vitest.path, input.vitest.text);
-    })
-  ) {
-    return outcome();
+  const vitestFailure = step(VITEST_CONFIG_FILE, () => {
+    writeFileSync(join(input.root, VITEST_CONFIG_FILE), input.vitest.text);
+  });
+  if (vitestFailure !== null) {
+    return finish(vitestFailure);
   }
-  if (
-    !step(MUTATOR_CONFIG_FILE, () => {
-      writeFileSync(input.mutator.path, input.mutator.text);
-    })
-  ) {
-    return outcome();
+  const mutatorFailure = step(MUTATOR_CONFIG_FILE, () => {
+    writeFileSync(join(input.root, MUTATOR_CONFIG_FILE), input.mutator.text);
+  });
+  if (mutatorFailure !== null) {
+    return finish(mutatorFailure);
   }
   for (const job of input.jobs) {
-    if (
-      !step(job.at, () => {
-        writeFileSync(job.path, job.text);
-      })
-    ) {
-      return outcome();
+    const jobFailure = step(job.at, () => {
+      writeFileSync(job.path, job.text);
+    });
+    if (jobFailure !== null) {
+      return finish(jobFailure);
     }
   }
   if (input.entries.some((entry) => entry.action === 'remove')) {
-    if (
-      !step('issues', () => {
-        removeRecords(input.root);
-      })
-    ) {
-      return outcome();
+    const recordsFailure = step('issues', () => {
+      removeRecords(input.root);
+    });
+    if (recordsFailure !== null) {
+      return finish(recordsFailure);
     }
   }
-  if (
-    !step(STARTER_FILE, () => {
-      rmSync(join(input.root, STARTER_FILE));
-    })
-  ) {
-    return outcome();
-  }
-  return outcome();
+  const starterFailure = step(STARTER_FILE, () => {
+    rmSync(join(input.root, STARTER_FILE));
+  });
+  return finish(starterFailure);
 }
 
 /**
@@ -196,7 +186,7 @@ export function main(argv: readonly string[], rootDir: string = process.cwd()): 
     return 0;
   }
   const outcome = applyChanges({ root, entries, jobs, vitest, mutator });
-  if (outcome.failure === undefined) {
+  if (outcome.kind === 'completed') {
     for (const line of resultLines(outcome)) {
       console.log(line);
     }

@@ -49,7 +49,6 @@ root/                                      # プロダクトの構成は規定�
 │   └── test-support/                      # 領域をまたいで共有するフィクスチャとヘルパー
 │       ├── file-tree.fixture.ts           # 一時ルートの実パス取得とファイル・JSONの書き込み、node_modulesリンク（tooling・starter・issue）
 │       ├── git-repo.fixture.ts            # 実Gitを使う結合テストの一時リポジトリ準備（tooling・.pi）
-│       ├── harness-config.fixture.ts      # ハーネス設定のテキスト生成とテスト用ルートへの書き込み
 │       └── temp-dir.fixture.ts            # 一時ディレクトリの作成・テスト後の削除（.pi・tooling・starter・issue）
 │
 ├── starter/                               # スターターの維持・管理
@@ -57,8 +56,8 @@ root/                                      # プロダクトの構成は規定�
 │   │   └── sync.json                      # 同期先と方向別の同期対象（自身は同期禁止）
 │   ├── sync/                              # 同期設定の読み込み・検証とファイルの同期
 │   ├── product-ready/                     # プロダクトへの移行（移行後も残す）
-│   │   └── .starter                       # 移行を許可するファイル（同期対象外・移行時に削除）
-│   └── test-support/                      # 同期と移行で共有するテスト補助
+│   │   ├── .starter                       # 移行を許可するファイル（同期対象外・移行時に削除）
+│   │   └── product-ready.fixture.ts       # 移行のテスト用テンプレートと表示補助
 │
 ├── issue/                                 # 開発プロセスと記録の管理
 │   ├── management/                        # Issueの管理

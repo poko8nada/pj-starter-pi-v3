@@ -1,9 +1,12 @@
 /**
- * 移行時に product-ready が直接書き換える Vitest・Mutator 設定の検証と変更案である。
+ * product-ready が移行時に扱うファイル名の定数と、Vitest・Mutator 設定の検証・変更案である。
  *
  * 移行用コメントで囲まれた範囲と挿入位置を目印にし、設定全体の構文解析は行わない。
  * 初期提供時から範囲内の記述が変わっている場合は、独自の記述を消さないよう拒否する。
  */
+
+/** 移行許可ファイルのルートからの相対パス */
+export const STARTER_FILE = 'starter/product-ready/.starter';
 
 /** 移行時に書き換える Vitest 設定のファイル名 */
 export const VITEST_CONFIG_FILE = 'vitest.config.ts';
@@ -52,7 +55,7 @@ const AREA_GLOBS: readonly string[] = [
   'issue/mutation-check/**',
 ];
 
-/** 最初に現れる改行コードの種類を返す */
+/** 改行コードを判定する。CRLF を優先し、次に CR、なければ LF とする */
 function newlineOf(text: string): string {
   if (text.includes('\r\n')) {
     return '\r\n';
@@ -68,7 +71,7 @@ function linesOf(text: string): readonly string[] {
   return text.replace(/\r\n|\r/g, '\n').split('\n');
 }
 
-/** 1 行が指定した移行用コメントと一致するか */
+/** 前後の空白を除いた1行が指定した移行用コメントと一致するか */
 function isMarker(line: string, marker: string): boolean {
   return line.trim() === marker;
 }

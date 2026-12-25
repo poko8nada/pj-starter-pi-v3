@@ -11,10 +11,14 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { join, matchesGlob } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
-import { interpretCheckResult } from '../../tooling/mutator/index.ts';
+import {
+  classifyFile,
+  interpretCheckResult,
+  type TargetClass,
+} from '../../tooling/mutator/index.ts';
 import { mutationGit, PARENT, type GitState } from './git.fixture.ts';
 import { run, type MutatorPort, type WrapperIo, type WrapperOutcome } from './index.ts';
 import { anIssueBody } from './issue.fixture.ts';
@@ -111,10 +115,26 @@ function setup(exitCode: number, stdout: string, state: GitState = {}): TestIo {
     progressFd: process.stderr.fd,
     env: process.env,
     git: fake.git,
+    classifyFile,
     mutator: testMutator(exitCode, stdout, calls, discards),
     calls,
     discards,
   };
+}
+
+const MIGRATED_AREAS = [
+  '.pi/**',
+  'tooling/**',
+  'starter/**',
+  'issue/management/**',
+  'issue/mutation-check/**',
+];
+
+/** 移行後に追加される除外領域を対象外として扱う分類である。 */
+function migratedClassify(file: string): TargetClass {
+  return MIGRATED_AREAS.some((pattern) => matchesGlob(file, pattern))
+    ? 'outside'
+    : classifyFile(file);
 }
 
 /** 移行後の Mutator 設定を模した状態で、指定した入口を実行する */
@@ -122,25 +142,7 @@ async function runWithMigratedConfig(
   argv: readonly string[],
   io: WrapperIo,
 ): Promise<WrapperOutcome> {
-  const areas = [
-    '.pi/**',
-    'tooling/**',
-    'starter/**',
-    'issue/management/**',
-    'issue/mutation-check/**',
-  ];
-  vi.resetModules();
-  vi.doMock('../../mutator.config.ts', () => ({
-    default: { exclude: areas },
-    EXCLUDED_AREAS: areas,
-  }));
-  try {
-    const module = await import('./index.ts');
-    return await module.run(argv, io);
-  } finally {
-    vi.doUnmock('../../mutator.config.ts');
-    vi.resetModules();
-  }
+  return run(argv, { ...io, classifyFile: migratedClassify });
 }
 
 describe('mutation-check: arguments and execution scope', () => {

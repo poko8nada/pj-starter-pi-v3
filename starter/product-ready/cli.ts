@@ -3,8 +3,8 @@
  *
  * 表示には初期化対象によらず共通の検査設定の変更と移行許可の削除を含める。
  */
-import { MUTATOR_CONFIG_FILE, VITEST_CONFIG_FILE } from './settings.ts';
-import { STARTER_FILE, isOnly, type Label, type Only } from './targets.ts';
+import { MUTATOR_CONFIG_FILE, STARTER_FILE, VITEST_CONFIG_FILE } from './settings.ts';
+import { isOnly, type Label, type Only } from './targets.ts';
 
 /** 解析した引数 */
 export interface Args {
@@ -32,10 +32,13 @@ export interface RunFailure {
 }
 
 /** 実行の結果 */
-export interface RunOutcome {
-  readonly completed: readonly string[];
-  readonly failure: RunFailure | undefined;
-}
+export type RunOutcome =
+  | { readonly kind: 'completed'; readonly completed: readonly string[] }
+  | {
+      readonly kind: 'failed';
+      readonly completed: readonly string[];
+      readonly failure: RunFailure;
+    };
 
 /** 予定表示に必ず含める共通の行 */
 const COMMON_LINES: readonly string[] = [
@@ -101,7 +104,7 @@ export function planLines(input: PlanInput): readonly string[] {
   for (const item of input.labels) {
     const targets = input.entries.filter((entry) => entry.label === item.label);
     const listed = targets.filter((target) => target.at !== undefined);
-    const detail = item.detail === undefined ? '' : ` ${item.detail}`;
+    const detail = ` ${item.detail}`;
     if (targets.length === 0) {
       lines.push(`no ${item.label} to ${item.verb}`);
     } else if (listed.length === 0) {
@@ -132,7 +135,7 @@ export function resultLines(outcome: RunOutcome): readonly string[] {
       ? 'completed: none'
       : `completed: ${outcome.completed.join(', ')}`,
   ];
-  if (outcome.failure !== undefined) {
+  if (outcome.kind === 'failed') {
     lines.push(`failed: ${outcome.failure.at}: ${outcome.failure.reason}`);
   }
   return lines;
