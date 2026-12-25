@@ -1,12 +1,40 @@
 /**
- * `starter/product-ready/` のテストで使う、移行前の Vitest・Mutator 設定のテンプレートである。
+ * `starter/product-ready/` のテストで使う、移行前の設定のテンプレートと表示・CLI の補助である。
  *
  * 何をするか
  * - `VITEST_CONFIG_TEXT` と `MUTATOR_CONFIG_TEXT` は初期提供時の設定全文を返す。
+ * - 表示と CLI の補助は文字列を作るだけで、ファイルもディレクトリも作らない。
  *
  * 何をしないか
  * - ファイルもディレクトリも作らない。テストの外から読まれても拒否せず返る。
  */
+import { join } from 'node:path';
+
+/** 実行するフラグ */
+export const RUN_FLAG = '--run';
+
+/** 初期化対象を絞るフラグ */
+export const ONLY_FLAG = '--only';
+
+/** `--only=<value>` の形を作る */
+export function onlyEquals(value: string): string {
+  return `${ONLY_FLAG}=${value}`;
+}
+
+/** 記録の場所の相対パスを作る */
+export function issueAt(name: string): string {
+  return join('issue', 'records', name);
+}
+
+/** `<name> (<count>):` の形を作る */
+export function countLine(name: string, count: number): string {
+  return `${name} (${count}):`;
+}
+
+/** `  <value>` の形を作る */
+export function indented(value: string): string {
+  return `  ${value}`;
+}
 
 /** 初期提供時の Vitest 設定の全文 */
 export const VITEST_CONFIG_TEXT = `import { configDefaults, defineConfig } from 'vitest/config';
