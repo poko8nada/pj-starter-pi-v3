@@ -7,6 +7,7 @@ const TEST_END = 'product-ready: 開発基盤テスト 終了';
 const PROJECT_START = 'product-ready: 開発基盤プロジェクト 開始';
 const PROJECT_END = 'product-ready: 開発基盤プロジェクト 終了';
 const MUTATOR_MARKER = 'product-ready: 開発基盤の除外';
+const MUTATOR_MARKER_LINE = '  // product-ready: 開発基盤の除外';
 
 const AREA_GLOBS = [
   '.pi/**',
@@ -76,7 +77,11 @@ describe('migrateVitestConfig', () => {
     expect(result).not.toContain("name: 'harness'");
     expect(result).not.toContain("name: 'pi'");
     expect(result).not.toContain(TEST_START);
+    expect(result).not.toContain(TEST_END);
     expect(result).not.toContain(PROJECT_START);
+    expect(result).not.toContain(PROJECT_END);
+    expect(result).toContain('\n');
+    expect(result).not.toContain('\r');
     expect(result).toContain("name: 'root'");
     expect(result).toContain('...configDefaults.exclude, ...HARNESS_EXCLUDES');
     expect(result).toContain('restoreMocks: true');
@@ -90,6 +95,10 @@ describe('migrateVitestConfig', () => {
     const converted = VITEST_CONFIG_TEXT.replace(/\n/g, newline);
     const result = migrateVitestConfig(converted);
 
+    expect(result).toContain(newline);
+    const stripped = result.replaceAll(newline, '');
+    expect(stripped).not.toContain('\n');
+    expect(stripped).not.toContain('\r');
     expect(result).not.toContain('HARNESS_TESTS');
     expect(result).toContain("name: 'root'");
   });
@@ -138,7 +147,19 @@ describe('migrateVitestConfig', () => {
     ],
   ])('(error) 削除範囲内で%s → 独自の記述を消す変更案を作らない', (_name, change) => {
     const broken = change(VITEST_CONFIG_TEXT);
-    expect(() => migrateVitestConfig(broken)).toThrow(/unexpected content in migration range/);
+    expect(() => migrateVitestConfig(broken)).toThrow(
+      /unexpected content in migration range: 開発基盤テスト/,
+    );
+  });
+
+  it('(error) プロジェクト定義範囲の内容が初期提供時と異なる → 範囲名を示して拒否する', () => {
+    const broken = VITEST_CONFIG_TEXT.replace(
+      "      { test: { name: 'pi', root: '.pi' } },",
+      "      { test: { name: 'pi', root: '.pi' } },\n      { test: { name: 'extra' } },",
+    );
+    expect(() => migrateVitestConfig(broken)).toThrow(
+      /unexpected content in migration range: 開発基盤プロジェクト/,
+    );
   });
 });
 
@@ -191,5 +212,52 @@ describe('migrateMutatorConfig', () => {
       'export const OTHER_AREAS',
     );
     expect(() => migrateMutatorConfig(broken)).toThrow(/missing EXCLUDED_AREAS/);
+  });
+
+  it('(error) EXCLUDED_AREASの宣言が重複している → 変更位置を一意に決められないため拒否する', () => {
+    const broken = MUTATOR_CONFIG_TEXT.replace(
+      'export const EXCLUDED_AREAS: readonly string[] = [',
+      'export const EXCLUDED_AREAS: readonly string[] = [];\nexport const EXCLUDED_AREAS: readonly string[] = [',
+    );
+    expect(() => migrateMutatorConfig(broken)).toThrow(/duplicate EXCLUDED_AREAS/);
+  });
+
+  it('(error) EXCLUDED_AREASの終了行がない → 除外一覧の終わりを確定できないため拒否する', () => {
+    const broken = MUTATOR_CONFIG_TEXT.replace(`${MUTATOR_MARKER_LINE}\n];`, MUTATOR_MARKER_LINE);
+    expect(() => migrateMutatorConfig(broken)).toThrow(/missing end of EXCLUDED_AREAS/);
+  });
+
+  it('(boundary) EXCLUDED_AREASの終了行がインデントされている → 終了行として扱える', () => {
+    const indented = MUTATOR_CONFIG_TEXT.replace(
+      `${MUTATOR_MARKER_LINE}\n];`,
+      `${MUTATOR_MARKER_LINE}\n  ];`,
+    );
+    const result = migrateMutatorConfig(indented);
+    expect(result).toContain("  'issue/mutation-check/**',");
+  });
+
+  it('(happy) 直前の別配列が終わっていても → EXCLUDED_AREASの終了行を正しく使う', () => {
+    const prior = MUTATOR_CONFIG_TEXT.replace(
+      'export const EXCLUDED_AREAS: readonly string[] = [',
+      "const PRIOR_AREAS = [\n  'prior',\n];\nexport const EXCLUDED_AREAS: readonly string[] = [",
+    );
+    const result = migrateMutatorConfig(prior);
+    expect(result).toContain("  'issue/mutation-check/**',");
+  });
+
+  it('(error) 挿入位置コメントが配列の直後にある → 除外一覧の外として拒否する', () => {
+    const moved = MUTATOR_CONFIG_TEXT.replace(`${MUTATOR_MARKER_LINE}\n`, '').replace(
+      '];\n\n/** 変異だけを外す',
+      `];\n${MUTATOR_MARKER_LINE}\n\n/** 変異だけを外す`,
+    );
+    expect(() => migrateMutatorConfig(moved)).toThrow(/not in EXCLUDED_AREAS/);
+  });
+
+  it('(error) 挿入位置コメントがEXCLUDED_AREASより前にある → 除外一覧の外として拒否する', () => {
+    const moved = MUTATOR_CONFIG_TEXT.replace(`${MUTATOR_MARKER_LINE}\n`, '').replace(
+      'export const EXCLUDED_AREAS: readonly string[] = [',
+      `${MUTATOR_MARKER_LINE}\nexport const EXCLUDED_AREAS: readonly string[] = [`,
+    );
+    expect(() => migrateMutatorConfig(moved)).toThrow(/not in EXCLUDED_AREAS/);
   });
 });

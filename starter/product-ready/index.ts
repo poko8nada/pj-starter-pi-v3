@@ -151,9 +151,10 @@ function applyChanges(input: ApplyInput): RunOutcome {
 /**
  * product-ready の入口を実行する。引数なしは表示だけ、`--run` で適用する。
  * @param argv `process.argv.slice(2)` の形
+ * @param rootDir プロジェクトのルート。既定は現在の作業ディレクトリ
  * @returns 終了コード（0 か 1）
  */
-export function main(argv: readonly string[]): number {
+export function main(argv: readonly string[], rootDir: string = process.cwd()): number {
   let args: Args;
   try {
     args = parseArgs(argv);
@@ -161,7 +162,7 @@ export function main(argv: readonly string[]): number {
     console.error(messageOf(error));
     return 1;
   }
-  const root = process.cwd();
+  const root = rootDir;
   const permission = checkStarter(root);
   if (!permission.ok) {
     console.error(permission.reason);

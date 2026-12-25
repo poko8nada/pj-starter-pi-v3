@@ -67,24 +67,11 @@ const LABELS: readonly Label[] = [
   },
 ];
 
-/**
- * テンプレートを組み立てる。`file` か `heading` が空なら投げる。
- * @param file テンプレートを持つファイル（ルートからのパス）
- * @param heading その中の見出し
- * @returns テンプレートの出所
- */
-function skeleton(file: string, heading: string): Skeleton {
-  if (file === '' || heading === '') {
-    throw new Error(`a skeleton needs a file and a heading: ${file} / ${heading}`);
-  }
-  return { file, heading };
-}
-
 /** 差し替える対象ごとのテンプレート */
 const SKELETONS: ReadonlyMap<string, Skeleton> = new Map([
-  ['ROADMAP.md', skeleton('rules/roadmap.md', '## Skeleton')],
-  ['README.md', skeleton('rules/readme.format.md', '## Skeleton')],
-  ['README.ja.md', skeleton('rules/readme.format.md', '## Skeleton')],
+  ['ROADMAP.md', { file: 'rules/roadmap.md', heading: '## Skeleton' }],
+  ['README.md', { file: 'rules/readme.format.md', heading: '## Skeleton' }],
+  ['README.ja.md', { file: 'rules/readme.format.md', heading: '## Skeleton' }],
 ]);
 
 /**

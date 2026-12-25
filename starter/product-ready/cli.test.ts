@@ -55,6 +55,12 @@ describe('parseArgs', () => {
 
   it('(error) 同じ値で--onlyを繰り返す → 最後の指定で上書きせず重複を拒否する', () => {
     expect(() => parseArgs([ONLY_FLAG, 'issues', ONLY_FLAG, 'issues'])).toThrow(/duplicate --only/);
+    expect(() => parseArgs([onlyEquals('issues'), onlyEquals('issues')])).toThrow(
+      /duplicate --only/,
+    );
+    expect(() => parseArgs([ONLY_FLAG, 'issues', onlyEquals('issues')])).toThrow(
+      /duplicate --only/,
+    );
   });
 
   it('(error) 未知のオプションがある → 不正な指定として拒否する', () => {
@@ -81,6 +87,26 @@ describe('planLines', () => {
   it('(empty) 記録の初期化対象がない → 記録の削除対象がないことを示す', () => {
     const lines = planLines({ labels: labels('issues'), entries: [], headings: [] });
     expect(lines).toContain('no issues to remove');
+  });
+
+  it('(happy) 複数ラベルで一部のラベルにだけ対象がある → 一致するラベルの対象だけを示す', () => {
+    const lines = planLines({
+      labels: labels(),
+      entries: [{ label: 'replace', at: 'ROADMAP.md' }],
+      headings: [],
+    });
+    expect(lines).toContain('no issues to remove');
+    expect(lines).toContain('replace (1): these files will be replaced from rules/ templates.');
+    expect(lines).toContain('  ROADMAP.md');
+  });
+
+  it('(happy) detailを持たないラベルに対象がある → 説明を付けずに表示する', () => {
+    const lines = planLines({
+      labels: [{ label: 'custom', verb: 'remove' }],
+      entries: [{ label: 'custom' }],
+      headings: [],
+    });
+    expect(lines).toContain('custom:');
   });
 
   it('(happy) 置換する文書が3件ある → 件数とパスを示す', () => {

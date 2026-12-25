@@ -10,8 +10,9 @@ import {
   symlinkSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
+import { main } from './index.ts';
 import {
   MUTATOR_CONFIG_TEXT,
   ONLY_FLAG,
@@ -152,8 +153,20 @@ function makeTree(): Tree {
 }
 
 function run(root: string, args: readonly string[]): RunOut {
-  const result = spawnSync('node', [INDEX, ...args], { encoding: 'utf8', cwd: root });
-  return { status: result.status ?? 1, output: result.stdout ?? '', errors: result.stderr ?? '' };
+  const output: string[] = [];
+  const errors: string[] = [];
+  const log = vi.spyOn(console, 'log').mockImplementation((...values: unknown[]) => {
+    output.push(values.map(String).join(' '));
+  });
+  const error = vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => {
+    errors.push(values.map(String).join(' '));
+  });
+  try {
+    return { status: main(args, root), output: output.join('\n'), errors: errors.join('\n') };
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+  }
 }
 
 function snapTree(dir: string): Readonly<Record<string, string>> {
@@ -663,5 +676,38 @@ describe('product-ready apply failures', () => {
     const second = run(root, [RUN_FLAG]);
     expect(second.status).toBe(1);
     expect(snapTree(root)).toEqual(before);
+  });
+});
+
+describe('product-ready entry', () => {
+  it('(happy) モジュールを読み込むだけでは終了コードを変えない', async () => {
+    const before = process.exitCode;
+    vi.resetModules();
+    await import('./index.ts');
+    expect(process.exitCode).toBe(before);
+  });
+
+  it('(happy) ルートを省略すると現在の作業ディレクトリで実行する', () => {
+    const { root } = makeTree();
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
+    const output: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((...values: unknown[]) => {
+      output.push(values.map(String).join(' '));
+    });
+    try {
+      expect(main([])).toBe(0);
+      expect(output.join('\n')).toContain('product:ready — dry run.');
+    } finally {
+      log.mockRestore();
+      cwd.mockRestore();
+    }
+  });
+
+  it('(happy) CLIとして起動する → 引数エラーを標準エラーに出して終了コード1になる', () => {
+    const { root } = makeTree();
+    const result = spawnSync('node', [INDEX, '--bogus'], { cwd: root, encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown argument: --bogus');
+    expect(result.stdout).toBe('');
   });
 });
