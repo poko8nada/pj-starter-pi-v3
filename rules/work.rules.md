@@ -28,7 +28,10 @@ Follow these rules when performing the work. Implementations that do not adhere 
 | Support across areas                         | The project's shared test support location        |
 
 - Place integration tests with the Module that provides the operation, even when it uses other Modules.
-  - Split independent behaviors into `<name>.integration.test.ts` files only when this makes the scenarios easier to follow.
+- Unit and integration tests may share `index.test.ts`. When splitting a mixed file, first move the integration tests to `<name>.integration.test.ts` and leave the unit tests in place.
+- Split tests of the same type by what they verify, not to balance line counts.
+  - Group integration scenarios by independent behavior in `<name>.integration.test.ts` files.
+  - Only when unit tests alone exceed the file limit, group them by the pure logic they test in `<name>.unit.test.ts` files beside the source.
 - Use the project's own area boundaries. If the project has not defined them, follow **Placement** rather than treating each Module or directory as an area.
 - Place fixtures, doubles and helpers by actual use, including doubles for the OS or host. Create a shared test directory only when needed.
 - Name every dedicated test support file `<name>.fixture.ts`, including helpers that are not doubles.

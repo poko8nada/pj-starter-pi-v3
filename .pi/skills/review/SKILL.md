@@ -13,7 +13,7 @@ _The goal of this skill is to receive the verdict, fix what is accepted, and clo
 - Run it with `--help` for the commands, states, and the `## Review` block.
 - Use `--list <state>` to see the issues in a state and `--path <ID>` to get the issue file. Read and edit the file directly without building the path; after a move, get the path again with the same ID. Confirm the part you change still matches the file before editing.
 
-The parent agent records the findings and applies accepted fixes. It keeps `## Files` current and leaves `## Todos` as work wrote it.
+The parent agent records the findings and applies accepted fixes. It keeps `## Files` current and leaves `## Todos` as work wrote it. If an accepted fix changes the tests, reconcile `Capability Acceptance` with the result, including removal reasons and replacement cases.
 
 ## Issue
 

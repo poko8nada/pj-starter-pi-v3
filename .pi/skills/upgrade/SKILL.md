@@ -103,10 +103,12 @@ Steps:
    - Investigate uncertain adaptations before including them. Reopen Intent if the purpose, an outcome, or an exclusion must change.
    - With no update, record that nothing changes and refer to the decision in `Update Candidates`.
 2. Check coverage of every outcome. Show the draft without implementation details, get the owner's approval once, and write the approved scope into the issue.
-3. With no update, record `なし` and the reason for `Feature Acceptance` and `Definition`. Write `なし` under each `Affected` heading. Otherwise:
-   - Confirm `Feature Acceptance` separately: name the tests that guarantee the behavior this update touches, mark each `Add`, `Update` or `Keep`, and say whether it is a unit test (`_uni_`) or an integration test (`_int_`). Identify the affected Capabilities and their full behavior at risk, not just the lines that may change.
-   - Confirm `Definition` separately: read `rules/definition.rules.md`, `rules/definition.format.md` and `DEFINITION.md`. Follow the issue reference rules for affected Capabilities and Stack entries in each section. Record `added`, `updated`, `dropped` or `kept` per path, with the reason for `kept`.
-   - Trace the affected behavior to actual paths in `Affected`. Include `DEFINITION.md` if it changes. Remove unrelated keywords or lines.
+3. With no update, record `なし` and the reason under both `Definition` and `Capability Acceptance`. Write `なし` under each `Affected` heading. Otherwise:
+   - Confirm `Definition` first. Read `rules/definition.rules.md`, `rules/definition.format.md` and `DEFINITION.md`. Record affected Capabilities and Stack entries by path as `added`, `updated`, `dropped` or `kept`, with the reason for `kept`. Wait for the owner's approval.
+   - Confirm `Capability Acceptance` separately. For each affected Capability, including kept ones, compare the behavior at risk with existing tests. Apply `Test` in `rules/work.rules.md` to select scenarios first, then any unit tests needed.
+     - Use `### <Capability ID>` with numbered cases under `Integration`, `E2E` or `Unit` bullets. Omit empty groups.
+     - Prefix each case with `Add`, `Update`, `Keep` or `Remove`. Give the condition or action, expected outcome and file path (planned for `Add`). Nest a `Reason` under each `Remove`, identifying the remaining case for duplicates.
+   - After approval, trace the affected behavior and tests to actual paths in `Affected`. Include `DEFINITION.md` if it changes. Remove unrelated keywords or lines.
 4. Have the issue proofread. Check that proofreading did not change any decision.
 5. Show the issue and wait for the owner's final check. Commit it in `not_yet`:
 
@@ -130,7 +132,8 @@ Steps:
 2. Read the issue in full, as the change it decides, and every path `Affected` names.
    - With a confirmed no-update decision, verify that the working tree has no implementation changes. Replace the Todo placeholder in `Update Execution` with the verified commit and the reason for no update. Replace the generated Todos with `なし` and the reason. Keep the empty Files tree.
    - Commit the move as `<YYMMDD_VOO_NN> wip: no update selected`. Skip the plan, plan review, implementation, and implementation checks. Continue at step 3, `After the Todos`.
-3. Make one Todo per independent update unit, in the shape `## Todos` holds. Record the versions, declarations, method, paths, expected behavior, and checks. Keep dependencies that must resolve together in one Todo, so that each Todo leaves the checks green on its own. When `Feature Acceptance` adds or updates a test, put it in the Todo whose implementation moves it.
+3. Make one Todo per independent update unit, in the shape `## Todos` holds. Record the versions, declarations, method, paths, expected behavior, and checks. Keep dependencies that must resolve together in one Todo, so that each Todo leaves the checks green on its own.
+   - Name each `Add`, `Update` or `Remove` from `Capability Acceptance` in the title or `description` of the Todo that changes the test. Preserve the guarantees marked `Keep`.
 4. Mark a Todo `_w/owner_` only when the owner has to decide it with you, on a shape decided by taste, a dynamic part, an open spec, an unknown cause, or an interest to settle, and only after the owner agrees.
 5. Write `Files` from `Affected`: mark each path the work changes `add`, `update` or `drop`, with the badges aligned in one column. A path it does not change carries no badge.
 6. Show the Todos and `Files`, and wait for the owner's check.
@@ -151,8 +154,10 @@ Steps:
 2. Apply the unit as described in [Application](references/report.md#application). Use the same unit and method as the trial. Do not substitute `latest` for the version chosen in the issue.
 3. Inspect the actual declarations and lockfile in both workspaces. Check the reach of transitive changes. Stop if the result differs from the agreement.
 4. Adapt the implementation to the versions the plan names while preserving the agreed behavior. Run the applicable checks. Record the actual paths, declarations, resolutions, results, and remaining gaps in `Update Execution` for this Todo.
+   - Do not commit temporary checks. Before retaining a test outside the plan, identify the failure existing tests miss and apply `Test` in `rules/work.rules.md`.
+   - Update `Capability Acceptance` for any test plan change. For removals, include the reason and any replacement case.
 5. If the Todo is marked `_w/owner_`, show progress and wait for direction during the work.
-6. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone. Write `なし` when there is nothing.
+6. Record necessary changes not in the original Todo under `Unplanned`, including changes to the test plan. Use `Findings` for what you found and left alone. Write `なし` when there is nothing.
 7. When an `OutOfScope` case comes up (a change the issue's scope does not hold and that is heavy, such as the stack or a file of another Module outside `Files`), stop and explain what came up, why it is outside, and what it would take.
    - When the owner approves it, do it here and record it as `Approved`.
    - When the owner stops it, put back what this issue changed and did not commit, move the issue with `--set pending <YYMMDD_VOO_NN>`, and commit the move with `<YYMMDD_VOO_NN> pending: <summary>`.
@@ -201,7 +206,7 @@ Steps:
    - For an update, use the parent of the `<YYMMDD_VOO_NN> todos created:` commit.
    - For a confirmed no-update decision, use the recorded baseline instead. Check the commits and working tree for unexpected changes beyond the issue record. Stop and resolve any discrepancy before proceeding.
 
-The agent records the findings and applies the accepted fixes. It keeps `Files` current and leaves `Todos` as the work wrote it.
+The agent records the findings and applies the accepted fixes. It keeps `Files` current and leaves `Todos` as the work wrote it. If an accepted fix changes the tests, reconcile `Capability Acceptance` with the result, including removal reasons and replacement cases.
 
 ### 1. Audit
 

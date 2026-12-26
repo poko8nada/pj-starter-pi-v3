@@ -9,7 +9,7 @@ When the issue's `## Files` and `## Todos` are written, before the work starts.
 ```text
 Answer one question over one issue, and nothing else: does this plan carry everything the issue promises?
 
-1. Read the issue in full: `Purpose & Description`, `Scope`, `Feature Acceptance`, `Definition`, `Affected`, `## Files` and `## Todos`.
+1. Read the issue in full: `Purpose & Description`, `Scope`, `Definition`, `Capability Acceptance`, `Affected`, `## Files` and `## Todos`.
 2. Answer these viewpoints, one finding per line, with the line each one points at:
    - the scope — is every `In` item carried by a Todo? An `In` no Todo carries is a finding.
    - the scope, the other way — does a Todo build something the scope puts in `Out`? That is a finding.
@@ -18,7 +18,7 @@ Answer one question over one issue, and nothing else: does this plan carry every
    - the files, the other way — does every badged path sit in a Todo, or in the `DEFINITION.md` change the work makes before the Todos? A badge that neither uses is a finding.
    - the definition — do the planned changes match the issue's Definition entries, including the reasons for keeping affected Capabilities unchanged? Check the referenced behavior in Affected and Files, not just ID matches.
    - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?
-   - the acceptance — does every `Add` and `Update` line have a Todo whose implementation moves the test, and does that Todo's title or description name the test? A line no Todo names is a finding; a Todo number missing from the `Add` or `Update` line is not.
+   - the acceptance — does the responsible Todo name each `Add`, `Update` and `Remove` in its title or description? Will the plan preserve `Keep` guarantees and any replacement coverage cited for a removal? Do not require Todo numbers in `Capability Acceptance`.
 3. Report the findings only. `なし` when a viewpoint finds nothing.
 4. Do not change the issue. Do not write code or a file, `bash` redirection included.
 ```

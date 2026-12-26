@@ -55,7 +55,7 @@ Steps:
 2. Make one Todo per independent change.
    - Aim at about five files for one Todo. A change that cannot be split stays one Todo.
    - So a Todo leaves every check green on its own: the linter, the formatter, the type checker, the tests, the Japanese check and the suppression check.
-   - When the issue's `## Feature Acceptance` adds or updates a test, **put it in the Todo whose implementation moves the test**, and name the test in that Todo's title or its `description`.
+   - Name each `Add`, `Update` or `Remove` from `Capability Acceptance` in the title or `description` of the Todo that changes the test. Preserve the guarantees marked `Keep`.
    - When `## Definition` has a line to change, put `0. DEFINITION.mdの更新` at the top of the list, with no `Commit:`.
 3. Write the title as the concern the Todo carries, in one line, so the list can be read as a list. Put the explanation in `description`, in at most three lines.
 4. Mark a Todo `_w/owner_` when the owner has to decide it with you; the cases are in the `View` below. Write the badge by replacing `<_w/owner_>` with `_w/owner_`, and delete `<_w/owner_>` when not.
@@ -93,7 +93,7 @@ Steps:
 Steps:
 
 1. Run one `assistant` call with one `review` task on the plan.
-   - The issue's `Scope`, its `Feature Acceptance`, `## Files` and `## Todos`.
+   - The issue's `Scope`, `Definition`, `Capability Acceptance`, `## Files` and `## Todos`.
 2. Read its findings, and report each to the owner.
 3. Fix what is accepted, and keep asking "anything else ?" until the owner says "ok, go next".
 4. Commit the issue:
@@ -126,10 +126,12 @@ Steps:
 1. Make the change, following `rules/work.rules.md`.
    - **While implementing, follow the rules strictly.** If you do not comply, this issue will not be closed.
    - When the change adds, moves or drops a path, update `## Files` in the same Todo. Keep the badges aligned.
+   - Do not commit temporary checks. Before retaining a test outside the plan, identify the failure existing tests miss and apply `Test` in `rules/work.rules.md`.
+   - Update `Capability Acceptance` for any test plan change. For removals, include the reason and any replacement case.
 2. If this Todo has a `_w/owner_` badge:
    - **show it and ask while the work is moving step by step.**
    - take the direction and the correction, and repeat until the owner agrees.
-3. Fill the Todo's `Unplanned` with what the change needed outside the scope, and its `Findings` with what it found and left alone.
+3. Record necessary changes not in the original Todo under `Unplanned`, including changes to the test plan. Use `Findings` for what you found and left alone.
    - `なし` when there is nothing.
    - If having `OutOfScope`, go to the `Out of scope` step. Otherwise can write `なし`.
 
@@ -323,7 +325,7 @@ This part runs once, after the pre-review confirmation.
 Steps:
 
 1. Repeat until no point is left in dispute. The owner has the only right to finish them.
-2. Reconcile `## Files` with the actual issue diff, including untracked files, deletions and any fixes. Check for missing test and documentation updates before running `--set in_review <YYMMDD_VOO_NN>`.
+2. Reconcile `## Files` with the actual issue diff, including untracked files, deletions and any fixes. Reconcile `Capability Acceptance` with the final tests, including later fixes. Check for missing test and documentation updates before running `--set in_review <YYMMDD_VOO_NN>`.
 3. Commit the move:
 
 ```bash
