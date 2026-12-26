@@ -46,6 +46,47 @@ Try <the candidate> in <the setting>, in a worktree.
 - The trial is the bench: what it leaves is the fact, and nothing else.
 - The trial subagent reports its findings. It does not edit the issue.
 
+## Review the guarantees (a `review` subagent)
+
+When `Capability Acceptance` has its draft.
+
+```text
+Review one issue from the assigned viewpoint. Do not edit the issue.
+
+1. Read `rules/work.rules.md`, especially `Test`.
+2. Read the issue's `Purpose & Description`, `Scope`, `Definition` and `Capability Acceptance`.
+3. Read the relevant implementation and user-facing documents. Do not read existing tests, fixtures or test history.
+4. Answer the questions under your assigned viewpoint.
+5. For each finding, identify the Capability, the case if any, the evidence and the smallest correction that resolves it.
+   - If there are no findings, say so.
+
+Do not reconsider agreed requirements or suggest implementation improvements.
+```
+
+### Missing guarantees
+
+```text
+What important failure could still reach a user if every planned test passed?
+
+- Give a concrete condition, the expected outcome and the failure the plan would miss.
+- Explain why the planned cases would not catch it.
+- A branch in the implementation alone is not evidence of a missing guarantee.
+```
+
+### Unnecessary tests
+
+```text
+Which cases could be removed or combined without losing a required guarantee?
+
+- For a duplicate, name the case that catches the same failure.
+- For a case that checks only an implementation detail, explain why the user-visible outcome is already covered or unaffected.
+- For a unit test, identify the risk it covers and whether a scenario already catches it.
+
+Do not propose combining cases that guarantee different behavior.
+```
+
+- Give each reviewer the shared instructions, the issue path and only their assigned viewpoint.
+
 ## Look at the affected (a `research` subagent)
 
 When the scope is agreed.
@@ -100,10 +141,8 @@ What would you still have to decide about the specification or approach before y
 3. For each `In` change, locate the method and rationale in the issue. Check the method against the constraints you found in step 2.
    - If the issue states only a result, do not supply a method of your own. Identify which decision is missing and when it matters.
    - Check whether missing conditions or exceptions leave the required behavior unclear. Multiple ways to implement the stated approach, such as different function boundaries, are not a gap.
-4. Review `Capability Acceptance` against `Test` in `rules/work.rules.md`, the agreed conditions and the impact you traced.
-   - Compare each affected Capability with the scenarios and existing tests, including unchanged ones. Which required outcome or important failure is missed?
-   - Which cases duplicate a guarantee or check only implementation details? What failure does each unit test cover that the scenarios miss?
-   - Check each removal reason. If the guarantee still applies, verify that a remaining case detects the same failure.
+4. Check whether the impact you traced in step 2 changes what `Capability Acceptance` must guarantee.
+   - Identify the dependency, the behavior at risk and the failure the current plan would miss.
 5. For each finding, tell the parent what the issue says and where, what the repository shows and where, and what is missing or inconsistent. Identify the missing decision or the concrete test-plan problem.
    - If there are no gaps or contradictions, report no findings.
 

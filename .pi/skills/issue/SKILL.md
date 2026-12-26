@@ -178,13 +178,24 @@ Operations:
 
 Steps:
 
-1. Start with the Capabilities in the approved `Definition`, including `(kept)` entries.
-   - Use the agreed conditions and outcomes in `Scope` to identify what users must be able to do or rely on after the change. Include existing behavior at risk, not the Feature's Goal.
+1. Read `rules/work.rules.md`, especially `Test` and `Structure → Test files and support`.
+2. Identify what users must be able to do or rely on after the change for each Capability in the approved `Definition`, including `(kept)` entries.
+   - Use the agreed conditions and outcomes in `Scope`. Include existing behavior at risk, not the Feature's Goal.
    - If a condition is missing, resolve it with the owner before designing the tests.
-2. Read the affected implementation and existing tests to identify which failures they catch.
-3. Apply `Test` in `rules/work.rules.md`. Plan integration or E2E scenarios first, then identify any pure rules that need unit tests.
-4. Write `## Capability Acceptance` in the issue using the format below. For a documents-only change, write `なし`.
-5. Show the owner the plan, resolve corrections and wait for confirmation that nothing remains to change.
+3. Read the affected implementation. Do not read existing tests yet.
+4. Apply `Test` in `rules/work.rules.md` to draft `## Capability Acceptance` from the guarantees identified in step 2.
+   - Plan integration or E2E scenarios first, then identify any pure rules that need unit tests.
+   - Give each case its condition or action and expected outcome. Leave `Add`, `Update`, `Keep`, `Remove` and the test file path for step 8.
+5. Run one `assistant` call with two fresh, read-only `review` tasks in parallel. Use `Review the guarantees` in `references/tasks.md`.
+   - Give one reviewer `Missing guarantees` and the other `Unnecessary tests`.
+6. Check each finding against the agreed conditions and `Test`. Revise the draft where needed.
+7. Read the existing tests and compare the failures they catch with the draft.
+   - Restore any required guarantee the draft missed.
+8. Complete `## Capability Acceptance` using the format below.
+   - Follow `Structure → Test files and support` for test file paths.
+9. Show the owner the plan, resolve corrections and wait for confirmation that nothing remains to change.
+
+Notes: For a documents-only change, write `なし` and go straight to step 9.
 
 Format:
 
