@@ -81,6 +81,16 @@ const BADGE = /\s+(add|update|drop)$/;
 const TODOS = [1, 2] as const;
 
 /**
+ * 各テスト種別に共通するケース記入欄を作る。
+ * @param given 前提や入力条件の記入例
+ * @returns テストケースと削除理由の記入欄
+ */
+function testCase(given: string): string {
+  return `1. <Add|Update|Keep|Remove>: <${given} → 期待する結果> \`ファイルパス（Add は想定パス）\`
+     - Reason: <Remove のみ。削除理由と、重複なら代わりに保証するケース>`;
+}
+
+/**
  * `--add` が書く骨組みを作る。
  * @param title issue のタイトル
  * @param priority 優先度
@@ -126,20 +136,20 @@ export function scaffold(title: string, priority: Priority, kind: IssueKind = 'n
 
 ${scope}
 
-## Feature Acceptance
-
-1. <Add|Update|Keep>: <_uni_|_int_> <1テストケース。Then は1つの結果。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定パス)\`
-   - Given: <前提条件>
-   - When: <何をしたら>
-   - Then: <1つの結果>
-2. <Add|Update|Keep>: <_uni_|_int_> <1テストケース。Then は1つの結果。※目的を達成したことを保証するテストでなく、issue実装後も機能の仕様を保証するテスト> \`ファイルパス(Addであれば想定パス)\`
-   - Given: <前提条件>
-   - When: <何をしたら>
-   - Then: <1つの結果>
-
 ## Definition
 
 - \`<セクションから対象項目までを > でつないだパス。Feature・Capability は ID で指定>\`(<added|updated|dropped|kept>): <追加・更新は新しい内容、削除は空欄、維持は理由>
+
+## Capability Acceptance
+
+### <Capability ID>
+
+- Integration
+  ${testCase('前提・操作')}
+- E2E
+  ${testCase('前提・操作')}
+- Unit
+  ${testCase('入力条件')}
 
 ## Affected
 

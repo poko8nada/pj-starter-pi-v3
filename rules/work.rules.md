@@ -17,16 +17,18 @@ Follow these rules when performing the work. Implementations that do not adhere 
 
 ### Test files and support
 
-| File                                         | Placement                                             |
-| -------------------------------------------- | ----------------------------------------------------- |
-| Unit test                                    | Beside the file it tests                              |
-| Integration test for one Module's I/O        | Module root (`index.test.ts`, etc.)                   |
-| Integration test across Modules              | Nearest common parent, even if it is the project root |
-| Support for one test file                    | Beside that test file                                 |
-| Support for several test files in one Module | Module root                                           |
-| Support for several Modules in one area      | `test-support/` under their nearest common parent     |
-| Support across areas                         | The project's shared test support location            |
+| File                                         | Placement                                         |
+| -------------------------------------------- | ------------------------------------------------- |
+| Unit test                                    | Beside the source as `<name>.test.ts`             |
+| Integration test                             | `index.test.ts` at the entry Module's root        |
+| E2E test                                     | Project's E2E directory as `<name>.e2e.test.ts`   |
+| Support for one test file                    | Beside that test file                             |
+| Support for several test files in one Module | Module root                                       |
+| Support for several Modules in one area      | `test-support/` under their nearest common parent |
+| Support across areas                         | The project's shared test support location        |
 
+- Place integration tests with the Module that provides the operation, even when it uses other Modules.
+  - Split independent behaviors into `<name>.integration.test.ts` files only when this makes the scenarios easier to follow.
 - Use the project's own area boundaries. If the project has not defined them, follow **Placement** rather than treating each Module or directory as an area.
 - Place fixtures, doubles and helpers by actual use, including doubles for the OS or host. Create a shared test directory only when needed.
 - Name every dedicated test support file `<name>.fixture.ts`, including helpers that are not doubles.
@@ -112,52 +114,87 @@ Treat it as independent, regardless of consumer count, if you can answer both qu
 
 ## Test
 
-### Cases and guarantees
+### Principles
 
-Add a test only for an important failure that existing tests do not catch.
-Do not mirror the implementation or write tests just to increase coverage or mutation scores.
+The purpose of testing is to protect the behavior each Capability provides to its users, not the implementation behind it.
 
-- Update or remove affected tests in the same change as the implementation.
-- Write test descriptions and comments in Japanese and keep them consistent with the tests.
-- A case is `(happy|error|empty|boundary) <given> → <result>`.
-- `<given>` names a premise that can be built one way.
-- `(empty)` is for the empty input or the empty result.
-- Choose inputs that would expose a failure in the behavior under test.
-- **Improve an existing case before adding a new one.** Revisit its inputs, setup and assertions first.
-- Remove or consolidate cases that cover the same risk.
-  - Different inputs or case labels alone do not justify separate cases.
-  - Preserve existing guarantees when improving or consolidating cases.
-- Do not test behavior that is unlikely to occur and whose failure nobody would notice.
+Integration and E2E tests are the primary means of verifying that behavior. Unit tests supplement them where individual rules would be inefficient to verify through those scenarios.
+
+Keep only the tests needed to maintain those guarantees, not tests written solely to raise coverage or mutation scores.
+Update or remove affected tests in the same change as the implementation.
+
+### Integration and E2E tests
+
+Verify each affected Capability in `DEFINITION.md` against the requirements agreed in the issue.
+
+- Use integration tests through the public entry point by default.
+  - Use E2E when the behavior requires the actual user environment, such as browser interactions or navigation.
+- One case covers one scenario.
+  - A scenario consists of a precondition, an operation and its expected outcome.
+  - Check related effects together, including what must change and what must remain unchanged.
+- Cover the following scenarios where applicable:
+  - Successful use when the required conditions are met.
+  - Refusal, error or guidance when they are not met.
+  - Failure during the operation and any promised recovery.
+- Separate scenarios when the expected behavior differs.
+  - Distinguish changes in permissions, state transitions or external effects.
+  - Different inputs, failure causes or internal paths alone do not justify separate scenarios.
+- Maintain existing scenarios as requirements change.
+  - Improve an existing scenario before adding another.
+  - Consolidate scenarios that guarantee the same behavior without losing distinct checks.
+  - Remove scenarios for behavior no longer required.
 
 ### Unit tests
 
-1. Test case
-   - **One case tests one risk or one concern.** Split a case that can fail for two independent reasons.
-   - Pure logic and values with behavior. Happy and common error paths.
-   - Calculation errors, missed conditional branches and flawed exception handling. Especially, values at and immediately around boundaries.
-   - For transformations and removals, check what must survive as well as what must change.
-   - Be order-independent and safe to run in parallel.
-2. Not to test
-   - Simple primitive values, booleans, order or presence/absence. Especially, proof of what has been added, changed or removed.
-   - Determine the correctness of a state or process—or whether an error has occurred—by inspecting a returned string. Inspecting a string is fundamentally different from checking the actual state.
-   - Premises already guaranteed by types, the spec, a schema or a DB constraint.
+Use unit tests only for pure logic that would be inefficient to verify through integration or E2E scenarios.
 
-### Integration tests
+- Limit unit tests to:
+  - Calculations and values at and immediately around boundaries.
+  - Decisions involving combinations of conditions.
+  - Transformations, filtering and removal.
+  - Exceptional inputs in parsing, normalization and validation.
+- One case covers one risk.
+  - Split cases that can fail for independent reasons.
+  - For transformations and removals, check what must survive as well as what must change.
+- Do not test:
+  - Simple assignments, delegation or internal call order.
+  - Premises guaranteed by types, schemas or database constraints.
+  - Failures already detected by integration or E2E tests.
+- Maintain unit tests according to the risks they cover.
+  - Improve existing inputs and assertions before adding a case.
+  - Consolidate cases that detect the same failure, preserving any distinct guarantees.
+  - Remove cases whose risk no longer exists or is covered elsewhere.
 
-- Test only data transfer and sequencing, including I/O. Check types, field names, invocation order and hand-offs between parts.
-- When a case spans several states, assert that the data survives each hand-off.
-- Test a Module's I/O through its entry point. Test each part's internal logic and branches in its unit tests.
+### Test writing
+
+- Write test descriptions and comments in Japanese and keep them consistent with the tests.
+- Use one `describe` level by default.
+  - Integration: name the behavior provided to the user.
+  - E2E: name the user's operation or goal.
+  - Unit: name the function under test.
+- Write `it` descriptions as `<condition or action> → <specific outcome>` without category prefixes.
+  - Integration and E2E: summarize the scenario and its outcome, not every assertion.
+  - Unit: specify the input condition and expected result.
+- Use a table when only inputs and expected results vary.
+  - Give each row a distinct name.
+  - Keep cases separate if the body needs branching or the table hides the premise.
+- Derive expectations independently of the logic and constants under test.
+- Assert only the required outcome, but check it in full.
+  - Check content, not just counts; ignore unspecified order without losing duplicates.
+  - Check state and errors directly, not through status messages.
+  - Check external calls or their count only when the contract requires them.
 
 ### Test data and doubles
 
-- Create a mock only when the external source defines both input and output types. Never guess a mock's shape.
-- Dummy data comes from a factory function, not from a literal written at each test.
-- Avoid mutating global/external state (env, `Date`, `fetch`, etc.) directly in tests.
-  - If global mocking is unavoidable, use the framework's auto-restoring helpers (e.g. `vi.stubGlobal`) and keep the scope minimal.
-- Fixtures include test helpers and representations of things the Module does not own, such as the host, the OS or a format shared by multiple Modules.
-- Use fixtures when sharing the same prerequisites.
-  - Initial test data, mock objects, fixed states for databases or files, and setup/teardown procedures performed before and after test execution.
-- Say how a double or a fixture behaves when it is run outside its test: refuse, do not hang.
+- Keep cases independent and safe to run in parallel.
+  - Use narrowly scoped, auto-restoring helpers for unavoidable global changes.
+- Show decisive inputs in the case, not in factory defaults.
+  - Use factories for incidental data and fixtures for shared setup, not assertions.
+- Use real internal dependencies, even across Modules.
+- Substitute external dependencies only when real execution is unsafe, costly, unreliable or impractical.
+  - Simulate a Git failure to test recovery, but use real Git to test Git integration.
+  - Create a mock only when the external source defines both input and output types.
+- Doubles and fixtures must refuse use outside tests without hanging.
 
 ## Docs
 

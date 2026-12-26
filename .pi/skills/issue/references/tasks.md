@@ -58,7 +58,7 @@ Edit only `## Affected`, in its existing format.
 
 Do not read another issue or a memo: the answers are there, and the facts come from the issue and the repository.
 
-1. Read the issue in full: `Purpose & Description`, `Research & Trial` (the fact, not the source part), `Scope`'s `In`, `Feature Acceptance` and `Definition`.
+1. Read the issue in full: `Purpose & Description`, `Research & Trial` (the fact, not the source part), `Scope`'s `In`, `Definition` and `Capability Acceptance`.
 2. Take every keyword there that is a name in this repository: a path, a directory, a heading, a key, an identifier, a string or a command. Do not take a free sentence, or a common word that names no specific thing. Write the list under `### Keywords`, in one line, separated by commas.
 3. The targets are what the `In` lines change. Trace the Capabilities in `Definition` (including kept ones) by behavior to Module entry points, tests and documents. An ID need not appear in code. Include `DEFINITION.md` when the issue changes it.
 4. Widen each keyword to five spellings: the full path, the parent directory, the last element, the identifier, the URL fragment.
@@ -100,7 +100,11 @@ What would you still have to decide about the specification or approach before y
 3. For each `In` change, locate the method and rationale in the issue. Check the method against the constraints you found in step 2.
    - If the issue states only a result, do not supply a method of your own. Identify which decision is missing and when it matters.
    - Check whether missing conditions or exceptions leave the required behavior unclear. Multiple ways to implement the stated approach, such as different function boundaries, are not a gap.
-4. For each finding, tell the parent what the issue says and where, what the repository shows and where, and what is missing or inconsistent. State the decision a worker would have to make as a result.
+4. Review `Capability Acceptance` against `Test` in `rules/work.rules.md`, the agreed conditions and the impact you traced.
+   - Compare each affected Capability with the scenarios and existing tests, including unchanged ones. Which required outcome or important failure is missed?
+   - Which cases duplicate a guarantee or check only implementation details? What failure does each unit test cover that the scenarios miss?
+   - Check each removal reason. If the guarantee still applies, verify that a remaining case detects the same failure.
+5. For each finding, tell the parent what the issue says and where, what the repository shows and where, and what is missing or inconsistent. Identify the missing decision or the concrete test-plan problem.
    - If there are no gaps or contradictions, report no findings.
 
 Do not reconsider agreed requirements, suggest implementation improvements or proofread the Japanese.

@@ -150,41 +150,9 @@ Steps:
 4. Trace each outcome to its approaches and check that they satisfy it in full.
    - Revisit the questions from step 1. Restore any decision that someone with only the issue and repository would have to make again.
    - Multiple ways to implement the agreed approach are not a gap.
-5. Show the owner the written approaches and their reasons. Ask whether to adopt them, incorporate corrections and wait for approval before Feature acceptance.
+5. Show the owner the written approaches and their reasons. Ask whether to adopt them, incorporate corrections and wait for approval before Definition.
 
-### 3. Feature acceptance
-
-Steps:
-
-1. Read the affected code and find the tests that protect its behavior.
-   - **Test the specified behavior after the change, not whether the issue's purpose or a Feature's Goal has been achieved.**
-   - **It is a test that does not have to be within the issue's acutual concern, but is affected by changes made by the issue.**
-2. Read [work.rules.md](rules/work.rules.md) to follow the repo rules.
-3. Decide each one's mark: `Add`, `Update` or `Keep`.
-   - It is rare for something to be an `Add` when the functionality already exists.
-   - The absence of any guarantee regarding functionality is, above all else, a major problem.
-4. Write each line in the shape the template gives.
-   - One line names one test case and one result.
-   - **Say whether the case is a unit test (`_uni_`) or an integration test (`_int_`).**
-   - **A branch belongs to the unit test of the function that decides it.** Do not reach a branch through a flow.
-   - An issue that changes only documents answers `なし` under `## Feature Acceptance`.
-5. When a `Then` holds two results, the test is poorly designed.
-   - Do not split only the line. Mark the test `Update` or `Add`, so its design follows
-     `work.rules.md` when it is written.
-6. Let the owner correct the list.
-7. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
-
-View:
-
-| the mark | the test                                                        |
-| -------- | --------------------------------------------------------------- |
-| `Add`    | one that does not exist yet, and the change needs               |
-| `Update` | one that exists, and the change moves its premise or its values |
-| `Keep`   | one that exists and stands as it is, and the acceptance needs   |
-
-Note: For test rules, refer to `work.rules.md`
-
-### 4. Definition
+### 3. Definition
 
 Steps:
 
@@ -195,8 +163,7 @@ Steps:
 3. Change a Feature only when its purpose or Principles change. For a Capability, compare what the Who can do, receive, learn or rely on before and after the change.
    - For internal changes alone, record the related Capability as `(kept)` and explain why.
    - If no definition item is affected, record `なし` and the reason.
-4. Ask the owner to approve the entries.
-   - Record them in the issue, not in `DEFINITION.md`.
+4. Record the entries in the issue, not in `DEFINITION.md`. Resolve corrections and wait for the owner's approval before Capability Acceptance.
 
 Operations:
 
@@ -207,9 +174,34 @@ Operations:
 | `(dropped)` | nothing                    |
 | `(kept)`    | the reason the line stands |
 
+### 4. Capability Acceptance
+
+Steps:
+
+1. Start with the Capabilities in the approved `Definition`, including `(kept)` entries.
+   - Use the agreed conditions and outcomes in `Scope` to identify what users must be able to do or rely on after the change. Include existing behavior at risk, not the Feature's Goal.
+   - If a condition is missing, resolve it with the owner before designing the tests.
+2. Read the affected implementation and existing tests to identify which failures they catch.
+3. Apply `Test` in `rules/work.rules.md`. Plan integration or E2E scenarios first, then identify any pure rules that need unit tests.
+4. Write `## Capability Acceptance` in the issue using the format below. For a documents-only change, write `なし`.
+5. Show the owner the plan, resolve corrections and wait for confirmation that nothing remains to change.
+
+Format:
+
+- Use one `### <Capability ID>` per affected Capability. Group numbered cases under `Integration`, `E2E` and `Unit` bullets. Omit empty groups.
+- Prefix each case with its action. Give the condition or action, expected outcome and test file path (planned path for `Add`).
+- Keep each `Remove` under its original test type. Give a nested `Reason` and, for duplicates, identify the case that still catches the failure.
+
+| Action   | When to use it                                                                          |
+| -------- | --------------------------------------------------------------------------------------- |
+| `Keep`   | The existing case still provides a required guarantee.                                  |
+| `Update` | Its premise, expected outcome or checks need to change.                                 |
+| `Add`    | Improving an existing case cannot cover the gap.                                        |
+| `Remove` | The case is redundant, tests only an implementation detail or covers obsolete behavior. |
+
 ## Affected
 
-Start after every issue has completed `Definition`.
+Start after the owner approves `Capability Acceptance` for every issue.
 
 Steps:
 
@@ -234,7 +226,7 @@ Steps:
    - Apply the agreed decision to the issue.
 4. Check the effects of each correction here, without restarting earlier stages.
    - Reconcile other `Scope` entries with the correction. Check whether it changes the behavior to test, what users can do or which dependencies are affected.
-   - Update the relevant parts of `Feature Acceptance`, `Definition` and `Affected` using their existing criteria. Handle any further decision under steps 2–3.
+   - Update the relevant parts of `Definition`, `Capability Acceptance` and `Affected` using their existing criteria. Handle any further decision under steps 2–3.
 5. Recheck each finding against the evidence and the final issue. Can the next worker resolve the original question without inventing a specification or approach?
    - Start proofreading only when no such question or contradiction remains in any issue.
 

@@ -40,10 +40,12 @@ A new group is rejected if its YYMMDD_VOO prefix is already used in any state.
 With --continue, a used prefix starts at the next number instead.
 
 --add writes each issue's scaffold:
-Purpose & Description, Research & Trial, Scope, Feature Acceptance, Definition, and Affected.
+Purpose & Description, Research & Trial, Scope, Definition, Capability Acceptance, and Affected.
 Description includes numbered Outcomes and Out of scope.
 Definition uses scoped paths such as Development > Capabilities > MIS.create-issue.
 Record affected Capabilities even when kept, with the reason.
+Capability Acceptance groups cases by Capability ID and test type (Integration, E2E, Unit).
+Mark each case Add, Update, Keep or Remove. Give a reason for each removal.
 With --upgrade, the same scaffold also includes the upgrade marker and Update Candidates.
 
 --set wip adds parts, right after the title (and marker, when present):

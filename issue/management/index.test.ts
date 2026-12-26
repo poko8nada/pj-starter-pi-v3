@@ -217,7 +217,7 @@ describe('入口', () => {
     expect(list(root)).toEqual(['261130_CIM_02.md']);
   });
 
-  it('(happy) --help → 一括作成と新形式の ID を案内する', () => {
+  it('--help → 一括作成と ID、テスト計画の記入方法を案内する', () => {
     const root = tempDir('issue-');
 
     const help = call(root, ['--help']);
@@ -227,6 +227,8 @@ describe('入口', () => {
     expect(help).toContain('--set <state> <YYMMDD_VOO_NN>');
     expect(help).toContain('--remove <YYMMDD_VOO_NN>');
     expect(help).toContain('Development > Capabilities > MIS.create-issue');
+    expect(help).toContain('Scope, Definition, Capability Acceptance, and Affected');
+    expect(help).toContain('Add, Update, Keep or Remove');
   });
 });
 
@@ -277,7 +279,7 @@ describe('upgrade 専用 issue', () => {
     );
   });
 
-  it('(happy) upgrade 専用 issue を完了まで通す → 専用の記録が各段階で残る', () => {
+  it('upgrade 専用 issue を完了まで通す → 専用の記録が各段階で残る', () => {
     const root = tempDir('issue-');
     const name = seededUpgrade(root);
     const initial = read(root, name);
@@ -286,6 +288,9 @@ describe('upgrade 専用 issue', () => {
       /^# 依存更新:mid\n\n<!-- issue-kind: upgrade -->\n\n## Purpose & Description/,
     );
     expect(initial).toMatch(/^### Update Candidates[\s\S]*?- Decision: .+\n\n## Scope/m);
+    expect(initial).toMatch(
+      /^## Definition\n[\s\S]*?^## Capability Acceptance\n\n### <Capability ID>\n[\s\S]*?^## Affected$/m,
+    );
     const decision = '- Target: harness のみ';
     write(root, name, withPath(initial, 'src/a.ts').replace(/^- Target: .+$/m, decision));
 
