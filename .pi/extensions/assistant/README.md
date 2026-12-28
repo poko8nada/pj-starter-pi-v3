@@ -32,7 +32,7 @@ The `proofreader` role may run `node tooling/checks/ja-check/index.ts`, and its 
 
 A child starts with `--no-approve --no-skills --no-mcp` and the role's tools only. `--no-approve` keeps this project's `.pi` unread, so a child discovers the user's (global) extensions, `pi-web-access` among them, and none of the project's discovered extensions.
 
-Every child is also given `--extension <policy/guard.ts>`, which stops writes outside the role's paths, commands outside its prefixes and any access to secret files (`.env`, `.envrc`, `*.pem`, `*.key`), and refuses a child's call to `assistant` itself. A role with an empty `paths` or `bash` list is not restricted on that side. A role that runs in a worktree is given `--extension <quality-gate/index.ts>` too.
+Every child is also given `--extension <policy/guard.ts>`, which stops writes outside the role's paths, commands outside its prefixes and any access to secret files (`.env`, `.envrc`, `*.pem`, `*.key`), and refuses a child's call to `assistant` itself. The secret-file guard exists to prevent unintended access: it inspects the paths identifiable from the tool input and their link targets. It does not isolate paths decided dynamically by a command or file access inside a program that was run. A role with an empty `paths` or `bash` list is not restricted on that side. A role that runs in a worktree is given `--extension <quality-gate/index.ts>` too.
 
 ## Worktrees and conversations
 
