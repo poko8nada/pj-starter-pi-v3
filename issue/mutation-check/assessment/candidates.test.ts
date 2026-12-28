@@ -140,4 +140,28 @@ describe('candidatesTable', () => {
     const table = candidatesTable(report(gap('k1', { original: '`a`', replacement: '`b`' })));
     expect(rows(table)[0]?.[5]).toBe('`` `a` `` → `` `b` ``');
   });
+
+  it('(boundary) 1 組 53 件と次の組 → 01a・01z・01aa・01az・01ba・02a を含む全 ID が一意で各変異と 9 列の対応を保つ', () => {
+    const gaps = [
+      ...Array.from({ length: 53 }, (_, index) => gap(`a${index}`)),
+      gap('b0', { file: 'src/b.ts' }),
+    ];
+    const table = candidatesTable(report(...gaps));
+    const data = rows(table);
+    expect(data).toHaveLength(54);
+    for (const row of data) {
+      expect(row).toHaveLength(9);
+    }
+    const ids = data.map((row) => row[0]);
+    expect(new Set(ids).size).toBe(54);
+    expect(ids[0]).toBe('01a');
+    expect(ids[25]).toBe('01z');
+    expect(ids[26]).toBe('01aa');
+    expect(ids[51]).toBe('01az');
+    expect(ids[52]).toBe('01ba');
+    expect(ids[53]).toBe('02a');
+    expect(data[0]?.[3]).toBe('a0');
+    expect(data[52]?.[3]).toBe('a52');
+    expect(data[53]?.[3]).toBe('b0');
+  });
 });

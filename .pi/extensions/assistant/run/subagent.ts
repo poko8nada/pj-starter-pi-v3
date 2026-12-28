@@ -13,7 +13,7 @@
 import { fileURLToPath } from 'node:url';
 import type { Role } from '../policy/types.ts';
 import { modelAttempts, shouldFallback } from './control.ts';
-import { runChild, type ProcPorts, type ProcResult } from './proc.ts';
+import { childFailed, runChild, type ProcPorts, type ProcResult } from './proc.ts';
 
 /** 子にだけ読ませるガード */
 const GUARD = fileURLToPath(new URL('../policy/guard.ts', import.meta.url));
@@ -120,7 +120,7 @@ export async function runSubagent(job: SubagentJob, ports: ProcPorts): Promise<S
     const fallback = shouldFallback(
       {
         worked: result.progress.worked,
-        failed: result.progress.failed || result.code !== 0,
+        failed: childFailed(result),
         aborted: result.aborted,
         stopped: result.stopped,
       },

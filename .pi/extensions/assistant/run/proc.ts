@@ -65,6 +65,11 @@ export interface ProcResult {
   readonly progress: Progress;
 }
 
+/** 子が失敗したか。エラー終了の報告か、終了コードが 0 以外なら失敗とする */
+export function childFailed(result: Pick<ProcResult, 'code' | 'progress'>): boolean {
+  return result.progress.failed || result.code !== 0;
+}
+
 /** 走りを見張る材料 */
 export interface ProcPorts {
   readonly spawn: Spawn;

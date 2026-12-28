@@ -1,5 +1,5 @@
 /**
- * 品質ゲートの通知の文面を組み立てる `buildGateMessage` と `buildEarlyMessage` を試す。
+ * 品質ゲートの通知の文面を組み立てる `buildGateMessage`・`buildCouldNotRunMessage`・`buildEarlyMessage` を試す。
  *
  * 報告の文面と、出力の切詰めの境界を見る。対象の絞り込みは `targets.test.ts`、検査の実行とフィンガープリントは入口 `index.test.ts` が見る。
  * 期待する値は、factory に渡した値から組む。

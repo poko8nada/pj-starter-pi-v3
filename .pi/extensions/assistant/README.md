@@ -46,7 +46,7 @@ conversations/<name>.jsonl  the child's pi session
 lock.json                   which parent holds this place
 ```
 
-Conversations stay out of `/resume`. A session start removes the places of this repository that no live parent holds; a session end stops its children and removes its own place. `/reload` keeps it.
+Conversations stay out of `/resume`. A session start removes the places of this repository that no live parent holds; a session end stops its children and removes its own place. A place whose worktree registration cannot be verified is kept with everything under it. `/reload` keeps it.
 
 ## Limits and models
 

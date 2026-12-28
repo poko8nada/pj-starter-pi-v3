@@ -42,7 +42,16 @@ export interface FailedDisplayPlan extends DisplayBase {
 export type DisplayPlan = PlannedDisplayPlan | CopiedDisplayPlan | FailedDisplayPlan;
 
 /** 依存定義のパス */
-export const PACKAGE_PATH = '.pi/package.json';
+const PACKAGE_PATH = '.pi/package.json';
+
+/** 同期先の `.pi/package.json` が同期元と同じ内容か。判定できない場合は false */
+export function packageSynchronized(isSame: (path: string) => boolean): boolean {
+  try {
+    return isSame(PACKAGE_PATH);
+  } catch {
+    return false;
+  }
+}
 const INSTALL_TARGET = '.pi';
 const MISSING_NOTE = 'these patterns matched nothing in the source.';
 const COPY_NOTE = 'these files are new or different and will be copied.';

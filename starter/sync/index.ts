@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect, readSyncConfig } from './collect/index.ts';
 import { diffPaths, sameFile, type Diff } from './diff/index.ts';
-import { formatLines, PACKAGE_PATH, type Direction } from './display/index.ts';
+import { formatLines, packageSynchronized, type Direction } from './display/index.ts';
 import { resolveStarter, toHome } from './path/index.ts';
 
 /** 引数（副作用なし） */
@@ -99,15 +99,6 @@ function validateDestinationPath(toRoot: string, rel: string): void {
 function validateDestinations(toRoot: string, copy: readonly string[]): void {
   for (const rel of copy) {
     validateDestinationPath(toRoot, rel);
-  }
-}
-
-/** 同期先の `.pi/package.json` が同期元と同じ内容になっているか。読めなければ false */
-function packageReady(fromRoot: string, toRoot: string): boolean {
-  try {
-    return sameFile(fromRoot, toRoot, PACKAGE_PATH);
-  } catch {
-    return false;
   }
 }
 
@@ -207,7 +198,7 @@ export function main(
         outcome: 'failed',
         copied: applied.copied,
         failure: applied.failure,
-        packageReady: packageReady(fromRoot, toRoot),
+        packageReady: packageSynchronized((rel) => sameFile(fromRoot, toRoot, rel)),
       }),
     );
     return 1;

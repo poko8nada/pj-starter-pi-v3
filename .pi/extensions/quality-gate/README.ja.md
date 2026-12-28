@@ -78,4 +78,4 @@ Git がない場合（リポジトリでない、または `git` コマンドが
 pnpm test:run .pi/extensions/quality-gate
 ```
 
-`gate/targets.test.ts` はターンの対象を試します。porcelain の解析は `tooling/git` にあり、`tooling/git/changes/index.test.ts` が試します。`gate/report.test.ts` は両方のメッセージを試します。`gate/checks.test.ts` は実行結果の分類と早期検査が走らせる検査を試します。`index.test.ts` は偽の `exec`、偽の Git 操作、一時ディレクトリを使って検査とフィンガープリントを試し、`createQualityGateWiring` の配線も試します。
+`gate/targets.test.ts` はターンの対象を試します。porcelain の解析は `tooling/git` にあり、`tooling/git/changes/index.test.ts` が試します。`gate/report.test.ts` は通常・実行不能だけ・早期の 3 種類の報告文を試します。`gate/checks.test.ts` は実行結果の分類と早期検査が走らせる検査を試します。`index.test.ts` は偽の `exec`、偽の Git 操作、一時ディレクトリを使って検査とフィンガープリントを試し、`createQualityGateWiring` の配線も試します。

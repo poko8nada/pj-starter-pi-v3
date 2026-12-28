@@ -180,7 +180,7 @@ describe('入口', () => {
     const withDecoy = withPath(read(root, name), 'src/a.ts').replace('## Affected', '## Notes');
     write(root, name, withDecoy);
 
-    expect(() => call(root, ['--set', 'wip', name])).toThrow(/### Code/);
+    expect(() => call(root, ['--set', 'wip', name])).toThrow(/## Affected/);
 
     expect(locate(root, name)).toBe(join(root, RECORDS, '01not_yet', file));
     expect(read(root, name)).toBe(withDecoy);

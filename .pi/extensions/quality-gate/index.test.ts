@@ -401,11 +401,47 @@ describe('修正依頼の上限と中断', () => {
 });
 
 describe('実行不能だけの最終検査', () => {
+  it('(error) 実行不能だけを報告した後の変更なしターン → 未解決通知に前回の違反が残る', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    setup.setScript('lint', { code: 1, stdout: 'no-unused-vars', stderr: '' });
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    setup.setScript('lint', { code: 0, stdout: '', stderr: '' });
+    setup.setScript('typecheck:staged', {
+      code: 1,
+      stdout: 'timed out',
+      stderr: '',
+      killed: true,
+    });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent).toHaveLength(2);
+    expect(setup.sent[1]?.triggerTurn).toBe(false);
+    expect(setup.sent[1]?.content).toContain('COULD NOT RUN');
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.setStatus([]);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    const unresolved = setup.notified.find((note) => note.message.includes('still failing'));
+    expect(unresolved?.message).toContain('lint');
+    expect(unresolved?.message).not.toContain('typecheck');
+  });
+
   it.each([
     { name: 'UIあり', hasUI: true },
     { name: 'UIなし', hasUI: false },
   ] as const)(
-    '(error) 違反で 1 回修正を依頼した後、最終検査で違反がなく実行不能が残る（$name） → セッションにコードと COULD NOT RUN を報告し、追加ターンも回数消費も打ち切りもせず、次の違反は 2 回目になる',
+    '(error) 違反で 1 回修正を依頼した後、最終検査で違反がなく実行不能が残る（$name） → セッションに対象の検査と COULD NOT RUN を報告し、追加ターンも回数消費も打ち切りもせず、次の違反は 2 回目になる',
     async ({ hasUI }) => {
       const setup = wiringSetup();
       const ctx = { ...setup.ctx, hasUI };

@@ -135,7 +135,7 @@ describe('affectedPaths', () => {
   });
 
   it('(error) ## Affected がなく ### Code だけがある → エラー', () => {
-    expect(() => affectedPaths('### Code\n\n- Path: `src/a.ts`')).toThrow(/### Code/);
+    expect(() => affectedPaths('### Code\n\n- Path: `src/a.ts`')).toThrow(/## Affected/);
   });
 
   it('(boundary) ## Affected と ### Code の見出しに末尾の空白がある → パスを抽出できる', () => {

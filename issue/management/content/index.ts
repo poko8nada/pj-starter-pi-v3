@@ -180,7 +180,7 @@ export function affectedPaths(body: string): readonly AffectedPath[] {
   const lines = body.split('\n');
   const affected = lines.findIndex((line) => line.trimEnd() === '## Affected');
   if (affected === -1) {
-    throw new Error('issue has no ### Code');
+    throw new Error('issue has no ## Affected');
   }
   const afterAffected = lines.slice(affected + 1);
   const affectedEnd = afterAffected.findIndex((line) => line.startsWith('## '));

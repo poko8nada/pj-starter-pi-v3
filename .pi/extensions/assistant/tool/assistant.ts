@@ -23,7 +23,7 @@ import {
 } from '../run/place.ts';
 import { stopMessage } from '../run/control.ts';
 import { prepare, type InstallRunner } from '../run/preparation.ts';
-import type { KillGroup, ProcResult, Spawn } from '../run/proc.ts';
+import { childFailed, type KillGroup, type ProcResult, type Spawn } from '../run/proc.ts';
 import { runSubagent } from '../run/subagent.ts';
 import { topLevel, type AssistantGit } from '../run/worktree.ts';
 import { failureMessage, type PARAMETERS, parseRequest } from './request.ts';
@@ -138,13 +138,13 @@ export function stateOf(result: ProcResult): TaskState {
   if (result.aborted) {
     return 'aborted';
   }
-  if (result.stopped !== undefined || result.progress.failed) {
+  if (result.stopped !== undefined || childFailed(result)) {
     return 'failed';
   }
-  return result.code === 0 ? 'done' : 'failed';
+  return 'done';
 }
 
-/** 上限停止は理由と途中本文を併記する。それ以外は本文があれば本文だけ、なければ理由 */
+/** 上限停止は理由と途中本文を併記する。それ以外は本文を返し、空のときの理由は呼び出し側の finish が補う */
 function outcomeText(result: ProcResult): string {
   const body = result.text.trim();
   if (result.stopped === undefined) {
