@@ -123,6 +123,7 @@ describe('formatLines', () => {
       outcome: 'failed',
       copied: [],
       failure: { path: '.pi/a.ts', reason: 'EACCES' },
+      packageReady: false,
     });
     expect(lines).toContain('copied (0): none');
     expect(lines).toContain('failed: .pi/a.ts — EACCES');
@@ -138,20 +139,6 @@ describe('formatLines', () => {
       copied: ['.pi/package.json'],
     });
     expect(lines[1]).toBe(installLine('.pi', ROOT));
-  });
-
-  it('(boundary) 実行でpackageをコピーした後に失敗した → インストールを案内しない', () => {
-    const lines = formatLines('pull', {
-      starter: STARTER,
-      root: ROOT,
-      diff: { copy: ['.pi/package.json', '.pi/a.ts'], missing: [] },
-      run: true,
-      outcome: 'failed',
-      copied: ['.pi/package.json'],
-      failure: { path: '.pi/a.ts', reason: 'EACCES' },
-    });
-    expect(lines.join('\n')).not.toContain('pnpm install');
-    expect(lines).toContain('failed: .pi/a.ts — EACCES');
   });
 
   it('(happy) pushでpackageをコピー予定 → スターターのルートでインストールを案内する', () => {

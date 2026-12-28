@@ -34,12 +34,15 @@ export interface FailedDisplayPlan extends DisplayBase {
   readonly outcome: 'failed';
   readonly copied: readonly string[];
   readonly failure: CopyFailure;
+  /** 同期先の `.pi/package.json` が同期元と同じ内容になっているか */
+  readonly packageReady: boolean;
 }
 
 /** 表示に使う材料 */
 export type DisplayPlan = PlannedDisplayPlan | CopiedDisplayPlan | FailedDisplayPlan;
 
-const PACKAGE_PATH = '.pi/package.json';
+/** 依存定義のパス */
+export const PACKAGE_PATH = '.pi/package.json';
 const INSTALL_TARGET = '.pi';
 const MISSING_NOTE = 'these patterns matched nothing in the source.';
 const COPY_NOTE = 'these files are new or different and will be copied.';
@@ -61,11 +64,16 @@ function destinationRoot(direction: Direction, plan: DisplayPlan): string {
 
 /** インストールを案内すべきか */
 function shouldAnnounceInstall(plan: DisplayPlan): boolean {
+  if (plan.run) {
+    if (plan.outcome === 'copied') {
+      return plan.copied.includes(PACKAGE_PATH);
+    }
+    if (plan.outcome === 'failed') {
+      return plan.packageReady || plan.copied.includes(PACKAGE_PATH);
+    }
+  }
   if (plan.diff.missing.length > 0) {
     return false;
-  }
-  if (plan.run) {
-    return plan.outcome === 'copied' && plan.copied.includes(PACKAGE_PATH);
   }
   return plan.diff.copy.includes(PACKAGE_PATH);
 }

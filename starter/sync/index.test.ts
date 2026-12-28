@@ -118,12 +118,29 @@ function prepareFailurePair(): {
   readonly readonlyDir: string;
 } {
   const { product, origin } = pair();
+  writeFile(origin, '.pi/package.json', '{"name":"x"}\n');
   writeFile(origin, 'tooling/a.txt', 'A\n');
   writeFile(origin, 'tooling/dir/b.txt', 'B\n');
   const readonlyDir = join(product, 'tooling', 'dir');
   mkdirSync(readonlyDir, { recursive: true });
   chmodSync(readonlyDir, 0o555);
-  writeConfig(product, origin, ['tooling'], []);
+  writeConfig(product, origin, ['.pi/package.json', 'tooling'], []);
+  return { product, origin, readonlyDir };
+}
+
+function preparePushFailurePair(): {
+  readonly product: string;
+  readonly origin: string;
+  readonly readonlyDir: string;
+} {
+  const { product, origin } = pair();
+  writeFile(product, '.pi/package.json', '{"name":"x"}\n');
+  writeFile(product, 'tooling/a.txt', 'A\n');
+  writeFile(product, 'tooling/dir/b.txt', 'B\n');
+  const readonlyDir = join(origin, 'tooling', 'dir');
+  mkdirSync(readonlyDir, { recursive: true });
+  chmodSync(readonlyDir, 0o555);
+  writeConfig(product, origin, [], ['.pi/package.json', 'tooling']);
   return { product, origin, readonlyDir };
 }
 
@@ -549,13 +566,16 @@ describe('starter sync collection and safety', () => {
 
   it('(boundary) 不足した指定とコピー可能な差分が混在する → コピー可能なファイルも更新されない', () => {
     const { product, origin } = pair();
+    writeFile(origin, '.pi/package.json', '{"name":"x"}\n');
     writeFile(origin, 'tooling/a.ts', 'new\n');
-    writeConfig(product, origin, ['tooling/a.ts', 'tooling/missing.txt'], []);
+    writeConfig(product, origin, ['.pi/package.json', 'tooling/a.ts', 'tooling/missing.txt'], []);
     const result = runCli(product, ['pull', '--run']);
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('missing (1):');
-    expect(result.stdout).toContain('copy (1):');
+    expect(result.stdout).toContain('copy (2):');
     expect(result.stdout).toContain('not copied:');
+    expect(result.stdout).not.toContain('pnpm install');
+    expect(existsSync(join(product, '.pi/package.json'))).toBe(false);
     expect(existsSync(join(product, 'tooling/a.ts'))).toBe(false);
   });
 });
@@ -665,14 +685,65 @@ describe('starter sync apply and failure', () => {
     }
   });
 
-  it('(error) 複数件のうち一部をコピーしたあと失敗する → 完了件数と失敗パス・理由を区別できる', () => {
+  it('(error) 複数件のうち一部をコピーしたあと失敗する → 完了件数と失敗パス・理由を示し、プロダクト側での pnpm install を案内する', () => {
     const { product, readonlyDir } = prepareFailurePair();
     try {
       const result = runCli(product, ['pull', '--run']);
       expect(result.status).toBe(1);
-      expect(result.stdout).toContain('copied (1):');
+      expect(result.stdout).toContain('copied (2):');
+      expect(result.stdout).toContain('.pi/package.json');
+      expect(result.stdout).toContain('tooling/a.txt');
       expect(result.stdout).toContain('failed: tooling/dir/b.txt');
       expect(result.stdout).toMatch(/EACCES|permission denied/u);
+      expect(result.stdout).toContain(installLine('.pi', product));
+    } finally {
+      chmodSync(readonlyDir, 0o755);
+    }
+  });
+
+  it('(error) packageのコピー後に失敗した後、原因を解消せず再実行する → 再実行の失敗でもプロダクト側での pnpm install を案内する', () => {
+    const { product, readonlyDir } = prepareFailurePair();
+    try {
+      expect(runCli(product, ['pull', '--run']).status).toBe(1);
+      const retry = runCli(product, ['pull', '--run']);
+      expect(retry.status).toBe(1);
+      expect(retry.stdout).toContain('copy (1):');
+      expect(retry.stdout).toContain('failed: tooling/dir/b.txt');
+      expect(retry.stdout).toContain(installLine('.pi', product));
+    } finally {
+      chmodSync(readonlyDir, 0o755);
+    }
+  });
+
+  it('(error) pushで.pi/package.jsonのコピー後に別ファイルが失敗する → 完了分と失敗を示し、スターター側での pnpm install を案内する', () => {
+    const { product, origin, readonlyDir } = preparePushFailurePair();
+    try {
+      const result = runCli(product, ['push', '--run']);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('copied (2):');
+      expect(result.stdout).toContain('.pi/package.json');
+      expect(result.stdout).toContain('tooling/a.txt');
+      expect(result.stdout).toContain('failed: tooling/dir/b.txt');
+      expect(result.stdout).toContain(installLine('.pi', origin));
+      expect(readFileSync(join(origin, '.pi/package.json'), 'utf8')).toBe('{"name":"x"}\n');
+    } finally {
+      chmodSync(readonlyDir, 0o755);
+    }
+  });
+
+  it('(error) pushで.pi/package.json自体のコピーが失敗する → 失敗を示し、同期先への install を案内しない', () => {
+    const { product, origin } = pair();
+    writeFile(product, '.pi/package.json', '{"name":"x"}\n');
+    const readonlyDir = join(origin, '.pi');
+    mkdirSync(readonlyDir, { recursive: true });
+    chmodSync(readonlyDir, 0o555);
+    writeConfig(product, origin, [], ['.pi/package.json']);
+    try {
+      const result = runCli(product, ['push', '--run']);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('copied (0): none');
+      expect(result.stdout).toContain('failed: .pi/package.json');
+      expect(result.stdout).not.toContain('pnpm install');
     } finally {
       chmodSync(readonlyDir, 0o755);
     }
