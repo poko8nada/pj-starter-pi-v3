@@ -30,11 +30,13 @@ interface ExecCall {
   readonly args: readonly string[];
 }
 
-/** `sendMessage` で送った修正依頼である。 */
-interface SentFollowUp {
+/** `sendMessage` で送ったセッションメッセージである。 */
+interface SentMessage {
   readonly content: string;
   /** 修正依頼の試行番号。詳細から読む。なければ undefined */
   readonly attempt: number | undefined;
+  readonly triggerTurn: boolean | undefined;
+  readonly deliverAs: string | undefined;
 }
 
 export interface WiringSetup {
@@ -56,13 +58,17 @@ export interface WiringSetup {
   /** 実行した外部ツールの論理名を呼んだ順に返す。 */
   readonly scripts: () => string[];
   readonly notified: { readonly message: string; readonly type: string | undefined }[];
-  /** `sendMessage` で送った修正依頼である。 */
-  readonly sent: readonly SentFollowUp[];
+  /** `sendMessage` で送ったセッションメッセージである。 */
+  readonly sent: readonly SentMessage[];
 }
 
 /** `exec` の戻り値を作る。 */
-function execResult(code: number, stdout = '', stderr = ''): ExecResult {
-  return { code, stdout, stderr, killed: false, truncated: false };
+function execResult(result: ScriptResult): ExecResult {
+  return {
+    ...result,
+    killed: result.killed ?? false,
+    truncated: result.truncated ?? false,
+  };
 }
 
 /** 型検査の一時設定から対象ファイルを記録する。 */
@@ -90,7 +96,7 @@ export function wiringSetup(): WiringSetup {
   writeFileSync(join(dir, 'tsconfig.json'), '{}\n');
   const calls: ExecCall[] = [];
   const notified: { message: string; type: string | undefined }[] = [];
-  const sent: SentFollowUp[] = [];
+  const sent: SentMessage[] = [];
   const overrides = new Map<string, ScriptResult>();
   const typecheckTargets: string[] = [];
   let statusPaths: readonly string[] = [];
@@ -118,12 +124,13 @@ export function wiringSetup(): WiringSetup {
       calls.push({ command, args });
       readTypecheckTargets(command, args, typecheckTargets);
       const result = overrides.get(toolName(command, args)) ?? { code: 0, stdout: '', stderr: '' };
-      return Promise.resolve(execResult(result.code, result.stdout, result.stderr));
+      return Promise.resolve(execResult(result));
     },
     git,
-    sendMessage: (message) => {
-      if (typeof message.content === 'string') {
-        sent.push({ content: message.content, attempt: attemptOf(message.details) });
+    sendMessage: (message, options) => {
+      const item = sentOf(message, options);
+      if (item !== null) {
+        sent.push(item);
       }
     },
   };
@@ -174,6 +181,22 @@ function attemptOf(details: unknown): number | undefined {
     return undefined;
   }
   return typeof details.attempt === 'number' ? details.attempt : undefined;
+}
+
+/** `sendMessage` の引数を記録用の値にする。本文が文字列でなければ null */
+function sentOf(
+  message: { readonly content: unknown; readonly details?: unknown },
+  options: { readonly triggerTurn?: boolean; readonly deliverAs?: string } | undefined,
+): SentMessage | null {
+  if (typeof message.content !== 'string') {
+    return null;
+  }
+  return {
+    content: message.content,
+    attempt: attemptOf(message.details),
+    triggerTurn: options?.triggerTurn,
+    deliverAs: options?.deliverAs,
+  };
 }
 
 /** 完了したターンの `turn_end` である。 */

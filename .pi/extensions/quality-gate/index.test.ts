@@ -400,6 +400,89 @@ describe('修正依頼の上限と中断', () => {
   });
 });
 
+describe('実行不能だけの最終検査', () => {
+  it.each([
+    { name: 'UIあり', hasUI: true },
+    { name: 'UIなし', hasUI: false },
+  ] as const)(
+    '(error) 違反で 1 回修正を依頼した後、最終検査で違反がなく実行不能が残る（$name） → セッションにコードと COULD NOT RUN を報告し、追加ターンも回数消費も打ち切りもせず、次の違反は 2 回目になる',
+    async ({ hasUI }) => {
+      const setup = wiringSetup();
+      const ctx = { ...setup.ctx, hasUI };
+      await setup.wiring.onAgentStart(ctx);
+      setup.file('a.ts');
+      setup.setStatus(['a.ts']);
+      setup.wiring.onToolResult({ toolName: 'edit', isError: false, input: { path: 'a.ts' } }, ctx);
+      setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
+      await setup.wiring.onAgentEnd(agentEnd(), ctx);
+      expect(setup.sent.map((message) => message.attempt)).toEqual([1]);
+
+      setup.setScript('lint', { code: 0, stdout: '', stderr: '' });
+      setup.setScript('typecheck:staged', {
+        code: 1,
+        stdout: 'timed out',
+        stderr: '',
+        killed: true,
+      });
+      setup.wiring.onToolResult({ toolName: 'edit', isError: false, input: { path: 'a.ts' } }, ctx);
+      await setup.wiring.onAgentEnd(agentEnd(), ctx);
+      expect(setup.sent).toHaveLength(2);
+      const report = setup.sent[1];
+      expect(report?.triggerTurn).toBe(false);
+      expect(report?.deliverAs).toBeUndefined();
+      expect(report?.content).toContain('typecheck');
+      expect(report?.content).toContain('COULD NOT RUN');
+      expect(report?.content).not.toMatch(/\d+\/\d+/u);
+      expect(report?.content).not.toContain('Fix the');
+      expect(setup.notified).toEqual([]);
+
+      setup.setScript('typecheck:staged', { code: 0, stdout: '', stderr: '' });
+      setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
+      setup.wiring.onToolResult({ toolName: 'edit', isError: false, input: { path: 'a.ts' } }, ctx);
+      await setup.wiring.onAgentEnd(agentEnd(), ctx);
+      expect(setup.sent.map((message) => message.attempt)).toEqual([1, undefined, 2]);
+      expect(setup.sent[2]?.triggerTurn).toBe(true);
+      expect(setup.sent[2]?.deliverAs).toBe('followUp');
+    },
+  );
+
+  it('(error) 最終検査で違反と実行不能が混在 → 両者を区別し違反だけに修正を求め、変更なしの未解決通知も違反だけにする', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'no-unused-vars', stderr: '' });
+    setup.setScript('typecheck:staged', {
+      code: 1,
+      stdout: 'timed out',
+      stderr: '',
+      killed: true,
+    });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent).toHaveLength(1);
+    const message = setup.sent[0];
+    expect(message?.triggerTurn).toBe(true);
+    expect(message?.content).toContain('lint');
+    expect(message?.content).toContain('FAILED');
+    expect(message?.content).toContain('typecheck');
+    expect(message?.content).toContain('COULD NOT RUN');
+    expect(message?.content).toContain('Fix the violations reported above.');
+    expect(message?.content).toContain('COULD NOT RUN (typecheck)');
+    expect(message?.content).not.toContain('Fix the problems');
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.setStatus([]);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    const unresolved = setup.notified.find((note) => note.message.includes('still failing'));
+    expect(unresolved?.message).toContain('lint');
+    expect(unresolved?.message).not.toContain('typecheck');
+  });
+});
+
 describe('全検査の省略', () => {
   it('(empty) 前回の失敗後に画像だけが変更される → 追加の修正依頼を選ばない', async () => {
     const setup = wiringSetup();

@@ -23,7 +23,7 @@ At `agent_end` the changes of the whole run are checked, and the suite runs agai
 
 `suppression` and `git-check` run only at the end: suppression inspects the comments, not the code; git-check checks the final files after fixes and formatting for direct Git launches.
 
-A check that could not run — killed, or its output cut off — is reported as `COULD NOT RUN`, not as a violation. The early check stays quiet about it, since the agent cannot fix a check that did not run; the final report says so.
+A check that could not run — killed, or its output cut off — is reported as `COULD NOT RUN`, not as a violation. The early check stays quiet about it, since the agent cannot fix a check that did not run; the final report says so. When the final check leaves only could-not-run checks and no violations, it does not request fixes or consume an attempt; it reports the checks and `COULD NOT RUN` in a session message. When violations and could-not-run checks are mixed, they are shown separately and only violations are asked to be fixed.
 
 When every check is skipped because no changed file is in any tool's targets, the run reports neither a pass nor a violation. The previous failure state and retry count are kept, so an unchanged failure still surfaces through the next turn's unresolved notice.
 

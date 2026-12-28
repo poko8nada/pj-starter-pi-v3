@@ -11,7 +11,7 @@ import { createGit } from '../../../tooling/git/index.ts';
 import { runChecks, runEarlyChecks, toRelative } from './gate/checks.ts';
 import type { ExecPort } from './gate/checks.ts';
 import type { CheckRun } from './gate/report.ts';
-import { buildEarlyMessage, buildGateMessage } from './gate/report.ts';
+import { buildCouldNotRunMessage, buildEarlyMessage, buildGateMessage } from './gate/report.ts';
 import { snapshot, turnTargets } from './gate/targets.ts';
 
 /**
@@ -174,7 +174,7 @@ function reportFailure({ pi, ctx, state, files, run }: FailureInput): void {
   state.attempts += 1;
   const { outcomes, skipped } = run;
   state.lastFailed = outcomes
-    .filter((outcome) => outcome.status !== 'passed')
+    .filter((outcome) => outcome.status === 'violated')
     .map((outcome) => outcome.label);
   const isFinalAttempt = state.attempts >= MAX_ATTEMPTS;
   const toRel = (file: string) => toRelative(ctx.cwd, file);
@@ -214,6 +214,28 @@ function reportFailure({ pi, ctx, state, files, run }: FailureInput): void {
   }
 }
 
+/** 違反がないまま実行不能だけが残った最終検査を、違反と区別してセッションに報告する。 */
+function reportCouldNotRun(
+  pi: GatePort,
+  ctx: GateCtx,
+  files: readonly string[],
+  run: CheckRun,
+): void {
+  const toRel = (file: string) => toRelative(ctx.cwd, file);
+  pi.sendMessage(
+    {
+      customType: GATE_CUSTOM_TYPE,
+      content: buildCouldNotRunMessage({
+        outcomes: run.outcomes,
+        relativePaths: files.map(toRel),
+        skippedPaths: run.skipped.map(toRel),
+      }),
+      display: true,
+    },
+    { triggerTurn: false },
+  );
+}
+
 /** チェックを実行し、必要なら修正指示を送る。 */
 async function runGate(
   pi: GatePort,
@@ -235,6 +257,11 @@ async function runGate(
     return;
   }
 
+  const violated = run.outcomes.filter((outcome) => outcome.status === 'violated');
+  if (violated.length === 0) {
+    reportCouldNotRun(pi, ctx, files, run);
+    return;
+  }
   reportFailure({ pi, ctx, state, files, run });
 }
 

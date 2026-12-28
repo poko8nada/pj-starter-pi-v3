@@ -42,6 +42,11 @@ export interface EarlyReport extends TouchedFiles {
   readonly outcomes: readonly CheckOutcome[];
 }
 
+/** 実行不能だけの最終報告を組み立てるための入力である。 */
+export interface CouldNotRunReport extends TouchedFiles {
+  readonly outcomes: readonly CheckOutcome[];
+}
+
 /** 長すぎる出力を切り詰める。エラーは先頭に並ぶため先頭を残す。 */
 function clipOutput(text: string): string {
   const trimmed = text.trim();
@@ -97,10 +102,16 @@ function formatTouched(report: TouchedFiles, scope: 'this turn' | 'this run'): s
  * エージェント向けの文面のため英語で書く（日本語コメントは人間向けの補足である）。
  */
 export function buildGateMessage(report: GateFailureReport): string {
-  const problemLabels = report.outcomes
-    .filter((outcome) => outcome.status !== 'passed')
+  const violationLabels = report.outcomes
+    .filter((outcome) => outcome.status === 'violated')
     .map((outcome) => outcome.label)
     .join(', ');
+  const unrunLabels = report.outcomes
+    .filter((outcome) => outcome.status === 'interrupted')
+    .map((outcome) => outcome.label)
+    .join(', ');
+  const problemLabels =
+    unrunLabels === '' ? violationLabels : `${violationLabels} (COULD NOT RUN: ${unrunLabels})`;
 
   const header = report.isFinalAttempt
     ? `[quality-gate] Final attempt (${report.attempt}/${report.maxAttempts}). These checks still did not pass: ${problemLabels}.`
@@ -109,7 +120,12 @@ export function buildGateMessage(report: GateFailureReport): string {
   const body = report.outcomes.map(formatCheckSection).join('\n\n');
 
   const instructions = [
-    'Fix the problems reported above.',
+    'Fix the violations reported above.',
+    ...(unrunLabels === ''
+      ? []
+      : [
+          `The checks marked COULD NOT RUN (${unrunLabels}) are not violations; do not try to fix them.`,
+        ]),
     'Run the checks yourself if you need more detail:',
     '  pnpm format / pnpm lint / pnpm suppression-check / pnpm typecheck:staged <files>',
     'Do not weaken, disable, or reconfigure the checks themselves.',
@@ -120,6 +136,20 @@ export function buildGateMessage(report: GateFailureReport): string {
   ].join('\n');
 
   return [header, '', formatTouched(report, 'this run'), '', body, '', instructions].join('\n');
+}
+
+/**
+ * 実行不能だけが残った最終検査の報告を組み立てる。
+ *
+ * 違反と区別するため、違反の修正指示も試行回数も載せない。
+ * エージェント向けの文面のため英語で書く。
+ */
+export function buildCouldNotRunMessage(report: CouldNotRunReport): string {
+  const outcomes = report.outcomes.filter((outcome) => outcome.status === 'interrupted');
+  const labels = outcomes.map((outcome) => outcome.label).join(', ');
+  const header = `[quality-gate] Some checks could not run: ${labels}.`;
+  const body = outcomes.map(formatCheckSection).join('\n\n');
+  return [header, '', formatTouched(report, 'this run'), '', body].join('\n');
 }
 
 /**
