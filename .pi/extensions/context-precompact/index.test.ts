@@ -9,12 +9,13 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { llmUsage } from './llm-usage.fixture.ts';
 import { modelFake } from './model.fixture.ts';
-import { sessionWithTurns } from './session-entries.fixture.ts';
+import { sessionWithTurns, createSessionFixture } from './session-entries.fixture.ts';
 import { settingsDirWith } from '../../test-support/settings.fixture.ts';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { usageText } from './command/precompact.ts';
 import { createPrecompactWiring, type PiPort, type PrecompactCtx } from './index.ts';
 import { prepareFromProjection } from './prepare/copied.ts';
+import type { PreparedCompaction, PreparedMessage } from './prepare/types.ts';
 import { projectEntries, registryFake } from './prepared.fixture.ts';
 import { NO_MODEL_REASON, type SessionPort, type SummaryCtx } from './run/ports.ts';
 import { DEFAULT_THRESHOLD_RATIO, LEAD_RATIO, RESERVE_TOKENS } from './settings/constants.ts';
@@ -150,14 +151,17 @@ function wiringWith(dir?: string) {
   });
 }
 
-function matchingPreparation(branch: readonly SessionEntry[]) {
+function matchingPreparation(
+  branch: readonly SessionEntry[],
+  keepRecentTokens = KEEP_RECENT_TOKENS,
+) {
   const theirs = prepareFromProjection({
     projectedEntries: projectEntries(branch),
     pathEntries: branch,
     settings: {
       enabled: true,
       reserveTokens: RESERVE_TOKENS,
-      keepRecentTokens: KEEP_RECENT_TOKENS,
+      keepRecentTokens,
     },
     tokensBefore: LEAD_TOKENS,
   });
@@ -165,6 +169,34 @@ function matchingPreparation(branch: readonly SessionEntry[]) {
     throw new Error('expected preparation must exist');
   }
   return theirs;
+}
+
+/** 本文だけを差し替えた先頭メッセージを含む列を返す */
+function changedFirstText(messages: readonly PreparedMessage[]): readonly PreparedMessage[] {
+  const [first, ...rest] = messages;
+  if (first === undefined || (first.role !== 'user' && first.role !== 'assistant')) {
+    throw new Error('a user or assistant message must exist');
+  }
+  return [{ ...first, content: [{ type: 'text', text: 'different' }] }, ...rest];
+}
+
+/** 先頭と 2 番目のメッセージの順序を入れ替える */
+function swappedFirstTwo(messages: readonly PreparedMessage[]): readonly PreparedMessage[] {
+  const [first, second, ...rest] = messages;
+  if (first === undefined || second === undefined) {
+    throw new Error('two messages must exist');
+  }
+  return [second, first, ...rest];
+}
+
+/** ターン先頭のメッセージが複数ある分割ターンの列を返す */
+function splitTurnBranch(): readonly SessionEntry[] {
+  const session = createSessionFixture();
+  return [
+    session.user('u'.repeat(4000)),
+    session.toolCall('read', 'a'.repeat(4000)),
+    session.toolCall('read', 'b'.repeat(4000)),
+  ];
 }
 
 function compactEvent(
@@ -184,6 +216,27 @@ function compactEvent(
     signal: new AbortController().signal,
   };
   return event;
+}
+
+/** 内容や順序の違う準備を Pi に渡し、不一致の通知と破棄を確かめる */
+async function expectCompareFallback(
+  branch: readonly SessionEntry[],
+  keepRecentTokens: number,
+  change: (prepared: PreparedCompaction) => PreparedCompaction,
+): Promise<void> {
+  const ready = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
+  const wiring = createPrecompactWiring(fakePi(), {
+    settingsDir: settingsDirWith(settingsDocument({ keepRecentTokens }), 'context-precompact.json'),
+    now: () => 0,
+    compactFn: compactOk(),
+  });
+  await wiring.onTurnEnd(ready.ctx);
+  await wiring.flush();
+  const hot = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
+  const event = compactEvent(change(matchingPreparation(branch, keepRecentTokens)), branch);
+  expect(wiring.onSessionBeforeCompact(event, hot.ctx)).toBeUndefined();
+  expect(hot.notified).toContainEqual({ message: FALLBACK_TEXT, type: 'warning' });
+  expect(wiring.getState().prepared).toBeUndefined();
 }
 
 function appliedChat(before: number, after: number): string {
@@ -372,6 +425,34 @@ describe('照合と Pi の境界', () => {
     expect(wiring.onSessionBeforeCompact(event, hot.ctx)).toBeUndefined();
     expect(hot.notified).toContainEqual({ message: FALLBACK_TEXT, type: 'warning' });
     expect(wiring.getState().prepared).toBeUndefined();
+  });
+
+  it('(error) 要約対象の件数が同じで内容が違う → 照合の不一致でフォールバックを通知し準備を破棄する', async () => {
+    await expectCompareFallback(sessionWithTurns(4).branch, KEEP_RECENT_TOKENS, (prepared) => ({
+      ...prepared,
+      messagesToSummarize: changedFirstText(prepared.messagesToSummarize),
+    }));
+  });
+
+  it('(error) 要約対象の件数が同じで順序が違う → 照合の不一致でフォールバックを通知し準備を破棄する', async () => {
+    await expectCompareFallback(sessionWithTurns(4).branch, KEEP_RECENT_TOKENS, (prepared) => ({
+      ...prepared,
+      messagesToSummarize: swappedFirstTwo(prepared.messagesToSummarize),
+    }));
+  });
+
+  it('(error) ターン先頭の件数が同じで内容が違う → 照合の不一致でフォールバックを通知し準備を破棄する', async () => {
+    await expectCompareFallback(splitTurnBranch(), 1, (prepared) => ({
+      ...prepared,
+      turnPrefixMessages: changedFirstText(prepared.turnPrefixMessages),
+    }));
+  });
+
+  it('(error) ターン先頭の件数が同じで順序が違う → 照合の不一致でフォールバックを通知し準備を破棄する', async () => {
+    await expectCompareFallback(splitTurnBranch(), 1, (prepared) => ({
+      ...prepared,
+      turnPrefixMessages: swappedFirstTwo(prepared.turnPrefixMessages),
+    }));
   });
 });
 

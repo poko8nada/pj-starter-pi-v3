@@ -1,7 +1,16 @@
 /**
  * Pi の準備とこちらの準備を照合する。5 項目が同じときだけ `match` になる。
  */
-import type { CompareResult, CompareField, PreparedCompaction } from './types.ts';
+import { isDeepStrictEqual } from 'node:util';
+import type { CompareResult, CompareField, PreparedCompaction, PreparedMessage } from './types.ts';
+
+/** 2 つのメッセージ列が順序を含めて同じ内容か */
+function messagesEqual(a: readonly PreparedMessage[], b: readonly PreparedMessage[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  return a.every((message, index) => isDeepStrictEqual(message, b[index]));
+}
 
 function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a.size !== b.size) {
@@ -21,10 +30,10 @@ export function compare(ours: PreparedCompaction, theirs: PreparedCompaction): C
   if (ours.firstKeptEntryId !== theirs.firstKeptEntryId) {
     fields.push('firstKeptEntryId');
   }
-  if (ours.messagesToSummarize.length !== theirs.messagesToSummarize.length) {
+  if (!messagesEqual(ours.messagesToSummarize, theirs.messagesToSummarize)) {
     fields.push('messagesToSummarize');
   }
-  if (ours.turnPrefixMessages.length !== theirs.turnPrefixMessages.length) {
+  if (!messagesEqual(ours.turnPrefixMessages, theirs.turnPrefixMessages)) {
     fields.push('turnPrefixMessages');
   }
   if (ours.previousSummary !== theirs.previousSummary) {
