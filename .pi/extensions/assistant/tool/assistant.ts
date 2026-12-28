@@ -144,6 +144,16 @@ export function stateOf(result: ProcResult): TaskState {
   return result.code === 0 ? 'done' : 'failed';
 }
 
+/** 上限停止は理由と途中本文を併記する。それ以外は本文があれば本文だけ、なければ理由 */
+function outcomeText(result: ProcResult): string {
+  const body = result.text.trim();
+  if (result.stopped === undefined) {
+    return body;
+  }
+  const reason = stopMessage(result.stopped);
+  return body === '' ? reason : `${reason}\n\n${body}`;
+}
+
 /** 終わり方の理由。なければ空 */
 function reasonOf(result: ProcResult): string {
   if (result.aborted) {
@@ -345,7 +355,11 @@ async function runOne(step: {
       },
       { spawn: ports.spawn, killGroup: ports.killGroup },
     );
-    finish(row, { state: stateOf(result), text: result.text, reason: reasonOf(result) }, publish);
+    finish(
+      row,
+      { state: stateOf(result), text: outcomeText(result), reason: reasonOf(result) },
+      publish,
+    );
   } finally {
     running.delete(job.name);
   }

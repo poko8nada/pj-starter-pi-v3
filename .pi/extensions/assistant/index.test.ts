@@ -53,13 +53,13 @@ function close(child: FakeChild, code: number | null): void {
 }
 
 /** assistant のメッセージが終わったイベント */
-function messageEnd(text: string, stopReason = 'end'): unknown {
+function messageEnd(text: string, stopReason = 'end', output = 1): unknown {
   return {
     type: 'message_end',
     message: {
       role: 'assistant',
       content: [{ type: 'text', text }],
-      usage: { output: 1 },
+      usage: { output },
       stopReason,
     },
   };
@@ -503,9 +503,75 @@ describe('結果の返却', () => {
     ]);
   });
 
-  it('(boundary) 上限のターンで子が続行を求める → 停止後の結果は失敗になる', async () => {
+  it.each([
+    {
+      name: 'ターン数',
+      limits: { turns: 1, output: 60000 },
+      stopReason: 'turn limit reached (1)',
+      drive: (child: FakeChild) => {
+        send(child, messageEnd('before'));
+        send(child, { type: 'turn_end', toolResults: [{ toolName: 'read' }] });
+      },
+    },
+    {
+      name: '出力量',
+      limits: { turns: 5, output: 10 },
+      stopReason: 'output token limit reached (10)',
+      drive: (child: FakeChild) => {
+        send(child, messageEnd('before', 'end', 11));
+      },
+    },
+  ])(
+    '(boundary) $name の上限に達した後に後着本文が届く → 正常終了でも失敗とし、上限の種類と停止時点の本文だけを返して別モデルで再実行しない',
+    async ({ limits, stopReason, drive }) => {
+      const rig = aRig({
+        roles: [
+          aRole({
+            name: 'review',
+            worktree: false,
+            models: ['provider/first', 'provider/second'],
+            limits,
+          }),
+        ],
+      });
+      const done = rig.run(
+        'call-1',
+        { tasks: [{ role: 'review', task: 'x' }] },
+        undefined,
+        undefined,
+        { cwd: rig.repo },
+      );
+      await vi.waitFor(() => {
+        expect(rig.children.length).toBe(1);
+      });
+      const child = first(rig.children);
+      drive(child);
+      await vi.waitFor(() => {
+        expect(child.killed).toBe(true);
+      });
+      send(child, messageEnd('after'));
+      close(child, 0);
+      const result = await done;
+      expect(result.details.tasks).toMatchObject([
+        { name: 'review-01', state: 'failed', text: `${stopReason}\n\nbefore` },
+      ]);
+      expect(result.details.tasks[0]?.text).not.toContain('after');
+      expect(rig.children).toHaveLength(1);
+      expect(rig.calls.map((args) => args[args.indexOf('--model') + 1])).toEqual([
+        'provider/first',
+      ]);
+    },
+  );
+
+  it('(boundary) 上限に達した時点で本文がない → 停止理由だけを返す', async () => {
     const rig = aRig({
-      roles: [aRole({ name: 'review', worktree: false, limits: { turns: 1, output: 60000 } })],
+      roles: [
+        aRole({
+          name: 'review',
+          worktree: false,
+          limits: { turns: 1, output: 60000 },
+        }),
+      ],
     });
     const done = rig.run(
       'call-1',
@@ -518,16 +584,15 @@ describe('結果の返却', () => {
       expect(rig.children.length).toBe(1);
     });
     const child = first(rig.children);
-    // 子はエラーを報告しない。上限のターンで続行を求める
-    send(child, messageEnd('the answer'));
+    send(child, messageEnd(''));
     send(child, { type: 'turn_end', toolResults: [{ toolName: 'read' }] });
     await vi.waitFor(() => {
       expect(child.killed).toBe(true);
     });
     close(child, 0);
     const result = await done;
-    expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
-      ['review-01', 'failed'],
+    expect(result.details.tasks).toMatchObject([
+      { name: 'review-01', state: 'failed', text: 'turn limit reached (1)' },
     ]);
   });
 });

@@ -120,12 +120,12 @@ function consumeLine(line: string, live: LiveRun): void {
     return;
   }
   live.onEvent?.(event);
+  if (live.stopped !== undefined) {
+    return;
+  }
   const text = assistantText(event);
   if (text !== undefined && text !== '') {
     live.text = text;
-  }
-  if (live.stopped !== undefined) {
-    return;
   }
   const step = applyEvent(live.progress, event, live.limits);
   live.progress = step.progress;
