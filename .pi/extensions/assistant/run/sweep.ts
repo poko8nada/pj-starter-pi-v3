@@ -7,6 +7,7 @@
  * 使用中かは、場所の `lock.json` を持つプロセスの生死で決める。ロックがなければ使用中でない。
  * 生死を確かめられないときは、使用中として残す。
  * ワークツリーは、git に登録されていて、その場所の `worktrees/` の下にあるものだけを外す。
+ * 登録一覧を取得できず確認できないときは、その場所を配下ごと残す。
  */
 
 import { existsSync, readdirSync, rmSync } from 'node:fs';
@@ -39,11 +40,20 @@ export function placesUnder(input: SweepInput): string[] {
   }
 }
 
-/** 1 つの場所を消す。ワークツリーの登録を外してから、ディレクトリを消す */
-export function removePlace(input: SweepInput & { readonly session: string }): void {
+/** 場所を消したか、残したかと、その理由である。 */
+export type PlaceRemoval =
+  | { readonly kind: 'removed' }
+  | { readonly kind: 'kept'; readonly reason: string };
+
+/** 1 つの場所を消す。ワークツリーの登録を外してから、ディレクトリを消す。登録状態を確認できない場合は残す */
+export function removePlace(input: SweepInput & { readonly session: string }): PlaceRemoval {
   const dir = join(input.root, input.project, input.session);
-  removeWorktreesUnder(input.git, input.repo, join(dir, 'worktrees'));
+  const removal = removeWorktreesUnder(input.git, input.repo, join(dir, 'worktrees'));
+  if (removal.kind === 'failed') {
+    return { kind: 'kept', reason: removal.reason };
+  }
   rmSync(dir, { recursive: true, force: true });
+  return { kind: 'removed' };
 }
 
 /**
@@ -65,8 +75,9 @@ export function sweepPlaces(input: SweepInput & { readonly keep: readonly string
     if (existsSync(lockFile(dir)) && readLock(dir) === undefined) {
       continue;
     }
-    removePlace({ ...input, session });
-    removed.push(session);
+    if (removePlace({ ...input, session }).kind === 'removed') {
+      removed.push(session);
+    }
   }
   return removed;
 }

@@ -783,6 +783,61 @@ describe('親セッションの一時データ', () => {
     expect(existsSync(rig.place.dir)).toBe(false);
   });
 
+  it('(error) 委任中のセッション終了で登録一覧の取得に失敗 → 子は停止し、登録不明の作業ディレクトリと配下は残る', async () => {
+    const repo = tempDir();
+    const rig = aRig({
+      repo,
+      git: {
+        topLevel: () => ({ kind: 'found', path: repo }),
+        createWorktree: () => ({ kind: 'created' }),
+        listWorktrees: () => ({ kind: 'failed', reason: 'git worktree list failed' }),
+        removeWorktree: () => ({ kind: 'removed' }),
+      },
+    });
+    const fake = aPort();
+    wire(fake.port, {
+      roles: () => rig.roles,
+      root: () => rig.root,
+      env: {},
+      ports: rig.ports,
+      pid: process.pid,
+      now: () => 1,
+      alive: () => true,
+      pathless: () => new Set(),
+    });
+    const ctx = aContext(repo, 'session-1');
+    fake.starts[0]?.({ reason: 'startup' }, ctx);
+    ensurePlace(rig.place);
+    const tree = join(rig.place.worktrees, 'review-01');
+    mkdirSync(tree, { recursive: true });
+    writeFileSync(join(tree, 'work.txt'), 'keep\n');
+    const tool = fake.tools[0];
+    if (!isAssistantTool(tool)) {
+      throw new Error('the assistant tool was not registered');
+    }
+    const running = tool.execute(
+      'call-1',
+      { tasks: [{ role: 'review', task: 'x' }] },
+      undefined,
+      undefined,
+      { cwd: repo },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(1);
+    });
+    const child = first(rig.children);
+    const shutdown = Promise.resolve(fake.shutdowns[0]?.({ reason: 'quit' }));
+    await vi.waitFor(() => {
+      expect(child.killed).toBe(true);
+    });
+    expect(existsSync(rig.place.dir)).toBe(true);
+    close(child, null);
+    await shutdown;
+    await running;
+    expect(existsSync(rig.place.dir)).toBe(true);
+    expect(existsSync(join(tree, 'work.txt'))).toBe(true);
+  });
+
   it('(happy) 使用中の別セッションの一時データは残し、使っていないものは消す', () => {
     const rig = aRig();
     const live = placeFor(rig.root, projectKey(rig.repo), 'session-live');
@@ -805,6 +860,38 @@ describe('親セッションの一時データ', () => {
     fake.starts[0]?.({ reason: 'startup' }, aContext(rig.repo, 'session-1'));
     expect(existsSync(live.dir)).toBe(true);
     expect(existsSync(dead.dir)).toBe(false);
+  });
+
+  it('(error) 起動時の整理で登録一覧を取得できない → 対象の作業ディレクトリと配下を残す', () => {
+    const repo = tempDir();
+    const rig = aRig({
+      repo,
+      git: {
+        topLevel: () => ({ kind: 'found', path: repo }),
+        createWorktree: () => ({ kind: 'created' }),
+        listWorktrees: () => ({ kind: 'failed', reason: 'git worktree list failed' }),
+        removeWorktree: () => ({ kind: 'removed' }),
+      },
+    });
+    const old = placeFor(rig.root, projectKey(repo), 'session-old');
+    ensurePlace(old);
+    const tree = join(old.worktrees, 'trial-01');
+    mkdirSync(tree, { recursive: true });
+    writeFileSync(join(tree, 'work.txt'), 'keep\n');
+    const fake = aPort();
+    wire(fake.port, {
+      roles: () => rig.roles,
+      root: () => rig.root,
+      env: {},
+      ports: rig.ports,
+      pid: process.pid,
+      now: () => 1,
+      alive: () => true,
+      pathless: () => new Set(),
+    });
+    fake.starts[0]?.({ reason: 'startup' }, aContext(repo, 'session-1'));
+    expect(existsSync(old.dir)).toBe(true);
+    expect(existsSync(join(tree, 'work.txt'))).toBe(true);
   });
 
   it('(happy) /reload を挟んでも会話が残り、continue が同じファイルを使う', async () => {

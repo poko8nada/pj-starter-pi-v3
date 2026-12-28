@@ -398,15 +398,15 @@ describe('worktree の操作', () => {
     });
   });
 
-  it('(boundary) 保存先がリンクのループ → 解決できないため候補は空になる', () => {
+  it('(boundary) 保存先がリンクのループで実体を判定できない → 空の成功ではなく失敗の結果になる', () => {
     const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
     const loop = join(realpathSync(tempDir()), 'loop');
     symlinkSync('loop', loop);
 
-    expect(main.git.listWorktrees(main.dir, loop)).toEqual({ kind: 'listed', paths: [] });
+    expect(main.git.listWorktrees(main.dir, loop).kind).toBe('failed');
   });
 
-  it('(boundary) 登録済みworktreeの実体がリンクのループ → 判定できないため候補にしない', () => {
+  it('(boundary) 登録済みworktreeの実体がリンクのループで判定できない → 空の成功ではなく失敗の結果になる', () => {
     const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
     const saved = join(realpathSync(tempDir()), 'worktrees');
     mkdirSync(saved, { recursive: true });
@@ -415,7 +415,7 @@ describe('worktree の操作', () => {
     rmSync(path, { recursive: true, force: true });
     symlinkSync('trial-01', path);
 
-    expect(main.git.listWorktrees(main.dir, saved)).toEqual({ kind: 'listed', paths: [] });
+    expect(main.git.listWorktrees(main.dir, saved).kind).toBe('failed');
   });
 });
 

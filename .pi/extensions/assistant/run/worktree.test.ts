@@ -25,20 +25,6 @@ describe('topLevel', () => {
 });
 
 describe('removeWorktreesUnder', () => {
-  it('(error) 登録一覧の取得に失敗する → 削除候補は空になる', () => {
-    const removed: string[] = [];
-    const git = aGit({
-      listWorktrees: () => ({ kind: 'failed', reason: 'not a git repository' }),
-      removeWorktree: (_repo, path) => {
-        removed.push(path);
-        return { kind: 'removed' };
-      },
-    });
-
-    expect(removeWorktreesUnder(git, '/repo', '/wt')).toEqual([]);
-    expect(removed).toEqual([]);
-  });
-
   it('(error) 登録解除に失敗する → 例外にして後続の候補を処理しない', () => {
     const attempted: string[] = [];
     const git = aGit({

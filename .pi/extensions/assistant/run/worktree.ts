@@ -2,7 +2,7 @@
  * 専用ワークツリーとリポジトリのルート取得を assistant から使う形にまとめる。
  *
  * 作成・一覧・削除の Git 固有の処理は tooling/git の公開操作に任せ、ここでは失敗時の扱いだけを決める。
- * ルートが取れなければ cwd を使い、一覧取得に失敗すれば削除候補なし、作成・削除の失敗は例外にする。
+ * ルートが取れなければ cwd を使い、一覧取得に失敗すれば削除を見送って失敗を返し、作成・削除の失敗は例外にする。
  */
 import type { Git as GitOperations } from '../../../../tooling/git/index.ts';
 
@@ -26,15 +26,20 @@ export function createWorktree(git: AssistantGit, repo: string, path: string): v
   }
 }
 
-/** 保存先の下のワークツリーをすべて消す。消したパスを返す */
+/** 保存先の下のワークツリーを外した結果である。 */
+export type WorktreeRemoval =
+  | { readonly kind: 'removed'; readonly paths: readonly string[] }
+  | { readonly kind: 'failed'; readonly reason: string };
+
+/** 保存先の下のワークツリーをすべて消す。一覧を取得できない場合は失敗を返して見送る */
 export function removeWorktreesUnder(
   git: AssistantGit,
   repo: string,
   worktreesDir: string,
-): readonly string[] {
+): WorktreeRemoval {
   const listed = git.listWorktrees(repo, worktreesDir);
   if (listed.kind === 'failed') {
-    return [];
+    return listed;
   }
   const removed: string[] = [];
   for (const path of listed.paths) {
@@ -44,5 +49,5 @@ export function removeWorktreesUnder(
     }
     removed.push(path);
   }
-  return removed;
+  return { kind: 'removed', paths: removed };
 }

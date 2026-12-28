@@ -27,25 +27,34 @@ function errorCode(error: unknown): string | undefined {
   return typeof error.code === 'string' ? error.code : undefined;
 }
 
+/** 実体のパスの解決結果である。判定できない場合は失敗を返す。 */
+type RealPathResult =
+  | { readonly kind: 'resolved'; readonly path: string }
+  | { readonly kind: 'failed'; readonly reason: string };
+
 /**
  * 実体のパスに揃える。存在しない（ENOENT / ENOTDIR）ときは、存在する最も近い親を解決して継ぐ。
- * 権限やループの失敗は、その場所を判定できないので undefined を返す（触らない）。
+ * 権限やループの失敗は、その場所を判定できないので失敗を返す（触らない）。
  */
-function tryReal(path: string): string | undefined {
+function tryReal(path: string): RealPathResult {
   let current = resolve(path);
   const rest: string[] = [];
   for (;;) {
     try {
       const found = realpathSync(current);
-      return rest.length === 0 ? found : join(found, ...rest.toReversed());
+      return {
+        kind: 'resolved',
+        path: rest.length === 0 ? found : join(found, ...rest.toReversed()),
+      };
     } catch (error) {
       const code = errorCode(error);
       if (code !== 'ENOENT' && code !== 'ENOTDIR') {
-        return undefined;
+        const reason = error instanceof Error ? error.message : String(error);
+        return { kind: 'failed', reason: `could not resolve ${path}: ${reason}` };
       }
       const parent = dirname(current);
       if (parent === current) {
-        return resolve(path);
+        return { kind: 'resolved', path: resolve(path) };
       }
       rest.push(basename(current));
       current = parent;
@@ -68,25 +77,26 @@ function parseWorktreeList(output: string): readonly string[] {
 /**
  * 一覧の出力から、実体のパスが `worktreesDir` の下にあるものだけを抜く。
  * `/tmp` と `/private/tmp` のように同じ場所を別の文字列で返すことがあるため、実体のパスで比べる。
+ * 保存先や登録済みの実体を解決できない場合は、配下かどうか判定できないので失敗を返す。
  */
-function worktreesUnder(output: string, worktreesDir: string): readonly string[] {
+function worktreesUnder(output: string, worktreesDir: string): WorktreeListResult {
   const base = tryReal(worktreesDir);
-  if (base === undefined) {
-    return [];
+  if (base.kind === 'failed') {
+    return base;
   }
   const paths: string[] = [];
   for (const path of parseWorktreeList(output)) {
     const resolved = tryReal(path);
-    if (resolved === undefined) {
-      continue;
+    if (resolved.kind === 'failed') {
+      return resolved;
     }
-    const under = relative(base, resolved);
+    const under = relative(base.path, resolved.path);
     if (under === '' || under.startsWith('..') || isAbsolute(under)) {
       continue;
     }
     paths.push(path);
   }
-  return paths;
+  return { kind: 'listed', paths };
 }
 
 /** 親の HEAD から、ブランチを作らずに worktree を作る。 */
@@ -118,7 +128,7 @@ export function listWorktrees(
   if (result.status !== 0) {
     return { kind: 'failed', reason: failureReason(result) };
   }
-  return { kind: 'listed', paths: worktreesUnder(result.stdout, worktreesDir) };
+  return worktreesUnder(result.stdout, worktreesDir);
 }
 
 /** 登録を解除し、成功したときだけ対象の実体を削除する。 */
