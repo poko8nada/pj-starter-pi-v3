@@ -133,6 +133,24 @@ describe('affectedPaths', () => {
       affectedPaths('# 題名:mid\n\n## Affected\n');
     }).toThrow(/### Code/);
   });
+
+  it('(error) ## Affected がなく ### Code だけがある → エラー', () => {
+    expect(() => affectedPaths('### Code\n\n- Path: `src/a.ts`')).toThrow(/### Code/);
+  });
+
+  it('(boundary) ## Affected と ### Code の見出しに末尾の空白がある → パスを抽出できる', () => {
+    const body = [
+      '# 題名:mid',
+      '',
+      '## Affected  ',
+      '',
+      '### Code  ',
+      '',
+      '- Path: `src/a.ts`',
+      '  - Kind: `module`',
+    ].join('\n');
+    expect(affectedPaths(body)).toEqual([{ path: 'src/a.ts', dir: false }]);
+  });
 });
 
 describe('filesTree', () => {

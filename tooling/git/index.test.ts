@@ -403,7 +403,12 @@ describe('worktree の操作', () => {
     const loop = join(realpathSync(tempDir()), 'loop');
     symlinkSync('loop', loop);
 
-    expect(main.git.listWorktrees(main.dir, loop).kind).toBe('failed');
+    const result = main.git.listWorktrees(main.dir, loop);
+    expect(result.kind).toBe('failed');
+    if (result.kind !== 'failed') {
+      throw new Error('listWorktrees must fail');
+    }
+    expect(result.reason).toContain(loop);
   });
 
   it('(boundary) 登録済みworktreeの実体がリンクのループで判定できない → 空の成功ではなく失敗の結果になる', () => {
@@ -415,7 +420,12 @@ describe('worktree の操作', () => {
     rmSync(path, { recursive: true, force: true });
     symlinkSync('trial-01', path);
 
-    expect(main.git.listWorktrees(main.dir, saved).kind).toBe('failed');
+    const result = main.git.listWorktrees(main.dir, saved);
+    expect(result.kind).toBe('failed');
+    if (result.kind !== 'failed') {
+      throw new Error('listWorktrees must fail');
+    }
+    expect(result.reason).toContain(path);
   });
 });
 

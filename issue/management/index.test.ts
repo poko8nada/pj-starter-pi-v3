@@ -161,19 +161,29 @@ describe('入口', () => {
     call(root, ['--add', 'CIM', '題名', 'mid']);
     const file = onlyFile(root);
     const name = file.slice(0, -'.md'.length);
-    const withExample = read(root, name)
-      .replace(
-        '### Research & Trial\n\n',
-        '### Research & Trial\n\n### Code\n\n- Path: `issue/records/example.ts`\n  - Kind: `module`\n\n',
-      )
-      .replace('## Affected\n\n### Keywords', '## Affected\n\n### Keywords')
-      .replace('\n### Code\n\n- Path: `<パス>`', '\n- Path: `<パス>`');
-    write(root, name, withExample);
+    const withDecoy =
+      read(root, name).replace('\n### Code\n\n- Path: `<パス>`', '\n- Path: `<パス>`') +
+      '\n## Notes\n\n### Code\n\n- Path: `issue/records/example.ts`\n  - Kind: `module`\n';
+    write(root, name, withDecoy);
 
     expect(() => call(root, ['--set', 'wip', name])).toThrow(/### Code/);
 
     expect(locate(root, name)).toBe(join(root, RECORDS, '01not_yet', file));
-    expect(read(root, name)).toBe(withExample);
+    expect(read(root, name)).toBe(withDecoy);
+  });
+
+  it('(error) Affected 見出しがなく別セクションに有効な Code がある → 移らず、本文も変わらない', () => {
+    const root = tempDir('issue-');
+    call(root, ['--add', 'CIM', '題名', 'mid']);
+    const file = onlyFile(root);
+    const name = file.slice(0, -'.md'.length);
+    const withDecoy = withPath(read(root, name), 'src/a.ts').replace('## Affected', '## Notes');
+    write(root, name, withDecoy);
+
+    expect(() => call(root, ['--set', 'wip', name])).toThrow(/### Code/);
+
+    expect(locate(root, name)).toBe(join(root, RECORDS, '01not_yet', file));
+    expect(read(root, name)).toBe(withDecoy);
   });
 
   it('(happy) wip へ移す → Files と Todos が付き、10wip に移る', () => {

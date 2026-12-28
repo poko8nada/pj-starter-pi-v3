@@ -8,6 +8,7 @@
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from '@earendil-works/pi-coding-agent';
 import { describe, expect, it } from 'vitest';
 import {
+  buildCouldNotRunMessage,
   buildEarlyMessage,
   buildGateMessage,
   type CheckOutcome,
@@ -61,14 +62,71 @@ describe('buildGateMessage', () => {
     const attempt = 1;
     const maxAttempts = 3;
 
-    const head = firstLine(
-      buildGateMessage(report({ outcomes: [first, second, passed], attempt, maxAttempts })),
+    const text = buildGateMessage(
+      report({ outcomes: [first, second, passed], attempt, maxAttempts }),
     );
+    const expected = [
+      `[quality-gate] Automatic checks did not pass (attempt ${attempt}/${maxAttempts}): ${first.label}, ${second.label}.`,
+      '',
+      'Files touched in this run:',
+      'a.ts',
+      '',
+      `### ${first.label}: FAILED`,
+      '```',
+      'boom',
+      '```',
+      '',
+      `### ${second.label}: FAILED`,
+      '```',
+      'boom',
+      '```',
+      '',
+      `### ${passed.label}: ok`,
+      '',
+      'Fix the violations reported above.',
+      'Run the checks yourself if you need more detail:',
+      '  pnpm format / pnpm lint / pnpm suppression-check / pnpm typecheck:staged <files>',
+      'Do not weaken, disable, or reconfigure the checks themselves.',
+      'Do not delete the offending file just to make the checks pass - fix the real problem.',
+      'The full check suite runs again automatically after your next turn.',
+    ].join('\n');
 
-    expect(head).toContain(first.label);
-    expect(head).toContain(second.label);
-    expect(head).toContain(`${attempt}/${maxAttempts}`);
-    expect(head).not.toContain(passed.label);
+    expect(text).toBe(expected);
+  });
+
+  it('(error) 違反と実行不能が混在 → 両者を区別し違反だけに修正を求める', () => {
+    const lint = outcome({ label: 'lint', output: 'no-unused-vars' });
+    const passed = outcome({ label: 'suppression', status: 'passed', output: '' });
+    const unrun = outcome({ label: 'typecheck', status: 'interrupted', output: 'timed out' });
+    const text = buildGateMessage(report({ outcomes: [lint, passed, unrun] }));
+    const expected = [
+      '[quality-gate] Automatic checks did not pass (attempt 1/3): lint (COULD NOT RUN: typecheck).',
+      '',
+      'Files touched in this run:',
+      'a.ts',
+      '',
+      '### lint: FAILED',
+      '```',
+      'no-unused-vars',
+      '```',
+      '',
+      '### suppression: ok',
+      '',
+      '### typecheck: COULD NOT RUN',
+      '```',
+      'timed out',
+      '```',
+      '',
+      'Fix the violations reported above.',
+      'The checks marked COULD NOT RUN (typecheck) are not violations; do not try to fix them.',
+      'Run the checks yourself if you need more detail:',
+      '  pnpm format / pnpm lint / pnpm suppression-check / pnpm typecheck:staged <files>',
+      'Do not weaken, disable, or reconfigure the checks themselves.',
+      'Do not delete the offending file just to make the checks pass - fix the real problem.',
+      'The full check suite runs again automatically after your next turn.',
+    ].join('\n');
+
+    expect(text).toBe(expected);
   });
 
   it('(happy) 失敗した検査と成功した検査 → 出力は失敗したセクションにだけ出る', () => {
@@ -144,6 +202,41 @@ describe('buildGateMessage', () => {
 
     expect(firstLine(text)).toContain('Final attempt');
     expect(text).toContain('This is the last automatic retry');
+  });
+});
+
+describe('buildCouldNotRunMessage', () => {
+  it('(error) 合格と実行不能が混在 → 実行不能の検査だけを並べて区画と改行を示す', () => {
+    const text = buildCouldNotRunMessage({
+      outcomes: [
+        outcome({ label: 'lint', status: 'passed', output: 'hidden' }),
+        outcome({ label: 'typecheck', status: 'interrupted', output: 'cut' }),
+        outcome({ label: 'suppression', status: 'interrupted', output: 'timed out' }),
+      ],
+      relativePaths: ['a.ts'],
+      skippedPaths: ['gone.ts'],
+    });
+    const expected = [
+      '[quality-gate] Some checks could not run: typecheck, suppression.',
+      '',
+      'Files touched in this run:',
+      'a.ts',
+      '',
+      'Skipped (deleted or git-ignored, not checked):',
+      'gone.ts',
+      '',
+      '### typecheck: COULD NOT RUN',
+      '```',
+      'cut',
+      '```',
+      '',
+      '### suppression: COULD NOT RUN',
+      '```',
+      'timed out',
+      '```',
+    ].join('\n');
+
+    expect(text).toBe(expected);
   });
 });
 
