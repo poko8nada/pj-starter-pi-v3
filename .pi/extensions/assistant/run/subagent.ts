@@ -120,7 +120,7 @@ export async function runSubagent(job: SubagentJob, ports: ProcPorts): Promise<S
     const fallback = shouldFallback(
       {
         worked: result.progress.worked,
-        failed: result.progress.failed,
+        failed: result.progress.failed || result.code !== 0,
         aborted: result.aborted,
         stopped: result.stopped,
       },

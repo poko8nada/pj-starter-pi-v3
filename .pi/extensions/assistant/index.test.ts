@@ -598,7 +598,22 @@ describe('結果の返却', () => {
 });
 
 describe('モデルの切り替え', () => {
-  it('(error) 最初のモデルが作業前に失敗 → 次のモデルの回答が親に届く', async () => {
+  it.each([
+    {
+      name: 'エラーイベント',
+      fail: (child: FakeChild) => {
+        send(child, messageEnd('the first model failed', 'error'));
+        close(child, 1);
+      },
+    },
+    {
+      name: '非ゼロ終了だけ',
+      fail: (child: FakeChild) => {
+        send(child, messageEnd('the first model answered'));
+        close(child, 1);
+      },
+    },
+  ])('(error) 最初のモデルが作業前に$nameで失敗 → 次のモデルの回答が親に届く', async ({ fail }) => {
     const rig = aRig({
       roles: [
         aRole({ name: 'review', worktree: false, models: ['provider/first', 'provider/second'] }),
@@ -615,8 +630,7 @@ describe('モデルの切り替え', () => {
       expect(rig.children.length).toBe(1);
     });
     // 1 件目はツールを使う前に失敗する
-    send(first(rig.children), messageEnd('the first model failed', 'error'));
-    close(first(rig.children), 1);
+    fail(first(rig.children));
     await vi.waitFor(() => {
       expect(rig.children.length).toBe(2);
     });
@@ -630,6 +644,44 @@ describe('モデルの切り替え', () => {
     const models = rig.calls.map((args) => args[args.indexOf('--model') + 1]);
     expect(models).toEqual(['provider/first', 'provider/second']);
     expect(textOf(result)).toContain('the second answer');
+  });
+
+  it('(error) 作業前に全てのモデルが非ゼロ終了 → 候補を使い切り最後の失敗を返す', async () => {
+    const rig = aRig({
+      roles: [
+        aRole({ name: 'review', worktree: false, models: ['provider/first', 'provider/second'] }),
+      ],
+    });
+    const done = rig.run(
+      'call-1',
+      { tasks: [{ role: 'review', task: 'x' }] },
+      undefined,
+      undefined,
+      { cwd: rig.repo },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(1);
+    });
+    send(first(rig.children), messageEnd('first failed'));
+    close(first(rig.children), 1);
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(2);
+    });
+    const second = rig.children[1];
+    if (second === undefined) {
+      throw new Error('the second model was not started');
+    }
+    send(second, messageEnd('second failed'));
+    close(second, 1);
+    const result = await done;
+    expect(rig.calls.map((args) => args[args.indexOf('--model') + 1])).toEqual([
+      'provider/first',
+      'provider/second',
+    ]);
+    expect(rig.children).toHaveLength(2);
+    expect(result.details.tasks).toMatchObject([
+      { name: 'review-01', state: 'failed', text: 'second failed' },
+    ]);
   });
 });
 
