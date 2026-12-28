@@ -117,17 +117,63 @@ describe('入口', () => {
     expect(read(root, '261130_CIM_02')).toBe('既存の本文');
   });
 
-  it('(error) Affected がプレースホルダーのまま wip → 移らず、本文も変わらない', () => {
+  it('(happy) 調査欄にも Code と Path の例がある → Affected 直下の Code の対象だけが Files に並び、既存の記録を保って wip に移る', () => {
     const root = tempDir('issue-');
     call(root, ['--add', 'CIM', '題名', 'mid']);
     const file = onlyFile(root);
     const name = file.slice(0, -'.md'.length);
-    const before = read(root, name);
+    const filled = withPath(read(root, name), 'src/real.ts').replace(
+      '### Research & Trial\n\n',
+      '### Research & Trial\n\n### Code\n\n- Path: `issue/records/example.ts`\n  - Kind: `module`\n\n',
+    );
+    write(root, name, filled);
+
+    call(root, ['--set', 'wip', name]);
+
+    const moved = read(root, name);
+    expect(moved.split('## Files\n\n```text\n')[1]?.split('\n```')[0]).toBe(
+      ['src/', '  real.ts'].join('\n'),
+    );
+    expect(moved).toContain('## Todos');
+    expect(moved).toContain('- Path: `issue/records/example.ts`');
+    expect(locate(root, name)).toBe(join(root, RECORDS, '10wip', `${name}.md`));
+  });
+
+  it('(error) 調査欄に有効な例があり Affected の Code がプレースホルダーのまま → 移らず、本文も変わらない', () => {
+    const root = tempDir('issue-');
+    call(root, ['--add', 'CIM', '題名', 'mid']);
+    const file = onlyFile(root);
+    const name = file.slice(0, -'.md'.length);
+    const withExample = read(root, name).replace(
+      '### Research & Trial\n\n',
+      '### Research & Trial\n\n### Code\n\n- Path: `issue/records/example.ts`\n  - Kind: `module`\n\n',
+    );
+    write(root, name, withExample);
 
     expect(() => call(root, ['--set', 'wip', name])).toThrow(/placeholder/);
 
     expect(locate(root, name)).toBe(join(root, RECORDS, '01not_yet', file));
-    expect(read(root, name)).toBe(before);
+    expect(read(root, name)).toBe(withExample);
+  });
+
+  it('(error) 調査欄に有効な例があっても Affected の Code が欠落 → 移らず、本文も変わらない', () => {
+    const root = tempDir('issue-');
+    call(root, ['--add', 'CIM', '題名', 'mid']);
+    const file = onlyFile(root);
+    const name = file.slice(0, -'.md'.length);
+    const withExample = read(root, name)
+      .replace(
+        '### Research & Trial\n\n',
+        '### Research & Trial\n\n### Code\n\n- Path: `issue/records/example.ts`\n  - Kind: `module`\n\n',
+      )
+      .replace('## Affected\n\n### Keywords', '## Affected\n\n### Keywords')
+      .replace('\n### Code\n\n- Path: `<パス>`', '\n- Path: `<パス>`');
+    write(root, name, withExample);
+
+    expect(() => call(root, ['--set', 'wip', name])).toThrow(/### Code/);
+
+    expect(locate(root, name)).toBe(join(root, RECORDS, '01not_yet', file));
+    expect(read(root, name)).toBe(withExample);
   });
 
   it('(happy) wip へ移す → Files と Todos が付き、10wip に移る', () => {

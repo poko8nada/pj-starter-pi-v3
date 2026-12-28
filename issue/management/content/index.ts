@@ -172,17 +172,24 @@ ${scope}
 }
 
 /**
- * `## Affected` の `### Code` から、パスを取り出す。
+ * `## Affected` の直下の `### Code` から、パスを取り出す。
  * @param body issue の本文
  * @returns パスと、それがフォルダかどうか
  */
 export function affectedPaths(body: string): readonly AffectedPath[] {
   const lines = body.split('\n');
-  const start = lines.findIndex((line) => line.trimEnd() === '### Code');
-  if (start === -1) {
+  const affected = lines.findIndex((line) => line.trimEnd() === '## Affected');
+  if (affected === -1) {
     throw new Error('issue has no ### Code');
   }
-  const rest = lines.slice(start + 1);
+  const afterAffected = lines.slice(affected + 1);
+  const affectedEnd = afterAffected.findIndex((line) => line.startsWith('## '));
+  const affectedLines = affectedEnd === -1 ? afterAffected : afterAffected.slice(0, affectedEnd);
+  const codeAt = affectedLines.findIndex((line) => line.trimEnd() === '### Code');
+  if (codeAt === -1) {
+    throw new Error('issue has no ### Code');
+  }
+  const rest = affectedLines.slice(codeAt + 1);
   const end = rest.findIndex((line) => line.startsWith('#'));
   const section = end === -1 ? rest : rest.slice(0, end);
   return section.flatMap((line, at): readonly AffectedPath[] => {
