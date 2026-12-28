@@ -142,12 +142,19 @@ function fakePi(piEnabled = true): PiPort {
   return pi;
 }
 
-function wiringWith(dir?: string) {
-  const pi = fakePi();
-  return createPrecompactWiring(pi, {
-    settingsDir: dir ?? settingsDirWith(settingsDocument(), 'context-precompact.json'),
-    now: () => 0,
-    compactFn: compactOk(),
+function wiringWith(
+  options: {
+    readonly settingsDir?: string;
+    readonly compactFn?: SummaryCtx['compactFn'];
+    readonly piEnabled?: boolean;
+    readonly now?: () => number;
+  } = {},
+) {
+  return createPrecompactWiring(fakePi(options.piEnabled ?? true), {
+    settingsDir:
+      options.settingsDir ?? settingsDirWith(settingsDocument(), 'context-precompact.json'),
+    now: options.now ?? (() => 0),
+    compactFn: options.compactFn ?? compactOk(),
   });
 }
 
@@ -225,10 +232,8 @@ async function expectCompareFallback(
   change: (prepared: PreparedCompaction) => PreparedCompaction,
 ): Promise<void> {
   const ready = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
-  const wiring = createPrecompactWiring(fakePi(), {
+  const wiring = wiringWith({
     settingsDir: settingsDirWith(settingsDocument({ keepRecentTokens }), 'context-precompact.json'),
-    now: () => 0,
-    compactFn: compactOk(),
   });
   await wiring.onTurnEnd(ready.ctx);
   await wiring.flush();
@@ -412,19 +417,10 @@ describe('照合と Pi の境界', () => {
   });
 
   it('(error) firstKept が違えば → 照合の不一致でフォールバックを通知する', async () => {
-    const { branch } = sessionWithTurns(3);
-    const ready = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
-    const wiring = wiringWith();
-    await wiring.onTurnEnd(ready.ctx);
-    await wiring.flush();
-    const hot = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
-    const event = compactEvent(
-      { ...matchingPreparation(branch), firstKeptEntryId: 'other-kept' },
-      branch,
-    );
-    expect(wiring.onSessionBeforeCompact(event, hot.ctx)).toBeUndefined();
-    expect(hot.notified).toContainEqual({ message: FALLBACK_TEXT, type: 'warning' });
-    expect(wiring.getState().prepared).toBeUndefined();
+    await expectCompareFallback(sessionWithTurns(3).branch, KEEP_RECENT_TOKENS, (prepared) => ({
+      ...prepared,
+      firstKeptEntryId: 'other-kept',
+    }));
   });
 
   it('(error) 要約対象の件数が同じで内容が違う → 照合の不一致でフォールバックを通知し準備を破棄する', async () => {
@@ -453,6 +449,48 @@ describe('照合と Pi の境界', () => {
       ...prepared,
       turnPrefixMessages: swappedFirstTwo(prepared.turnPrefixMessages),
     }));
+  });
+});
+
+describe('要約の期限', () => {
+  it('(error) 中断に応じない要約が 5 分の期限後に成功 → 準備済みにならず次の境界でも適用しない', async () => {
+    const timeout = new AbortController();
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+    try {
+      const { branch } = sessionWithTurns(3);
+      const { compactFn, calls, release } = deferredCompact();
+      const wiring = wiringWith({ compactFn });
+      const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
+      await wiring.onTurnEnd(lead.ctx);
+      await vi.waitFor(() => {
+        expect(calls()).toBe(1);
+      });
+      timeout.abort();
+      release();
+      await wiring.flush();
+      expect(spy).toHaveBeenCalledWith(300_000);
+      expect(wiring.getState().status).toEqual({ kind: 'failed', reason: 'aborted' });
+      expect(wiring.getState().prepared).toBeUndefined();
+      const cold = fakeCtx({ branch, usage: contextUsageOf(7000) });
+      expect(await wiring.onTurnEnd(cold.ctx)).toBeUndefined();
+      expect(wiring.getState().prepared).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('(boundary) 期限内に手動準備が完了し開始から 5 分を過ぎて次の境界に達する → 準備済みの要約は失効せず適用される', async () => {
+    const { branch } = sessionWithTurns(3);
+    let now = 0;
+    const wiring = wiringWith({ now: () => now });
+    const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
+    await wiring.onCommand('now', lead.ctx);
+    await wiring.flush();
+    expect(wiring.getState().prepared).toBeDefined();
+    now = 300_001;
+    const cold = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
+    expect((await wiring.onTurnEnd(cold.ctx))?.entries).toHaveLength(1);
+    expect(wiring.getState().prepared).toBeUndefined();
   });
 });
 
@@ -536,23 +574,16 @@ describe('now の応答', () => {
     {
       name: '拡張が off',
       make: () =>
-        createPrecompactWiring(fakePi(), {
+        wiringWith({
           settingsDir: settingsDirWith(
             settingsDocument({ enabled: false }),
             'context-precompact.json',
           ),
-          now: () => 0,
-          compactFn: compactOk(),
         }),
     },
     {
       name: 'Pi が off',
-      make: () =>
-        createPrecompactWiring(fakePi(false), {
-          settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
-          now: () => 0,
-          compactFn: compactOk(),
-        }),
+      make: () => wiringWith({ piEnabled: false }),
     },
   ] as const)(
     '(error) now で $name なら → preparing と off を通知しパスを作らない',
@@ -607,11 +638,7 @@ describe('コマンドの応答', () => {
       settingsDocument({ keepRecentTokens: 3000, thresholdRatio: 0.75 }),
       'context-precompact.json',
     );
-    const wiring = createPrecompactWiring(fakePi(), {
-      settingsDir: dir,
-      now: () => 0,
-      compactFn: compactOk(),
-    });
+    const wiring = wiringWith({ settingsDir: dir });
     const setup = fakeCtx({
       branch: sessionWithTurns(3).branch,
       usage: contextUsageOf(LEAD_TOKENS),
@@ -646,11 +673,7 @@ describe('コマンドの応答', () => {
     const workBefore = readFileSync(workFile, 'utf8');
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(workRoot);
     try {
-      const wiring = createPrecompactWiring(fakePi(), {
-        settingsDir: extensionConfigDir,
-        now: () => 0,
-        compactFn: compactOk(),
-      });
+      const wiring = wiringWith({ settingsDir: extensionConfigDir });
       const setup = fakeCtx({ branch: [], usage: undefined });
       await wiring.onCommand('on', setup.ctx);
       const extension = readSettings(extensionConfigDir);
@@ -671,11 +694,7 @@ describe('コマンドの応答', () => {
     const before = readFileSync(file, 'utf8');
     chmodSync(file, 0o444);
     try {
-      const wiring = createPrecompactWiring(fakePi(), {
-        settingsDir: dir,
-        now: () => 0,
-        compactFn: compactOk(),
-      });
+      const wiring = wiringWith({ settingsDir: dir });
       const setup = fakeCtx({ branch: [], usage: undefined });
       await wiring.onCommand('off', setup.ctx);
       expect(setup.notified).toHaveLength(1);
@@ -689,11 +708,7 @@ describe('コマンドの応答', () => {
 
   it('(happy) on を渡す → enabled が true になり on を通知する', async () => {
     const dir = settingsDirWith(settingsDocument({ enabled: false }), 'context-precompact.json');
-    const wiring = createPrecompactWiring(fakePi(), {
-      settingsDir: dir,
-      now: () => 0,
-      compactFn: compactOk(),
-    });
+    const wiring = wiringWith({ settingsDir: dir });
     const setup = fakeCtx({
       branch: sessionWithTurns(3).branch,
       usage: contextUsageOf(LEAD_TOKENS),
@@ -859,11 +874,7 @@ describe('now の準備の適用', () => {
       return okResult(prep);
     };
     const { branch } = sessionWithTurns(3);
-    const wiring = createPrecompactWiring(fakePi(), {
-      settingsDir: settingsDirWith(settingsDocument(), 'context-precompact.json'),
-      now: () => 0,
-      compactFn: onceFails,
-    });
+    const wiring = wiringWith({ compactFn: onceFails });
     const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
     await wiring.onCommand('now', lead.ctx);
     await wiring.flush();
@@ -1000,11 +1011,7 @@ describe('壊れた設定でのコマンド', () => {
       const dir = tempDir();
       const file = join(dir, 'context-precompact.json');
       writeFileSync(file, '{');
-      const wiring = createPrecompactWiring(fakePi(), {
-        settingsDir: dir,
-        now: () => 0,
-        compactFn: compactOk(),
-      });
+      const wiring = wiringWith({ settingsDir: dir });
       const setup = fakeCtx({ branch: [], usage: undefined });
       await wiring.onCommand(command, setup.ctx);
       expect(setup.notified[0]?.type, command).toBe('warning');

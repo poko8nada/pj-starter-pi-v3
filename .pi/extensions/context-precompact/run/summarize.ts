@@ -9,7 +9,7 @@ export type SummaryOutcome =
   | { readonly kind: 'done'; readonly result: CompactionResult; readonly latencyMs: number }
   | { readonly kind: 'failed'; readonly reason: string };
 
-/** 準備を要約し、経過時間または失敗理由を返す。abort 済みは呼ばずに失敗する。 */
+/** 準備を要約し、経過時間または失敗理由を返す。abort 済みは呼ばずに失敗し、応答時に中断・期限切れなら採用しない。 */
 export async function summarize(
   ports: SummaryPorts,
   prepared: PreparedCompaction,
@@ -22,6 +22,9 @@ export async function summarize(
   const started = now();
   try {
     const result = await ports.compact({ preparation: prepared, signal });
+    if (signal.aborted) {
+      return { kind: 'failed', reason: 'aborted' };
+    }
     return { kind: 'done', result, latencyMs: now() - started };
   } catch (error) {
     if (signal.aborted) {
