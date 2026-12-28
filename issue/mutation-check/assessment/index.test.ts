@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { verifyReport, type MutationReport } from '../../../tooling/mutator/index.ts';
-import { extractReport } from './index.ts';
+import { candidatesTable, extractReport } from './index.ts';
 
 function gap(file: string, key: string): Readonly<Record<string, unknown>> {
   return {
@@ -145,5 +145,43 @@ describe('extractReport', () => {
     const skipped = { kind: 'skippedTest', file: 'b.test.ts', line: 5, message: 'skipped' };
     const result = extractReport(raw([], [child, skipped, child]), changes);
     expect(result).toMatchObject({ childProcessTest: 2, warnings: [skipped] });
+  });
+});
+
+describe('candidatesTable', () => {
+  it('(boundary) 1 組 53 件と次の組 → 01a・01z・01aa・01az・01ba・02a を含む全 ID が一意で各変異と 9 列の対応を保つ', () => {
+    const gaps = [
+      ...Array.from({ length: 53 }, (_, index) => gap('src/a.ts', `a${index}`)),
+      gap('src/b.ts', 'b0'),
+    ];
+    const allChanges = new Map([
+      ['src/a.ts', [{ first: 2, last: 2 }]],
+      ['src/b.ts', [{ first: 2, last: 2 }]],
+    ]);
+    const table = candidatesTable(extractReport(raw(gaps), allChanges));
+    const rows = table
+      .split('\n')
+      .slice(2)
+      .map((line) =>
+        line
+          .slice(1, -1)
+          .split(/(?<!\\)\|/)
+          .map((cell) => cell.trim()),
+      );
+    expect(rows).toHaveLength(54);
+    for (const row of rows) {
+      expect(row).toHaveLength(9);
+    }
+    const ids = rows.map((row) => row[0]);
+    expect(new Set(ids).size).toBe(54);
+    expect(ids[0]).toBe('01a');
+    expect(ids[25]).toBe('01z');
+    expect(ids[26]).toBe('01aa');
+    expect(ids[51]).toBe('01az');
+    expect(ids[52]).toBe('01ba');
+    expect(ids[53]).toBe('02a');
+    expect(rows[0]?.[3]).toBe('a0');
+    expect(rows[52]?.[3]).toBe('a52');
+    expect(rows[53]?.[3]).toBe('b0');
   });
 });

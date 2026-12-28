@@ -92,6 +92,19 @@ function code(value: string): string {
   return text.includes('`') ? `\`\` ${text} \`\`` : `\`${text}\``;
 }
 
+/** 変異の添字を小文字の英字列にする（0→a、25→z、26→aa） */
+function lettersOf(index: number): string {
+  let n = index;
+  let letters = '';
+  for (;;) {
+    letters = String.fromCharCode(97 + (n % 26)) + letters;
+    n = Math.floor(n / 26) - 1;
+    if (n < 0) {
+      return letters;
+    }
+  }
+}
+
 /** 候補を1変異1行の表にする。ID はグループ番号と変異の英字で、表の上書き後も判断を照合する。 */
 export function candidatesTable(report: WorkReport): string {
   const lines = [...TABLE_HEADER];
@@ -100,7 +113,7 @@ export function candidatesTable(report: WorkReport): string {
     const number = String(groupIndex + 1).padStart(2, '0');
     for (const [variantIndex, variant] of group.variants.entries()) {
       const first = variantIndex === 0;
-      const id = `${number}${String.fromCharCode(97 + variantIndex)}`;
+      const id = `${number}${lettersOf(variantIndex)}`;
       const file = first && group.file !== previousFile ? group.file : '';
       const line = first ? String(group.line) : '';
       const reason = first ? group.reasons.join(', ') : '';
