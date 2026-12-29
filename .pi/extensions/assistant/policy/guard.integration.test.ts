@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { discoverAndLoadExtensions } from '@earendil-works/pi-coding-agent';
 import { tempDir } from '../../../../tooling/test-support/temp-dir.fixture.ts';
-import { AVAILABLE } from '../assistant.fixture.ts';
+import { AVAILABLE, aRole } from '../assistant.fixture.ts';
 import { pathlessOf } from '../index.ts';
-import { loadRoles } from './types.ts';
+import { childEnv } from '../run/subagent.ts';
+import { loadRoles, type Role } from './types.ts';
 
 const GUARD_FILE = fileURLToPath(new URL('./guard.ts', import.meta.url));
 
@@ -21,20 +22,13 @@ const TOOL_DEFINITIONS = [
 /** Pi の道具定義から求めた、入力をパスに取らない道具 */
 const PATHLESS = pathlessOf(TOOL_DEFINITIONS);
 
-/** 子に渡す許可を作る。`pathless` はロールの tools と道具定義から求める */
-function policyFor(
-  tools: readonly string[],
-  paths: readonly string[],
-  bash: readonly string[],
-): string {
-  return JSON.stringify({
-    paths,
-    bash,
-    pathless: tools.filter((tool) => PATHLESS.has(tool)),
-  });
-}
-
-const POLICY = policyFor(['read', 'edit', 'bash', 'web_search'], ['allowed/**'], ['git grep']);
+const POLICY_ROLE = aRole({
+  name: 'tester',
+  worktree: false,
+  tools: ['read', 'edit', 'bash', 'web_search'],
+  paths: ['allowed/**'],
+  bash: ['git grep'],
+});
 
 /** 道具呼び出し 1 件 */
 interface Call {
@@ -69,6 +63,12 @@ async function loadGuard(policy: string, turns = ''): Promise<Guard> {
     toolCall: async (call, cwd) => toolCall(call, { cwd }),
     turnEnd: async (turnIndex) => turnEnd({ turnIndex }),
   };
+}
+
+/** ロールから `childEnv` で組み立てた環境で guard を読み込む */
+async function loadGuardFor(role: Role): Promise<Guard> {
+  const env = childEnv(role, {}, PATHLESS);
+  return await loadGuard(env.ASSISTANT_POLICY ?? '', env.ASSISTANT_TURNS ?? '');
 }
 
 /** 判定用のファイルツリーを作る */
@@ -129,7 +129,7 @@ function nudgeContent(result: unknown): string | undefined {
 describe('子側ガードの道具呼び出し', () => {
   it('許可された操作を要求する → 編集・許可済みコマンド・読み取り・パス不要の道具が通る', async () => {
     const repo = aRepo();
-    const guard = await loadGuard(POLICY);
+    const guard = await loadGuardFor(POLICY_ROLE);
     const calls: readonly Call[] = [
       { toolName: 'edit', input: { path: 'allowed/ok.md' } },
       { toolName: 'bash', input: { command: 'git grep x' } },
@@ -149,7 +149,7 @@ describe('子側ガードの道具呼び出し', () => {
 
   it('許可外の操作を要求する → 理由付きで拒否する', async () => {
     const repo = aRepo();
-    const guard = await loadGuard(POLICY);
+    const guard = await loadGuardFor(POLICY_ROLE);
     const cases: readonly { readonly name: string; readonly call: Call }[] = [
       { name: '許可外への書き込み', call: { toolName: 'write', input: { path: 'outside/a.txt' } } },
       { name: '許可外のコマンド', call: { toolName: 'bash', input: { command: 'rm -rf /' } } },
@@ -176,7 +176,7 @@ describe('子側ガードの道具呼び出し', () => {
 
   it('秘密ファイルの読み書きや秘密ファイルを指すリンクを要求する → 秘密として拒否する', async () => {
     const repo = aRepo();
-    const guard = await loadGuard(POLICY);
+    const guard = await loadGuardFor(POLICY_ROLE);
     const cases: readonly {
       readonly name: string;
       readonly call: Call;
@@ -235,7 +235,7 @@ describe('子側ガードの道具呼び出し', () => {
 
   it('入力が不正またはパスがない操作を要求する → 理由付きで拒否する', async () => {
     const repo = aRepo();
-    const guard = await loadGuard(POLICY);
+    const guard = await loadGuardFor(POLICY_ROLE);
     const cases: readonly { readonly name: string; readonly call: Call }[] = [
       { name: '入力がオブジェクトでない', call: { toolName: 'write', input: 'x' } },
       { name: 'パスが文字列でない', call: { toolName: 'write', input: { path: 42 } } },
@@ -256,7 +256,15 @@ describe('子側ガードの道具呼び出し', () => {
 
   it('許可のパスと bash が空でも秘密保護と再委任禁止は残る → 該当する操作だけを拒否する', async () => {
     const repo = aRepo();
-    const guard = await loadGuard(policyFor(['read', 'edit', 'bash', 'web_search'], [], []));
+    const guard = await loadGuardFor(
+      aRole({
+        name: 'tester',
+        worktree: false,
+        tools: ['read', 'edit', 'bash', 'web_search'],
+        paths: [],
+        bash: [],
+      }),
+    );
     expect(
       await guard.toolCall({ toolName: 'write', input: { path: 'outside/a.txt' } }, repo),
     ).toBeUndefined();
@@ -298,9 +306,7 @@ describe('子側ガードの道具呼び出し', () => {
     if (proofreader === undefined) {
       throw new Error('proofreader role is missing');
     }
-    const guard = await loadGuard(
-      policyFor(proofreader.tools, proofreader.paths, proofreader.bash),
-    );
+    const guard = await loadGuardFor(proofreader);
     const allowed = {
       toolName: 'bash',
       input: { command: 'node tooling/checks/ja-check/index.ts README.md' },
@@ -315,12 +321,27 @@ describe('子側ガードの道具呼び出し', () => {
 
 describe('残り 1 ターンの促し', () => {
   it('上限 3 で残り 1 ターンになる → 1 度だけ報告を促して続行し、2 度目は促さない', async () => {
-    const guard = await loadGuard('', '3');
+    const guard = await loadGuardFor(
+      aRole({ name: 'tester', worktree: false, limits: { turns: 3, output: 60000 } }),
+    );
     expect(await guard.turnEnd(0)).toEqual({});
     const first = await guard.turnEnd(1);
     expect(first).toMatchObject({ continue: true });
-    expect(nudgeContent(first)).toContain('報告');
+    const content = nudgeContent(first);
+    expect(content).toContain('分かったこと');
+    expect(content).toContain('やったこと');
+    expect(content).toContain('終わっていない');
+    expect(content).toContain('報告');
     expect(await guard.turnEnd(2)).toEqual({});
+  });
+
+  it('上限 2 で 0 ターン目から残り 1 ターンになる → 1 度だけ促して続行する', async () => {
+    const guard = await loadGuardFor(
+      aRole({ name: 'tester', worktree: false, limits: { turns: 2, output: 60000 } }),
+    );
+    const first = await guard.turnEnd(0);
+    expect(first).toMatchObject({ continue: true });
+    expect(await guard.turnEnd(1)).toEqual({});
   });
 
   it.each([

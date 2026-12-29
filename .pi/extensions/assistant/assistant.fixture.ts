@@ -12,7 +12,7 @@ import { createFakeSpawn, type FakeChild } from './child-process.fixture.ts';
 import { wire, type PiPort, type SessionContext } from './index.ts';
 import type { Role } from './policy/types.ts';
 import { writeLock, type LockRecord } from './run/lock.ts';
-import { ensurePlace, placeFor, projectKey, type Place } from './run/place.ts';
+import { ensurePlace, placeFor, projectKey, worktreePath, type Place } from './run/place.ts';
 import type { KillGroup, Spawn, SpawnOptions } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { AssistantGit } from './run/worktree.ts';
@@ -47,7 +47,7 @@ export function aRole(overrides: Partial<Role> = {}): Role {
 }
 
 /** 偽の pi。登録されたものと、セッションのハンドラを覚える */
-export interface FakePort {
+interface FakePort {
   readonly port: PiPort;
   readonly starts: readonly ((event: { readonly reason: string }, ctx: SessionContext) => void)[];
   readonly shutdowns: readonly ((event: { readonly reason: string }) => Promise<void> | void)[];
@@ -55,7 +55,7 @@ export interface FakePort {
 }
 
 /** 偽の pi を作る */
-export function aPort(): FakePort {
+function aPort(): FakePort {
   const starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[] = [];
   const shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[] = [];
   const tools: unknown[] = [];
@@ -78,7 +78,7 @@ export function aPort(): FakePort {
 }
 
 /** 登録された assistant の道具か */
-export function isAssistantTool(value: unknown): value is { readonly execute: AssistantTool } {
+function isAssistantTool(value: unknown): value is { readonly execute: AssistantTool } {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -88,7 +88,7 @@ export function isAssistantTool(value: unknown): value is { readonly execute: As
 }
 
 /** 親セッションの文脈 */
-export function aContext(cwd: string, id: string): SessionContext {
+function aContext(cwd: string, id: string): SessionContext {
   return { cwd, sessionManager: { getSessionId: () => id } };
 }
 
@@ -141,25 +141,20 @@ export function messageEnd(text: string, stopReason = 'end', output = 1): unknow
   };
 }
 
-/** 中断されるまで終わらないインストール。準備中の中断を見る */
-export const pendingInstall: InstallRunner = (_cwd, signal) => {
-  if (signal === undefined) {
-    return Promise.reject(new Error('the install needs an abort signal'));
-  }
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve({ kind: 'aborted' });
-      return;
-    }
-    signal.addEventListener('abort', () => {
-      resolve({ kind: 'aborted' });
-    });
-  });
-};
-
 /** 起動引数のうち、`--extension` で渡したパス */
 export function extensionsOf(args: readonly string[]): string[] {
   return args.flatMap((arg, index) => (arg === '--extension' ? [args[index + 1] ?? ''] : []));
+}
+
+/** 4 つの Git 操作をテスト向けの既定値で返す */
+export function aGit(overrides: Partial<AssistantGit> = {}): AssistantGit {
+  return {
+    topLevel: () => ({ kind: 'unknown', reason: 'not a git repository' }),
+    createWorktree: () => ({ kind: 'created' }),
+    listWorktrees: () => ({ kind: 'listed', paths: [] }),
+    removeWorktree: () => ({ kind: 'removed' }),
+    ...overrides,
+  };
 }
 
 /** 実行の一式を作る材料 */
@@ -167,7 +162,7 @@ export interface RigOptions {
   readonly roles?: readonly Role[];
   readonly rolesOf?: () => readonly Role[];
   readonly install?: InstallRunner;
-  readonly git?: AssistantGit;
+  readonly git?: Partial<AssistantGit>;
   readonly repo?: string;
   readonly pathless?: () => ReadonlySet<string>;
   readonly alive?: (pid: number) => boolean;
@@ -184,16 +179,15 @@ export interface Rig {
   readonly run: AssistantTool;
   readonly children: readonly FakeChild[];
   readonly calls: readonly (readonly string[])[];
-  readonly spawns: readonly SpawnOptions[];
+  readonly installs: readonly { readonly cwd: string; readonly children: number }[];
   readonly repo: string;
   readonly root: string;
-  readonly roles: readonly Role[];
-  readonly ports: AssistantPorts;
   readonly place: Place;
-  readonly fakePort: FakePort;
   readonly start: (reason?: string) => void;
   readonly shutdown: (reason?: string) => Promise<void>;
 }
+
+const spawnOptionsByRig = new WeakMap<object, readonly SpawnOptions[]>();
 
 /** 偽の起動・git・インストールで、公開入口から実行の一式を組み立てる */
 export function aRig(options: RigOptions = {}): Rig {
@@ -213,19 +207,22 @@ export function aRig(options: RigOptions = {}): Rig {
     }
     return fake.spawn(command, args, spawnOptions);
   };
-  const git: AssistantGit = options.git ?? {
+  const git: AssistantGit = aGit({
     topLevel: () => ({ kind: 'found', path: repo }),
-    createWorktree: () => ({ kind: 'created' }),
-    listWorktrees: () => ({ kind: 'listed', paths: [] }),
-    removeWorktree: () => ({ kind: 'removed' }),
-  };
+    ...options.git,
+  });
   const roles = options.roles ?? [aRole({ name: 'review', worktree: false })];
   const rolesOf = options.rolesOf ?? (() => roles);
+  const installs: { readonly cwd: string; readonly children: number }[] = [];
+  const installBase = options.install ?? (() => Promise.resolve({ kind: 'ok' as const }));
   const ports: AssistantPorts = {
     spawn,
     killGroup: options.killGroup ?? (() => {}),
     git,
-    install: options.install ?? (() => Promise.resolve({ kind: 'ok' })),
+    install: (cwd, signal) => {
+      installs.push({ cwd, children: fake.children.length });
+      return installBase(cwd, signal);
+    },
   };
   const fakePort = aPort();
   wire(fakePort.port, {
@@ -253,20 +250,19 @@ export function aRig(options: RigOptions = {}): Rig {
   if (options.autoStart !== false) {
     start('startup');
   }
-  return {
+  const rig: Rig = {
     run: tool.execute,
     children: fake.children,
     calls,
-    spawns,
+    installs,
     repo,
     root,
-    roles,
-    ports,
     place: placeFor(root, projectKey(repo), session),
-    fakePort,
     start,
     shutdown,
   };
+  spawnOptionsByRig.set(rig, spawns);
+  return rig;
 }
 
 /** 型の合わない生の入力を、登録された道具へそのまま渡す */
@@ -292,7 +288,7 @@ export interface Started {
 export function launchAt(rig: Rig, index: number): Started {
   const args = rig.calls[index];
   const child = rig.children[index];
-  const spawnOptions = rig.spawns[index];
+  const spawnOptions = spawnOptionsByRig.get(rig)?.[index];
   if (args === undefined || child === undefined || spawnOptions === undefined) {
     throw new Error(`child ${index} was not started`);
   }
@@ -319,7 +315,7 @@ export function seedPlace(
   } else if (lock !== undefined) {
     writeLock(place.dir, lock);
   }
-  const tree = join(place.worktrees, 'review-01');
+  const tree = worktreePath(place, 'review-01');
   mkdirSync(tree, { recursive: true });
   writeFileSync(join(tree, 'work.txt'), 'keep\n');
   return place;

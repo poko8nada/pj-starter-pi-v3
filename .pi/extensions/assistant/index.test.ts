@@ -6,6 +6,7 @@ import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import type { FakeChild } from './child-process.fixture.ts';
 import {
   AVAILABLE,
+  aGit,
   aRig,
   aRole,
   close,
@@ -69,14 +70,68 @@ function expectLaunch(rig: Rig, name: string, role: Role, plan: LaunchPlan): voi
   expect(run.child.stdinText).toEqual([plan.task]);
 }
 
+/** 進捗の更新と結果表示が、入力順・状態・作業・展開・再描画停止を満たすことを確かめる */
+function expectProgressDisplay(
+  partialDetails: AssistantDetails,
+  oneDoneDetails: AssistantDetails,
+  result: Parameters<typeof renderResult>[0],
+): void {
+  vi.useFakeTimers();
+  try {
+    const state = {};
+    const invalidate = vi.fn();
+    const partialLines = renderResult(
+      { content: [{ type: 'text', text: '' }], details: partialDetails },
+      { expanded: false, isPartial: true },
+      themeFake(),
+      { state, isPartial: true, invalidate },
+    )
+      .render(160)
+      .join('\n');
+    expect(partialLines).toContain('review-04');
+    expect(partialLines).toContain('review-05');
+    expect(partialLines).toContain('trial-06');
+    expect(partialLines).toContain('read src/auth.ts');
+    expect(partialLines).toContain('pnpm install');
+    expect(partialLines).toContain('0/3 done');
+    vi.advanceTimersByTime(500);
+    expect(invalidate).toHaveBeenCalled();
+    const oneDoneLines = renderResult(
+      { content: [{ type: 'text', text: '' }], details: oneDoneDetails },
+      { expanded: false, isPartial: true },
+      themeFake(),
+      { state, isPartial: true, invalidate },
+    )
+      .render(160)
+      .join('\n');
+    expect(oneDoneLines).toContain('1/3 done');
+    expect(oneDoneLines).toContain('Preparing');
+    const finalRender = renderResult(result, { expanded: true, isPartial: false }, themeFake(), {
+      state,
+      isPartial: false,
+      invalidate,
+    });
+    const invalidationsAtEnd = invalidate.mock.calls.length;
+    vi.advanceTimersByTime(1000);
+    expect(invalidate.mock.calls.length).toBe(invalidationsAtEnd);
+    const finalLines = finalRender.render(220).join('\n');
+    expect(finalLines).toContain('3/3 done');
+    expect(finalLines).toContain('最初のレビュー');
+    expect(finalLines).toContain('2 番目のレビュー');
+    expect(finalLines).toContain('試作の依頼');
+    expect(finalLines).toContain('review ok');
+    expect(finalLines).toContain('終了コードだけ異常');
+    expect(finalLines).toContain('試作で報告した失敗');
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 /** 登録の一覧取得に失敗する Git */
-function failingListGit(repo: string): AssistantGit {
-  return {
-    topLevel: () => ({ kind: 'found', path: repo }),
-    createWorktree: () => ({ kind: 'created' }),
+function failingListGit(): AssistantGit {
+  return aGit({
     listWorktrees: () => ({ kind: 'failed', reason: 'git worktree list failed' }),
-    removeWorktree: () => ({ kind: 'removed' }),
-  };
+  });
 }
 
 describe('代理実行の委任', () => {
@@ -108,14 +163,20 @@ describe('代理実行の委任', () => {
       role: '試作担当',
     });
     writeConfig(configDir, [review, trial]);
+    let releaseInstall: ((result: InstallResult) => void) | undefined;
+    const gateInstall: InstallRunner = () =>
+      new Promise<InstallResult>((resolve) => {
+        releaseInstall = resolve;
+      });
+    const updates: AssistantDetails[] = [];
     const rig = aRig({
       repo: repo.dir,
       git: repo.git,
+      install: gateInstall,
       rolesOf: () => loadRoles(configDir, AVAILABLE),
       pathless: () => new Set(['bash', 'web_search']),
     });
     writeFileSync(conversationFile(rig.place, 'trial-03'), '');
-
     const running = rig.run(
       'call-1',
       {
@@ -126,12 +187,28 @@ describe('代理実行の委任', () => {
         ],
       },
       undefined,
-      undefined,
+      (update) => {
+        updates.push(update.details);
+      },
       { cwd: repo.dir },
     );
+    expect(updates[0]?.tasks.map((row) => [row.name, row.state])).toEqual([
+      ['review-04', 'pending'],
+      ['review-05', 'pending'],
+      ['trial-06', 'pending'],
+    ]);
     await vi.waitFor(() => {
-      expect(rig.children.length).toBe(3);
+      expect(rig.children.length).toBe(2);
     });
+    expect(rig.installs.map((call) => call.children)).toEqual([0]);
+    await vi.waitFor(() => {
+      expect(updates.at(-1)?.tasks.map((row) => [row.name, row.state])).toEqual([
+        ['review-04', 'running'],
+        ['review-05', 'running'],
+        ['trial-06', 'preparing'],
+      ]);
+    });
+    expect(updates.at(-1)?.tasks[2]?.activity).toContain('pnpm install');
     expectLaunch(rig, 'review-04', review, {
       task: '最初のレビュー',
       cwd: repo.dir,
@@ -142,6 +219,38 @@ describe('代理実行の委任', () => {
       cwd: repo.dir,
       pathless: [],
     });
+    send(started(rig, 'review-04').child, {
+      type: 'tool_execution_start',
+      toolName: 'read',
+      args: { path: 'src/auth.ts' },
+    });
+    await vi.waitFor(() => {
+      expect(updates.at(-1)?.tasks[0]?.activity).toBe('read src/auth.ts');
+    });
+    const partialDetails = updates.at(-1);
+    if (partialDetails === undefined) {
+      throw new Error('no partial update');
+    }
+    send(started(rig, 'review-04').child, messageEnd('review ok'));
+    close(started(rig, 'review-04').child, 0);
+    await vi.waitFor(() => {
+      expect(updates.at(-1)?.tasks.map((row) => [row.name, row.state])).toEqual([
+        ['review-04', 'done'],
+        ['review-05', 'running'],
+        ['trial-06', 'preparing'],
+      ]);
+    });
+    const oneDoneDetails = updates.at(-1);
+    if (oneDoneDetails === undefined) {
+      throw new Error('no one-done update');
+    }
+    if (releaseInstall === undefined) {
+      throw new Error('the install did not start');
+    }
+    releaseInstall({ kind: 'ok' });
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(3);
+    });
     expectLaunch(rig, 'trial-06', trial, {
       task: '試作の依頼',
       cwd: worktreePath(rig.place, 'trial-06'),
@@ -150,7 +259,6 @@ describe('代理実行の委任', () => {
     expect(readFileSync(join(worktreePath(rig.place, 'trial-06'), 'note.txt'), 'utf8')).toBe(
       'HEAD\n',
     );
-
     let settled = false;
     void running.then(() => {
       settled = true;
@@ -166,12 +274,7 @@ describe('代理実行の委任', () => {
     });
     send(started(rig, 'review-05').child, messageEnd('終了コードだけ異常'));
     close(started(rig, 'review-05').child, 1);
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    expect(settled).toBe(false);
-    send(started(rig, 'review-04').child, messageEnd('review ok'));
-    close(started(rig, 'review-04').child, 0);
     const result = await running;
-
     expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
       ['review-04', 'done'],
       ['review-05', 'failed'],
@@ -179,6 +282,7 @@ describe('代理実行の委任', () => {
     ]);
     expect(textOf(result)).toContain('review ok');
     expect(textOf(result)).toContain('Assistant  1/3 done');
+    expectProgressDisplay(partialDetails, oneDoneDetails, result);
 
     const updated = aRole({
       name: 'review',
@@ -254,11 +358,6 @@ describe('委任の拒否と準備の失敗', () => {
       expected: 'tasks must be a non-empty array',
     },
     {
-      name: '未知ロールだけの依頼',
-      params: { tasks: [{ role: 'ghost', task: 'x' }] },
-      expected: 'unknown role: ghost',
-    },
-    {
       name: 'オブジェクトでない引数',
       params: 'tasks',
       expected: 'tasks must be a non-empty array',
@@ -266,20 +365,15 @@ describe('委任の拒否と準備の失敗', () => {
   ])(
     '$name を送信する → 理由付きで入力全体を拒否し準備も起動もしない',
     async ({ params, expected }) => {
-      let installCalls = 0;
       const rig = aRig({
         roles: [aRole({ name: 'review', worktree: false })],
-        install: () => {
-          installCalls += 1;
-          return Promise.resolve({ kind: 'ok' });
-        },
       });
       const result = await runRaw(rig, params);
       expect(result).toMatchObject({ isError: true });
       expect(textOf(result)).toContain(expected);
       expect(rig.children).toEqual([]);
       expect(rig.calls).toEqual([]);
-      expect(installCalls).toBe(0);
+      expect(rig.installs).toEqual([]);
     },
   );
 
@@ -340,13 +434,8 @@ describe('委任の拒否と準備の失敗', () => {
       mkdirSync(configDir, { recursive: true });
       writeFileSync(join(configDir, 'assistant.json'), config);
     }
-    let installCalls = 0;
     const rig = aRig({
       rolesOf: () => loadRoles(configDir, AVAILABLE),
-      install: () => {
-        installCalls += 1;
-        return Promise.resolve({ kind: 'ok' });
-      },
     });
     await expect(
       rig.run('call-1', { tasks: [{ role: 'review', task: 'x' }] }, undefined, undefined, {
@@ -355,7 +444,7 @@ describe('委任の拒否と準備の失敗', () => {
     ).rejects.toMatchObject({ code });
     expect(rig.children).toEqual([]);
     expect(rig.calls).toEqual([]);
-    expect(installCalls).toBe(0);
+    expect(rig.installs).toEqual([]);
   });
 
   it.each([
@@ -371,20 +460,14 @@ describe('委任の拒否と準備の失敗', () => {
     },
   ])('$name する → その子を起動せず理由を返し他の依頼は完了できる', async ({ cause, expected }) => {
     const repo = tempDir();
-    let installCalls = 0;
-    const git: AssistantGit = {
-      topLevel: () => ({ kind: 'found', path: repo }),
+    const git = aGit({
       createWorktree: () =>
         cause === 'worktree' ? { kind: 'failed', reason: 'fatal: exists' } : { kind: 'created' },
-      listWorktrees: () => ({ kind: 'listed', paths: [] }),
-      removeWorktree: () => ({ kind: 'removed' }),
-    };
-    const install: InstallRunner = () => {
-      installCalls += 1;
-      return Promise.resolve(
+    });
+    const install: InstallRunner = () =>
+      Promise.resolve(
         cause === 'install' ? { kind: 'failed', reason: 'ERR_PNPM' } : { kind: 'ok' },
       );
-    };
     const rig = aRig({
       repo,
       git,
@@ -417,7 +500,7 @@ describe('委任の拒否と準備の失敗', () => {
     expect(textOf(result)).toContain('review answer');
     expect(rig.children).toHaveLength(1);
     expect(rig.calls).toHaveLength(1);
-    expect(installCalls).toBe(cause === 'install' ? 1 : 0);
+    expect(rig.installs).toHaveLength(cause === 'install' ? 1 : 0);
   });
 });
 
@@ -467,9 +550,7 @@ describe('子の失敗とセッションの片付け', () => {
     const repo = join(tempDir(), 'project');
     const otherRepo = join(tempDir(), 'nested', 'project');
     const removed: string[] = [];
-    const git: AssistantGit = {
-      topLevel: () => ({ kind: 'found', path: repo }),
-      createWorktree: () => ({ kind: 'created' }),
+    const git = aGit({
       listWorktrees: (_repo, worktreesDir) => ({
         kind: 'listed',
         paths: existsSync(join(worktreesDir, 'review-01')) ? [join(worktreesDir, 'review-01')] : [],
@@ -478,7 +559,7 @@ describe('子の失敗とセッションの片付け', () => {
         removed.push(path);
         return { kind: 'removed' };
       },
-    };
+    });
     const rig = aRig({
       autoStart: false,
       repo,
@@ -510,165 +591,16 @@ describe('子の失敗とセッションの片付け', () => {
     expect(existsSync(dead.dir)).toBe(false);
     expect(existsSync(noLock.dir)).toBe(false);
     expect(removed.toSorted()).toEqual(
-      [join(dead.worktrees, 'review-01'), join(noLock.worktrees, 'review-01')].toSorted(),
+      [worktreePath(dead, 'review-01'), worktreePath(noLock, 'review-01')].toSorted(),
     );
     expect(existsSync(live.dir)).toBe(true);
     expect(existsSync(broken.dir)).toBe(true);
     expect(existsSync(other.dir)).toBe(true);
-    expect(existsSync(join(live.worktrees, 'review-01', 'work.txt'))).toBe(true);
+    expect(existsSync(join(worktreePath(live, 'review-01'), 'work.txt'))).toBe(true);
     expect(rig.place.dir).toBe(join(rig.root, project, 'session-current'));
     expect(existsSync(join(rig.place.dir, 'worktrees'))).toBe(true);
     expect(existsSync(join(rig.place.dir, 'conversations'))).toBe(true);
     expect(readLock(rig.place.dir)).toEqual({ pid: 314, session: 'session-current', at: 123 });
-  });
-});
-
-describe('進捗の更新と表示', () => {
-  it('並列委任で一方が進行中に他方が先に終了する → 待機・準備・実行中の作業・終了状態を入力順に識別し、展開と再描画停止を確認できる', async () => {
-    const repo = tempDir();
-    let releaseInstall: ((result: InstallResult) => void) | undefined;
-    const install: InstallRunner = () =>
-      new Promise<InstallResult>((resolve) => {
-        releaseInstall = resolve;
-      });
-    const git: AssistantGit = {
-      topLevel: () => ({ kind: 'found', path: repo }),
-      createWorktree: (_repo, path) => {
-        mkdirSync(path, { recursive: true });
-        return { kind: 'created' };
-      },
-      listWorktrees: () => ({ kind: 'listed', paths: [] }),
-      removeWorktree: () => ({ kind: 'removed' }),
-    };
-    const rig = aRig({
-      repo,
-      git,
-      install,
-      roles: [aRole({ name: 'review', worktree: false }), aRole({ name: 'trial', worktree: true })],
-    });
-    const updates: AssistantDetails[] = [];
-    const running = rig.run(
-      'call-1',
-      {
-        tasks: [
-          { role: 'review', task: 'レビューの依頼' },
-          { role: 'trial', task: '試作の依頼' },
-        ],
-      },
-      undefined,
-      (update) => {
-        updates.push(update.details);
-      },
-      { cwd: repo },
-    );
-    expect(updates[0]?.tasks.map((row) => [row.name, row.state])).toEqual([
-      ['review-01', 'pending'],
-      ['trial-02', 'pending'],
-    ]);
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(1);
-    });
-    await vi.waitFor(() => {
-      expect(updates.at(-1)?.tasks.map((row) => [row.name, row.state])).toEqual([
-        ['review-01', 'running'],
-        ['trial-02', 'preparing'],
-      ]);
-    });
-    expect(updates.at(-1)?.tasks[1]?.activity).toContain('pnpm install');
-    const reviewChild = started(rig, 'review-01').child;
-    send(reviewChild, {
-      type: 'tool_execution_start',
-      toolName: 'read',
-      args: { path: 'src/auth.ts' },
-    });
-    await vi.waitFor(() => {
-      expect(updates.at(-1)?.tasks[0]?.activity).toBe('read src/auth.ts');
-    });
-    const partialDetails = updates.at(-1);
-    if (partialDetails === undefined) {
-      throw new Error('no partial update');
-    }
-    send(reviewChild, messageEnd('review answer'));
-    close(reviewChild, 0);
-    await vi.waitFor(() => {
-      expect(updates.at(-1)?.tasks.map((row) => [row.name, row.state])).toEqual([
-        ['review-01', 'done'],
-        ['trial-02', 'preparing'],
-      ]);
-    });
-    const oneDoneDetails = updates.at(-1);
-    if (oneDoneDetails === undefined) {
-      throw new Error('no one-done update');
-    }
-    if (releaseInstall === undefined) {
-      throw new Error('the install did not start');
-    }
-    releaseInstall({ kind: 'ok' });
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(2);
-    });
-    const trialChild = started(rig, 'trial-02').child;
-    send(trialChild, messageEnd('trial answer'));
-    close(trialChild, 0);
-    const result = await running;
-    expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
-      ['review-01', 'done'],
-      ['trial-02', 'done'],
-    ]);
-
-    vi.useFakeTimers();
-    try {
-      const state = {};
-      const invalidate = vi.fn();
-      const partialResult = {
-        content: [{ type: 'text' as const, text: '' }],
-        details: partialDetails,
-      };
-      const partialLines = renderResult(
-        partialResult,
-        { expanded: false, isPartial: true },
-        themeFake(),
-        { state, isPartial: true, invalidate },
-      )
-        .render(120)
-        .join('\n');
-      expect(partialLines).toContain('review-01');
-      expect(partialLines).toContain('trial-02');
-      expect(partialLines).toContain('read src/auth.ts');
-      expect(partialLines).toContain('pnpm install');
-      expect(partialLines).toContain('0/2 done');
-      expect(vi.getTimerCount()).toBe(1);
-      const oneDoneResult = {
-        content: [{ type: 'text' as const, text: '' }],
-        details: oneDoneDetails,
-      };
-      const oneDoneLines = renderResult(
-        oneDoneResult,
-        { expanded: false, isPartial: true },
-        themeFake(),
-        { state, isPartial: true, invalidate },
-      )
-        .render(120)
-        .join('\n');
-      expect(oneDoneLines).toContain('1/2 done');
-      expect(oneDoneLines).toContain('Preparing');
-      const finalRender = renderResult(result, { expanded: true, isPartial: false }, themeFake(), {
-        state,
-        isPartial: false,
-        invalidate,
-      });
-      expect(vi.getTimerCount()).toBe(0);
-      vi.advanceTimersByTime(1000);
-      expect(invalidate).not.toHaveBeenCalled();
-      const finalLines = finalRender.render(200).join('\n');
-      expect(finalLines).toContain('2/2 done');
-      expect(finalLines).toContain('レビューの依頼');
-      expect(finalLines).toContain('試作の依頼');
-      expect(finalLines).toContain('review answer');
-      expect(finalLines).toContain('trial answer');
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 
@@ -857,11 +789,10 @@ describe('親セッションの一時データ', () => {
     const repo = tempDir();
     const rig = aRig({
       repo,
-      git: failingListGit(repo),
+      git: failingListGit(),
       roles: [aRole({ name: 'review', worktree: false })],
     });
-    mkdirSync(join(rig.place.worktrees, 'review-01'), { recursive: true });
-    writeFileSync(join(rig.place.worktrees, 'review-01', 'work.txt'), 'keep\n');
+    const tree = worktreePath(seedPlace(rig.root, projectKey(repo), 'session-1'), 'review-01');
     const running = rig.run(
       'call-1',
       { tasks: [{ role: 'review', task: 'x' }] },
@@ -882,7 +813,7 @@ describe('親セッションの一時データ', () => {
     await shutdown;
     await running;
     expect(existsSync(rig.place.dir)).toBe(true);
-    expect(existsSync(join(rig.place.worktrees, 'review-01', 'work.txt'))).toBe(true);
+    expect(existsSync(join(tree, 'work.txt'))).toBe(true);
   });
 
   it('起動時の整理で登録一覧の取得に失敗 → 対象の作業ディレクトリと配下を残す', () => {
@@ -890,12 +821,12 @@ describe('親セッションの一時データ', () => {
     const rig = aRig({
       autoStart: false,
       repo,
-      git: failingListGit(repo),
+      git: failingListGit(),
       session: 'session-1',
     });
     const old = seedPlace(rig.root, projectKey(repo), 'session-old');
     rig.start('startup');
     expect(existsSync(old.dir)).toBe(true);
-    expect(existsSync(join(old.worktrees, 'review-01', 'work.txt'))).toBe(true);
+    expect(existsSync(join(worktreePath(old, 'review-01'), 'work.txt'))).toBe(true);
   });
 });

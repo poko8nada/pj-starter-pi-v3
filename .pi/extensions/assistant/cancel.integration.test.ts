@@ -2,10 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
-import { aRig, aRole, close, first, seedPlace } from './assistant.fixture.ts';
-import { conversationFile, projectKey } from './run/place.ts';
+import { aGit, aRig, aRole, close, first, seedPlace } from './assistant.fixture.ts';
+import { conversationFile, projectKey, worktreePath } from './run/place.ts';
 import { runInstall } from './run/preparation.ts';
-import type { AssistantGit } from './run/worktree.ts';
 
 describe('中断と親セッションの終了', () => {
   it('実行中の子とインストール中の子がいる状態で Esc する → 両方のプロセス群を止め、準備中の子は起動せず未着手や次のモデルも始めない', async () => {
@@ -28,15 +27,12 @@ describe('中断と親セッションの終了', () => {
     vi.stubEnv('PNPM_LOG', log);
     const repo = tempDir();
     const kills: { readonly pid: number | undefined; readonly signal: NodeJS.Signals }[] = [];
-    const git: AssistantGit = {
-      topLevel: () => ({ kind: 'found', path: repo }),
+    const git = aGit({
       createWorktree: (_repo, path) => {
         mkdirSync(path, { recursive: true });
         return { kind: 'created' };
       },
-      listWorktrees: () => ({ kind: 'listed', paths: [] }),
-      removeWorktree: () => ({ kind: 'removed' }),
-    };
+    });
     const rig = aRig({
       repo,
       git,
@@ -102,8 +98,7 @@ describe('中断と親セッションの終了', () => {
       session: 'session-other',
       at: 1,
     });
-    mkdirSync(join(rig.place.worktrees, 'review-01'), { recursive: true });
-    writeFileSync(join(rig.place.worktrees, 'review-01', 'work.txt'), 'keep\n');
+    const tree = worktreePath(seedPlace(rig.root, projectKey(repo), 'session-1'), 'review-01');
     writeFileSync(conversationFile(rig.place, 'review-01'), '');
     const running = rig.run(
       'call-1',
@@ -126,7 +121,7 @@ describe('中断と親セッションの終了', () => {
     await shutdown;
     await running;
     expect(existsSync(rig.place.dir)).toBe(false);
-    expect(existsSync(join(rig.place.worktrees, 'review-01'))).toBe(false);
+    expect(existsSync(tree)).toBe(false);
     expect(existsSync(conversationFile(rig.place, 'review-01'))).toBe(false);
     expect(existsSync(other.dir)).toBe(true);
   });

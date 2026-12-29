@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { gitRepo } from '../../../tooling/test-support/git-repo.fixture.ts';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import {
+  aGit,
   aRig,
   aRole,
   close,
@@ -13,10 +14,9 @@ import {
   runRaw,
   send,
   textOf,
-  type Rig,
 } from './assistant.fixture.ts';
+import { parseLimits } from './policy/access.ts';
 import { conversationFile, worktreePath } from './run/place.ts';
-import type { AssistantGit } from './run/worktree.ts';
 
 describe('会話の継続', () => {
   it('隔離ロールを新規起動して作業した後に /reload して同じ名前で続行する → ワークツリーと会話を引き継ぎ再インストールせず会話を親から分離する', async () => {
@@ -30,20 +30,11 @@ describe('会話の継続', () => {
       limits: { turns: 5, output: 100 },
       role: '試作担当',
     });
-    const rigRef: { current: Rig | undefined } = { current: undefined };
-    const installShots: number[] = [];
     const rig = aRig({
       repo: repo.dir,
       git: repo.git,
       roles: [trial],
-      install: (cwd, signal) => {
-        void cwd;
-        void signal;
-        installShots.push(rigRef.current?.children.length ?? -1);
-        return Promise.resolve({ kind: 'ok' });
-      },
     });
-    rigRef.current = rig;
     const firstRun = rig.run(
       'call-1',
       { tasks: [{ role: 'trial', task: '最初の依頼' }] },
@@ -59,7 +50,8 @@ describe('会話の継続', () => {
     expect(firstLaunch.args[firstLaunch.args.indexOf('--name') + 1]).toBe('trial-01');
     expect(firstLaunch.args[firstLaunch.args.indexOf('--session') + 1]).toBe(conversation);
     expect(firstLaunch.cwd).toBe(worktreePath(rig.place, 'trial-01'));
-    expect(installShots).toEqual([0]);
+    expect(rig.installs.map((call) => call.children)).toEqual([0]);
+    expect(rig.installs[0]?.cwd).toBe(worktreePath(rig.place, 'trial-01'));
     expect(readFileSync(join(worktreePath(rig.place, 'trial-01'), 'note.txt'), 'utf8')).toBe(
       'HEAD\n',
     );
@@ -88,8 +80,18 @@ describe('会話の継続', () => {
     const continued = launchAt(rig, 1);
     expect(continued.args[continued.args.indexOf('--name') + 1]).toBe('trial-01');
     expect(continued.args[continued.args.indexOf('--session') + 1]).toBe(conversation);
+    expect(continued.args[continued.args.indexOf('--model') + 1]).toBe('provider/trial-first');
+    expect(continued.args[continued.args.indexOf('--tools') + 1]).toBe('read,edit');
+    expect(continued.args[continued.args.indexOf('--append-system-prompt') + 1]).toBe('試作担当');
+    expect(parseLimits(continued.env.ASSISTANT_POLICY)).toEqual({
+      state: 'set',
+      paths: [],
+      bash: [],
+      pathless: [],
+    });
+    expect(continued.env.ASSISTANT_TURNS).toBe('5');
     expect(continued.cwd).toBe(worktreePath(rig.place, 'trial-01'));
-    expect(installShots).toEqual([0]);
+    expect(rig.installs).toHaveLength(1);
     send(continued.child, messageEnd('continued answer'));
     close(continued.child, 0);
     const continuedResult = await continuedRun;
@@ -101,20 +103,11 @@ describe('会話の継続', () => {
   it('連番 99 までの会話が残る状態でリロード後に新規依頼する → 100 番の子が既存の会話とワークツリーを上書きしない', async () => {
     const repo = gitRepo({ files: { 'note.txt': 'HEAD\n' }, commit: 'head' });
     writeFileSync(join(repo.dir, 'note.txt'), 'DIRTY\n');
-    const rigRef: { current: Rig | undefined } = { current: undefined };
-    const installShots: number[] = [];
     const rig = aRig({
       repo: repo.dir,
       git: repo.git,
       roles: [aRole({ name: 'trial', worktree: true })],
-      install: (cwd, signal) => {
-        void cwd;
-        void signal;
-        installShots.push(rigRef.current?.children.length ?? -1);
-        return Promise.resolve({ kind: 'ok' });
-      },
     });
-    rigRef.current = rig;
     writeFileSync(conversationFile(rig.place, 'trial-99'), 'old conversation\n');
     const oldTree = worktreePath(rig.place, 'trial-99');
     mkdirSync(oldTree, { recursive: true });
@@ -131,7 +124,7 @@ describe('会話の継続', () => {
     await vi.waitFor(() => {
       expect(rig.children.length).toBe(1);
     });
-    expect(installShots).toEqual([0]);
+    expect(rig.installs.map((call) => call.children)).toEqual([0]);
     const hundred = launchAt(rig, 0);
     expect(hundred.args[hundred.args.indexOf('--name') + 1]).toBe('trial-100');
     expect(hundred.args[hundred.args.indexOf('--session') + 1]).toBe(
@@ -264,24 +257,16 @@ describe('継続依頼の拒否', () => {
   it('worktree が消えている子を続行する → 新しいワークツリーも親の作業ディレクトリも使わず起動できないと返す', async () => {
     const repo = tempDir();
     let createCalls = 0;
-    let installCalls = 0;
-    const git: AssistantGit = {
-      topLevel: () => ({ kind: 'found', path: repo }),
+    const git = aGit({
       createWorktree: () => {
         createCalls += 1;
         return { kind: 'created' };
       },
-      listWorktrees: () => ({ kind: 'listed', paths: [] }),
-      removeWorktree: () => ({ kind: 'removed' }),
-    };
+    });
     const rig = aRig({
       repo,
       git,
       roles: [aRole({ name: 'trial', worktree: true })],
-      install: () => {
-        installCalls += 1;
-        return Promise.resolve({ kind: 'ok' });
-      },
     });
     writeFileSync(conversationFile(rig.place, 'trial-01'), '');
     const result = await rig.run(
@@ -295,7 +280,7 @@ describe('継続依頼の拒否', () => {
     expect(result.details.tasks[0]?.text).toContain('trial-01');
     expect(result.details.tasks[0]?.text).toContain('gone');
     expect(createCalls).toBe(0);
-    expect(installCalls).toBe(0);
+    expect(rig.installs).toEqual([]);
     expect(rig.children).toEqual([]);
   });
 });
@@ -304,24 +289,16 @@ describe('worktree のない継続', () => {
   it('worktree を使わないロールを新規依頼して同じ名前で続行する → 親の作業ディレクトリと会話を引き継ぎワークツリーとインストールを使わない', async () => {
     const repo = tempDir();
     let createCalls = 0;
-    let installCalls = 0;
-    const git: AssistantGit = {
-      topLevel: () => ({ kind: 'found', path: repo }),
+    const git = aGit({
       createWorktree: () => {
         createCalls += 1;
         return { kind: 'created' };
       },
-      listWorktrees: () => ({ kind: 'listed', paths: [] }),
-      removeWorktree: () => ({ kind: 'removed' }),
-    };
+    });
     const rig = aRig({
       repo,
       git,
       roles: [aRole({ name: 'review', worktree: false })],
-      install: () => {
-        installCalls += 1;
-        return Promise.resolve({ kind: 'ok' });
-      },
     });
     const firstRun = rig.run(
       'call-1',
@@ -366,6 +343,6 @@ describe('worktree のない継続', () => {
       { name: 'review-01', state: 'done', text: 'second answer' },
     ]);
     expect(createCalls).toBe(0);
-    expect(installCalls).toBe(0);
+    expect(rig.installs).toEqual([]);
   });
 });

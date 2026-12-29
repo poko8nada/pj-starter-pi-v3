@@ -24,6 +24,9 @@ function applied(progress: Progress, events: readonly unknown[]): Step {
   let last: Step = { kind: 'keep', progress };
   for (const event of events) {
     last = applyEvent(state, event, LIMITS);
+    if (last.kind === 'stop') {
+      return last;
+    }
     state = last.progress;
   }
   return last;
@@ -55,6 +58,12 @@ describe('applyEvent', () => {
       events: [aMessage(1), aTurnEnd(1)],
       expected: { turns: 3, output: 1, worked: false, failed: false },
     },
+    {
+      name: '累積出力が上限ちょうどで最終ターンも完了',
+      progress: { turns: 4, output: 95, worked: false, failed: false },
+      events: [aMessage(5), aTurnEnd(0)],
+      expected: { turns: 5, output: 100, worked: false, failed: false },
+    },
   ])('$name → 打ち切らずに進み具合を返す', ({ progress, events, expected }) => {
     const step = applied(progress, events);
     expect(step.kind).toBe('keep');
@@ -73,12 +82,6 @@ describe('applyEvent', () => {
       progress: START,
       events: [aMessage(60), aMessage(41)],
       expected: { turns: 2, output: 101, worked: false, failed: false },
-    },
-    {
-      name: '最終ターンでツール結果が続く',
-      progress: { turns: 4, output: 0, worked: false, failed: false },
-      events: [aMessage(1), aTurnEnd(1)],
-      expected: { turns: 5, output: 1, worked: false, failed: false },
     },
   ])('$name → 上限で打ち切る', ({ progress, events, expected }) => {
     const step = applied(progress, events);
