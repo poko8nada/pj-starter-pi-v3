@@ -1,97 +1,60 @@
 /**
  * 変更一覧の出力からパスを復元する処理を試す。
  *
- * Git の起動とファイルの状態は機能の入口の結合テストが見る。
+ * Git の起動とファイルの状態は入口の Integration が見る。
  */
+
 import { describe, expect, it } from 'vitest';
 import { parseStatus } from './index.ts';
 
-const trackedA = 'src/a.ts';
-const trackedB = 'src/b.ts';
-const untracked = 'new.md';
-const spacedA = 'src/a b.ts';
-const spacedB = 'src/c d.ts';
-const spacedC = 'new file.md';
-const renamedTo = 'renamed-new.md';
-const renamedFrom = 'renamed-old.md';
-const copiedTo = 'copied-new.md';
-const copiedFrom = 'copied-old.md';
-const worktreeRenamedTo = 'worktree-new.md';
-const worktreeRenamedFrom = 'worktree-old.md';
-const worktreeCopiedTo = 'worktree-copied-new.md';
-const worktreeCopiedFrom = 'worktree-copied-old.md';
-const kept = 'keep.md';
-const shortPath = 'a';
-
-type StatusRow = {
-  readonly kind: 'happy' | 'boundary' | 'empty';
-  readonly given: string;
-  readonly result: string;
-  readonly raw: string;
-  readonly expected: readonly string[];
-};
-
-const statusRows: readonly StatusRow[] = [
-  {
-    kind: 'happy',
-    given: '変更と追加と未追跡',
-    result: '現れるパスをすべて返す',
-    raw: ` M ${trackedA}\0A  ${trackedB}\0?? ${untracked}\0`,
-    expected: [trackedA, trackedB, untracked],
-  },
-  {
-    kind: 'boundary',
-    given: '変更・追加・未追跡のパスに空白が含まれる',
-    result: '各ファイル名が分断されずに復元される',
-    raw: ` M ${spacedA}\0A  ${spacedB}\0?? ${spacedC}\0`,
-    expected: [spacedA, spacedB, spacedC],
-  },
-  {
-    kind: 'boundary',
-    given: '改名の直後に別の変更が続く',
-    result: '改名元を含めず改名先と後続の変更が返る',
-    raw: `R  ${renamedTo}\0${renamedFrom}\0 M ${kept}\0`,
-    expected: [renamedTo, kept],
-  },
-  {
-    kind: 'boundary',
-    given: 'インデックス側のコピー',
-    result: 'コピー元を含めずコピー先と後続の変更が返る',
-    raw: `C  ${copiedTo}\0${copiedFrom}\0 M ${kept}\0`,
-    expected: [copiedTo, kept],
-  },
-  {
-    kind: 'boundary',
-    given: '作業ツリー側の改名',
-    result: '改名元を含めず改名先と後続の変更が返る',
-    raw: ` R ${worktreeRenamedTo}\0${worktreeRenamedFrom}\0 M ${kept}\0`,
-    expected: [worktreeRenamedTo, kept],
-  },
-  {
-    kind: 'boundary',
-    given: '作業ツリー側のコピー',
-    result: 'コピー元を含めずコピー先と後続の変更が返る',
-    raw: ` C ${worktreeCopiedTo}\0${worktreeCopiedFrom}\0 M ${kept}\0`,
-    expected: [worktreeCopiedTo, kept],
-  },
-  {
-    kind: 'boundary',
-    given: '1 文字のパス',
-    result: 'そのパスを返す',
-    raw: ` M ${shortPath}\0`,
-    expected: [shortPath],
-  },
-  {
-    kind: 'empty',
-    given: '出力が空',
-    result: '空を返す',
-    raw: '',
-    expected: [],
-  },
-];
-
 describe('parseStatus', () => {
-  it.each(statusRows)('($kind) $given → $result', ({ raw, expected }) => {
+  it.each([
+    {
+      name: '変更・追加・未追跡のパス → 現れるパスをすべて返す',
+      raw: ' M src/a.ts\0A  src/b.ts\0?? new.md\0',
+      expected: ['src/a.ts', 'src/b.ts', 'new.md'],
+    },
+    {
+      name: '空白を含むパス → ファイル名を分断せずに返す',
+      raw: ' M src/a b.ts\0A  src/c d.ts\0?? new file.md\0',
+      expected: ['src/a b.ts', 'src/c d.ts', 'new file.md'],
+    },
+    {
+      name: '改名の後に別の変更が続く出力 → 改名元を除いて改名先と後続の変更を返す',
+      raw: 'R  renamed-new.md\0renamed-old.md\0 M keep.md\0',
+      expected: ['renamed-new.md', 'keep.md'],
+    },
+    {
+      name: 'インデックス側のコピー → コピー元を除いてコピー先と後続の変更を返す',
+      raw: 'C  copied-new.md\0copied-old.md\0 M keep.md\0',
+      expected: ['copied-new.md', 'keep.md'],
+    },
+    {
+      name: '作業ツリー側の改名 → 改名元を除いて改名先と後続の変更を返す',
+      raw: ' R worktree-new.md\0worktree-old.md\0 M keep.md\0',
+      expected: ['worktree-new.md', 'keep.md'],
+    },
+    {
+      name: '作業ツリー側のコピー → コピー元を除いてコピー先と後続の変更を返す',
+      raw: ' C worktree-copied-new.md\0worktree-copied-old.md\0 M keep.md\0',
+      expected: ['worktree-copied-new.md', 'keep.md'],
+    },
+    {
+      name: '改名が連続する出力 → 元のパスを読み飛ばして次の改名先へ進む',
+      raw: 'R  new1.md\0old1.md\0R  new2.md\0old2.md\0',
+      expected: ['new1.md', 'new2.md'],
+    },
+    {
+      name: '1 文字のパス → そのパスを返す',
+      raw: ' M a\0',
+      expected: ['a'],
+    },
+    {
+      name: '空の出力 → 空を返す',
+      raw: '',
+      expected: [],
+    },
+  ])('$name', ({ raw, expected }) => {
     expect(parseStatus(raw)).toEqual(expected);
   });
 });
