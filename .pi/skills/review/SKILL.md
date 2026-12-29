@@ -60,11 +60,25 @@ Notes:
 
 Steps:
 
-1. Take each finding, and decide `Fixed` or `Rejected` with the reason.
-2. Report every one to the owner, and take their answer.
-3. Write the verdict after each finding.
-4. Apply all accepted fixes before starting the next round.
-5. Update `## Files` from the resulting issue diff. Align the `add`, `update` and `drop` badges in one column.
+1. Identify the location, the rule or agreement and the conditions behind each finding.
+   - Compare the diff with `rules/work.rules.md`, `Scope`, `Definition` and `Capability Acceptance`.
+   - Trace a concrete failure through callers and dependencies. Check whether caller conditions or existing validation rule it out.
+   - For structure and documentation, compare the rule's applicability with the actual dependencies or wording.
+2. Judge the problem independently of the suggested fix.
+   - `Fixed`: a work rule or an agreed guarantee is violated. Scope alone does not excuse an existing violation.
+   - `Rejected`: the rule does not apply or the evidence disproves the claim.
+   - If evidence is missing, investigate further before deciding.
+3. Check that the proposed fix resolves the problem without unnecessary changes or lost guarantees.
+   - If only the fix is unsuitable, propose an alternative for the same finding.
+4. Report every proposed verdict and reason to the owner. Wait for their answer.
+   - If a fix would change an agreed requirement or an explicit `Out`, explain the change and its impact. **Wait for approval before fixing.**
+5. Write each verdict and reason immediately after the original finding.
+6. Apply all accepted fixes before the next round. Recheck each under the conditions that exposed the problem.
+7. Recheck only the conditions in `Purpose & Description` → `Outcomes` affected by each fix.
+   - Explain the method first. Reproduce each condition yourself and compare the actual result with the agreed outcome.
+   - If direct verification is not possible, follow step 3 of `Confirmation with the owner`.
+   - Record the Outcome ID, condition and result with the fix.
+8. Update `## Files` from the resulting issue diff. Align the `add`, `update` and `drop` badges in one column.
 
 Notes:
 
@@ -75,32 +89,42 @@ Notes:
 
 This part runs once, after the last round of every type.
 
-1. Explain the digest that this issue changed in chat.
-   - Before going next step, **STOP** and ask the owner if having any questions or unknown.
-2. Verify the actual changed behavior. Explain each verification before running it.
+1. Summarize the changes in chat.
+   - **Stop and ask the owner for questions.** Wait for their reply and resolve any questions before proceeding.
+2. Identify what to demonstrate for each Capability ID in `Definition`.
+   - If there are no Capability IDs, write `なし` under `Verification` and skip the demonstration.
+   - Include every condition for that Capability in `Scope` and `Capability Acceptance`.
+   - `added`: the new operation, information, result or guarantee reaches the intended user.
+   - `updated`: the behavior meets each revised condition.
+   - `dropped`: the former operation or result is no longer available.
+   - `kept`: the guarantee still holds on each path at risk.
+3. If direct verification is not possible, **explain why and which alternative you will use before proceeding.**
+   - The behavior cannot be confirmed as it is when:
+     1. It is not possible to arrange the conditions on the spot.
+     2. There is an impact on the production environment.
+     3. The expected monetary or time costs are large.
+     4. There is a reasonable reason other than the above.
+   - Take the alternative in this order:
+     1. Start the dev environment and inspect it.
+     2. Prepare mocks and data that simulate the real thing, run them, and check the result.
+     3. Write a one-time script and check the result.
+     4. Read the changed part, and explain why it does not keep the behavior from working.
+4. **Verify each behavior one condition at a time.**
    - **The agent performs the verification, while the owner determines correctness.**
    - Verify each behavior in full, not whether the issue's purpose or a Feature's Goal was achieved.
    - A passing test is not a substitute for the owner's confirmation.
-   - Demonstrate that the behavior works now or has worked.
-3. If direct verification is not possible, propose an alternative:
-   - **Must first explain why it is not possible to verify the actual one, and which alternative approach will be adopted.**
-   1. It is not possible to arrange conditions on the spot.
-   2. There is an impact on the production environment
-   3. The expected monetary or time costs are large.
-   4. If there is a reasonable reason other than the above.
-   - Alternative confirmation methods shall be prioritized as follows:
-     1. Start up the dev environment and visually inspect it.
-     2. Prepare mocks and data that simulate the real thing, run it in a simulated manner, and check the results.
-     3. Create a one-time script and check the results.
-     4. Read through the changed part and explain why the change does not prevent the function from functioning.
-4. **Verify each behavior one at a time**:
-   1. explain how you demonstrate the function first.
-   2. Demonstrate the function. If it needs a temporary directory, create it inside the repository.
+   1. Explain the condition, expected result and method before each demonstration.
+   2. Demonstrate the actual behavior directly unless step 3 requires an alternative.
+      - Create any temporary directory inside the repository.
    3. Show the owner the repository-relative paths to any demo files. Keep the files until the owner confirms the result.
-   4. Ask the owner if the function is working as expected.
-5. Write the confirmation into `### Confirmation`.
-   - Decide and fix each finding. Update `## Files` for any further changes.
-   - When this review fixed something, commit it once:
+   4. Ask whether the behavior is as expected. **Wait for the owner's verdict before moving on.**
+5. Record the confirmation in `### Confirmation`.
+   - `Verification`: for each Capability ID, give the method, observation and owner's verdict for every condition.
+   - `Findings`: record each finding and its resolution, or `なし` if none.
+6. Resolve each finding. After a fix, repeat the affected checks in `Verdict` and update `## Files`.
+   - Demonstrate the affected behaviors again and record the owner's new verdict.
+7. Match every Capability ID and condition to an owner verdict. Resolve any gaps and open findings.
+8. If the review led to fixes, commit them together:
 
 ```bash
 git commit -F- <<'EOF'
@@ -112,11 +136,12 @@ Confirmation: <what the confirmation found and fixed, in Japanese>
 EOF
 ```
 
-6. Remove the demo files after confirmation. Do not stage or commit them.
-7. Delete the document this issue is the last to use, when it came from `memo-*`.
-   - Only a document an issue records under `Inside` as a `memo-*` renamed into place qualifies. One whose origin cannot be confirmed stays.
-   - List the issues in `not_yet`, `wip`, `in_review` and `pending` with `--list`, get each issue's file with `--path <ID>` leaving out this issue, and search those records for the document's path. Delete it only when no other issue names the path.
-8. When nothing is left open, run `--set done <YYMMDD_VOO_NN>`, and commit the move with the deleted document and any agreed `DEFINITION.md` changes left uncommitted by work:
+9. Remove the demo files after confirmation. Do not stage or commit them.
+10. Delete the document this issue is the last to use, when it came from `memo-*`.
+    - Only a document an issue records under `Inside` as a `memo-*` renamed into place qualifies. One whose origin cannot be confirmed stays.
+    - List the issues in `not_yet`, `wip`, `in_review` and `pending` with `--list`, get each issue's file with `--path <ID>` leaving out this issue, and search those records for the document's path. Delete it only when no other issue names the path.
+
+11. When nothing is left open, run `--set done <YYMMDD_VOO_NN>`, and commit the move with the deleted document and any agreed `DEFINITION.md` changes left uncommitted by work:
 
 ```bash
 git commit -F- <<'EOF'

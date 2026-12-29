@@ -332,11 +332,20 @@ This part runs once, after the mutation check and before `in_review`.
 
 Steps:
 
-1. Verify each changed behavior in full, one at a time.
+1. Identify every agreed condition for each Outcome ID in `Purpose & Description`.
+   - When comparing against a reference, distinguish required matches from allowed differences.
+2. For each Capability ID in `Definition`, identify the behavior required by `Scope` and `Capability Acceptance`.
+   - `added`: the new operation, information, result or guarantee reaches the intended user.
+   - `updated`: the behavior meets each revised condition.
+   - `dropped`: the former operation or result is no longer available.
+   - `kept`: the guarantee still holds on each path at risk.
+3. Verify Outcomes first, then Capabilities. **Check each condition in full, one at a time.**
    - **Verify what the change actually does, not whether the issue's purpose or a Feature's Goal was achieved.**
+   - Check both what must change and what must stay the same.
    - **A passing test is not a substitute for the confirmation.**
    - Explain the method before you run it, and record what it showed.
-2. When the actual behavior cannot be confirmed as it is, explain why and which alternative you take.
+   - Reuse a run only for conditions it actually demonstrated. Verify any remaining conditions separately.
+4. If direct verification is not possible, **explain why and which alternative you will use before proceeding.**
    - The behavior cannot be confirmed as it is when:
      1. It is not possible to arrange the conditions on the spot.
      2. There is an impact on the production environment.
@@ -347,16 +356,17 @@ Steps:
      2. Prepare mocks and data that simulate the real thing, run them, and check the result.
      3. Write a one-time script and check the result.
      4. Read the changed part, and explain why it does not keep the behavior from working.
-3. Judge every result yourself. Do not ask the owner for a verdict.
-   - Fix a problem inside the change, and verify it again.
+5. Judge every result yourself. Do not ask the owner for a verdict.
+   - Fix problems inside the change and repeat every check affected by a fix.
    - Do not move to `in_review` while a problem is left open.
-4. Write the result in `## Pre-review Confirmation`, on the numbered `Verification` and `Findings` of `review`'s `### Confirmation`.
-   - `Verification`: the method and result per behavior, and the reason for an alternative.
+6. Record the results separately under `### Outcomes` and `### Capabilities` in `## Pre-review Confirmation`.
+   - `Verification`: for each ID, give the method and observed result for every condition, and the reason for any alternative.
    - `Findings`: each finding with `Fixed` or `Rejected`, and the fix and the re-verification, or the reason for rejecting. Write `なし` when nothing was found.
-   - Append the section when the issue does not have it yet.
-5. Show the result to the owner, and take their approval before the commit of this part and the move to `in_review`.
-   - Take the approval whether or not a finding was fixed.
-6. Commit the record and any fix in one commit:
+   - Add missing sections without losing earlier results. If there are no Capability IDs, write `なし` for that group.
+7. Match both records to every ID and condition. Complete any missing checks.
+8. Show both results to the owner, whether or not a finding was fixed.
+   - **Wait for approval before committing or moving to `in_review`.**
+9. Commit the record and any fix in one commit:
 
 ```bash
 git commit -F- <<'EOF'

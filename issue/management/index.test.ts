@@ -109,7 +109,20 @@ describe('通常 issue の作成から完了まで', () => {
     expect(call(root, ['--list', 'not_yet'])).toBe('261130_CIM_02 normal 規則の更新:low');
     expect(wip.body).toContain('## Files\n\n```text\nsrc/\n  a.test.ts\n  a.ts\nREADME.md\n```');
     expect(wip.body).toContain('## Todos');
-    expect(wip.body).toContain('## Pre-review Confirmation');
+    const confirmation = wip.body.split('## Pre-review Confirmation\n\n')[1]?.split('\n## ')[0];
+    expect(confirmation?.match(/^### .+$/gm)).toEqual(['### Outcomes', '### Capabilities']);
+    for (const [heading, id] of [
+      ['Outcomes', 'Outcome ID'],
+      ['Capabilities', 'Capability ID'],
+    ]) {
+      const section = confirmation?.split(`### ${heading}\n\n`)[1]?.split('\n### ')[0];
+      expect(section).toContain(
+        `1. Verification:\n   - <${id}>: <条件ごとの確認方法と結果。代替手段なら、その理由も>`,
+      );
+      expect(section).toContain(
+        '2. Findings:\n   - <見つかった不具合、またはなし>: <Fixed|Rejected> <修正と再確認の結果、または却下理由>',
+      );
+    }
     expect(wip.body).not.toContain('## Update Execution');
     expect(wip.body).toContain('## Purpose & Description');
     expect(wip.body).toContain('## Scope');
@@ -162,6 +175,12 @@ describe('通常 issue の作成から完了まで', () => {
       ...expectedBlocks.map((entry) => entry[0]),
       'Confirmation',
     ]);
+    expect(blocks.at(-1)).toContain(
+      '1. Verification:\n   - <Capability ID>: <条件ごとの実演方法、観察結果、オーナーの判定>',
+    );
+    expect(blocks.at(-1)).toContain(
+      '2. Findings:\n   - <指摘、またはなし>: <Fixed|Rejected> <対応内容>',
+    );
     for (const [index, entry] of expectedBlocks.entries()) {
       const block = blocks[index] ?? '';
       const rounds = block.split('\n#### ').slice(1);
@@ -581,6 +600,7 @@ describe('依存更新 issue の記録', () => {
     expect(inReview.body).toContain('## Review');
     expect(inReview.body).toContain('## Audit');
     expect(inReview.body).toContain('3. Owner approval:');
+    expect(inReview.body).toContain('<確認項目>: <更新または見送りの結果、検証の根拠と未確認事項>');
     expect(inReview.body).not.toContain('## Pre-review Confirmation');
     expect(inReview.body).toContain('<!-- issue-kind: upgrade -->');
 

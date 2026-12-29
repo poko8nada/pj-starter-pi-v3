@@ -424,7 +424,7 @@ describe('migration: sync and post-migration checks', () => {
     writeFile(
       root,
       'issue/records/10wip/261231_NEW_01.md',
-      '# an issue:mid\n\n## Todos\n\n1. change Commit: aaaaaaa\n\n## Pre-review Confirmation\n\n1. Verification:\n   - x\n',
+      '# an issue:mid\n\n## Todos\n\n1. change Commit: aaaaaaa\n\n## Pre-review Confirmation\n\n### Outcomes\n\n### Capabilities\n',
     );
     writeFile(root, 'probe.ts', PROBE);
     const result = runNode(join(root, 'probe.ts'), [], root);

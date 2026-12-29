@@ -331,14 +331,25 @@ export function addMutationCheck(body: string): string {
   return lines.join(separator);
 }
 
+/** 達成条件と機能の確認に同じ記録形式を使う。 */
+function preReviewChecks(id: string): readonly string[] {
+  return confirmationViewpoints(
+    `<${id}>: <条件ごとの確認方法と結果。代替手段なら、その理由も>`,
+    '<見つかった不具合、またはなし>: <Fixed|Rejected> <修正と再確認の結果、または却下理由>',
+  );
+}
+
 /** `--set wip` が通常 issue に差し込む、レビュー前の確認欄。 */
 const PRE_REVIEW = [
   '## Pre-review Confirmation',
   '',
-  ...confirmationViewpoints(
-    '<確認した機能>: <動かした方法と結果。代替手段なら、その理由も>',
-    '<見つかった不具合、またはなし>: <Fixed|Rejected> <修正と再確認の結果、または却下理由>',
-  ),
+  '### Outcomes',
+  '',
+  ...preReviewChecks('Outcome ID'),
+  '',
+  '### Capabilities',
+  '',
+  ...preReviewChecks('Capability ID'),
 ].join('\n');
 
 /**
@@ -464,8 +475,10 @@ function confirmationBlock(upgrade: boolean): string {
     ...confirmationViewpoints(
       upgrade
         ? '<確認項目>: <更新または見送りの結果、検証の根拠と未確認事項>'
-        : '<確認した機能>: <どう見せたか、何が見えたか>',
-      '<見つかった不具合、またはなし>: <Fixed|Rejected>',
+        : '<Capability ID>: <条件ごとの実演方法、観察結果、オーナーの判定>',
+      upgrade
+        ? '<見つかった不具合、またはなし>: <Fixed|Rejected>'
+        : '<指摘、またはなし>: <Fixed|Rejected> <対応内容>',
     ),
   ];
   if (upgrade) {

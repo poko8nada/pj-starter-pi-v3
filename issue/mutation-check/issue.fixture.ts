@@ -19,8 +19,19 @@ ${todos}
 
 ## Pre-review Confirmation
 
+### Outcomes
+
 1. Verification:
-   - x
+   - O1: x
+2. Findings:
+   - なし
+
+### Capabilities
+
+1. Verification:
+   - なし
+2. Findings:
+   - なし
 `;
 }
 
