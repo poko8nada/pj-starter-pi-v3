@@ -1,218 +1,55 @@
-/**
- * 品質ゲートの I/O を持つ単体テストを、機能の入口の位置で確かめる。
- *
- * `runChecks` は一時ディレクトリの実ファイルと偽の `exec`・`git` で、`fingerprint` は実ファイルの stat で確かめる。
- * 外部ツールと git は起動しない。偽の `exec` の command と args、偽の `git` の args を記録し、戻り値はテストが決める。
- * 前提は `checks.fixture.ts` の `checksSetup()` が組み立てる。
- *
- * 配線（`turn_end` と `agent_end` と `agent_settled`）は、`wiring.fixture.ts` の `wiringSetup()` が組み立てる
- * 偽の `pi` と実ファイルで確かめる。`changedFiles` がいつ何を答えるかをテストが決め、ターンをまたいだ比較を再現する。
- */
-
-import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SessionBoundaryDraft } from '@earendil-works/pi-coding-agent';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
-import { checksSetup } from './checks.fixture.ts';
-import { runChecks } from './gate/checks.ts';
-import { fingerprint } from './gate/targets.ts';
 import { agentEnd, turnEnd, wiringSetup } from './wiring.fixture.ts';
 
-/** 指定した外部ツールの呼び出しだけを返す。 */
-function callsTo(
-  calls: readonly { readonly command: string; readonly args: readonly string[] }[],
+function callsOf(
+  setup: ReturnType<typeof wiringSetup>,
   tool: string,
 ): readonly { readonly command: string; readonly args: readonly string[] }[] {
-  return calls.filter((call) => call.command.split(/[\\/]/).at(-1) === tool);
+  return setup.calls.filter((call) => call.command.split(/[\\/]/).at(-1) === tool);
 }
 
-describe('prepareTargets（runChecks 越しに見る）', () => {
-  it('(happy) 削除済みの対象 → 検査から外れ、skipped に入る', async () => {
-    const setup = checksSetup();
-    const live = setup.tsFile('live.ts');
-    const dead = join(setup.dir, 'deleted.ts');
+function lintCalls(setup: ReturnType<typeof wiringSetup>) {
+  return callsOf(setup, 'oxlint').filter((call) => call.args.includes('--deny-warnings'));
+}
 
-    const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [live, dead]);
-
-    expect(setup.fake.calls.map((call) => call.args)).toContainEqual(['ignoredPaths', live]);
-    expect(run.skipped).toEqual([dead]);
-    const lint = callsTo(setup.fake.calls, 'oxlint').find((call) =>
-      call.args.includes('--deny-warnings'),
-    );
-    expect(lint?.args).toContain(live);
-    expect(lint?.args).not.toContain(dead);
-  });
-
-  it('(empty) すべて削除済みの対象 → git を実行せず、すべて skipped に入る', async () => {
-    const setup = checksSetup();
-    const targets = [join(setup.dir, 'a.ts'), join(setup.dir, 'b.ts')];
-    const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, targets);
-
-    expect(setup.fake.calls.map((call) => call.command)).not.toContain('git');
-    expect(run.skipped).toEqual(targets);
-  });
-
-  it('(happy) 無視対象と通常のファイルが混在する → 無視対象を除いた入力が検査へ渡る', async () => {
-    const setup = checksSetup();
-    const src = setup.tsFile('src.ts');
-    const dist = setup.tsFile('dist.ts');
-    setup.fake.setIgnored([dist]);
-
-    const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [src, dist]);
-
-    expect(run.skipped).toEqual([dist]);
-    const lint = callsTo(setup.fake.calls, 'oxlint').find((call) =>
-      call.args.includes('--deny-warnings'),
-    );
-    expect(lint?.args).toContain(src);
-    expect(lint?.args).not.toContain(dist);
-  });
-
-  it('(error) Gitの除外判定に失敗する → 判定できなかったファイルも検査対象に残る', async () => {
-    const setup = checksSetup();
-    const file = setup.tsFile('a.ts');
-    setup.fake.setIgnoreFailure();
-
-    const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
-
-    expect(run.skipped).toEqual([]);
-    const lint = callsTo(setup.fake.calls, 'oxlint').find((call) =>
-      call.args.includes('--deny-warnings'),
-    );
-    expect(lint?.args).toContain(file);
-  });
-});
-
-describe('runCheck（runChecks 越しに見る）', () => {
-  it('(boundary) 対象の拡張子がどれにも合わない → その検査を実行しない', async () => {
-    const setup = checksSetup();
-    const png = join(setup.dir, 'a.png');
-    writeFileSync(png, 'x\n');
-
-    const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [png]);
-
-    expect(run.outcomes).toEqual([]);
-  });
-
-  it('(error) 外部ツールが失敗 → violated と stdout と stderr を改行でつなぐ', async () => {
-    const setup = checksSetup();
-    const file = setup.tsFile('a.ts');
-    const stdout = 'fail-out';
-    const stderr = 'fail-err';
-    setup.fake.setAllTools({ code: 2, stdout, stderr });
-
-    const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
-
-    const labels = run.outcomes.map((outcome) => outcome.label);
-    expect(labels).toEqual(['lint', 'suppression', 'git-check', 'typecheck']);
-    const expectedOutput = `${stdout}\n${stderr}`;
-    expect(run.outcomes.map((outcome) => outcome.status)).toEqual([
-      'violated',
-      'passed',
-      'passed',
-      'violated',
-    ]);
-    const failed = run.outcomes.filter((outcome) => outcome.status === 'violated');
-    expect(failed.map((outcome) => outcome.output)).toEqual([expectedOutput, expectedOutput]);
-  });
-});
-
-describe('runChecks（2 フェーズ）', () => {
-  it('(boundary) fix フェーズだけが失敗 → verify フェーズの結果は失敗しない', async () => {
-    const setup = checksSetup();
-    const file = setup.tsFile('a.ts');
-    const fixFailure = { code: 1, stdout: 'fix-out', stderr: 'fix-err' };
-    setup.fake.setScriptResult('lint:fix', fixFailure);
-    setup.fake.setScriptResult('format', fixFailure);
-
-    const run = await runChecks(setup.fake.pi, { cwd: setup.dir }, [file]);
-
-    const labels = run.outcomes.map((outcome) => outcome.label);
-    expect(labels).toEqual(['lint', 'suppression', 'git-check', 'typecheck']);
-    expect(run.outcomes.map((outcome) => outcome.status)).toEqual([
-      'passed',
-      'passed',
-      'passed',
-      'passed',
-    ]);
-  });
-});
-
-describe('fingerprint', () => {
-  it('(happy) 存在しないパスを含む一覧で再編集 → 実在ファイルの変更だけを記録する', () => {
-    const missing = join(tempDir(), 'nope-quality-gate');
-    const file = join(tempDir(), 'a.txt');
-    writeFileSync(file, 'x\n');
-
-    const before = fingerprint([missing, file]);
-    writeFileSync(file, 'longer content\n');
-    const after = fingerprint([missing, file]);
-
-    expect([...before.keys()]).toEqual([file]);
-    expect([...after.keys()]).toEqual([file]);
-    expect(after.get(file)).not.toBe(before.get(file));
-  });
-
-  it('(empty) すべて存在しないパス → 空', () => {
-    const missing = join(tempDir(), 'nope-quality-gate');
-
-    expect(fingerprint([missing])).toEqual(new Map());
-  });
-});
-
-describe('早期検査の配線', () => {
-  it('(happy) ターン開始時にGitで変更を調べられる → 変更一覧の取得操作が呼ばれる', async () => {
-    const setup = wiringSetup();
-
-    await setup.wiring.onAgentStart(setup.ctx);
-
-    const gitCalls = setup.calls.filter((call) => call.command === 'git');
-    expect(gitCalls.map((call) => call.args)).toEqual([['changedFiles']]);
-  });
-
-  it('(happy) Git 差分とツールの編集記録が異なる → 早期検査に両方の対象が届く', async () => {
+describe('ターンの早期検査', () => {
+  it('外部ツールと edit の変更が別ターンに分かれる → 各 turn_end はそのターンの差分だけを lint と型検査で調べる', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
     const a = setup.file('a.ts');
     const b = setup.file('b.ts');
-    const c = setup.file('c.ts');
-    // a は Git の差分だけに、b と c は編集と書き込みの記録だけに現れる
-    setup.setStatus(['a.ts']);
-    setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'b.ts' } },
-      setup.ctx,
-    );
-    setup.wiring.onToolResult(
-      { toolName: 'write', isError: false, input: { path: 'c.ts' } },
-      setup.ctx,
-    );
+    setup.setStatus(['b.ts']);
 
     await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+    expect(lintCalls(setup).at(-1)?.args).toContain(b);
+    expect(lintCalls(setup).at(-1)?.args).not.toContain(a);
+    expect(setup.typecheckTargets).toEqual(['b.ts']);
+    expect(setup.scripts()).toEqual(['lint', 'typecheck:staged']);
 
-    const lint = callsTo(setup.calls, 'oxlint').filter((call) =>
-      call.args.includes('--deny-warnings'),
-    );
-    const typecheck = callsTo(setup.calls, 'tsc');
-    expect(lint).toHaveLength(1);
-    expect(typecheck).toHaveLength(1);
-    for (const path of [a, b, c]) {
-      expect(lint[0]?.args).toContain(path);
-    }
-    expect(setup.typecheckTargets).toEqual(expect.arrayContaining(['a.ts', 'b.ts', 'c.ts']));
-  });
-
-  it('(error) 早期検査が違反を返す → 追加の起動要求ではなく、次の呼び出しに渡す entries で返す', async () => {
-    const setup = wiringSetup();
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.ts');
-    setup.setStatus(['a.ts']);
-    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
     setup.wiring.onToolResult(
       { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
       setup.ctx,
     );
+    setup.setStatus(['b.ts', 'a.ts']);
+    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+    expect(lintCalls(setup).at(-1)?.args).toContain(a);
+    expect(lintCalls(setup).at(-1)?.args).not.toContain(b);
+    expect(setup.typecheckTargets.slice(1)).toEqual(['a.ts']);
+    expect(setup.scripts()).toEqual(['lint', 'typecheck:staged', 'lint', 'typecheck:staged']);
+  });
 
+  it('早期検査で lint が違反 → 既存 entries を保ち、修正依頼や追加ターンをせず次の呼び出し用の entries を返す', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: 'lint detail' });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
     const existing: SessionBoundaryDraft = {
       type: 'custom_message',
       customType: 'other-extension',
@@ -227,181 +64,541 @@ describe('早期検査の配線', () => {
     if (entry?.type !== 'custom_message') {
       throw new Error('early message must be a custom_message');
     }
+    expect(entry.content).toContain('Early check did not pass: lint');
+    expect(entry.content).toContain('a.ts');
     expect(entry.content).toContain('no-unused-vars');
+    expect(entry.content).toContain('lint detail');
     expect(result?.continue).toBeUndefined();
+    expect(setup.sent).toEqual([]);
+    expect(setup.scripts()).toEqual(['lint', 'typecheck:staged']);
+  });
+
+  it('早期検査で実行不能と違反が混在 → 実行不能は出さず違反だけを entries で返す', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'violation-output', stderr: '' });
+    setup.setScript('typecheck:staged', {
+      code: 1,
+      stdout: 'timed-out',
+      stderr: '',
+      killed: true,
+    });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+
+    const result = await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+    const entry = result?.entries?.[0];
+    if (entry?.type !== 'custom_message') {
+      throw new Error('early message must be a custom_message');
+    }
+    expect(entry.content).toContain('violation-output');
+    expect(entry.content).not.toContain('COULD NOT RUN');
+    expect(entry.content).not.toContain('timed-out');
     expect(setup.sent).toEqual([]);
   });
 
-  it('(happy) 前のターンで変更済みのファイルがある → 次のターンは新しく作ったファイルだけを渡す', async () => {
+  it('早期検査で実行不能だけ → 何も返さず修正依頼も出さない', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
     setup.file('a.ts');
     setup.setStatus(['a.ts']);
+    setup.setScript('typecheck:staged', {
+      code: 1,
+      stdout: 'timed out',
+      stderr: '',
+      killed: true,
+    });
     setup.wiring.onToolResult(
       { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
       setup.ctx,
     );
-    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
 
-    const b = setup.file('b.ts');
-    setup.setStatus(['a.ts', 'b.ts']);
-    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
-    const lints = callsTo(setup.calls, 'oxlint').filter((call) =>
-      call.args.includes('--deny-warnings'),
-    );
-    expect(lints).toHaveLength(2);
-    const last = lints.at(-1)?.args ?? [];
-    expect(last).toContain(b);
-    expect(last).not.toContain(join(setup.dir, 'a.ts'));
+    expect(await setup.wiring.onTurnEnd(turnEnd(), setup.ctx)).toBeUndefined();
+    expect(setup.sent).toEqual([]);
+    expect(setup.notified).toEqual([]);
   });
 
-  it('(error) git が答えられない → 検出範囲の制約は作業全体の終了時に 1 回だけ知らせる', async () => {
-    const setup = wiringSetup();
-    setup.breakGit();
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.ts');
-    setup.setScript('lint', { code: 1, stdout: 'boom', stderr: '' });
-    setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
-      setup.ctx,
-    );
-    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-    const beforeSettle = setup.notified.filter((note) =>
-      note.message.includes('git could not list changes'),
-    );
-
-    await setup.wiring.onAgentStart(setup.ctx);
-    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-    setup.wiring.onAgentSettled(setup.ctx);
-
-    const afterSettle = setup.notified.filter((note) =>
-      note.message.includes('git could not list changes'),
-    );
-    expect(beforeSettle).toHaveLength(0);
-    expect(afterSettle).toHaveLength(1);
-    expect(afterSettle[0]?.message).toContain(
-      'early checks only see files changed through edit and write',
-    );
-    expect(afterSettle[0]?.message).toContain('The final check and the commit hook still run.');
-  });
-
-  it('(error) 変更一覧の取得に失敗する → 編集記録から特定したファイルが早期検査に渡る', async () => {
-    const setup = wiringSetup();
-    setup.breakGit();
-    await setup.wiring.onAgentStart(setup.ctx);
-    const file = setup.file('a.ts');
-    setup.setStatus(['a.ts']);
-    setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
-      setup.ctx,
-    );
-
-    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
-
-    const lints = callsTo(setup.calls, 'oxlint').filter((call) =>
-      call.args.includes('--deny-warnings'),
-    );
-    expect(lints).toHaveLength(1);
-    expect(lints[0]?.args).toContain(file);
-    setup.wiring.onAgentSettled(setup.ctx);
-    expect(setup.notified.some((note) => note.message.includes('git could not list changes'))).toBe(
-      true,
-    );
-  });
-
-  it('(happy) 早期検査後のコミットで差分が消える → 編集したファイルが最終検査に渡る', async () => {
+  it('変更のないターンと実行 → 検査も報告も起こさない', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
-    const a = setup.file('a.ts');
-    setup.setStatus(['a.ts']);
-    setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
-      setup.ctx,
-    );
-    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
 
-    // 途中のコミットで Git の差分からは消える。ファイルは残っている
-    const afterTurn = setup.calls.length;
-    setup.setStatus([]);
+    expect(await setup.wiring.onTurnEnd(turnEnd(), setup.ctx)).toBeUndefined();
     await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
 
-    expect(setup.scripts()).toEqual([
-      'lint',
-      'typecheck:staged',
-      'lint:fix',
-      'format',
-      'lint',
-      'typecheck:staged',
-    ]);
-    const finals = setup.calls.slice(afterTurn).filter((call) => call.command !== 'git');
-    expect(finals).toHaveLength(4);
-    expect(
-      finals
-        .filter((call) => call.command.endsWith('/oxlint'))
-        .every((call) => call.args.includes(a)),
-    ).toBe(true);
-    expect(
-      finals
-        .filter((call) => call.command.endsWith('/oxfmt'))
-        .every((call) => call.args.includes(a)),
-    ).toBe(true);
-    expect(finals.filter((call) => call.command.endsWith('/tsc'))).toHaveLength(1);
+    expect(setup.scripts()).toEqual([]);
+    expect(setup.sent).toEqual([]);
+    expect(setup.notified).toEqual([]);
   });
-});
 
-describe('修正依頼の上限と中断', () => {
-  it('(boundary) 編集と検査失敗が続く → 修正依頼は 3 回で止まり、ユーザー入力で再開する', async () => {
-    const setup = wiringSetup();
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.ts');
-    setup.setStatus(['a.ts']);
-    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
-
-    // 検査対象を編集して、作業を 1 回終える
-    const work = async (): Promise<void> => {
+  it.each([
+    { name: 'error', outcome: 'error' as const, stopReason: 'error' },
+    { name: 'aborted', outcome: 'aborted' as const, stopReason: 'aborted' },
+  ])(
+    '$name で終わったターンと実行 → 変更があっても検査せず、前回の失敗を持ち越さない',
+    async ({ outcome, stopReason }) => {
+      const setup = wiringSetup();
+      await setup.wiring.onAgentStart(setup.ctx);
+      setup.file('a.ts');
+      setup.setStatus(['a.ts']);
+      setup.setScript('lint', { code: 1, stdout: 'no-unused-vars', stderr: '' });
       setup.wiring.onToolResult(
         { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
         setup.ctx,
       );
       await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-    };
+      expect(setup.sent).toHaveLength(1);
 
-    await work();
-    setup.wiring.onInput('extension');
-    await work();
-    setup.wiring.onInput('extension');
-    await work();
-    // 上限に達した後は、拡張からの入力では再開しない
-    setup.wiring.onInput('extension');
-    await work();
-    // ユーザーが新しく入力すると、また 1 回目から動く
-    setup.wiring.onInput('interactive');
-    await work();
+      await setup.wiring.onAgentStart(setup.ctx);
+      setup.wiring.onToolResult(
+        { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+        setup.ctx,
+      );
+      expect(await setup.wiring.onTurnEnd(turnEnd([], outcome), setup.ctx)).toBeUndefined();
+      const scriptsAfterTurn = setup.scripts().length;
+      await setup.wiring.onAgentEnd(agentEnd(stopReason), setup.ctx);
+      expect(setup.scripts().length).toBe(scriptsAfterTurn);
+      expect(setup.sent).toHaveLength(1);
 
-    expect(setup.sent.map((followUp) => followUp.attempt)).toEqual([1, 2, 3, 1]);
+      await setup.wiring.onAgentStart(setup.ctx);
+      setup.setStatus([]);
+      await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+      expect(setup.notified.some((note) => note.message.includes('still failing'))).toBe(false);
+    },
+  );
+});
+
+describe('実行全体の最終検査', () => {
+  it('複数ターンの変更と途中で差分から消えた編集 → 全変更を lint 修正・整形・検証し、合格なら修正を求めない', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    const a = setup.file('a.ts');
+    const b = setup.file('b.ts');
+    setup.setStatus(['b.ts']);
+    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    setup.setStatus(['b.ts', 'a.ts']);
+    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+    const targetsAfterTurns = setup.typecheckTargets.length;
+    const scriptsAfterTurns = setup.scripts().length;
+    setup.setStatus(['b.ts']);
+
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(setup.scripts().slice(scriptsAfterTurns)).toEqual([
+      'lint:fix',
+      'format',
+      'lint',
+      'typecheck:staged',
+    ]);
+    expect(callsOf(setup, 'oxlint').find((call) => call.args.includes('--fix'))?.args).toContain(
+      '--fix',
+    );
+    expect(callsOf(setup, 'oxfmt').at(-1)?.args).toEqual(expect.arrayContaining([a, b]));
+    expect(lintCalls(setup).at(-1)?.args).toEqual(expect.arrayContaining([a, b]));
+    expect(setup.typecheckTargets.slice(targetsAfterTurns).toSorted()).toEqual(['a.ts', 'b.ts']);
+    expect(setup.sent).toEqual([]);
+    expect(setup.notified.at(-1)).toEqual({
+      message: 'quality-gate: lint, suppression, git-check, typecheck passed',
+      type: 'info',
+    });
   });
 
-  it('(error) 編集後にユーザーが中断 → 最終検査の処理を開始しない', async () => {
+  it('最終整形が抑制と Git 直接起動の違反を直す → 修正後の内容を検査して合格する', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file(
+      'a.ts',
+      "import { execSync } from 'node:child_process';\n// oxlint-disable-next-line max-params\nexecSync('git status');\n",
+    );
+    setup.setStatus(['a.ts']);
+    setup.setScript('format', () => {
+      setup.write('a.ts', 'export const ok = 1;\n');
+      return { code: 0, stdout: '', stderr: '' };
+    });
+
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(setup.scripts()).toContain('format');
+    expect(setup.sent).toEqual([]);
+    expect(setup.notified.at(-1)).toEqual({
+      message: 'quality-gate: lint, suppression, git-check, typecheck passed',
+      type: 'info',
+    });
+  });
+
+  it('無視対象・削除済み・対象外だけの実行終了 → 検査も報告も起こさない', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('ignored.ts');
+    setup.file('a.png');
+    setup.setIgnored(['ignored.ts']);
+    setup.setStatus(['ignored.ts', 'a.png', 'deleted.ts']);
+
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(setup.scripts()).toEqual([]);
+    expect(setup.sent).toEqual([]);
+    expect(setup.notified).toEqual([]);
+  });
+
+  it('有効な変更に無視対象と削除済みが混在 → 有効なファイルだけを検査し、除外分を一覧に残す', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    const a = setup.file('a.ts');
+    const ignored = setup.file('ignored.ts');
+    const deleted = join(setup.dir, 'deleted.ts');
+    setup.setIgnored(['ignored.ts']);
+    setup.setStatus(['a.ts', 'ignored.ts', 'deleted.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'no-unused-vars', stderr: '' });
+
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(lintCalls(setup).at(-1)?.args).toContain(a);
+    expect(lintCalls(setup).at(-1)?.args).not.toContain(ignored);
+    expect(lintCalls(setup).at(-1)?.args).not.toContain(deleted);
+    expect(setup.sent).toHaveLength(1);
+    const content = setup.sent[0]?.content ?? '';
+    expect(content).toContain('a.ts');
+    expect(content).toContain('Skipped (deleted or git-ignored, not checked):');
+    expect(content).toContain('ignored.ts');
+    expect(content).not.toContain('deleted.ts');
+  });
+
+  it('無視判定だけが失敗 → 削除済みを除き、残したファイルを検査する', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    const a = setup.file('a.ts');
+    const deleted = join(setup.dir, 'deleted.ts');
+    setup.setStatus(['a.ts', 'deleted.ts']);
+    setup.setIgnoredFailure();
+
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(lintCalls(setup).at(-1)?.args).toContain(a);
+    expect(lintCalls(setup).at(-1)?.args).not.toContain(deleted);
+    expect(setup.notified.at(-1)?.message).toContain('passed');
+    expect(setup.sent).toEqual([]);
+  });
+
+  it('Git の変更一覧を取得できない → edit と write の記録だけで検査し、落ち着き時に制限を一度だけ通知する', async () => {
+    const setup = wiringSetup();
+    setup.breakGit();
+    await setup.wiring.onAgentStart(setup.ctx);
+    const a = setup.file('a.ts');
+    const deleted = join(setup.dir, 'deleted.ts');
+    setup.setIgnored(['ignored.ts']);
+    setup.file('ignored.ts');
+    setup.setStatus(['external.ts']);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    setup.wiring.onToolResult(
+      { toolName: 'write', isError: false, input: { path: 'deleted.ts' } },
+      setup.ctx,
+    );
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'ignored.ts' } },
+      setup.ctx,
+    );
+
+    await setup.wiring.onTurnEnd(turnEnd(), setup.ctx);
+    expect(lintCalls(setup).at(-1)?.args).toContain(a);
+    expect(lintCalls(setup).at(-1)?.args).not.toContain(deleted);
+    expect(
+      lintCalls(setup)
+        .at(-1)
+        ?.args.some((arg) => arg.endsWith('ignored.ts')),
+    ).toBe(false);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.notified.some((note) => note.message.includes('git could not list changes'))).toBe(
+      false,
+    );
+
+    setup.wiring.onAgentSettled(setup.ctx);
+    setup.wiring.onAgentSettled(setup.ctx);
+    const limitation = setup.notified.filter((note) =>
+      note.message.includes('git could not list changes'),
+    );
+    expect(limitation).toHaveLength(1);
+    expect(limitation[0]?.message).toContain(
+      'early checks only see files changed through edit and write',
+    );
+    expect(limitation[0]?.message).toContain('The final check and the commit hook still run.');
+
+    setup.wiring.onInput('interactive');
+    await setup.wiring.onAgentStart(setup.ctx);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    setup.wiring.onAgentSettled(setup.ctx);
+    expect(
+      setup.notified.filter((note) => note.message.includes('git could not list changes')),
+    ).toHaveLength(2);
+  });
+
+  it('UI なしで Git の変更一覧を取得できない → 制限の通知を出さない', async () => {
+    const setup = wiringSetup();
+    const ctx = { ...setup.ctx, hasUI: false };
+    setup.breakGit();
+    await setup.wiring.onAgentStart(ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.wiring.onToolResult({ toolName: 'edit', isError: false, input: { path: 'a.ts' } }, ctx);
+    await setup.wiring.onTurnEnd(turnEnd(), ctx);
+    await setup.wiring.onAgentEnd(agentEnd(), ctx);
+    setup.wiring.onAgentSettled(ctx);
+
+    expect(setup.notified).toEqual([]);
+  });
+});
+
+describe('修正依頼と再試行の制御', () => {
+  it('最終検査で違反 → 対象と検査名・試行回数・出力を followUp で示し、次の合格で回数を戻す', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
     setup.file('a.ts');
     setup.setStatus(['a.ts']);
-    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
+    setup.setScript('lint', { code: 1, stdout: 'lint-out', stderr: 'lint-err' });
     setup.wiring.onToolResult(
       { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
       setup.ctx,
     );
 
-    await setup.wiring.onAgentEnd(agentEnd('aborted'), setup.ctx);
-    expect(setup.scripts()).toEqual([]);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(setup.sent).toHaveLength(1);
+    const message = setup.sent[0];
+    expect(message?.attempt).toBe(1);
+    expect(message?.triggerTurn).toBe(true);
+    expect(message?.deliverAs).toBe('followUp');
+    expect(message?.content).toContain('a.ts');
+    expect(message?.content).toContain('### lint: FAILED');
+    expect(message?.content).toContain('attempt 1/3');
+    expect(message?.content).toContain('lint-out');
+    expect(message?.content).toContain('lint-err');
+
+    setup.setScript('lint', { code: 0, stdout: '', stderr: '' });
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent).toHaveLength(1);
+    expect(setup.notified.at(-1)?.message).toBe(
+      'quality-gate: lint, suppression, git-check, typecheck passed',
+    );
+
+    setup.setScript('lint', { code: 1, stdout: 'again', stderr: '' });
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent.map((sent) => sent.attempt)).toEqual([1, 1]);
+  });
+
+  it('自動修正段階だけが失敗 → 違反に数えず修正依頼も出さない', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint:fix', { code: 1, stdout: 'fix failed', stderr: '' });
+    setup.setScript('format', { code: 1, stdout: 'format failed', stderr: '' });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
     expect(setup.sent).toEqual([]);
+    expect(setup.notified.at(-1)?.message).toContain('passed');
+
+    setup.setScript('lint', { code: 1, stdout: 'bad', stderr: '' });
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent[0]?.attempt).toBe(1);
+  });
+
+  it('最終違反が 3 回続く → 打ち切り、次の利用者入力まで検査せず、再開時に古い対象を無条件に再検査しない', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('lint', { code: 1, stdout: 'no-unused-vars', stderr: '' });
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+    expect(setup.sent.map((sent) => sent.attempt)).toEqual([1, 2, 3]);
+    expect(
+      setup.notified.some((note) => note.message.includes('still failing after 3 attempts')),
+    ).toBe(true);
+    const scriptsAtLimit = setup.scripts().length;
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.scripts().length).toBe(scriptsAtLimit);
+
+    setup.wiring.onInput('extension');
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.scripts().length).toBe(scriptsAtLimit);
+
+    setup.wiring.onInput('interactive');
+    await setup.wiring.onAgentStart(setup.ctx);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.scripts().length).toBe(scriptsAtLimit);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent.map((sent) => sent.attempt)).toEqual([1, 2, 3, 1]);
+  });
+
+  it('違反後の省略を挟み、変更なしの実行が終わる → 回数を保ち、未解決を一度だけ通知し、新しい変更を検査する', async () => {
+    const setup = wiringSetup();
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.ts');
+    setup.setStatus(['a.ts']);
+    setup.setScript('typecheck:staged', { code: 1, stdout: 'type error', stderr: '' });
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent.map((sent) => sent.attempt)).toEqual([1]);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.file('a.png');
+    setup.setStatus(['a.png']);
+    setup.wiring.onToolResult(
+      { toolName: 'write', isError: false, input: { path: 'a.png' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent).toHaveLength(1);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.setStatus(['a.ts', 'a.png']);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent.map((sent) => sent.attempt)).toEqual([1, 2]);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.setStatus([]);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    const unresolved = setup.notified.filter((note) =>
+      note.message.includes('typecheck still failing'),
+    );
+    expect(unresolved).toHaveLength(1);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(
+      setup.notified.filter((note) => note.message.includes('typecheck still failing')),
+    ).toHaveLength(1);
+
+    await setup.wiring.onAgentStart(setup.ctx);
+    setup.setStatus(['a.ts']);
+    setup.wiring.onToolResult(
+      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+      setup.ctx,
+    );
+    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+    expect(setup.sent.map((sent) => sent.attempt)).toEqual([1, 2, 1]);
   });
 });
 
 describe('実行不能だけの最終検査', () => {
-  it('(error) 実行不能だけを報告した後の変更なしターン → 未解決通知に前回の違反が残る', async () => {
+  it.each([
+    { name: '中断される', result: { killed: true } },
+    { name: '出力が切り詰められる', result: { truncated: true } },
+  ])(
+    '最終検査で検査が$name → COULD NOT RUN として修正を依頼せず、試行回数を消費しない',
+    async ({ result }) => {
+      const setup = wiringSetup();
+      await setup.wiring.onAgentStart(setup.ctx);
+      setup.file('a.ts');
+      setup.setStatus(['a.ts']);
+      setup.setScript('typecheck:staged', {
+        code: 1,
+        stdout: 'timed out',
+        stderr: '',
+        ...result,
+      });
+      setup.wiring.onToolResult(
+        { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+        setup.ctx,
+      );
+
+      await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
+      expect(setup.sent).toHaveLength(1);
+      const report = setup.sent[0];
+      expect(report?.triggerTurn).toBe(false);
+      expect(report?.deliverAs).toBeUndefined();
+      expect(report?.content).toContain('typecheck');
+      expect(report?.content).toContain('COULD NOT RUN');
+      expect(report?.content).toContain('timed out');
+      expect(report?.content).not.toContain('Fix the');
+      expect(report?.content).not.toMatch(/\d+\/\d+/u);
+      expect(setup.notified).toEqual([]);
+
+      setup.setScript('typecheck:staged', { code: 0, stdout: '', stderr: '' });
+      setup.setScript('lint', { code: 1, stdout: 'violation', stderr: '' });
+      await setup.wiring.onAgentStart(setup.ctx);
+      setup.wiring.onToolResult(
+        { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
+        setup.ctx,
+      );
+      await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+      expect(setup.sent.map((sent) => sent.attempt)).toEqual([undefined, 1]);
+    },
+  );
+
+  it('実行不能だけを報告した後の変更なしターン → 未解決通知に前回の違反が残り、実行不能の検査は含まれない', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
     setup.file('a.ts');
@@ -440,8 +637,8 @@ describe('実行不能だけの最終検査', () => {
   it.each([
     { name: 'UIあり', hasUI: true },
     { name: 'UIなし', hasUI: false },
-  ] as const)(
-    '(error) 違反で 1 回修正を依頼した後、最終検査で違反がなく実行不能が残る（$name） → セッションに対象の検査と COULD NOT RUN を報告し、追加ターンも回数消費も打ち切りもせず、次の違反は 2 回目になる',
+  ])(
+    '違反で 1 回修正を依頼した後、最終検査で違反がなく実行不能が残る（$name） → COULD NOT RUN を報告し、次の違反は 2 回目になる',
     async ({ hasUI }) => {
       const setup = wiringSetup();
       const ctx = { ...setup.ctx, hasUI };
@@ -482,7 +679,7 @@ describe('実行不能だけの最終検査', () => {
     },
   );
 
-  it('(error) 最終検査で違反と実行不能が混在 → 両者を区別し違反だけに修正を求め、変更なしの未解決通知も違反だけにする', async () => {
+  it('最終検査で違反と実行不能が混在 → 違反だけに修正を求め、変更なしの未解決通知も違反だけにする', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
     setup.file('a.ts');
@@ -498,7 +695,9 @@ describe('実行不能だけの最終検査', () => {
       { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
       setup.ctx,
     );
+
     await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
+
     expect(setup.sent).toHaveLength(1);
     const message = setup.sent[0];
     expect(message?.triggerTurn).toBe(true);
@@ -516,95 +715,5 @@ describe('実行不能だけの最終検査', () => {
     const unresolved = setup.notified.find((note) => note.message.includes('still failing'));
     expect(unresolved?.message).toContain('lint');
     expect(unresolved?.message).not.toContain('typecheck');
-  });
-});
-
-describe('全検査の省略', () => {
-  it('(empty) 前回の失敗後に画像だけが変更される → 追加の修正依頼を選ばない', async () => {
-    const setup = wiringSetup();
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.ts');
-    setup.setStatus(['a.ts']);
-    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
-    setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
-      setup.ctx,
-    );
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-    expect(setup.sent).toHaveLength(1);
-
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.png');
-    setup.setStatus(['a.png']);
-    setup.wiring.onToolResult(
-      { toolName: 'write', isError: false, input: { path: 'a.png' } },
-      setup.ctx,
-    );
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-
-    expect(setup.sent).toHaveLength(1);
-  });
-
-  it('(empty) 型検査に失敗した後、画像だけの変更で省略され、変更なしのターンが終わる → 前回の型検査の失敗が未解決として通知される', async () => {
-    const setup = wiringSetup();
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.ts');
-    setup.setStatus(['a.ts']);
-    setup.setScript('typecheck:staged', { code: 1, stdout: 'type error', stderr: '' });
-    setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
-      setup.ctx,
-    );
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.png');
-    setup.setStatus(['a.png']);
-    setup.wiring.onToolResult(
-      { toolName: 'write', isError: false, input: { path: 'a.png' } },
-      setup.ctx,
-    );
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-    expect(setup.sent).toHaveLength(1);
-
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.setStatus([]);
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-
-    expect(setup.notified.some((note) => note.message.includes('typecheck still failing'))).toBe(
-      true,
-    );
-  });
-
-  it('(empty) 自動修正を1回依頼した後に省略を挟んで再び失敗する → 次の修正依頼は通算2回目になる', async () => {
-    const setup = wiringSetup();
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.ts');
-    setup.setStatus(['a.ts']);
-    setup.setScript('lint', { code: 1, stdout: 'a.ts:1:1 no-unused-vars', stderr: '' });
-    setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
-      setup.ctx,
-    );
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.file('a.png');
-    setup.setStatus(['a.png']);
-    setup.wiring.onToolResult(
-      { toolName: 'write', isError: false, input: { path: 'a.png' } },
-      setup.ctx,
-    );
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-
-    await setup.wiring.onAgentStart(setup.ctx);
-    setup.setStatus(['a.ts']);
-    setup.wiring.onToolResult(
-      { toolName: 'edit', isError: false, input: { path: 'a.ts' } },
-      setup.ctx,
-    );
-    await setup.wiring.onAgentEnd(agentEnd(), setup.ctx);
-
-    expect(setup.sent.map((followUp) => followUp.attempt)).toEqual([1, 2]);
   });
 });
