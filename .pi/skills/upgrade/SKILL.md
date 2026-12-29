@@ -36,8 +36,10 @@ Notes:
 
 - The owner decides the target and the policy. Within them, the agent chooses the adopted version and its declaration, and records the reason. The owner keeps every change outside them, each audit repair or exception, and the final confirmation.
 - If an independent decision blocks an update, ask the owner how to handle it. Hold the blocked work until they decide.
-- At a checkpoint with the owner, show the result, ask "anything else ?", and repeat until the owner says "ok, go next".
-- Silence and approval of another decision do not count.
+- At each owner checkpoint, show the result and ask whether anything needs to be added or changed. **STOP and wait for the owner's approval.**
+  - If the owner requests a change, follow the current stage's approval and verification steps for that change. Show the revised result and ask again.
+  - If the owner asks a question, answer it and wait.
+  - **Do not proceed until the owner explicitly approves this result.** A question, silence or approval of another decision does not count.
 - Use `not run`, `unverified`, `not applicable`, `verified`, or `awaiting approval` where applicable.
 - A blank is not a result.
 - Never bypass permissions or hooks.
@@ -292,7 +294,9 @@ Steps:
 1. List the issues in `not_yet` with `--list`, and take the ones whose `Scope` or `Affected` this issue's change reaches.
 2. Read each in full, and compare it with the code this issue left: the numbers, the paths, the file layout, and the facts the change made stale.
 3. Update the parts that are stale, in the shape the issue already holds. Do not change its purpose, its scope, or its split.
-4. Stop, and ask "anything else ?" until the owner says nothing such as "ok, go next".
+4. Show the owner what changed in each related issue. **STOP and wait for approval of these updates** at the checkpoint described in [All stages](#all-stages).
+   - For corrections, repeat steps 2 and 3 for the affected issues. Show the revised updates and ask again.
+   - Approval of the dependency update does not authorize this commit.
 5. Commit them with the issue IDs and titles:
 
 ```bash

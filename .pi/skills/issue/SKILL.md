@@ -19,40 +19,61 @@ For a dedicated dependency update issue, use the `upgrade` skill instead. Use th
 
 This part runs once, and it makes every issue of the split.
 
-### 1. Intent
+### 1. Intent and split
 
 Steps:
 
 1. Read what the owner names, and the code it touches, to grab the context.
    - The intent is the only measure of what follows.
-2. Show the owner a draft of `Purpose & Description` in chat.
+   - Do not narrow the intent to what the current implementation supports.
+2. Draft `Purpose & Description`.
    - `Purpose`: Say who is affected, what problem or need they have, and why it matters.
-   - `Description`: Give a short summary. Under `Outcomes`, state what must be true after the change. Use one item per outcome the owner can accept or reject separately.
-   - Under `Out of scope`, state what must stay unchanged or be handled separately. Leave implementation and kind-by-kind decisions to `Scope`.
+   - `Description`: Give a short summary of the change.
+     - `Outcomes`: State what must be true after the change. Use one item per outcome the owner can accept or reject separately.
+     - `Out of scope`: State what must stay unchanged or be handled separately. Leave implementation and kind-by-kind decisions to `Scope`.
 3. For each outcome, ask what incomplete change could still satisfy the wording. If one could pass, add the condition it would miss to that outcome.
    - When an outcome must match or follow something, record the reference, what must match, and what may differ under that outcome. Leave the detailed comparison to pre-research.
-4. Ask the owner to correct the draft. Stop here until they agree to proceed.
-
-Notes: Do not write the issue yet. The split comes next.
-
-### 2. Split into issues
-
-Steps:
-
-1. Decide how many issues the change needs. Make one issue when the change is one of:
+4. For every item under `Outcomes` and `Out of scope`, identify why it belongs there and what supports it. Use only the sources in this table:
+   | Source                       | What to cite                                        |
+   | ---------------------------- | --------------------------------------------------- |
+   | Chat                         | The owner's specific statement or answer.           |
+   | Memo                         | The file, heading and relevant passage.             |
+   | Code of Conduct / Principles | The agent's applicable clause and what it requires. |
+   | Project rules                | The file, heading and applicable rule.              |
+   - Check that the source supports the whole item, including any condition added in step 3.
+   - **If any item lacks support, stop before deciding how many issues to make.** Show the owner the unsupported items and ask what to include, exclude or revise. Wait for their answer.
+     - Revise the draft and cite the owner's answer as a chat source. Repeat steps 3 and 4 until every item has a reason and a source.
+5. Decide how many issues the change needs. Treat the change as a single issue if any of the following applies:
    - a self-contained change to one Module or Capability
    - the same change across loosely coupled Modules or Capabilities
    - a change that reaches both sides of a dependency between tightly coupled Modules or Capabilities
-2. Otherwise, propose a split.
-3. Give each issue a title, a priority, and its part of the agreed purpose, outcomes, and exclusions.
-   - Account for every agreed outcome across the split. If an outcome is shared, say what each issue contributes.
+6. Otherwise, propose a split.
+7. Give each issue a title, a priority, and its part of the proposed purpose, outcomes, and exclusions.
+   - Account for every outcome across the split. If an outcome is shared, say what each issue contributes.
    - A ROADMAP item's priority follows `ROADMAP.md`. If not, you propose it.
-4. Let the owner correct the split.
-5. Stop and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+8. Check that the issues together fulfill the purpose and every outcome without gaps or duplicate work.
+   - Check that no issue requires a change listed under `Out of scope`.
+   - Correct gaps or overlaps in the assignments. If the intent is unclear, stop and ask the owner. Use their answer to revise the draft and repeat steps 3–8.
+9. Show the draft and the issue plan together in chat using this format. Keep the reasons and sources in chat only.
+   1. `Purpose` and `Description`: Give the purpose and a short summary.
+   2. `Outcomes` and `Out of scope`: Show two separate tables, one row per item.
+      - Columns: `Item | Reason | Source`.
+      - Under `Reason`, explain why the item belongs in that table. Under `Source`, name the source and give the citation from step 4.
+   3. Issue plan: Show one row per issue, even for a single issue.
+      - Columns: `Title | Priority | Purpose | Outcomes | Exclusions`.
+      - For a shared outcome, state each issue's contribution in its row.
+10. **STOP and wait for the owner's approval.**
+    - Ask the owner whether anything needs to be added or changed.
+    - If the owner requests a change, revise the draft, repeat steps 3–9, and ask again.
+    - If the owner asks a question, answer it and wait. Do not treat a question as approval.
+    - **Do not proceed until the owner explicitly agrees to continue.**
 
-Notes: A priority is one of `high`, `mid`, `low`. It is written by scripts in the title line.
+Notes:
 
-### 3. Make the files
+- Do not create issue files until the owner has no further corrections and agrees to proceed with both the intent and the issue plan.
+- A priority is one of `high`, `mid`, `low`. It is written by scripts in the title line.
+
+### 2. Make the files
 
 Steps:
 
@@ -67,7 +88,7 @@ Steps:
    - Keep the summary, `Outcomes`, and `Out of scope` separate. Preserve the conditions and any reference agreed for each outcome.
    - Number outcomes within the issue as `O1`, `O2`, and so on. Keep existing IDs when revising the issue and assign new IDs to new outcomes.
 
-### 4. Pre-research
+### 3. Pre-research
 
 Steps:
 
@@ -261,7 +282,11 @@ Steps:
    - the affected holds a keyword or a line it should not
    - the proofread changed what the issue says
 2. Fix what you find. This does not wait for the owner.
-3. Stop. Agent explain first, and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+3. Explain the final set of issues and any corrections. **STOP and wait for the owner's approval.**
+   - Ask whether anything needs to be added or changed.
+   - If the owner requests a correction, revise the affected issues, repeat the checks in steps 1 and 2, and show the result. Ask again.
+   - If the owner asks a question, answer it and wait. A question is not approval.
+   - **Do not commit until the owner explicitly approves the issues together.**
 4. Commit them together:
 
 ```bash
