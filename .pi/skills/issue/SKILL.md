@@ -182,14 +182,21 @@ Steps:
 
 Steps:
 
-1. Read `rules/definition.rules.md`, `rules/definition.format.md` and the relevant parts of `DEFINITION.md`.
-2. Follow the issue reference rules for every affected item, including unchanged Capabilities.
+1. Read `rules/definition.rules.md`, `rules/definition.format.md`, the relevant parts of `DEFINITION.md`, and the issue's `Purpose & Description`, `Out of scope`, `Scope` and `Approach`. List the guarantees to change or retain for the affected `Product` or `Development` sections, without matching them to existing Capability rows yet.
+2. Follow `Design order and reference direction`. Define the changed result from `Who` to `Feature` to `Capability` before matching existing rows.
+   - Who: List the roles that operate, receive information or a result, including reports delivered through another role, or rely on a guarantee. Compare them with the current `Does` and `Needs`, and decide changes with `Who belongs on the row?`.
+   - Feature: State each role's desired outcome without naming the means, and compare it with the current Goals and Principles. Use `What makes a Feature` and `Where to draw the boundary` to check it. Change a Feature only when its purpose or Principles change.
+   - Capability: List what each role can do, receive, learn or rely on, and define the benefits with `What makes a Capability`. Use `One Capability or several?` to remove candidates one at a time. Do not decide from shared implementation, counts or invocation alone, or merge away a lost guarantee.
+   - Assignment and naming: Use `Which Feature does a Capability serve?` to assign each Capability to one Feature, resolving overlapping purposes first. Name and describe it with `Names and references`; check the name with the Feature ID and description hidden, plus references and uniqueness in the same section.
+3. Compare the results with existing rows in the same section using `New Capability or existing one?`. Check what the Who can do, receive, learn or rely on before and after the change, including lost benefits. Compare `What`, `Who` and `Stack`, using `Who and Stack spellings` where needed.
+4. Write the entries in the issue's `## Definition`, not `DEFINITION.md`, using `Issue references`, `rules/definition.format.md` and the operations table below.
    - Example: `Development > Capabilities > MIS.create-issue`.
-   - Record one operation per path. Use the agreed content for additions and updates.
-3. Change a Feature only when its purpose or Principles change. For a Capability, compare what the Who can do, receive, learn or rely on before and after the change.
-   - For internal changes alone, record the related Capability as `(kept)` and explain why.
-   - If no definition item is affected, record `なし` and the reason.
-4. Record the entries in the issue, not in `DEFINITION.md`. Resolve corrections and wait for the owner's approval before Capability Acceptance.
+   - Record one operation per affected path. For internal changes alone, record the related Capability as `(kept)` with the reason. If no definition item is affected, write `なし` and the reason.
+5. Check the entries against `Scope` in both directions, including retained guarantees, duplicate benefits and unagreed changes. Identify the behavior each entry, including a retained Capability, requires in `Capability Acceptance`.
+6. Show the proposed entries, or `なし` with its reason, to the owner. For each added, updated or dropped Capability, explain in chat:
+   - what the Who gains or loses, and why the benefit is independent or combined;
+   - why the existing row changes or is insufficient, and what the name alone identifies.
+7. Ask what to correct, and **STOP** until the owner explicitly approves the definition. After a correction, revisit the affected steps, update the entries and repeat from step 6. If the owner asks a question, answer it and wait.
 
 Operations:
 
