@@ -85,5 +85,9 @@ export function writeEnabled(dir: string, enabled: boolean): WriteEnabledResult 
   if (!isRecord(parsed)) {
     return { kind: 'broken', reason: 'context-precompact settings: must be an object' };
   }
+  const validated = parseSettings(text);
+  if (validated.kind === 'broken') {
+    return validated;
+  }
   return writeDocument(file, { ...parsed, enabled });
 }
