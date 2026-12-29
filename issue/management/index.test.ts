@@ -109,6 +109,12 @@ describe('通常 issue の作成から完了まで', () => {
     expect(call(root, ['--list', 'not_yet'])).toBe('261130_CIM_02 normal 規則の更新:low');
     expect(wip.body).toContain('## Files\n\n```text\nsrc/\n  a.test.ts\n  a.ts\nREADME.md\n```');
     expect(wip.body).toContain('## Todos');
+    expect(wip.body).toContain(
+      '   - Findings:\n     - <見つけたが今回は修正しない事実、またはなし>',
+    );
+    expect(wip.body).toContain(
+      '   - OutOfScope:\n     - <必要になった合意範囲外の変更（規模不問）と判断理由、またはなし> : <Approved|Stopped>',
+    );
     const confirmation = wip.body.split('## Pre-review Confirmation\n\n')[1]?.split('\n## ')[0];
     expect(confirmation?.match(/^### .+$/gm)).toEqual(['### Outcomes', '### Capabilities']);
     for (const [heading, id] of [
@@ -589,6 +595,10 @@ describe('依存更新 issue の記録', () => {
     ]);
     expect(wip.body).toContain('### Update Candidates');
     expect(wip.body).toContain('## Update Execution');
+    expect(wip.body).toContain('   - Findings:\n     - <予定になく実装にも無関係だが、');
+    expect(wip.body).toContain(
+      '   - OutOfScope:\n     - <issueの関心外もしくは、スコープ外でかつ変更強度が大きいもの',
+    );
     expect(wip.body).not.toContain('## Pre-review Confirmation');
 
     call(root, ['--set', 'in_review', name]);

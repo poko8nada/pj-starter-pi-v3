@@ -362,10 +362,11 @@ export function addWip(body: string): string {
     return body;
   }
   const tree = filesTree(affectedPaths(body));
-  const todos = TODOS.map((index) => todoShape(index)).join('\n');
+  const upgrade = isUpgradeIssue(body);
+  const todos = TODOS.map((index) => todoShape(index, upgrade)).join('\n');
   const work = ['## Files', '', '```text', tree, '```', '', '## Todos', '', todos];
   // 確認欄は通常 issue だけが持つ。upgrade 専用 issue は独自の完了判断を保つ。
-  const parts = isUpgradeIssue(body) ? work : work.concat('', PRE_REVIEW);
+  const parts = upgrade ? work : work.concat('', PRE_REVIEW);
   return afterTitle(body, parts.join('\n'));
 }
 
@@ -428,9 +429,10 @@ function readsDir(lines: readonly string[], at: number): boolean {
 /**
  * Todos の 1 件分のテンプレートを作る。
  * @param index 何件目か
+ * @param upgrade 依存更新 issue かどうか
  * @returns 1 件分のテンプレート
  */
-function todoShape(index: number): string {
+function todoShape(index: number, upgrade: boolean): string {
   return [
     `${index}. <Todo タイトル> <_w/owner_> Commit: <short commit hash>`,
     '   - description:',
@@ -440,10 +442,14 @@ function todoShape(index: number): string {
     '     - <Todoの当初の計画になかったが、実装に必要だった変更、またはなし>',
     '     - ...',
     '   - Findings:',
-    '     - <予定になく実装にも無関係だが、見つけた不整合やバグ要因になり得るもの、ルール外の実装などの発見orなし>',
+    upgrade
+      ? '     - <予定になく実装にも無関係だが、見つけた不整合やバグ要因になり得るもの、ルール外の実装などの発見orなし>'
+      : '     - <見つけたが今回は修正しない事実、またはなし>',
     '     - ...',
     '   - OutOfScope:',
-    '     - <issueの関心外もしくは、スコープ外でかつ変更強度が大きいものに遭遇したときに記入（スタックの変更、Files外かつ他Moduleのファイル変更）orなし> : <Approved|Stopped>',
+    upgrade
+      ? '     - <issueの関心外もしくは、スコープ外でかつ変更強度が大きいものに遭遇したときに記入（スタックの変更、Files外かつ他Moduleのファイル変更）orなし> : <Approved|Stopped>'
+      : '     - <必要になった合意範囲外の変更（規模不問）と判断理由、またはなし> : <Approved|Stopped>',
     '     - ...',
   ].join('\n');
 }
