@@ -13,6 +13,21 @@ import type { PreparedCompaction, ProjectedEntry } from './prepare/types.ts';
 import type { RegistryPort } from './run/ports.ts';
 import { RESERVE_TOKENS } from './settings/constants.ts';
 
+export interface FileOpsInput {
+  readonly read?: readonly string[];
+  readonly written?: readonly string[];
+  readonly edited?: readonly string[];
+}
+
+/** ファイル操作の集合を作る。 */
+export function fileOpsOf(input: FileOpsInput = {}): PreparedCompaction['fileOps'] {
+  return {
+    read: new Set(input.read ?? []),
+    written: new Set(input.written ?? []),
+    edited: new Set(input.edited ?? []),
+  };
+}
+
 /** 準備を作る。既定と違う値だけ `overrides` で渡す。 */
 export function preparedCompaction(
   overrides: Partial<PreparedCompaction> = {},

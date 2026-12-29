@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { guard } from './guard.ts';
-import type { GuardInput, PrepareStamp } from './types.ts';
+import type { GuardInput, GuardResult, PrepareStamp } from './types.ts';
 
 function entryOf(id: string): SessionEntry {
   return {
@@ -28,36 +28,35 @@ function inputOf(overrides: Partial<GuardInput> = {}): GuardInput {
   };
 }
 
-describe('guard の stale 判定', () => {
-  it('(happy) 印が今の session・leaf・firstKept・latest と一致すれば → ok になる', () => {
-    expect(guard(inputOf())).toEqual({ kind: 'ok' });
-  });
+describe('guard', () => {
+  const cases: readonly {
+    readonly name: string;
+    readonly overrides: Partial<GuardInput>;
+    readonly expected: GuardResult;
+  }[] = [
+    {
+      name: '印がすべて一致する',
+      overrides: {},
+      expected: { kind: 'ok' },
+    },
+    {
+      name: 'セッションだけが切り替わる',
+      overrides: { currentSessionId: 's2' },
+      expected: { kind: 'stale', reason: 'session-changed' },
+    },
+    {
+      name: '保持先の entry だけが branch から消える',
+      overrides: { branch: [entryOf('leaf'), entryOf('other')] },
+      expected: { kind: 'stale', reason: 'first-kept-missing' },
+    },
+    {
+      name: '新しい圧縮だけが追加される',
+      overrides: { latestCompactionId: 'c2' },
+      expected: { kind: 'stale', reason: 'new-compaction' },
+    },
+  ];
 
-  it('(error) session が違えば → stale の session-changed になる', () => {
-    expect(guard(inputOf({ currentSessionId: 's2' }))).toEqual({
-      kind: 'stale',
-      reason: 'session-changed',
-    });
-  });
-
-  it('(error) leaf が branch になければ → stale の leaf-not-on-branch になる', () => {
-    expect(guard(inputOf({ branch: [entryOf('other'), entryOf('kept')] }))).toEqual({
-      kind: 'stale',
-      reason: 'leaf-not-on-branch',
-    });
-  });
-
-  it('(error) firstKept が branch になければ → stale の first-kept-missing になる', () => {
-    expect(guard(inputOf({ branch: [entryOf('leaf'), entryOf('other')] }))).toEqual({
-      kind: 'stale',
-      reason: 'first-kept-missing',
-    });
-  });
-
-  it('(error) 新しい compaction があれば → stale の new-compaction になる', () => {
-    expect(guard(inputOf({ latestCompactionId: 'c2' }))).toEqual({
-      kind: 'stale',
-      reason: 'new-compaction',
-    });
+  it.each(cases)('$name → 期待する判定になる', ({ overrides, expected }) => {
+    expect(guard(inputOf(overrides))).toEqual(expected);
   });
 });

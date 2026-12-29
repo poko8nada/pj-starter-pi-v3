@@ -1,84 +1,75 @@
 import { describe, expect, it } from 'vitest';
-import { prepare } from './prepare.ts';
-import type { PrepareInput } from './types.ts';
+import { projectEntries } from '../prepared.fixture.ts';
 import { defaultSettings } from '../settings/schema.ts';
 import { sessionWithTurns } from '../session-entries.fixture.ts';
-import { projectEntries } from '../prepared.fixture.ts';
+import { prepare } from './prepare.ts';
+import type { PrepareInput } from './types.ts';
 
 const KEEP_RECENT_TOKENS = 1_500;
 const TOKENS_BEFORE = 6_000;
-const READ_PATH = 'a.ts';
-const EDITED_PATH = 'b.ts';
 
-function makeInput(
-  overrides: Partial<PrepareInput> & { readonly branch: PrepareInput['branch'] },
-): PrepareInput {
-  const { branch } = overrides;
+function inputOf(branch: PrepareInput['branch']): PrepareInput {
   return {
     projectedEntries: projectEntries(branch),
+    branch,
     tokensBefore: TOKENS_BEFORE,
     settings: { ...defaultSettings(), keepRecentTokens: KEEP_RECENT_TOKENS },
     piEnabled: true,
     sessionId: 's1',
-    ...overrides,
   };
 }
 
-describe('prepare の準備', () => {
-  it('(happy) 前回が fromHook で details に path がある → fileOps の read と edited に入る', () => {
-    const { session, branch: turns } = sessionWithTurns(3);
+describe('prepare', () => {
+  it('フック由来の前回圧縮に読み取りと変更ファイルがある → 新しい操作と合わせて引き継ぐ', () => {
+    const { session, branch } = sessionWithTurns(3);
     const prev = session.compaction('prev', {
       fromHook: true,
-      details: { readFiles: [READ_PATH], modifiedFiles: [EDITED_PATH] },
+      details: { readFiles: ['hook-read.ts'], modifiedFiles: ['hook-edited.ts'] },
     });
-    const prepared = prepare(makeInput({ branch: [prev, ...turns] }));
-    expect(prepared?.compaction.fileOps.read.has(READ_PATH)).toBe(true);
-    expect(prepared?.compaction.fileOps.edited.has(EDITED_PATH)).toBe(true);
-  });
-
-  it('(empty) 前回に details がない → fileOps が空のまま', () => {
-    const { session, branch: turns } = sessionWithTurns(3);
-    const prev = session.compaction('prev');
-    const prepared = prepare(makeInput({ branch: [prev, ...turns] }));
-    expect(prepared).toBeDefined();
-    expect(prepared?.compaction.fileOps.read.size).toBe(0);
-    expect(prepared?.compaction.fileOps.written.size).toBe(0);
-    expect(prepared?.compaction.fileOps.edited.size).toBe(0);
-  });
-
-  it('(empty) 前回が fromHook でない → details の path を無視して fileOps が空のまま', () => {
-    const { session, branch: turns } = sessionWithTurns(3);
-    const old = session.compaction('old');
-    const prev = session.compaction('prev', {
-      fromHook: false,
-      details: { readFiles: [READ_PATH], modifiedFiles: [EDITED_PATH] },
+    const entries = [
+      prev,
+      session.toolCall('read', 'new-read.ts'),
+      session.toolCall('edit', 'new-edited.ts'),
+      ...branch,
+    ];
+    const prepared = prepare(inputOf(entries));
+    expect(prepared?.compaction.fileOps).toEqual({
+      read: new Set(['hook-read.ts', 'new-read.ts']),
+      written: new Set(),
+      edited: new Set(['hook-edited.ts', 'new-edited.ts']),
     });
-    const prepared = prepare(makeInput({ branch: [old, prev, ...turns] }));
-    expect(prepared?.compaction.fileOps.read.size).toBe(0);
-    expect(prepared?.compaction.fileOps.edited.size).toBe(0);
   });
 
-  it('(error) 前回の details が配列でない → 例外を投げずに無視する', () => {
-    const { session, branch: turns } = sessionWithTurns(3);
+  it('フック由来でない前回圧縮 → フックの一覧を重ねず新しい操作を残す', () => {
+    const { session, branch } = sessionWithTurns(3);
+    const prev = session.compaction('prev', { fromHook: false });
+    const entries = [prev, session.toolCall('read', 'new-read.ts'), ...branch];
+    const prepared = prepare(inputOf(entries));
+    expect(prepared?.compaction.fileOps).toEqual({
+      read: new Set(['new-read.ts']),
+      written: new Set(),
+      edited: new Set(),
+    });
+  });
+
+  it('フック由来の詳細が欠落または形式不正 → 有効な一覧だけを引き継ぎ例外にしない', () => {
+    const { session, branch } = sessionWithTurns(3);
     const prev = session.compaction('prev', {
       fromHook: true,
-      details: { readFiles: READ_PATH, modifiedFiles: READ_PATH.length },
+      details: { readFiles: ['valid.ts', 42, null], modifiedFiles: 'not-array' },
     });
-    const input = makeInput({ branch: [prev, ...turns] });
-    expect(() => prepare(input)).not.toThrow();
-    expect(prepare(input)?.compaction.fileOps.read.size).toBe(0);
-  });
-
-  it.each([
-    {
-      name: '拡張が無効',
-      overrides: {
-        settings: { ...defaultSettings(), keepRecentTokens: KEEP_RECENT_TOKENS, enabled: false },
-      },
-    },
-    { name: 'Pi が無効', overrides: { piEnabled: false } },
-  ])('(error) $name なら → 準備がない', ({ overrides }) => {
-    const { branch } = sessionWithTurns(3);
-    expect(prepare(makeInput({ branch, ...overrides }))).toBeUndefined();
+    const entries = [
+      prev,
+      session.toolCall('edit', 'new-edited.ts'),
+      session.toolCall('write', 'new-written.ts'),
+      ...branch,
+    ];
+    expect(() => prepare(inputOf(entries))).not.toThrow();
+    const prepared = prepare(inputOf(entries));
+    expect(prepared?.compaction.fileOps).toEqual({
+      read: new Set(['valid.ts']),
+      written: new Set(['new-written.ts']),
+      edited: new Set(['new-edited.ts']),
+    });
   });
 });

@@ -20,6 +20,7 @@ export interface CompactionOptions {
 
 export interface SessionFixture {
   readonly user: (text: string) => SessionEntry;
+  readonly assistant: (text: string) => SessionEntry;
   readonly toolCall: (name: string, path: string) => SessionEntry;
   readonly compaction: (summary: string, options?: CompactionOptions) => SessionEntry;
   readonly turns: (count: number) => SessionEntry[];
@@ -111,6 +112,7 @@ export function createSessionFixture(): SessionFixture {
   }
 
   const user = (text: string): SessionEntry => userEntry(nextIds(), seq, text);
+  const assistant = (text: string): SessionEntry => assistantEntry(nextIds(), seq, text);
   const toolCall = (name: string, path: string): SessionEntry =>
     toolCallEntry(nextIds(), seq, name, path);
   const compaction = (summary: string, options: CompactionOptions = {}): SessionEntry => {
@@ -122,12 +124,13 @@ export function createSessionFixture(): SessionFixture {
   };
   return {
     user,
+    assistant,
     toolCall,
     compaction,
     turns: (count) => {
       const entries: SessionEntry[] = [];
       for (let turn = 0; turn < count; turn++) {
-        entries.push(user(TURN_TEXT), assistantEntry(nextIds(), seq, TURN_TEXT));
+        entries.push(user(TURN_TEXT), assistant(TURN_TEXT));
       }
       return entries;
     },
