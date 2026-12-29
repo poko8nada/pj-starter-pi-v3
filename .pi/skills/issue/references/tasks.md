@@ -94,30 +94,48 @@ When the scope is agreed.
 ```text
 Answer one question for one issue, and nothing else: what does this change reach?
 
-Use the issue's `Scope` to identify the change.
-Edit only `## Affected`, in its existing format.
+Use the issue's changed behavior and the repository to find the paths the change affects or needs. Edit only `## Affected`, in its existing format.
 
 Do not read another issue or a memo: the answers are there, and the facts come from the issue and the repository.
 
-1. Read the issue in full: `Purpose & Description`, `Research & Trial` (the fact, not the source part), `Scope`'s `In`, `Definition` and `Capability Acceptance`.
-2. Take every keyword there that is a name in this repository: a path, a directory, a heading, a key, an identifier, a string or a command. Do not take a free sentence, or a common word that names no specific thing. Write the list under `### Keywords`, in one line, separated by commas.
-3. The targets are what the `In` lines change. Trace the Capabilities in `Definition` (including kept ones) by behavior to Module entry points, tests and documents. An ID need not appear in code. Include `DEFINITION.md` when the issue changes it.
-4. Widen each keyword to five spellings: the full path, the parent directory, the last element, the identifier, the URL fragment.
-5. The range is the whole repository, always. Search every spelling as a string first, with `git grep`; a path is no exception. `git ls-files` and `find` only answer whether it exists. A heading is `grep '^#\{1,6\} '`; a key is a `grep` of the config; a sentence is a `read`; a command is the `scripts` of `package.json`.
-6. Exclude `issue/` records, `node_modules` and generated files by kind, never by count.
-7. A hit is a candidate: read it before deciding the item. A string match is not a dependency. For a non-target keyword, read a hit only when its path or line looks related; record the rest as a hit.
-8. For each target, check the seven effects: breaks, loses its target, becomes a lie, stops checking, stays in the generated, needs a registration, changes the outside contract.
-9. An edge: a file a search cell hit is an edge to the keyword. `needs` — the code needs the path. `names` — a config or a doc holds the path as a value or a description. `mentions` — a doc touches the path. `checks` — a test checks the path. `contains` — a dir holds the path. `defines` — the path defines a value the other path uses. One `Edge` line may list several paths.
-10. Repeat: add the keywords the hits give (the file, the parent directory, the identifier, the nearby heading) until no new keyword comes and the worksheet has no blank for the targets.
-11. Write `## Affected` in the shape the heading holds:
-    - `### Keywords` — one line, separated by commas
-    - `### Code` — one block per path, with its `Kind` and its `Edge`
-    - `### External` — a contract the change calls, an event it listens to, a value it reads, a store it uses, a path it opens, or a limit it must stay within, with its `Name`, `Kind` and `Used by`. A fact about its behavior stays in `Research & Trial`.
-12. Write `なし` under a part that has nothing. A blank means the search is not done.
-13. Report the facts only, with these:
-    - the ranges seen, the ranges not seen and why, the keywords added
-    - the questions that could not be answered, and the reason the work stopped
-    - the constraint: the change is not applied, so the checks are not run; no indexer, AST or LLM; the cost follows the change's size, no full enumeration
+1. Read the issue in full: `Purpose & Description`, `Research & Trial` (the fact, not the source part), `Scope`, `Definition` and `Capability Acceptance`.
+   - Identify the target of every `In` change and the difference it makes. Distinguish the changed part from behavior and contracts that stay unchanged.
+   - Trace affected Capabilities, including `kept`, by behavior to Module entry points, tests and documents. An ID need not appear in code. Include `DEFINITION.md` when the issue changes it.
+
+2. Read the names in the issue: paths, directories, headings, keys, identifiers, strings and commands. Do not take free sentences or common words that name no specific thing.
+   - Expand each keyword into its five forms: the full path, the parent directory, the last element, the identifier and the URL fragment.
+   - Keep which keyword each form came from and remove duplicate forms.
+
+3. Use `git grep` across the whole repository for all terms not yet searched. Reuse results for terms already searched in that form.
+   - Exclude `issue/` records, `node_modules` and generated files by kind. Do not stop at a hit count.
+   - Group the hits by path and read the relevant context. Use `grep '^#\{1,6\} '` for headings, the config for keys, the surrounding text for sentences, and `package.json` scripts for commands. Read more when the context is insufficient.
+   - Do not use `git ls-files` or `find` as a substitute for searching; they only check existence.
+
+4. Read a hit for a target keyword. For a non-target keyword, read a hit only when its path or line looks related; record the rest as a hit. For each candidate you read, determine:
+   - what it uses, refers to or validates in the target;
+   - whether it depends on a changed part or a part that stays the same;
+   - if left unchanged, whether the change breaks it, loses its target, makes it a lie, stops its check, leaves stale generated output, requires registration, or changes an outside contract;
+   - if no effect occurs, what information from this file is needed to implement the change or check a retained guarantee.
+
+   Record a candidate only when the third or fourth question has a concrete answer. Otherwise exclude it after checking. If the facts are insufficient, investigate rather than guess. A string match, the same directory or a shared dependency alone is not a reason to record.
+
+5. Follow a dependency through recursion only when the change reaches it.
+   - If the provider's content, contract or placement changes, add the changed file, parent directory, identifier or nearby heading as a keyword and repeat steps 2–4.
+   - If they stay the same, do not expand to other users of that dependency just because they share it.
+   - If you cannot decide whether the change reaches it, state the missing fact and where to check it.
+
+   Example: record `tooling/test-support/temp-dir.fixture.ts` to check how the issue-management tests use `tempDir`. If `tempDir` keeps its behavior, contract and placement, do not add other suites that use it.
+
+6. Record what survives in the existing `## Affected` parts:
+   - `### Keywords`: one line, comma-separated.
+   - `### Code`: one block per path, with its `Kind` and its `Edge`: `needs` (the code needs the path), `names` (a config or document holds it as a value or description), `mentions` (a document refers to it), `checks` (a test checks it), `contains` (a directory holds it), or `defines` (the path defines a value the other path uses). One Edge line may list several paths.
+   - `### External`: a contract, event, value, store, path or limit outside the repository that is called, listened to, read, used, opened or followed, with its `Name`, `Kind` and `Used by`. Keep behavioral facts in `Research & Trial`.
+   - Keep one record per path only when it has a concrete effect or required information. Write `なし` for an empty part. Do not add a field for the reason.
+
+7. Before finishing, check each recorded path against the answers from step 4, and check that every changed target was checked for the seven effects in step 4. Repeat the search for any remaining keyword or unchecked location. If the search is complete, report:
+   - the ranges seen, the ranges not seen and why, and the keywords added;
+   - the questions that could not be answered, and the reason the work stopped;
+   - the constraint: the change is not applied, so the checks are not run; no indexer, AST or LLM; the cost follows the change's size, no full enumeration.
 ```
 
 - The agent puts the issue and the change in the task.

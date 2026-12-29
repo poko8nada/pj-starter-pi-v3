@@ -251,6 +251,9 @@ Steps:
 
 1. Run one `assistant` call with one parallel `research` task per issue. Use `Look at the affected` in `references/tasks.md`.
 2. Check each report and the corresponding `## Affected` section. Use `continue` for incomplete research.
+   - Confirm each recorded path has a concrete effect or is needed to check a retained guarantee.
+   - Confirm every changed target was checked for the seven effects.
+   - Treat an open range, keyword or question as incomplete research.
 3. Proceed only when `## Affected` is complete in every issue.
 
 ## Handoff check
