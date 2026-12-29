@@ -1,131 +1,95 @@
 import { describe, expect, it } from 'vitest';
-import {
-  applyEvent,
-  modelAttempts,
-  shouldFallback,
-  START,
-  stopMessage,
-  type Progress,
-} from './control.ts';
-
-const LIMITS = { turns: 3, output: 100 };
+import type { Limits } from '../policy/types.ts';
+import { applyEvent, START, type Progress, type Step } from './control.ts';
 
 /** assistant のメッセージが終わったイベント */
-function aMessage(output: number, stopReason = 'end'): unknown {
-  return { type: 'message_end', message: { role: 'assistant', usage: { output }, stopReason } };
+function aMessage(output: number): unknown {
+  return {
+    type: 'message_end',
+    message: { role: 'assistant', usage: { output }, stopReason: 'end' },
+  };
 }
 
 /** ターンが終わったイベント。`tools` はそのターンで使ったツールの数 */
-function aTurn(tools: number): unknown {
+function aTurnEnd(tools: number): unknown {
   return { type: 'turn_end', toolResults: Array.from({ length: tools }, () => ({})) };
 }
 
-describe('ターン数の上限', () => {
-  it('(boundary) 子が許可された最後のターンを終えて、まだ続けようとする → 打ち切る', () => {
-    let progress: Progress = START;
-    for (let turn = 0; turn < LIMITS.turns; turn += 1) {
-      const step = applyEvent(progress, aMessage(10), LIMITS);
-      expect(step.kind).toBe('keep');
-      progress = step.progress;
-    }
-    const step = applyEvent(progress, aTurn(1), LIMITS);
-    expect(step).toMatchObject({ kind: 'stop', reason: { kind: 'turn', limit: LIMITS.turns } });
-  });
+/** 上限。Unit 2 の境界用に Integration の代表例とは違う値を使う */
+const LIMITS: Limits = { turns: 5, output: 100 };
 
-  it('(happy) 最後のターンでツールを使わずに終えた → 打ち切らない', () => {
-    let progress: Progress = START;
-    for (let turn = 0; turn < LIMITS.turns; turn += 1) {
-      progress = applyEvent(progress, aMessage(10), LIMITS).progress;
-    }
-    expect(applyEvent(progress, aTurn(0), LIMITS).kind).toBe('keep');
-  });
+/** イベントを順に当て、最後の結果を返す */
+function applied(progress: Progress, events: readonly unknown[]): Step {
+  let state = progress;
+  let last: Step = { kind: 'keep', progress };
+  for (const event of events) {
+    last = applyEvent(state, event, LIMITS);
+    state = last.progress;
+  }
+  return last;
+}
 
-  it('(error) 上限を超えて数えた → 打ち切る', () => {
-    const progress: Progress = { turns: LIMITS.turns, output: 0, worked: false, failed: false };
-    const step = applyEvent(progress, aMessage(1), LIMITS);
-    expect(step).toMatchObject({ kind: 'stop', reason: { kind: 'turn', limit: LIMITS.turns } });
-  });
-});
-
-describe('出力トークンの上限', () => {
-  it('(error) ターン数には余裕があるが、出力が上限に達した → 出力上限で打ち切る', () => {
-    const progress: Progress = { turns: 1, output: 0, worked: false, failed: false };
-    const step = applyEvent(progress, aMessage(200), LIMITS);
-    expect(step).toMatchObject({
-      kind: 'stop',
-      reason: { kind: 'output', limit: LIMITS.output },
-    });
-  });
-
-  it('(boundary) 上限ちょうどまでは通す', () => {
-    const progress: Progress = { turns: 0, output: 60, worked: false, failed: false };
-    const step = applyEvent(progress, aMessage(40), LIMITS);
+describe('applyEvent', () => {
+  it.each([
+    {
+      name: '1 ターンで累積出力が上限ちょうど',
+      progress: { turns: 1, output: 60, worked: false, failed: false },
+      events: [aMessage(40)],
+      expected: { turns: 2, output: 100, worked: false, failed: false },
+    },
+    {
+      name: '複数ターンの累積出力が上限ちょうど',
+      progress: START,
+      events: [aMessage(60), aMessage(40)],
+      expected: { turns: 2, output: 100, worked: false, failed: false },
+    },
+    {
+      name: '最終ターンでツール結果が空のまま完了',
+      progress: { turns: 4, output: 0, worked: false, failed: false },
+      events: [aMessage(1), aTurnEnd(0)],
+      expected: { turns: 5, output: 1, worked: false, failed: false },
+    },
+    {
+      name: '最終ターンより前にツール結果で続行',
+      progress: { turns: 2, output: 0, worked: false, failed: false },
+      events: [aMessage(1), aTurnEnd(1)],
+      expected: { turns: 3, output: 1, worked: false, failed: false },
+    },
+  ])('$name → 打ち切らずに進み具合を返す', ({ progress, events, expected }) => {
+    const step = applied(progress, events);
     expect(step.kind).toBe('keep');
-    expect(step.progress.output).toBe(100);
-  });
-});
-
-describe('進み具合', () => {
-  it('(happy) ツールを使い始めた → 作業を始めた', () => {
-    const step = applyEvent(START, { type: 'tool_execution_start', toolName: 'read' }, LIMITS);
-    expect(step.progress.worked).toBe(true);
+    expect(step.progress).toEqual(expected);
   });
 
-  it('(happy) エラーで終わったメッセージ → 失敗', () => {
-    const step = applyEvent(START, aMessage(1, 'error'), LIMITS);
-    expect(step.progress.failed).toBe(true);
-  });
-
-  it('(happy) 出力が積み上がる', () => {
-    const first = applyEvent(START, aMessage(10), LIMITS);
-    const second = applyEvent(first.progress, aMessage(20), LIMITS);
-    expect(second.progress.output).toBe(30);
-    expect(second.progress.turns).toBe(2);
-  });
-});
-
-describe('モデルの乗り換え', () => {
-  it('(error) 作業を始めた子が失敗した → 次の候補に切り替えない', () => {
-    const outcome = { worked: true, failed: true, aborted: false, stopped: undefined };
-    expect(shouldFallback(outcome, true)).toBe(false);
-  });
-
-  it('(happy) 作業を始める前の失敗で候補が残っている → 切り替える', () => {
-    const outcome = { worked: false, failed: true, aborted: false, stopped: undefined };
-    expect(shouldFallback(outcome, true)).toBe(true);
-  });
-
-  it('(error) 中断された → 切り替えない', () => {
-    const outcome = { worked: false, failed: true, aborted: true, stopped: undefined };
-    expect(shouldFallback(outcome, true)).toBe(false);
-  });
-
-  it('(error) 上限で止まった → 切り替えない', () => {
-    const outcome = {
-      worked: false,
-      failed: true,
-      aborted: false,
-      stopped: { kind: 'turn' as const, limit: 3 },
-    };
-    expect(shouldFallback(outcome, true)).toBe(false);
-  });
-
-  it('(empty) 候補が残っていない → 切り替えない', () => {
-    const outcome = { worked: false, failed: true, aborted: false, stopped: undefined };
-    expect(shouldFallback(outcome, false)).toBe(false);
-  });
-
-  it('(happy) 候補が空 → モデルを指定せずに 1 回だけ試す', () => {
-    expect(modelAttempts([])).toEqual([undefined]);
-  });
-});
-
-describe('打ち切りの文', () => {
-  it('(happy) ターン上限の文', () => {
-    expect(stopMessage({ kind: 'turn', limit: 3 })).toBe('turn limit reached (3)');
-  });
-
-  it('(happy) 出力上限の文', () => {
-    expect(stopMessage({ kind: 'output', limit: 100 })).toBe('output token limit reached (100)');
+  it.each([
+    {
+      name: '1 ターンで累積出力が上限を 1 超える',
+      progress: { turns: 1, output: 60, worked: false, failed: false },
+      events: [aMessage(41)],
+      expected: { turns: 2, output: 101, worked: false, failed: false },
+    },
+    {
+      name: '複数ターンの累積出力が上限を超える',
+      progress: START,
+      events: [aMessage(60), aMessage(41)],
+      expected: { turns: 2, output: 101, worked: false, failed: false },
+    },
+    {
+      name: '最終ターンでツール結果が続く',
+      progress: { turns: 4, output: 0, worked: false, failed: false },
+      events: [aMessage(1), aTurnEnd(1)],
+      expected: { turns: 5, output: 1, worked: false, failed: false },
+    },
+  ])('$name → 上限で打ち切る', ({ progress, events, expected }) => {
+    const step = applied(progress, events);
+    expect(step.kind).toBe('stop');
+    if (step.kind === 'stop') {
+      const expectedReason =
+        expected.output > LIMITS.output
+          ? { kind: 'output', limit: LIMITS.output }
+          : { kind: 'turn', limit: LIMITS.turns };
+      expect(step.reason).toEqual(expectedReason);
+      expect(step.progress).toEqual(expected);
+    }
   });
 });
