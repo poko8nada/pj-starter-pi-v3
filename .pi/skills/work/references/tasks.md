@@ -2,29 +2,44 @@
 
 A subagent does not read this skill. What it knows is the task, so the task carries the rules.
 
-## Review the plan (a `review` subagent)
+## Review the plan (two `review` subagents)
 
-When the issue's `## Files` and `## Todos` are written, before the work starts.
+Give each reviewer the same issue path, the shared instructions and one assignment.
 
 ```text
-Answer one question over one issue, and nothing else: does this plan carry everything the issue promises?
-
-1. Read the issue in full: `Purpose & Description`, `Scope`, `Definition`, `Capability Acceptance`, `Affected`, `## Files` and `## Todos`.
-2. Answer these viewpoints, one finding per line, with the line each one points at:
-   - the scope — is every `In` item carried by a Todo? An `In` no Todo carries is a finding.
-   - the scope, the other way — does a Todo build something the scope puts in `Out`? That is a finding.
-   - the design — check placement, ownership and dependencies against Structure, Responsibility and Dependencies in `rules/work.rules.md`. Are affected tests and documents accounted for, including ones the plan may have missed?
-   - the files — does every path a Todo touches sit in `## Files` with a badge? A path without a badge is a finding.
-   - the files, the other way — does every badged path sit in a Todo, or in the `DEFINITION.md` change the work makes before the Todos? A badge that neither uses is a finding.
-   - the definition — do the planned changes match the issue's Definition entries, including the reasons for keeping affected Capabilities unchanged? Check the referenced behavior in Affected and Files, not just ID matches.
-   - the badge layout — do `add`, `update` and `drop` start in the same column across `## Files`?
-   - the acceptance — does the responsible Todo name each `Add`, `Update` and `Remove` in its title or description? Will the plan preserve `Keep` guarantees and any replacement coverage cited for a removal? Do not require Todo numbers in `Capability Acceptance`.
-3. Report the findings only. `なし` when a viewpoint finds nothing.
-4. Do not change the issue. Do not write code or a file, `bash` redirection included.
+Read the whole issue and verify your findings against the repository. Do not modify files.
+Report one finding per line: plan location, rule or agreement, and concrete evidence. Write なし if none.
 ```
 
-- The agent puts the issue's path in the task.
-- A plan that is wrong here is cheaper to fix than the code it starts.
+### Issue agreement
+
+```text
+1. Trace each In to the Todos that deliver it. Check the reverse direction for work in Out.
+2. Compare Definition with the behavior before and after the planned changes.
+   - Check the reasons for kept entries. Only added, updated and dropped entries belong in Todo 0.
+3. Check how the Todos cover each Capability Acceptance case.
+   - Does the responsible Todo name each Add, Update and Remove in its title or description?
+   - Will Keep guarantees and any replacement coverage cited for removals survive?
+4. Match the changed paths to Files in both directions.
+   - Check badge actions and alignment. Each badge needs a regular Todo or, for DEFINITION.md, Todo 0.
+```
+
+### Work rules
+
+```text
+Read rules/work.rules.md in full. Report only issues the plan establishes, not choices left to implementation.
+
+1. From Affected and the code, work out which operations must change together.
+   - Under Responsibility, compare existing operations with the required behavior and identify their owners.
+   - Trace success and failure through callers under Coding. Which callers must change with the provider?
+2. Walk the Todos in order. At each boundary, look for a broken caller, stale reference or check that needs a later Todo.
+3. Reconstruct the resulting tree and imports from the repository and Files.
+   - Under Structure, check placement and Module size with tests and support included.
+   - Under Dependencies, follow imports through entry points and wiring. Look for cycles and imports that bypass another Module's entry point.
+4. Compare the resulting behavior with the planned tests and published instructions.
+   - Under Test, check whether the test types and doubles can verify the guarantees at risk.
+   - Under Docs, identify instructions or examples the change would invalidate.
+```
 
 ## Review the mutation decisions (a `review` subagent)
 

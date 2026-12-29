@@ -41,7 +41,9 @@ Steps:
    - Read them, and grasp the overall outline and the purpose.
 3. Then, read the issue in full.
 4. Read every path the affected names, so that the change rests on the code as it is.
-5. When the issue is already under way, ask the owner for the next Todo after reading.
+5. When resuming, match the issue and its commits to the owner's last decisions.
+   - For a draft, use the written Todos, file badges and review results to find where to resume. Do not infer approval from a filled-in plan.
+   - Keep an approved plan. When resuming implementation, ask which Todo comes next.
 
 Notes:
 
@@ -51,18 +53,31 @@ Notes:
 
 Steps:
 
-1. Read the `rules/work.rules.md`. Must follow them to make the Todos.
-2. Make one Todo per independent change.
-   - Aim at about five files for one Todo. A change that cannot be split stays one Todo.
-   - So a Todo leaves every check green on its own: the linter, the formatter, the type checker, the tests, the Japanese check and the suppression check.
-   - Name each `Add`, `Update` or `Remove` from `Capability Acceptance` in the title or `description` of the Todo that changes the test. Preserve the guarantees marked `Keep`.
-   - When `## Definition` has a line to change, put `0. DEFINITION.mdの更新` at the top of the list, with no `Commit:`.
-3. Write the title as the concern the Todo carries, in one line, so the list can be read as a list. Put the explanation in `description`, in at most three lines.
-4. Mark a Todo `_w/owner_` when the owner has to decide it with you; the cases are in the `View` below. Write the badge by replacing `<_w/owner_>` with `_w/owner_`, and delete `<_w/owner_>` when not.
-   - **Ask the owner first**, with the grounds for each one, and add the badge only when the owner agrees.
-5. Write them on that section of issue.
-   - **The placeholders of `Commit`, `Unplanned`, `Findings` and `OutOfScope` stay as they are.**
-6. Stop. Agent explain first, and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+1. Read `rules/work.rules.md`.
+2. For each `In`, trace the operation through `Affected` to identify its owner under `Responsibility`.
+   - Propose a new Module only if both questions in `What stands on its own` have concrete answers.
+3. Search by behavior before planning new or shared code.
+   - Compare assumptions, results and failure handling to decide what to reuse under `Reuse and extraction`.
+4. Identify what would break if only the caller or only the Module changed.
+   - Trace the public entry point, callers and wiring under `Dependencies`.
+   - Compare expected outcomes with types, boundary checks and caller branches under `Types and state` and `Errors`.
+5. Identify the tests and documentation affected by each change.
+   - Under `Test`, match `Capability Acceptance` to existing cases. Preserve the guarantees marked `Keep`.
+   - Compare current and planned users of test support to find references that must change.
+   - Under `Docs`, compare instructions and configuration examples with the new behavior.
+6. Make one Todo per independent change, including its tests, references and documentation.
+   - Keep callers with the provider if they would otherwise treat a new failure as success.
+   - Put prerequisites first. Each Todo must pass all project checks without later Todos.
+   - Aim for about five files, but never split a change on file count alone.
+7. Check that the Todos cover every `In` and no `Out`.
+8. Write `## Todos` in the issue.
+   - For any `added`, `updated` or `dropped` entry in `Definition`, put `0. DEFINITION.mdの更新` first, alone and without `Commit:`.
+   - Give each regular Todo a one-line title and up to three lines of `description`.
+   - Name each `Add`, `Update` and `Remove` in the responsible Todo's title or `description`.
+   - Keep the placeholders for `Commit`, `Unplanned`, `Findings` and `OutOfScope`.
+9. Use the View below to identify candidates for `_w/owner_`.
+   - If there are candidates, show only those Todos and why. Wait for the owner's decision on each.
+   - Replace `<_w/owner_>` with `_w/owner_` where agreed. Remove the placeholder elsewhere.
 
 View:
 
@@ -80,23 +95,38 @@ A `_w/owner_` Todo means you will work with the owner interactively.
 
 Steps:
 
-1. Reread `## Structure`, `## Responsibility` and `## Dependencies` in `rules/work.rules.md`.
-2. Decide whether the paths merge, split or move, and rewrite `## Files` with the result.
-   - **Make a judgment based on the structure of the results according to the Todo you created.**
-3. Put `add`, `update` or `drop` on the paths the work changes.
-   - Align the start of every badge in one column across the tree.
-   - A path it does not change carries no badge.
-4. Stop. Agent explain first, and keep ask "anything else ?" until the owner says nothing such as "ok, go next".
+1. Use `Public operations` to divide each operation between its entry point and its callers.
+   - If the code reveals a different owner or an existing operation to reuse, revise the Todo first.
+2. Choose paths for the resulting files under `Structure` in `rules/work.rules.md`.
+   - Use `Placement` for new locations. Where the project has no convention, prepare a recommendation for plan approval.
+   - Use `Test files and support` for each test type. Place integration tests with the Module that provides the operation.
+   - Place support files according to which tests will use them after the change.
+   - Apply `Modules` to the final file count, including tests and support.
+3. Follow imports and wiring through the proposed moves under `Dependencies`.
+   - Resolve cycles and imports that bypass another Module's entry point.
+   - Plan where to wire replaceable dependencies. Drop a path only once all uses have moved or ended.
+4. Update `## Files`. Mark only changed paths with `add`, `update` or `drop` in one aligned column.
+5. Match each Todo to its paths and each badge to its Todo.
+   - If a move would leave stale references, move the reference updates earlier or into the same Todo.
+   - After regrouping or reordering Todos, recheck each one independently and update the tree.
 
 ### 5. Review the plan
 
 Steps:
 
-1. Run one `assistant` call with one `review` task on the plan.
-   - The issue's `Scope`, `Definition`, `Capability Acceptance`, `## Files` and `## Todos`.
-2. Read its findings, and report each to the owner.
-3. Fix what is accepted, and keep asking "anything else ?" until the owner says "ok, go next".
-4. Commit the issue:
+1. Run one `assistant` call with two read-only `review` tasks in parallel on the same issue.
+   - Use `Review the plan` in `references/tasks.md`. Assign `Issue agreement` to one reviewer and `Work rules` to the other.
+2. Verify each finding against the issue's agreed requirements, the rules and the cited files.
+   - Fix confirmed problems within those requirements.
+   - If the requirements must change, prepare a recommendation and explain its impact.
+3. Recheck the affected decisions and reconcile `## Todos` with `## Files`.
+4. Present the revised Todos and Files together for approval.
+   - Give each finding, your decision and the reason.
+   - Recommend a path for any unsettled placement and a resolution for other open decisions.
+   - For `_w/owner_`, raise only changes since the first assessment and explain why.
+5. Apply the owner's decisions, including any badge changes.
+   - After a revision, repeat the affected checks and present the updated plan for approval.
+6. **Commit the issue only after explicit approval of the final plan:**
 
 ```bash
 git commit -F- <<'EOF'
@@ -104,20 +134,13 @@ YYMMDD_VOO_NN todos created: <one liner description in English>
 EOF
 ```
 
-Notes:
-
-- The task is in the `Review the plan` section of `references/tasks.md`.
-- The plan is cheaper to fix than the work it starts. A gap left here reaches the code.
-
 ## Definition change before Todos
 
 For `added`, `updated` and `dropped` entries in `## Definition`, apply only the agreed changes to `DEFINITION.md` using `rules/definition.rules.md` and `rules/definition.format.md`. Leave `kept` items intact. Do not commit here: the final review commit carries the change.
 
-The Todos carry this change as `0. DEFINITION.mdの更新`, alone and without a `Commit:`.
-
 ## One Todo
 
-This part runs once per Todo, in the order the Todos give. Walk it to its end before you start the next.
+Work through the remaining regular Todos in order. Finish each before starting the next.
 
 ### 1. Make the change
 
