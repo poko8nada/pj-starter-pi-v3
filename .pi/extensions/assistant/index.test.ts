@@ -1,505 +1,645 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { createFakeSpawn, type FakeChild } from './child-process.fixture.ts';
-import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { gitRepo } from '../../../tooling/test-support/git-repo.fixture.ts';
-import assistantExtension, {
-  createAssistant,
-  pathlessOf,
-  wire,
-  type AssistantExtensionApi,
-  type PiPort,
-  type SessionContext,
-} from './index.ts';
-import { AVAILABLE, aRole } from './assistant.fixture.ts';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
+import type { FakeChild } from './child-process.fixture.ts';
+import {
+  AVAILABLE,
+  aRig,
+  aRole,
+  close,
+  extensionsOf,
+  first,
+  messageEnd,
+  runRaw,
+  send,
+  textOf,
+  type Rig,
+} from './assistant.fixture.ts';
+import { parseLimits } from './policy/access.ts';
+import { configDirOf, loadRoles, type Role } from './policy/types.ts';
+import { readLock, writeLock, type LockRecord } from './run/lock.ts';
 import { conversationFile, ensurePlace, placeFor, projectKey, worktreePath } from './run/place.ts';
-import { writeLock } from './run/lock.ts';
-import type { Spawn, SpawnOptions } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { AssistantGit } from './run/worktree.ts';
-import { configDirOf, loadRoles, type Role } from './policy/types.ts';
-import { judgeToolCall, parseLimits } from './policy/access.ts';
-import type { AssistantDetails, AssistantTool } from './tool/assistant.ts';
 
-/** 1 回分の道具の戻り値から本文を取る。取れなければ空 */
-function textOf(result: { readonly content: readonly { readonly type: string }[] }): string {
-  for (const part of result.content) {
-    if (part.type === 'text') {
-      return 'text' in part && typeof part.text === 'string' ? part.text : '';
-    }
+/** 拡張側の設定ディレクトリにロール設定を書く */
+function writeConfig(configDir: string, roles: readonly Role[]): void {
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(join(configDir, 'assistant.json'), JSON.stringify({ types: roles }));
+}
+
+/** 起動した子を名前から取り出す */
+interface Started {
+  readonly child: FakeChild;
+  readonly args: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+}
+
+function started(rig: Rig, name: string): Started {
+  const index = rig.calls.findIndex((args) => args[args.indexOf('--name') + 1] === name);
+  const args = rig.calls[index];
+  const child = rig.children[index];
+  const spawnOptions = rig.spawns[index];
+  if (args === undefined || child === undefined || spawnOptions === undefined) {
+    throw new Error(`child ${name} was not started`);
   }
-  return '';
+  return { child, args, env: spawnOptions.env, cwd: spawnOptions.cwd };
 }
 
-/** 子の 1 体目。いなければ例外 */
-function first(children: readonly FakeChild[]): FakeChild {
-  const found = children[0];
-  if (found === undefined) {
-    throw new Error('no child was started');
-  }
-  return found;
+/** 子に渡った起動条件がロールの設定と一致することを確かめる */
+interface LaunchPlan {
+  readonly task: string;
+  readonly cwd: string;
+  readonly pathless: readonly string[];
 }
 
-/** 子に 1 イベントを流す */
-function send(child: FakeChild, event: unknown): void {
-  child.stdout.emit('data', Buffer.from(`${JSON.stringify(event)}\n`));
-}
-
-/** 子を終わらせる */
-function close(child: FakeChild, code: number | null): void {
-  child.emit('close', code);
-}
-
-/** assistant のメッセージが終わったイベント */
-function messageEnd(text: string, stopReason = 'end', output = 1): unknown {
-  return {
-    type: 'message_end',
-    message: {
-      role: 'assistant',
-      content: [{ type: 'text', text }],
-      usage: { output },
-      stopReason,
-    },
-  };
-}
-
-/** 中断されるまで終わらないインストール。準備中の中断を見る */
-const pendingInstall: InstallRunner = (_cwd, signal) => {
-  if (signal === undefined) {
-    // テストの外から呼ばれてもハングせず、拒否する
-    return Promise.reject(new Error('the install needs an abort signal'));
-  }
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve({ kind: 'aborted' });
-      return;
-    }
-    signal.addEventListener('abort', () => {
-      resolve({ kind: 'aborted' });
-    });
-  });
-};
-
-/** 実行に渡す一式 */
-interface Rig {
-  readonly run: AssistantTool;
-  readonly children: FakeChild[];
-  readonly calls: string[][];
-  readonly spawns: SpawnOptions[];
-  readonly repo: string;
-  readonly root: string;
-  readonly roles: readonly Role[];
-  readonly ports: Parameters<typeof wire>[1]['ports'];
-  readonly place: ReturnType<typeof placeFor>;
-}
-
-/** 偽の pi。セッションのイベントを覚える */
-function aPort(): {
-  readonly port: PiPort;
-  readonly starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[];
-  readonly shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[];
-  readonly tools: readonly unknown[];
-} {
-  const starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[] = [];
-  const shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[] = [];
-  const tools: unknown[] = [];
-  return {
-    port: {
-      onSessionStart: (handler) => {
-        starts.push(handler);
-      },
-      onSessionShutdown: (handler) => {
-        shutdowns.push(handler);
-      },
-      registerTool: (tool) => {
-        tools.push(tool);
-      },
-    },
-    starts,
-    shutdowns,
-    tools,
-  };
-}
-
-/** 登録された assistant の道具か。配線が登録するのはこの道具だけである */
-function isAssistantTool(value: unknown): value is { readonly execute: AssistantTool } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'execute' in value &&
-    typeof value.execute === 'function'
+function expectLaunch(rig: Rig, name: string, role: Role, plan: LaunchPlan): void {
+  const run = started(rig, name);
+  const args = run.args;
+  expect(args).toContain('--no-approve');
+  expect(args).toContain('--no-skills');
+  expect(args).toContain('--no-mcp');
+  expect(args).not.toContain('--no-extensions');
+  expect(args[args.indexOf('--model') + 1]).toBe(role.models[0]);
+  expect(args[args.indexOf('--tools') + 1]).toBe(role.tools.join(','));
+  expect(args[args.indexOf('--append-system-prompt') + 1]).toBe(role.role);
+  expect(args[args.indexOf('--session') + 1]).toBe(conversationFile(rig.place, name));
+  expect(extensionsOf(args).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
+  expect(extensionsOf(args).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(
+    role.worktree,
   );
+  expect(parseLimits(run.env.ASSISTANT_POLICY)).toEqual({
+    state: 'set',
+    paths: role.paths,
+    bash: role.bash,
+    pathless: plan.pathless,
+  });
+  expect(run.env.ASSISTANT_TURNS).toBe(String(role.limits.turns));
+  expect(run.cwd).toBe(plan.cwd);
+  expect(args.join('\n')).not.toContain(plan.task);
+  expect(run.child.stdinText).toEqual([plan.task]);
 }
 
-/** 親セッションの文脈 */
-function aContext(cwd: string, id: string): SessionContext {
-  return { cwd, sessionManager: { getSessionId: () => id } };
+/** 過去の場所を作り、ロックと作業ディレクトリを置く */
+function seedPlace(
+  root: string,
+  project: string,
+  session: string,
+  lock?: LockRecord | 'broken',
+): ReturnType<typeof placeFor> {
+  const place = placeFor(root, project, session);
+  ensurePlace(place);
+  if (lock === 'broken') {
+    writeFileSync(join(place.dir, 'lock.json'), '{');
+  } else if (lock !== undefined) {
+    writeLock(place.dir, lock);
+  }
+  const tree = join(place.worktrees, 'review-01');
+  mkdirSync(tree, { recursive: true });
+  writeFileSync(join(tree, 'work.txt'), 'keep\n');
+  return place;
 }
 
-/** 偽の起動・git・インストールで、ツールを 1 つ組み立てる */
-function aRig(
-  options: {
-    readonly roles?: readonly Role[];
-    readonly rolesOf?: () => readonly Role[];
-    readonly install?: InstallRunner;
-    readonly git?: AssistantGit;
-    readonly repo?: string;
-    readonly pathless?: () => ReadonlySet<string>;
-  } = {},
-): Rig {
-  const root = tempDir();
-  const repo = options.repo ?? tempDir();
-  const fake = createFakeSpawn();
-  const calls: string[][] = [];
-  const spawns: SpawnOptions[] = [];
-  const spawn: Spawn = (command, args, spawnOptions) => {
-    calls.push([...args]);
-    spawns.push(spawnOptions);
-    return fake.spawn(command, args, spawnOptions);
-  };
-  const git: AssistantGit = options.git ?? {
+/** 登録の一覧取得に失敗する Git */
+function failingListGit(repo: string): AssistantGit {
+  return {
     topLevel: () => ({ kind: 'found', path: repo }),
     createWorktree: () => ({ kind: 'created' }),
-    listWorktrees: () => ({ kind: 'listed', paths: [] }),
+    listWorktrees: () => ({ kind: 'failed', reason: 'git worktree list failed' }),
     removeWorktree: () => ({ kind: 'removed' }),
   };
-  const roles = options.roles ?? [aRole({ name: 'review', worktree: false })];
-  const rolesOf = options.rolesOf ?? (() => roles);
-  const ports = {
-    spawn,
-    killGroup: () => {
-      // 記録は要らない。止めたことは子の killed で見る
-    },
-    git,
-    install: options.install ?? (() => Promise.resolve({ kind: 'ok' })),
-  };
-  const run = createAssistant({
-    roles: rolesOf,
-    pathless: options.pathless ?? (() => new Set()),
-    session: () => 'session-1',
-    root: () => root,
-    env: {},
-    ports,
-  });
-  return {
-    run,
-    children: fake.children,
-    calls,
-    spawns,
-    repo,
-    root,
-    roles,
-    ports,
-    place: placeFor(root, projectKey(repo), 'session-1'),
-  };
 }
 
-/** 1 件走らせて、子に渡った引数を返す */
-async function launched(rig: Rig, role = 'review', callId = 'call-1'): Promise<readonly string[]> {
-  const index = rig.calls.length;
-  const done = rig.run(callId, { tasks: [{ role, task: 'x' }] }, undefined, undefined, {
-    cwd: rig.repo,
-  });
-  await vi.waitFor(() => {
-    expect(rig.children.length).toBeGreaterThan(index);
-  });
-  const child = rig.children[index];
-  if (child === undefined) {
-    throw new Error('no child was started');
-  }
-  close(child, 0);
-  await done;
-  return rig.calls[index] ?? [];
-}
-
-/** 起動引数のうち、`--extension` で渡したパス */
-function extensionsOf(args: readonly string[]): string[] {
-  return args.flatMap((arg, index) => (arg === '--extension' ? [args[index + 1] ?? ''] : []));
-}
-
-describe('子の起動引数', () => {
-  it('(happy) 子の起動はプロジェクトの信頼を拒む', async () => {
-    expect(await launched(aRig())).toContain('--no-approve');
-  });
-
-  it('(happy) 子の起動は拡張の発見を止めない', async () => {
-    expect(await launched(aRig())).not.toContain('--no-extensions');
-  });
-
-  it('(error) 子はプロジェクトのスキルを読み込まない', async () => {
-    expect(await launched(aRig())).toContain('--no-skills');
-  });
-
-  it('(error) 子は MCP を読み込まない', async () => {
-    expect(await launched(aRig())).toContain('--no-mcp');
-  });
-
-  it('(happy) 子の会話はその子のファイルを指す', async () => {
-    const rig = aRig();
-    const args = await launched(rig);
-    expect(args[args.indexOf('--session') + 1]).toBe(conversationFile(rig.place, 'review-01'));
-  });
-
-  it('(happy) 拡張の配置先と作業ディレクトリに異なるロール設定がある → 読み込んだ拡張側のロールが許可したツールだけが子に渡る', async () => {
-    const extensionRoot = tempDir();
-    const extensionModuleDir = join(extensionRoot, '.pi', 'extensions', 'assistant');
-    const extensionConfigDir = configDirOf(extensionModuleDir);
-    mkdirSync(extensionConfigDir, { recursive: true });
-    writeFileSync(
-      join(extensionConfigDir, 'assistant.json'),
-      JSON.stringify({
-        types: [aRole({ name: 'research', tools: ['read', 'grep'], worktree: false })],
-      }),
-    );
-    const roles = loadRoles(extensionConfigDir, AVAILABLE);
-    const rig = aRig({ roles });
-    mkdirSync(join(rig.repo, '.pi', 'config'), { recursive: true });
-    writeFileSync(join(rig.repo, '.pi', 'config', 'assistant.json'), '{');
-    const args = await launched(rig, 'research');
-    expect(args[args.indexOf('--tools') + 1]).toBe('read,grep');
-
-    const tools = [...AVAILABLE].map((name) => ({
-      name,
-      parameters: { type: 'object', properties: {} },
-    }));
-    const registered: unknown[] = [];
-    const api: AssistantExtensionApi = {
-      on: () => undefined,
-      registerTool: (tool) => {
-        registered.push(tool);
-      },
-      getAllTools: () => tools,
-    };
-    assistantExtension(api);
-    const tool = registered[0];
-    if (!isAssistantTool(tool)) {
-      throw new Error('assistant tool was not registered');
-    }
-    const result = await tool.execute('call-1', { tasks: [] }, undefined, undefined, {
-      cwd: rig.repo,
-    });
-    expect(result.isError).toBe(true);
-  });
-
-  it('(happy) 同じセッションの依頼間でロールの許可を変更した → 変更後の許可が子に渡る', async () => {
-    let roles: readonly Role[] = [aRole({ name: 'research', tools: ['read'], worktree: false })];
-    const rig = aRig({ rolesOf: () => roles });
-    const firstArgs = await launched(rig, 'research', 'call-1');
-    expect(firstArgs[firstArgs.indexOf('--tools') + 1]).toBe('read');
-    roles = [aRole({ name: 'research', tools: ['read', 'grep'], worktree: false })];
-    const secondArgs = await launched(rig, 'research', 'call-2');
-    expect(secondArgs[secondArgs.indexOf('--tools') + 1]).toBe('read,grep');
-  });
-
-  it('(happy) worktreeを使う子と使わない子がいる → どちらの子にもガードが適用される', async () => {
-    const withoutTree = await launched(
-      aRig({ roles: [aRole({ name: 'review', worktree: false })] }),
-      'review',
-    );
-    const withTree = await launched(
-      aRig({ roles: [aRole({ name: 'review', worktree: true })] }),
-      'review',
-    );
-    expect(extensionsOf(withoutTree).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
-    expect(extensionsOf(withTree).some((path) => path.endsWith('policy/guard.ts'))).toBe(true);
-  });
-
-  it('(boundary) 専用worktreeの利用条件だけが異なる → worktreeを使う子だけにquality-gateの公開入口が明示される', async () => {
-    const withoutTree = await launched(
-      aRig({ roles: [aRole({ name: 'review', worktree: false })] }),
-      'review',
-    );
-    const withTree = await launched(
-      aRig({ roles: [aRole({ name: 'review', worktree: true })] }),
-      'review',
-    );
-    expect(extensionsOf(withoutTree).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(
-      false,
-    );
-    expect(extensionsOf(withTree).some((path) => path.endsWith('quality-gate/index.ts'))).toBe(
-      true,
-    );
-  });
-
-  it('(happy) 書き込み先のない review の bash 許可が子のガードに届く', async () => {
-    const roles = loadRoles(fileURLToPath(new URL('../../config', import.meta.url)), AVAILABLE);
-    const rig = aRig({ roles });
-    await launched(rig, 'review');
-    expect(parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY)).toMatchObject({
-      state: 'set',
-      paths: [],
-      bash: ['git diff', 'git status', 'git log'],
-    });
-  });
-
-  it('(happy) 実際の校正担当に指定ファイルの日本語検査コマンドを渡す → 子のガードが移管後の検査コマンドを許可する', async () => {
-    const roles = loadRoles(fileURLToPath(new URL('../../config', import.meta.url)), AVAILABLE);
-    const rig = aRig({ roles });
-    await launched(rig, 'proofreader');
-    const limits = parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY);
-    expect(limits).toMatchObject({
-      state: 'set',
-      bash: ['node tooling/checks/ja-check/index.ts'],
-    });
-    const verdict = judgeToolCall(
-      'bash',
-      { command: 'node tooling/checks/ja-check/index.ts issue/records/10wip/261222_RST_05.md' },
-      { cwd: rig.repo, limits, realpath: (value) => value },
-    );
-    expect(verdict).toEqual({ kind: 'allow' });
-    const role = roles.find((entry) => entry.name === 'proofreader');
-    expect(role?.role).toContain('node tooling/checks/ja-check/index.ts');
-    expect(role?.role).toContain('tooling/config/ja-check.json');
-  });
-});
-
-describe('パスを取らない道具', () => {
-  it('(happy) 入力に path を持たない道具だけを選ぶ', () => {
-    const tools = [
-      { name: 'write', parameters: { type: 'object', properties: { path: {} } } },
-      { name: 'web_search', parameters: { type: 'object', properties: { queries: {} } } },
-    ];
-    expect(pathlessOf(tools)).toEqual(new Set(['web_search']));
-  });
-
-  it('(happy) 親の候補にロール外のツールがある → 子の許可には共通するツールだけが載る', async () => {
-    const rig = aRig({
-      roles: [aRole({ name: 'review', worktree: false, tools: ['read', 'bash', 'web_search'] })],
-      pathless: () => new Set(['bash', 'web_search', 'todo']),
-    });
-    await launched(rig);
-    expect(parseLimits(rig.spawns[0]?.env.ASSISTANT_POLICY)).toMatchObject({
-      state: 'set',
-      pathless: ['bash', 'web_search'],
-    });
-  });
-});
-
-describe('専用ワークツリー', () => {
-  it('(happy) 親に未コミット変更がある → 子は未コミット変更を含まない親のHEADの内容で開始する', async () => {
+describe('代理実行の委任', () => {
+  it('作業側と拡張側でロール設定が異なる隔離環境で複数ロールに委任し設定を編集して再委任する → 拡張側の設定を呼び出しごとに読み直し複数の子を並列に扱う', async () => {
     const repo = gitRepo({ files: { 'note.txt': 'HEAD\n' }, commit: 'head' });
     writeFileSync(join(repo.dir, 'note.txt'), 'DIRTY\n');
-    const rig = aRig({ repo: repo.dir, roles: [aRole({ name: 'trial' })], git: repo.git });
-    const done = rig.run(
+    mkdirSync(join(repo.dir, '.pi', 'config'), { recursive: true });
+    writeFileSync(join(repo.dir, '.pi', 'config', 'assistant.json'), '{');
+    const extensionRoot = tempDir();
+    const configDir = configDirOf(join(extensionRoot, '.pi', 'extensions', 'assistant'));
+    const review = aRole({
+      name: 'review',
+      models: ['provider/review-first', 'provider/review-second'],
+      tools: ['read', 'grep'],
+      worktree: false,
+      paths: [],
+      bash: ['git diff'],
+      limits: { turns: 3, output: 100 },
+      role: 'レビュー担当',
+    });
+    const trial = aRole({
+      name: 'trial',
+      models: ['provider/trial-first'],
+      tools: ['read', 'edit', 'bash'],
+      worktree: true,
+      paths: ['allowed/**'],
+      bash: ['git status'],
+      limits: { turns: 4, output: 200 },
+      role: '試作担当',
+    });
+    writeConfig(configDir, [review, trial]);
+    const rig = aRig({
+      repo: repo.dir,
+      git: repo.git,
+      rolesOf: () => loadRoles(configDir, AVAILABLE),
+      pathless: () => new Set(['bash', 'web_search']),
+    });
+    writeFileSync(conversationFile(rig.place, 'trial-03'), '');
+
+    const running = rig.run(
       'call-1',
-      { tasks: [{ role: 'trial', task: 'x' }] },
+      {
+        tasks: [
+          { role: 'review', task: '最初のレビュー' },
+          { role: 'review', task: '2 番目のレビュー' },
+          { role: 'trial', task: '試作の依頼' },
+        ],
+      },
       undefined,
       undefined,
       { cwd: repo.dir },
     );
     await vi.waitFor(() => {
-      expect(rig.children.length).toBe(1);
+      expect(rig.children.length).toBe(3);
     });
-    close(first(rig.children), 0);
-    await done;
-    const worktree = worktreePath(rig.place, 'trial-01');
-    expect(readFileSync(join(worktree, 'note.txt'), 'utf8')).toBe('HEAD\n');
+    expectLaunch(rig, 'review-04', review, {
+      task: '最初のレビュー',
+      cwd: repo.dir,
+      pathless: [],
+    });
+    expectLaunch(rig, 'review-05', review, {
+      task: '2 番目のレビュー',
+      cwd: repo.dir,
+      pathless: [],
+    });
+    expectLaunch(rig, 'trial-06', trial, {
+      task: '試作の依頼',
+      cwd: worktreePath(rig.place, 'trial-06'),
+      pathless: ['bash'],
+    });
+    expect(readFileSync(join(worktreePath(rig.place, 'trial-06'), 'note.txt'), 'utf8')).toBe(
+      'HEAD\n',
+    );
+
+    let settled = false;
+    void running.then(() => {
+      settled = true;
+    });
+    send(started(rig, 'trial-06').child, messageEnd('試作で報告した失敗', 'error'));
+    close(started(rig, 'trial-06').child, 0);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+    send(started(rig, 'review-05').child, {
+      type: 'tool_execution_start',
+      toolName: 'read',
+      args: { path: 'a' },
+    });
+    send(started(rig, 'review-05').child, messageEnd('終了コードだけ異常'));
+    close(started(rig, 'review-05').child, 1);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+    send(started(rig, 'review-04').child, messageEnd('review ok'));
+    close(started(rig, 'review-04').child, 0);
+    const result = await running;
+
+    expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
+      ['review-04', 'done'],
+      ['review-05', 'failed'],
+      ['trial-06', 'failed'],
+    ]);
+    expect(textOf(result)).toContain('review ok');
+    expect(textOf(result)).toContain('Assistant  1/3 done');
+
+    const updated = aRole({
+      name: 'review',
+      models: ['provider/review-updated'],
+      tools: ['read'],
+      worktree: false,
+      paths: ['issue/**/*.md'],
+      bash: ['git log'],
+      limits: { turns: 7, output: 150 },
+      role: '更新したレビュー担当',
+    });
+    writeConfig(configDir, [updated]);
+    const next = rig.run(
+      'call-2',
+      { tasks: [{ role: 'review', task: '更新後の依頼' }] },
+      undefined,
+      undefined,
+      { cwd: repo.dir },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(4);
+    });
+    expectLaunch(rig, 'review-07', updated, {
+      task: '更新後の依頼',
+      cwd: repo.dir,
+      pathless: [],
+    });
+    send(started(rig, 'review-07').child, messageEnd('updated answer'));
+    close(started(rig, 'review-07').child, 0);
+    const updatedResult = await next;
+    expect(updatedResult.details.tasks.map((row) => [row.name, row.state])).toEqual([
+      ['review-07', 'done'],
+    ]);
+    expect(textOf(updatedResult)).toContain('updated answer');
   });
 });
 
-describe('進捗の更新', () => {
-  it('(happy) 2 件目が終わる前に、1 件目の進捗が届く', async () => {
-    const rig = aRig();
-    const updates: AssistantDetails[] = [];
-    const done = rig.run(
+describe('委任の拒否と準備の失敗', () => {
+  it.each([
+    {
+      name: '空の tasks',
+      params: { tasks: [] },
+      expected: 'tasks must be a non-empty array',
+    },
+    {
+      name: '正常な依頼への未知ロールの混入',
+      params: {
+        tasks: [
+          { role: 'review', task: 'ok' },
+          { role: 'ghost', task: 'x' },
+        ],
+      },
+      expected: 'unknown role: ghost',
+    },
+    {
+      name: 'role と continue の両指定',
+      params: { tasks: [{ role: 'review', continue: 'review-01', task: 'x' }] },
+      expected: 'tasks must be a non-empty array',
+    },
+    {
+      name: 'role と continue の両欠落',
+      params: { tasks: [{ task: 'x' }] },
+      expected: 'tasks must be a non-empty array',
+    },
+    {
+      name: 'task の欠落',
+      params: { tasks: [{ role: 'review' }] },
+      expected: 'tasks must be a non-empty array',
+    },
+    {
+      name: '余分なプロパティ',
+      params: { tasks: [{ role: 'review', task: 'x', extra: 1 }] },
+      expected: 'tasks must be a non-empty array',
+    },
+    {
+      name: '未知ロールだけの依頼',
+      params: { tasks: [{ role: 'ghost', task: 'x' }] },
+      expected: 'unknown role: ghost',
+    },
+    {
+      name: 'オブジェクトでない引数',
+      params: 'tasks',
+      expected: 'tasks must be a non-empty array',
+    },
+  ])(
+    '$name を送信する → 理由付きで入力全体を拒否し準備も起動もしない',
+    async ({ params, expected }) => {
+      let installCalls = 0;
+      const rig = aRig({
+        roles: [aRole({ name: 'review', worktree: false })],
+        install: () => {
+          installCalls += 1;
+          return Promise.resolve({ kind: 'ok' });
+        },
+      });
+      const result = await runRaw(rig, params);
+      expect(result).toMatchObject({ isError: true });
+      expect(textOf(result)).toContain(expected);
+      expect(rig.children).toEqual([]);
+      expect(rig.calls).toEqual([]);
+      expect(installCalls).toBe(0);
+    },
+  );
+
+  it.each([
+    { name: '設定ファイルが読めない', config: undefined, code: 'unreadable-config' },
+    { name: 'JSON が壊れている', config: '{', code: 'invalid-json' },
+    { name: 'ロールが空', config: JSON.stringify({ types: [] }), code: 'bad-shape' },
+    {
+      name: 'tools が空',
+      config: JSON.stringify({ types: [aRole({ name: 'review', tools: [] })] }),
+      code: 'bad-shape',
+    },
+    {
+      name: 'turns が 0',
+      config: JSON.stringify({
+        types: [aRole({ name: 'review', limits: { turns: 0, output: 1 } })],
+      }),
+      code: 'bad-shape',
+    },
+    {
+      name: 'output が 0',
+      config: JSON.stringify({
+        types: [aRole({ name: 'review', limits: { turns: 1, output: 0 } })],
+      }),
+      code: 'bad-shape',
+    },
+    {
+      name: '上限が非整数',
+      config: JSON.stringify({
+        types: [aRole({ name: 'review', limits: { turns: 1.5, output: 1 } })],
+      }),
+      code: 'bad-shape',
+    },
+    {
+      name: '型違反',
+      config: JSON.stringify({
+        types: [{ ...aRole({ name: 'review' }), worktree: 'yes' }],
+      }),
+      code: 'bad-shape',
+    },
+    {
+      name: 'ロール名が重複',
+      config: JSON.stringify({
+        types: [aRole({ name: 'review' }), aRole({ name: 'review' })],
+      }),
+      code: 'duplicate-name',
+    },
+    {
+      name: '公開されていないツール',
+      config: JSON.stringify({
+        types: [aRole({ name: 'review', tools: ['read', 'ghost_tool'] })],
+      }),
+      code: 'unknown-tool',
+    },
+  ])('$name 状態で委任する → 設定を拒否して子を起動しない', async ({ config, code }) => {
+    const configDir = configDirOf(join(tempDir(), '.pi', 'extensions', 'assistant'));
+    if (config !== undefined) {
+      mkdirSync(configDir, { recursive: true });
+      writeFileSync(join(configDir, 'assistant.json'), config);
+    }
+    let installCalls = 0;
+    const rig = aRig({
+      rolesOf: () => loadRoles(configDir, AVAILABLE),
+      install: () => {
+        installCalls += 1;
+        return Promise.resolve({ kind: 'ok' });
+      },
+    });
+    await expect(
+      rig.run('call-1', { tasks: [{ role: 'review', task: 'x' }] }, undefined, undefined, {
+        cwd: rig.repo,
+      }),
+    ).rejects.toMatchObject({ code });
+    expect(rig.children).toEqual([]);
+    expect(rig.calls).toEqual([]);
+    expect(installCalls).toBe(0);
+  });
+
+  it.each([
+    {
+      name: 'ワークツリーの作成に失敗',
+      cause: 'worktree' as const,
+      expected: 'could not create the worktree',
+    },
+    {
+      name: 'インストールに失敗',
+      cause: 'install' as const,
+      expected: 'ERR_PNPM',
+    },
+  ])('$name する → その子を起動せず理由を返し他の依頼は完了できる', async ({ cause, expected }) => {
+    const repo = tempDir();
+    let installCalls = 0;
+    const git: AssistantGit = {
+      topLevel: () => ({ kind: 'found', path: repo }),
+      createWorktree: () =>
+        cause === 'worktree' ? { kind: 'failed', reason: 'fatal: exists' } : { kind: 'created' },
+      listWorktrees: () => ({ kind: 'listed', paths: [] }),
+      removeWorktree: () => ({ kind: 'removed' }),
+    };
+    const install: InstallRunner = () => {
+      installCalls += 1;
+      return Promise.resolve(
+        cause === 'install' ? { kind: 'failed', reason: 'ERR_PNPM' } : { kind: 'ok' },
+      );
+    };
+    const rig = aRig({
+      repo,
+      git,
+      install,
+      roles: [aRole({ name: 'trial', worktree: true }), aRole({ name: 'review', worktree: false })],
+    });
+    const running = rig.run(
       'call-1',
       {
         tasks: [
-          { role: 'review', task: 'a' },
+          { role: 'trial', task: 'a' },
           { role: 'review', task: 'b' },
         ],
       },
       undefined,
-      (update) => {
-        updates.push(update.details);
-      },
-      { cwd: rig.repo },
+      undefined,
+      { cwd: repo },
     );
     await vi.waitFor(() => {
-      expect(rig.children.length).toBe(2);
+      expect(rig.children.length).toBe(1);
     });
-    send(first(rig.children), {
-      type: 'tool_execution_start',
-      toolName: 'read',
-      args: { path: 'src/auth.ts' },
-    });
-    await vi.waitFor(() => {
-      expect(updates.at(-1)?.tasks[0]?.activity).toBe('read src/auth.ts');
-    });
-    // 2 件目はまだ閉じていない。1 件目の進捗が先に届いたことが、これで分かる
-    expect(rig.children.length).toBe(2);
-    close(first(rig.children), 0);
-    close(rig.children[1] ?? first(rig.children), 0);
-    await done;
+    send(started(rig, 'review-02').child, messageEnd('review answer'));
+    close(started(rig, 'review-02').child, 0);
+    const result = await running;
+    expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
+      ['trial-01', 'failed'],
+      ['review-02', 'done'],
+    ]);
+    expect(result.details.tasks[0]?.text).toContain(expected);
+    expect(textOf(result)).toContain('review answer');
+    expect(rig.children).toHaveLength(1);
+    expect(rig.calls).toHaveLength(1);
+    expect(installCalls).toBe(cause === 'install' ? 1 : 0);
   });
 });
 
-describe('結果の返却', () => {
-  it('(happy) 2 件目が先に終わっても、結果は依頼順に並ぶ', async () => {
-    const rig = aRig();
-    const done = rig.run(
-      'call-1',
-      {
-        tasks: [
-          { role: 'review', task: 'first' },
-          { role: 'review', task: 'second' },
-        ],
+describe('子の失敗とセッションの片付け', () => {
+  it.each([
+    {
+      name: 'エラー報告のあと正常終了',
+      finish: (child: FakeChild) => {
+        send(child, messageEnd('tool failure', 'error'));
+        close(child, 0);
       },
+    },
+    {
+      name: '終了コードだけが異常',
+      finish: (child: FakeChild) => {
+        send(child, messageEnd('tool failure'));
+        close(child, 1);
+      },
+    },
+  ])('ツール使用後に$name する → 別モデルで繰り返さず失敗を返す', async ({ finish }) => {
+    const rig = aRig({
+      roles: [
+        aRole({ name: 'review', worktree: false, models: ['provider/first', 'provider/second'] }),
+      ],
+    });
+    const running = rig.run(
+      'call-1',
+      { tasks: [{ role: 'review', task: 'x' }] },
       undefined,
       undefined,
       { cwd: rig.repo },
     );
     await vi.waitFor(() => {
-      expect(rig.children.length).toBe(2);
+      expect(rig.children.length).toBe(1);
     });
-    const [one, two] = rig.children;
-    if (one === undefined || two === undefined) {
-      throw new Error('two children were not started');
-    }
-    send(two, messageEnd('the second answer'));
-    send(one, messageEnd('the first answer'));
-    close(two, 0);
-    close(one, 0);
-    const result = await done;
-    expect(result.details.tasks.map((row) => [row.name, row.text.trim()])).toEqual([
-      ['review-01', 'the first answer'],
-      ['review-02', 'the second answer'],
-    ]);
+    const child = first(rig.children);
+    send(child, { type: 'tool_execution_start', toolName: 'read', args: { path: 'a' } });
+    finish(child);
+    const result = await running;
+    expect(result.details.tasks).toMatchObject([{ name: 'review-01', state: 'failed' }]);
+    expect(result.details.tasks[0]?.text).toContain('tool failure');
+    expect(rig.children).toHaveLength(1);
+    expect(rig.calls.map((args) => args[args.indexOf('--model') + 1])).toEqual(['provider/first']);
   });
 
-  it('(error) 並列実行で一方の終了コードだけが異常 → もう一方の回答を含む結果が返る', async () => {
-    const rig = aRig();
+  it('同じリポジトリの過去の一時データが残っている状態でセッションを開始する → 終了済みとロック無しを片付け、稼働中・破損・別リポジトリは残す', () => {
+    const repo = join(tempDir(), 'project');
+    const otherRepo = join(tempDir(), 'nested', 'project');
+    const removed: string[] = [];
+    const git: AssistantGit = {
+      topLevel: () => ({ kind: 'found', path: repo }),
+      createWorktree: () => ({ kind: 'created' }),
+      listWorktrees: (_repo, worktreesDir) => ({
+        kind: 'listed',
+        paths: existsSync(join(worktreesDir, 'review-01')) ? [join(worktreesDir, 'review-01')] : [],
+      }),
+      removeWorktree: (_repo, path) => {
+        removed.push(path);
+        return { kind: 'removed' };
+      },
+    };
+    const rig = aRig({
+      autoStart: false,
+      repo,
+      git,
+      alive: (pid) => pid === 222 || pid === 314,
+      pid: 314,
+      now: () => 123,
+      session: 'session-current',
+    });
+    const project = projectKey(repo);
+    const dead = seedPlace(rig.root, project, 'session-dead', {
+      pid: 111,
+      session: 'session-dead',
+      at: 1,
+    });
+    const noLock = seedPlace(rig.root, project, 'session-nolock');
+    const live = seedPlace(rig.root, project, 'session-live', {
+      pid: 222,
+      session: 'session-live',
+      at: 1,
+    });
+    const broken = seedPlace(rig.root, project, 'session-broken', 'broken');
+    const other = seedPlace(rig.root, projectKey(otherRepo), 'session-other', {
+      pid: 111,
+      session: 'session-other',
+      at: 1,
+    });
+    rig.start('startup');
+    expect(existsSync(dead.dir)).toBe(false);
+    expect(existsSync(noLock.dir)).toBe(false);
+    expect(removed.toSorted()).toEqual(
+      [join(dead.worktrees, 'review-01'), join(noLock.worktrees, 'review-01')].toSorted(),
+    );
+    expect(existsSync(live.dir)).toBe(true);
+    expect(existsSync(broken.dir)).toBe(true);
+    expect(existsSync(other.dir)).toBe(true);
+    expect(existsSync(join(live.worktrees, 'review-01', 'work.txt'))).toBe(true);
+    expect(rig.place.dir).toBe(join(rig.root, project, 'session-current'));
+    expect(existsSync(join(rig.place.dir, 'worktrees'))).toBe(true);
+    expect(existsSync(join(rig.place.dir, 'conversations'))).toBe(true);
+    expect(readLock(rig.place.dir)).toEqual({ pid: 314, session: 'session-current', at: 123 });
+  });
+});
+
+describe('上限停止とモデル切り替え', () => {
+  it.each([
+    {
+      name: 'エラーイベント',
+      fail: (child: FakeChild) => {
+        send(child, messageEnd('the first model failed', 'error'));
+        close(child, 1);
+      },
+    },
+    {
+      name: '非ゼロ終了だけ',
+      fail: (child: FakeChild) => {
+        send(child, messageEnd('the first model answered'));
+        close(child, 1);
+      },
+    },
+  ])('最初のモデルが作業前に $name で失敗 → 次のモデルの回答が親に届く', async ({ fail }) => {
+    const rig = aRig({
+      roles: [
+        aRole({ name: 'review', worktree: false, models: ['provider/first', 'provider/second'] }),
+      ],
+    });
     const done = rig.run(
       'call-1',
-      {
-        tasks: [
-          { role: 'review', task: 'first' },
-          { role: 'review', task: 'second' },
-        ],
-      },
+      { tasks: [{ role: 'review', task: 'x' }] },
       undefined,
       undefined,
       { cwd: rig.repo },
     );
     await vi.waitFor(() => {
+      expect(rig.children.length).toBe(1);
+    });
+    fail(first(rig.children));
+    await vi.waitFor(() => {
       expect(rig.children.length).toBe(2);
     });
-    const [one, two] = rig.children;
-    if (one === undefined || two === undefined) {
-      throw new Error('two children were not started');
+    const second = rig.children[1];
+    if (second === undefined) {
+      throw new Error('the second model was not started');
     }
-    send(two, messageEnd('the second answer'));
-    close(two, 0);
-    // 子はエラーを報告しない。終了コードだけが異常である
-    send(one, messageEnd('the first answer'));
-    close(one, 1);
+    send(second, messageEnd('the second answer'));
+    close(second, 0);
     const result = await done;
+    const models = rig.calls.map((args) => args[args.indexOf('--model') + 1]);
+    expect(models).toEqual(['provider/first', 'provider/second']);
     expect(textOf(result)).toContain('the second answer');
-    expect(result.details.tasks.map((row) => [row.name, row.state])).toEqual([
-      ['review-01', 'failed'],
-      ['review-02', 'done'],
+  });
+
+  it('作業前に全てのモデルが非ゼロ終了 → 候補を使い切り最後の失敗を返す', async () => {
+    const rig = aRig({
+      roles: [
+        aRole({ name: 'review', worktree: false, models: ['provider/first', 'provider/second'] }),
+      ],
+    });
+    const done = rig.run(
+      'call-1',
+      { tasks: [{ role: 'review', task: 'x' }] },
+      undefined,
+      undefined,
+      { cwd: rig.repo },
+    );
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(1);
+    });
+    send(first(rig.children), messageEnd('first failed'));
+    close(first(rig.children), 1);
+    await vi.waitFor(() => {
+      expect(rig.children.length).toBe(2);
+    });
+    const second = rig.children[1];
+    if (second === undefined) {
+      throw new Error('the second model was not started');
+    }
+    send(second, messageEnd('second failed'));
+    close(second, 1);
+    const result = await done;
+    expect(rig.calls.map((args) => args[args.indexOf('--model') + 1])).toEqual([
+      'provider/first',
+      'provider/second',
+    ]);
+    expect(rig.children).toHaveLength(2);
+    expect(result.details.tasks).toMatchObject([
+      { name: 'review-01', state: 'failed', text: 'second failed' },
     ]);
   });
 
@@ -522,7 +662,7 @@ describe('結果の返却', () => {
       },
     },
   ])(
-    '(boundary) $name の上限に達した後に後着本文が届く → 正常終了でも失敗とし、上限の種類と停止時点の本文だけを返して別モデルで再実行しない',
+    '$name の上限に達した後に後着本文が届く → 正常終了でも失敗とし、上限の種類と停止時点の本文だけを返して別モデルで再実行しない',
     async ({ limits, stopReason, drive }) => {
       const rig = aRig({
         roles: [
@@ -563,7 +703,7 @@ describe('結果の返却', () => {
     },
   );
 
-  it('(boundary) 上限に達した時点で本文がない → 停止理由だけを返す', async () => {
+  it('上限に達した時点で本文がない → 停止理由だけを返す', async () => {
     const rig = aRig({
       roles: [
         aRole({
@@ -597,225 +737,17 @@ describe('結果の返却', () => {
   });
 });
 
-describe('モデルの切り替え', () => {
-  it.each([
-    {
-      name: 'エラーイベント',
-      fail: (child: FakeChild) => {
-        send(child, messageEnd('the first model failed', 'error'));
-        close(child, 1);
-      },
-    },
-    {
-      name: '非ゼロ終了だけ',
-      fail: (child: FakeChild) => {
-        send(child, messageEnd('the first model answered'));
-        close(child, 1);
-      },
-    },
-  ])('(error) 最初のモデルが作業前に$nameで失敗 → 次のモデルの回答が親に届く', async ({ fail }) => {
-    const rig = aRig({
-      roles: [
-        aRole({ name: 'review', worktree: false, models: ['provider/first', 'provider/second'] }),
-      ],
-    });
-    const done = rig.run(
-      'call-1',
-      { tasks: [{ role: 'review', task: 'x' }] },
-      undefined,
-      undefined,
-      { cwd: rig.repo },
-    );
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(1);
-    });
-    // 1 件目はツールを使う前に失敗する
-    fail(first(rig.children));
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(2);
-    });
-    const second = rig.children[1];
-    if (second === undefined) {
-      throw new Error('the second model was not started');
-    }
-    send(second, messageEnd('the second answer'));
-    close(second, 0);
-    const result = await done;
-    const models = rig.calls.map((args) => args[args.indexOf('--model') + 1]);
-    expect(models).toEqual(['provider/first', 'provider/second']);
-    expect(textOf(result)).toContain('the second answer');
-  });
-
-  it('(error) 作業前に全てのモデルが非ゼロ終了 → 候補を使い切り最後の失敗を返す', async () => {
-    const rig = aRig({
-      roles: [
-        aRole({ name: 'review', worktree: false, models: ['provider/first', 'provider/second'] }),
-      ],
-    });
-    const done = rig.run(
-      'call-1',
-      { tasks: [{ role: 'review', task: 'x' }] },
-      undefined,
-      undefined,
-      { cwd: rig.repo },
-    );
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(1);
-    });
-    send(first(rig.children), messageEnd('first failed'));
-    close(first(rig.children), 1);
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(2);
-    });
-    const second = rig.children[1];
-    if (second === undefined) {
-      throw new Error('the second model was not started');
-    }
-    send(second, messageEnd('second failed'));
-    close(second, 1);
-    const result = await done;
-    expect(rig.calls.map((args) => args[args.indexOf('--model') + 1])).toEqual([
-      'provider/first',
-      'provider/second',
-    ]);
-    expect(rig.children).toHaveLength(2);
-    expect(result.details.tasks).toMatchObject([
-      { name: 'review-01', state: 'failed', text: 'second failed' },
-    ]);
-  });
-});
-
-describe('中断', () => {
-  it('(error) 実行中の子と準備中のインストールをまとめて止める', async () => {
-    const rig = aRig({
-      install: pendingInstall,
-      roles: [aRole({ name: 'trial' }), aRole({ name: 'review', worktree: false })],
-    });
-    const controller = new AbortController();
-    const done = rig.run(
-      'call-1',
-      {
-        tasks: [
-          { role: 'trial', task: 'a' },
-          { role: 'review', task: 'b' },
-        ],
-      },
-      controller.signal,
-      undefined,
-      { cwd: rig.repo },
-    );
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(1);
-    });
-    controller.abort();
-    await vi.waitFor(() => {
-      expect(first(rig.children).killed).toBe(true);
-    });
-    close(first(rig.children), null);
-    const result = await done;
-    expect(result.details.tasks.map((row) => row.state)).toEqual(['aborted', 'aborted']);
-    // インストール中だった試作の子は、最後まで起動しない
-    expect(rig.children.length).toBe(1);
-  });
-});
-
 describe('親セッションの一時データ', () => {
-  it('(error) 親セッションの終了 → そのセッションの一時データが残らない', async () => {
-    const rig = aRig();
-    const fake = aPort();
-    wire(fake.port, {
-      roles: () => rig.roles,
-      root: () => rig.root,
-      env: {},
-      ports: rig.ports,
-      pid: process.pid,
-      now: () => 1,
-      alive: () => true,
-      pathless: () => new Set(),
-    });
-    const ctx = aContext(rig.repo, 'session-1');
-    fake.starts[0]?.({ reason: 'startup' }, ctx);
-    writeFileSync(conversationFile(rig.place, 'review-01'), '');
-    ensurePlace(rig.place);
-    await fake.shutdowns[0]?.({ reason: 'quit' });
-    expect(existsSync(rig.place.dir)).toBe(false);
-  });
-
-  it('(error) 子の実行中に親を終了 → 子の終了を待って一時データを削除する', async () => {
-    const rig = aRig();
-    const fake = aPort();
-    wire(fake.port, {
-      roles: () => rig.roles,
-      root: () => rig.root,
-      env: {},
-      ports: rig.ports,
-      pid: process.pid,
-      now: () => 1,
-      alive: () => true,
-      pathless: () => new Set(),
-    });
-    const ctx = aContext(rig.repo, 'session-1');
-    fake.starts[0]?.({ reason: 'startup' }, ctx);
-    const tool = fake.tools[0];
-    if (!isAssistantTool(tool)) {
-      throw new Error('the assistant tool was not registered');
-    }
-    const running = tool.execute(
-      'call-1',
-      { tasks: [{ role: 'review', task: 'x' }] },
-      undefined,
-      undefined,
-      { cwd: rig.repo },
-    );
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(1);
-    });
-    const child = first(rig.children);
-    // 終了は待たない。停止要求が届いた時点の状態を見る
-    const shutdown = Promise.resolve(fake.shutdowns[0]?.({ reason: 'quit' }));
-    await vi.waitFor(() => {
-      expect(child.killed).toBe(true);
-    });
-    expect(existsSync(rig.place.dir)).toBe(true);
-    close(child, null);
-    await shutdown;
-    await running;
-    expect(existsSync(rig.place.dir)).toBe(false);
-  });
-
-  it('(error) 委任中のセッション終了で登録一覧の取得に失敗 → 子は停止し、登録不明の作業ディレクトリと配下は残る', async () => {
+  it('委任中のセッション終了で登録一覧の取得に失敗 → 子は停止し、登録不明の作業ディレクトリと配下は残る', async () => {
     const repo = tempDir();
     const rig = aRig({
       repo,
-      git: {
-        topLevel: () => ({ kind: 'found', path: repo }),
-        createWorktree: () => ({ kind: 'created' }),
-        listWorktrees: () => ({ kind: 'failed', reason: 'git worktree list failed' }),
-        removeWorktree: () => ({ kind: 'removed' }),
-      },
+      git: failingListGit(repo),
+      roles: [aRole({ name: 'review', worktree: false })],
     });
-    const fake = aPort();
-    wire(fake.port, {
-      roles: () => rig.roles,
-      root: () => rig.root,
-      env: {},
-      ports: rig.ports,
-      pid: process.pid,
-      now: () => 1,
-      alive: () => true,
-      pathless: () => new Set(),
-    });
-    const ctx = aContext(repo, 'session-1');
-    fake.starts[0]?.({ reason: 'startup' }, ctx);
-    ensurePlace(rig.place);
-    const tree = join(rig.place.worktrees, 'review-01');
-    mkdirSync(tree, { recursive: true });
-    writeFileSync(join(tree, 'work.txt'), 'keep\n');
-    const tool = fake.tools[0];
-    if (!isAssistantTool(tool)) {
-      throw new Error('the assistant tool was not registered');
-    }
-    const running = tool.execute(
+    mkdirSync(join(rig.place.worktrees, 'review-01'), { recursive: true });
+    writeFileSync(join(rig.place.worktrees, 'review-01', 'work.txt'), 'keep\n');
+    const running = rig.run(
       'call-1',
       { tasks: [{ role: 'review', task: 'x' }] },
       undefined,
@@ -826,7 +758,7 @@ describe('親セッションの一時データ', () => {
       expect(rig.children.length).toBe(1);
     });
     const child = first(rig.children);
-    const shutdown = Promise.resolve(fake.shutdowns[0]?.({ reason: 'quit' }));
+    const shutdown = rig.shutdown('quit');
     await vi.waitFor(() => {
       expect(child.killed).toBe(true);
     });
@@ -835,99 +767,20 @@ describe('親セッションの一時データ', () => {
     await shutdown;
     await running;
     expect(existsSync(rig.place.dir)).toBe(true);
-    expect(existsSync(join(tree, 'work.txt'))).toBe(true);
+    expect(existsSync(join(rig.place.worktrees, 'review-01', 'work.txt'))).toBe(true);
   });
 
-  it('(happy) 使用中の別セッションの一時データは残し、使っていないものは消す', () => {
-    const rig = aRig();
-    const live = placeFor(rig.root, projectKey(rig.repo), 'session-live');
-    const dead = placeFor(rig.root, projectKey(rig.repo), 'session-dead');
-    ensurePlace(live);
-    ensurePlace(dead);
-    writeLock(live.dir, { pid: 111, session: 'session-live', at: 1 });
-    writeLock(dead.dir, { pid: 222, session: 'session-dead', at: 1 });
-    const fake = aPort();
-    wire(fake.port, {
-      roles: () => rig.roles,
-      root: () => rig.root,
-      env: {},
-      ports: rig.ports,
-      pid: process.pid,
-      now: () => 1,
-      alive: (pid) => pid === 111,
-      pathless: () => new Set(),
-    });
-    fake.starts[0]?.({ reason: 'startup' }, aContext(rig.repo, 'session-1'));
-    expect(existsSync(live.dir)).toBe(true);
-    expect(existsSync(dead.dir)).toBe(false);
-  });
-
-  it('(error) 起動時の整理で登録一覧を取得できない → 対象の作業ディレクトリと配下を残す', () => {
+  it('起動時の整理で登録一覧の取得に失敗 → 対象の作業ディレクトリと配下を残す', () => {
     const repo = tempDir();
     const rig = aRig({
+      autoStart: false,
       repo,
-      git: {
-        topLevel: () => ({ kind: 'found', path: repo }),
-        createWorktree: () => ({ kind: 'created' }),
-        listWorktrees: () => ({ kind: 'failed', reason: 'git worktree list failed' }),
-        removeWorktree: () => ({ kind: 'removed' }),
-      },
+      git: failingListGit(repo),
+      session: 'session-1',
     });
-    const old = placeFor(rig.root, projectKey(repo), 'session-old');
-    ensurePlace(old);
-    const tree = join(old.worktrees, 'trial-01');
-    mkdirSync(tree, { recursive: true });
-    writeFileSync(join(tree, 'work.txt'), 'keep\n');
-    const fake = aPort();
-    wire(fake.port, {
-      roles: () => rig.roles,
-      root: () => rig.root,
-      env: {},
-      ports: rig.ports,
-      pid: process.pid,
-      now: () => 1,
-      alive: () => true,
-      pathless: () => new Set(),
-    });
-    fake.starts[0]?.({ reason: 'startup' }, aContext(repo, 'session-1'));
+    const old = seedPlace(rig.root, projectKey(repo), 'session-old');
+    rig.start('startup');
     expect(existsSync(old.dir)).toBe(true);
-    expect(existsSync(join(tree, 'work.txt'))).toBe(true);
-  });
-
-  it('(happy) /reload を挟んでも会話が残り、continue が同じファイルを使う', async () => {
-    const rig = aRig();
-    const fake = aPort();
-    wire(fake.port, {
-      roles: () => rig.roles,
-      root: () => rig.root,
-      env: {},
-      ports: rig.ports,
-      pid: process.pid,
-      now: () => 1,
-      alive: () => true,
-      pathless: () => new Set(),
-    });
-    const ctx = aContext(rig.repo, 'session-1');
-    fake.starts[0]?.({ reason: 'startup' }, ctx);
-    const conversation = conversationFile(rig.place, 'review-01');
-    writeFileSync(conversation, '');
-    await fake.shutdowns[0]?.({ reason: 'reload' });
-    fake.starts[0]?.({ reason: 'reload' }, ctx);
-    expect(existsSync(conversation)).toBe(true);
-
-    const called = rig.run(
-      'call-1',
-      { tasks: [{ continue: 'review-01', task: '続きを' }] },
-      undefined,
-      undefined,
-      { cwd: rig.repo },
-    );
-    await vi.waitFor(() => {
-      expect(rig.children.length).toBe(1);
-    });
-    close(first(rig.children), 0);
-    await called;
-    const args = rig.calls[0] ?? [];
-    expect(args[args.indexOf('--session') + 1]).toBe(conversation);
+    expect(existsSync(join(old.worktrees, 'review-01', 'work.txt'))).toBe(true);
   });
 });

@@ -1,11 +1,21 @@
 /**
- * テストが使うロールのテンプレートと、ロールが使う道具の一覧。
+ * テストが使うロールのテンプレート、偽の pi、実行の一式。
  *
  * `assistant.json` の 1 つのロールと同じ形を、テストで作りやすい既定値つきで返す。
- * 変えたい所だけ渡す。正しい形のロールはここで作り、スキーマ違反の形は `policy/types.test.ts` が自分で組む。
+ * 実行の一式は公開入口 `wire` で組み立て、登録された道具から操作する。
  */
 
+import { writeFileSync } from 'node:fs';
+import { expect, vi } from 'vitest';
+import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
+import { createFakeSpawn, type FakeChild } from './child-process.fixture.ts';
+import { wire, type PiPort, type SessionContext } from './index.ts';
 import type { Role } from './policy/types.ts';
+import { placeFor, projectKey, type Place } from './run/place.ts';
+import type { KillGroup, Spawn, SpawnOptions } from './run/proc.ts';
+import type { InstallRunner } from './run/preparation.ts';
+import type { AssistantGit } from './run/worktree.ts';
+import type { AssistantPorts, AssistantTool } from './tool/assistant.ts';
 
 /** このプロジェクトのロールが使うツール。pi が公開している名前として渡す */
 export const AVAILABLE: ReadonlySet<string> = new Set([
@@ -33,4 +43,260 @@ export function aRole(overrides: Partial<Role> = {}): Role {
     limits: { turns: 40, output: 60000 },
     ...overrides,
   };
+}
+
+/** 偽の pi。登録されたものと、セッションのハンドラを覚える */
+export interface FakePort {
+  readonly port: PiPort;
+  readonly starts: readonly ((event: { readonly reason: string }, ctx: SessionContext) => void)[];
+  readonly shutdowns: readonly ((event: { readonly reason: string }) => Promise<void> | void)[];
+  readonly tools: readonly unknown[];
+}
+
+/** 偽の pi を作る */
+export function aPort(): FakePort {
+  const starts: ((event: { readonly reason: string }, ctx: SessionContext) => void)[] = [];
+  const shutdowns: ((event: { readonly reason: string }) => Promise<void> | void)[] = [];
+  const tools: unknown[] = [];
+  return {
+    port: {
+      onSessionStart: (handler) => {
+        starts.push(handler);
+      },
+      onSessionShutdown: (handler) => {
+        shutdowns.push(handler);
+      },
+      registerTool: (tool) => {
+        tools.push(tool);
+      },
+    },
+    starts,
+    shutdowns,
+    tools,
+  };
+}
+
+/** 登録された assistant の道具か */
+export function isAssistantTool(value: unknown): value is { readonly execute: AssistantTool } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'execute' in value &&
+    typeof value.execute === 'function'
+  );
+}
+
+/** 親セッションの文脈 */
+export function aContext(cwd: string, id: string): SessionContext {
+  return { cwd, sessionManager: { getSessionId: () => id } };
+}
+
+/** 子の出力から本文を取り出す */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function textOf(result: unknown): string {
+  if (!isRecord(result) || !Array.isArray(result.content)) {
+    return '';
+  }
+  for (const part of result.content) {
+    if (isRecord(part) && part.type === 'text' && typeof part.text === 'string') {
+      return part.text;
+    }
+  }
+  return '';
+}
+
+/** 子の 1 体目。いなければ例外 */
+export function first(children: readonly FakeChild[]): FakeChild {
+  const found = children[0];
+  if (found === undefined) {
+    throw new Error('no child was started');
+  }
+  return found;
+}
+
+/** 子に 1 イベントを流す */
+export function send(child: FakeChild, event: unknown): void {
+  child.stdout.emit('data', Buffer.from(`${JSON.stringify(event)}\n`));
+}
+
+/** 子を終わらせる */
+export function close(child: FakeChild, code: number | null): void {
+  child.emit('close', code);
+}
+
+/** assistant のメッセージが終わったイベント */
+export function messageEnd(text: string, stopReason = 'end', output = 1): unknown {
+  return {
+    type: 'message_end',
+    message: {
+      role: 'assistant',
+      content: [{ type: 'text', text }],
+      usage: { output },
+      stopReason,
+    },
+  };
+}
+
+/** 中断されるまで終わらないインストール。準備中の中断を見る */
+export const pendingInstall: InstallRunner = (_cwd, signal) => {
+  if (signal === undefined) {
+    return Promise.reject(new Error('the install needs an abort signal'));
+  }
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve({ kind: 'aborted' });
+      return;
+    }
+    signal.addEventListener('abort', () => {
+      resolve({ kind: 'aborted' });
+    });
+  });
+};
+
+/** 起動引数のうち、`--extension` で渡したパス */
+export function extensionsOf(args: readonly string[]): string[] {
+  return args.flatMap((arg, index) => (arg === '--extension' ? [args[index + 1] ?? ''] : []));
+}
+
+/** 実行の一式を作る材料 */
+export interface RigOptions {
+  readonly roles?: readonly Role[];
+  readonly rolesOf?: () => readonly Role[];
+  readonly install?: InstallRunner;
+  readonly git?: AssistantGit;
+  readonly repo?: string;
+  readonly pathless?: () => ReadonlySet<string>;
+  readonly alive?: (pid: number) => boolean;
+  readonly pid?: number;
+  readonly now?: () => number;
+  readonly session?: string;
+  readonly autoStart?: boolean;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly killGroup?: KillGroup;
+}
+
+/** 実行に渡す一式 */
+export interface Rig {
+  readonly run: AssistantTool;
+  readonly children: readonly FakeChild[];
+  readonly calls: readonly (readonly string[])[];
+  readonly spawns: readonly SpawnOptions[];
+  readonly repo: string;
+  readonly root: string;
+  readonly roles: readonly Role[];
+  readonly ports: AssistantPorts;
+  readonly place: Place;
+  readonly fakePort: FakePort;
+  readonly start: (reason?: string) => void;
+  readonly shutdown: (reason?: string) => Promise<void>;
+}
+
+/** 偽の起動・git・インストールで、公開入口から実行の一式を組み立てる */
+export function aRig(options: RigOptions = {}): Rig {
+  const root = tempDir();
+  const repo = options.repo ?? tempDir();
+  const session = options.session ?? 'session-1';
+  const fake = createFakeSpawn();
+  const calls: string[][] = [];
+  const spawns: SpawnOptions[] = [];
+  const spawn: Spawn = (command, args, spawnOptions) => {
+    calls.push([...args]);
+    spawns.push(spawnOptions);
+    const sessionAt = args.indexOf('--session');
+    const sessionPath = sessionAt >= 0 ? args[sessionAt + 1] : undefined;
+    if (sessionPath !== undefined) {
+      writeFileSync(sessionPath, '');
+    }
+    return fake.spawn(command, args, spawnOptions);
+  };
+  const git: AssistantGit = options.git ?? {
+    topLevel: () => ({ kind: 'found', path: repo }),
+    createWorktree: () => ({ kind: 'created' }),
+    listWorktrees: () => ({ kind: 'listed', paths: [] }),
+    removeWorktree: () => ({ kind: 'removed' }),
+  };
+  const roles = options.roles ?? [aRole({ name: 'review', worktree: false })];
+  const rolesOf = options.rolesOf ?? (() => roles);
+  const ports: AssistantPorts = {
+    spawn,
+    killGroup: options.killGroup ?? (() => {}),
+    git,
+    install: options.install ?? (() => Promise.resolve({ kind: 'ok' })),
+  };
+  const fakePort = aPort();
+  wire(fakePort.port, {
+    roles: rolesOf,
+    pathless: options.pathless ?? (() => new Set()),
+    root: () => root,
+    env: options.env ?? {},
+    pid: options.pid ?? process.pid,
+    now: options.now ?? (() => 1),
+    alive: options.alive ?? (() => true),
+    ports,
+  });
+  const tool = fakePort.tools[0];
+  if (!isAssistantTool(tool)) {
+    throw new Error('assistant tool was not registered');
+  }
+  const start = (reason = 'startup'): void => {
+    for (const handler of fakePort.starts) {
+      handler({ reason }, aContext(repo, session));
+    }
+  };
+  const shutdown = async (reason = 'quit'): Promise<void> => {
+    await Promise.all(fakePort.shutdowns.map(async (handler) => handler({ reason })));
+  };
+  if (options.autoStart !== false) {
+    start('startup');
+  }
+  return {
+    run: tool.execute,
+    children: fake.children,
+    calls,
+    spawns,
+    repo,
+    root,
+    roles,
+    ports,
+    place: placeFor(root, projectKey(repo), session),
+    fakePort,
+    start,
+    shutdown,
+  };
+}
+
+/** 型の合わない生の入力を、登録された道具へそのまま渡す */
+export async function runRaw(rig: Rig, params: unknown, callId = 'call-1'): Promise<unknown> {
+  return await Reflect.apply(rig.run, undefined, [
+    callId,
+    params,
+    undefined,
+    undefined,
+    { cwd: rig.repo },
+  ]);
+}
+
+/** 1 件走らせて、子に渡った引数を返す */
+export async function launched(
+  rig: Rig,
+  role = 'review',
+  callId = 'call-1',
+): Promise<readonly string[]> {
+  const index = rig.calls.length;
+  const done = rig.run(callId, { tasks: [{ role, task: 'x' }] }, undefined, undefined, {
+    cwd: rig.repo,
+  });
+  await vi.waitFor(() => {
+    expect(rig.children.length).toBeGreaterThan(index);
+  });
+  const child = rig.children[index];
+  if (child === undefined) {
+    throw new Error('no child was started');
+  }
+  close(child, 0);
+  await done;
+  return rig.calls[index] ?? [];
 }

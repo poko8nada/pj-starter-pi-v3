@@ -9,11 +9,30 @@ import { EventEmitter } from 'node:events';
 export class FakeChild extends EventEmitter {
   readonly stdout = new EventEmitter();
   readonly stderr = new EventEmitter();
-  readonly stdin = { end: (): void => {} };
-  readonly pid = 123;
-  killed = false;
-  kill(): void {
-    this.killed = true;
+  readonly pid: number;
+  readonly stdinText: string[] = [];
+  readonly signals: (NodeJS.Signals | undefined)[] = [];
+  readonly stdin: { readonly end: (data?: string) => void };
+
+  constructor(pid = 123) {
+    super();
+    this.pid = pid;
+    this.stdin = {
+      end: (data?: string) => {
+        if (data !== undefined) {
+          this.stdinText.push(data);
+        }
+      },
+    };
+  }
+
+  /** 止める要求を 1 度でも受けたか */
+  get killed(): boolean {
+    return this.signals.length > 0;
+  }
+
+  kill(signal?: NodeJS.Signals): void {
+    this.signals.push(signal);
   }
 }
 
@@ -23,8 +42,10 @@ export function createFakeSpawn(): {
   readonly children: FakeChild[];
 } {
   const children: FakeChild[] = [];
+  let nextPid = 1000;
   const spawn = (_command: string, _args: readonly string[], _options: unknown): FakeChild => {
-    const child = new FakeChild();
+    const child = new FakeChild(nextPid);
+    nextPid += 1;
     children.push(child);
     return child;
   };
