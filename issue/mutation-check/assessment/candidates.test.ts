@@ -3,11 +3,17 @@
  *
  * 候補の並び、ID、省略する列、表を崩さないためのコードの扱いを見る。
  */
+
 import { describe, expect, it } from 'vitest';
 import { verifyReport } from '../../../tooling/mutator/index.ts';
 import { candidatesTable, extractReport } from './index.ts';
 
-/** 候補の1件を作る。 */
+/**
+ * 候補の 1 件を作る。
+ * @param key 変異の Key
+ * @param parts 差し替える項目
+ * @returns 候補
+ */
 function gap(
   key: string,
   parts: Readonly<Record<string, unknown>> = {},
@@ -25,7 +31,11 @@ function gap(
   };
 }
 
-/** 変異をすべて変更行に重ねたレポートを作る。 */
+/**
+ * 変異をすべて変更行に重ねたレポートを作る。
+ * @param gaps 候補にする変異
+ * @returns 集計済みのレポート
+ */
 function report(...gaps: readonly Readonly<Record<string, unknown>>[]) {
   const changes = new Map<string, { first: number; last: number }[]>();
   for (const item of gaps) {
@@ -46,7 +56,11 @@ function report(...gaps: readonly Readonly<Record<string, unknown>>[]) {
   return extractReport(verifyReport(raw), changes);
 }
 
-/** 表のデータ行を、逃がした縦棒で分けずにセルへ分ける。 */
+/**
+ * 表のデータ行を、逃がした縦棒で分けずにセルへ分ける。
+ * @param table 候補表
+ * @returns 行ごとのセル
+ */
 function rows(table: string): readonly (readonly string[])[] {
   return table
     .split('\n')
@@ -60,14 +74,14 @@ function rows(table: string): readonly (readonly string[])[] {
 }
 
 describe('candidatesTable', () => {
-  it('(empty) 候補がない → 見出しと区切りだけの表になる', () => {
+  it('候補がない → 見出しと区切りだけの表になる', () => {
     expect(candidatesTable(report()).split('\n')).toEqual([
       '| ID | File | Line | Key | Reason | Mutation | Gap | Simplify | Cov |',
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ]);
   });
 
-  it('(happy) ファイル・行・抽出理由でまとめた候補 → 候補 ID と省略した列で1変異1行になる', () => {
+  it('ファイル・行・抽出理由でまとめた候補 → 候補 ID と省略した列で 1 変異 1 行になる', () => {
     const table = candidatesTable(
       report(
         gap('k1'),
@@ -94,7 +108,7 @@ describe('candidatesTable', () => {
     ]);
   });
 
-  it('(boundary) 変異コードに改行と縦棒が含まれる → 各候補の値が対応する行と列に収まる', () => {
+  it('変異コードに改行と縦棒が含まれる → 各候補の値を対応する行と列に収める', () => {
     const table = candidatesTable(
       report(
         gap('k1', { original: 'a | b\nc || d', replacement: 'e |\nf' }),
@@ -124,7 +138,7 @@ describe('candidatesTable', () => {
     expect(data[2]?.[5]).toBe('`p\\nq` → `r`');
   });
 
-  it('(boundary) 長い変異コード → 40文字はそのまま、41文字は40文字＋…で省く', () => {
+  it('長い変異コード → 40 文字はそのまま、41 文字は 40 文字と省略記号で省く', () => {
     const table = candidatesTable(
       report(
         gap('k1', { original: 'a'.repeat(40), replacement: 'x' }),
@@ -136,12 +150,12 @@ describe('candidatesTable', () => {
     expect(data[1]?.[5]).toBe(`\`${'a'.repeat(40)}…\` → \`y\``);
   });
 
-  it('(boundary) 変異コードにバッククォートが含まれる → 二重バッククォートで囲む', () => {
+  it('変異コードにバッククォートが含まれる → 二重バッククォートで囲む', () => {
     const table = candidatesTable(report(gap('k1', { original: '`a`', replacement: '`b`' })));
     expect(rows(table)[0]?.[5]).toBe('`` `a` `` → `` `b` ``');
   });
 
-  it('(boundary) 1 組 53 件と次の組 → 01a・01z・01aa・01az・01ba・02a を含む全 ID が一意で各変異と 9 列の対応を保つ', () => {
+  it('1 組 53 件と次の組 → 01a・01z・01aa・01az・01ba・02a を含む全 ID が一意で各変異と 9 列の対応を保つ', () => {
     const gaps = [
       ...Array.from({ length: 53 }, (_, index) => gap(`a${index}`)),
       gap('b0', { file: 'src/b.ts' }),
