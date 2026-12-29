@@ -1,3 +1,7 @@
+/**
+ * 検査の開始から記録・失敗時の後片付けまでを、実 Git の隔離リポジトリで試す。
+ */
+
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
@@ -11,568 +15,949 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs';
-import { join, matchesGlob } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
+import { createGit, type Git } from '../../tooling/git/index.ts';
 import {
   classifyFile,
+  discardReport,
   interpretCheckResult,
-  type TargetClass,
+  type MutationCheckConditions,
+  type MutationCheckOutcome,
 } from '../../tooling/mutator/index.ts';
-import { mutationGit, PARENT, type GitState } from './git.fixture.ts';
+import { tempDir } from '../../tooling/test-support/temp-dir.fixture.ts';
+import { writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
+import type { GitRepo } from '../../tooling/test-support/git-repo.fixture.ts';
+import { anIssueBody, commitChanges, workspace } from './issue.fixture.ts';
 import { run, type MutatorPort, type WrapperIo, type WrapperOutcome } from './index.ts';
-import { anIssueBody } from './issue.fixture.ts';
 
 const ID = '261130_AAA_01';
 const ARGS = ['--issue', ID];
-const CLI = join(process.cwd(), 'issue', 'mutation-check', 'index.ts');
-const ISSUE = `issue/records/10wip/${ID}.md`;
 const VERIFY = [...ARGS, '--verify'];
+const ISSUE = `issue/records/10wip/${ID}.md`;
 const REPORT = '.mutator/agent.json';
 const CANDIDATES = '.mutator/candidates.md';
-const PREVIOUS = '| 01a | old.ts | 1 | old | changed | `a` → `b` | notDetected | - | 0 |\n';
-const DEFAULT_GAP = {
-  key: 'k1',
-  file: 'lib/b.ts',
-  line: 4,
-  column: 1,
-  original: 'true',
-  replacement: 'false',
-  coveredByCount: 0,
-  gap: 'notDetected',
-};
+const SAVED_CANDIDATES = '| 01a | old.ts | 1 | old | changed | `a` → `b` | notDetected | - | 0 |\n';
+const CLI = join(process.cwd(), 'issue', 'mutation-check', 'index.ts');
+const DECISION_BLOCK = /- <D01:[^\n]+\n  - Analysis: [^\n]+\n  - Proposal: [^\n]+/;
+const INITIAL_A = [
+  'export const one = 1;',
+  'export const two = 2;',
+  'export const three = 3;',
+  'export const four = 4;',
+  'export const five = 5;',
+  '',
+].join('\n');
+const OLD_CONTENT = [
+  'export const moved1 = 1;',
+  'export const moved2 = 2;',
+  'export const moved3 = 3;',
+  'export const moved4 = 4;',
+  '',
+].join('\n');
 
-function agentJson(gaps: readonly unknown[] = [DEFAULT_GAP]): string {
-  return (
-    JSON.stringify(
-      {
-        version: 1,
-        score: gaps.length > 0 ? 0 : null,
-        counts: gaps.length > 0 ? { Survived: gaps.length } : {},
-        gaps,
-        warnings: [],
-        findings: [],
-        scope: 'diff',
-        comparison: 'unavailable',
-      },
-      null,
-      2,
-    ) + '\n'
-  );
+/** テスト用の Mutator の窓口とその呼び出し記録 */
+interface TestMutator {
+  readonly port: MutatorPort;
+  readonly calls: MutationCheckConditions[];
+  readonly discards: string[];
 }
 
-type MutatorCall = Parameters<MutatorPort['run']>[0];
-
-interface TestIo extends WrapperIo {
-  readonly calls: readonly MutatorCall[];
-  readonly discards: readonly string[];
+interface MutatorSetup {
+  readonly raw?: string;
+  readonly exitCode?: number;
+  readonly onRun?: (options: MutationCheckConditions) => void | Promise<void>;
+  readonly progress?: boolean;
+  readonly fail?: { readonly exitCode: number; readonly reason: string };
 }
 
-/** テスト用に、生レポート保存と検証結果を振る舞う Mutator の窓口である。 */
-function testMutator(
-  exitCode: number,
-  stdout: string,
-  calls: MutatorCall[],
-  discards: string[],
-): MutatorPort {
+/**
+ * 候補の 1 件を作る。
+ * @param key 変異の Key
+ * @param parts 差し替える項目
+ * @returns 候補
+ */
+function gap(
+  key: string,
+  parts: Readonly<Record<string, unknown>> = {},
+): Readonly<Record<string, unknown>> {
   return {
-    async run(options) {
+    key,
+    file: 'lib/a.ts',
+    line: 5,
+    column: 1,
+    gap: 'notDetected',
+    original: 'export const five = 5;',
+    replacement: 'export const five = 50;',
+    coveredByCount: 1,
+    ...parts,
+  };
+}
+
+/**
+ * 生レポートの JSON を作る。
+ * @param gaps 候補
+ * @param fields 差し替える項目
+ * @returns JSON 文字列
+ */
+function reportJson(gaps: readonly unknown[] = [], fields: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    version: 1,
+    score: null,
+    counts: gaps.length > 0 ? { Survived: gaps.length } : {},
+    gaps,
+    warnings: [],
+    findings: [],
+    comparison: 'unavailable',
+    ...fields,
+  });
+}
+
+/**
+ * 生レポートを実際の検証処理に通す Mutator の窓口を作る。
+ * @param setup 結果と実行時の処理
+ * @returns 窓口と呼び出しの記録
+ */
+function mutatorFor(setup: MutatorSetup = {}): TestMutator {
+  const calls: MutationCheckConditions[] = [];
+  const discards: string[] = [];
+  const raw = setup.raw ?? reportJson();
+  const port: MutatorPort = {
+    async run(options): Promise<MutationCheckOutcome> {
       calls.push(options);
+      const saved = join(options.root, '.mutator', 'agent.json');
+      rmSync(saved, { force: true });
+      await setup.onRun?.(options);
+      if (setup.fail !== undefined) {
+        return { kind: 'failed', exitCode: setup.fail.exitCode, reason: setup.fail.reason };
+      }
+      if (setup.progress) {
+        writeSync(options.progressFd, 'progress\n');
+      }
       mkdirSync(join(options.root, '.mutator'), { recursive: true });
-      const report = join(options.root, '.mutator', 'agent.json');
-      writeFileSync(report, stdout);
-      writeSync(options.progressFd, 'progress\n');
-      const outcome = interpretCheckResult(exitCode, stdout);
-      if (outcome.kind === 'failed') rmSync(report, { force: true });
+      writeFileSync(saved, raw);
+      const outcome = interpretCheckResult(setup.exitCode ?? 0, raw);
+      if (outcome.kind === 'failed') {
+        rmSync(saved, { force: true });
+      }
       return outcome;
     },
     discard(root) {
       discards.push(root);
-      rmSync(join(root, '.mutator', 'agent.json'), { force: true });
+      discardReport(root);
     },
   };
+  return { port, calls, discards };
 }
 
-const DECISION = `- D01: Fixed / Test — Targets: 01a — lib/b.ts:4
-  - Analysis: 入力 true で false になり、既存テストは検証しない。
-  - Proposal: 既存テストに true の入力を追加する。
-  - Result: 既存テストに true の入力を追加（commit ccccccc）`;
-
-/** Check 後の本文に、判断と修正の実績を入れる。 */
-function decide(body: string): string {
-  return body.replace(/- <D01:[^\n]+\n  - Analysis: [^\n]+\n  - Proposal: [^\n]+/, DECISION);
-}
-
-/** テスト用に Mutator の窓口を差し替え、検査条件と結果を確かめる。Git は偽物が返すだけで、書き込まない。 */
-function setup(exitCode: number, stdout: string, state: GitState = {}): TestIo {
-  const root = fakeRoot();
-  writeFile(root, ISSUE, anIssueBody(['aaaaaaa', 'bbbbbbb']));
-  const fake = mutationGit({ changes: [ISSUE], ...state });
-  const calls: MutatorCall[] = [];
-  const discards: string[] = [];
+/**
+ * テスト用の実行環境を作る。
+ * @param root プロジェクトのルート
+ * @param port Mutator の窓口
+ * @param options 差し替える項目
+ * @returns 実行環境
+ */
+function ioAt(
+  root: string,
+  port: MutatorPort,
+  options: { readonly progressFd?: number; readonly git?: Git } = {},
+): WrapperIo {
   return {
     root,
-    progressFd: process.stderr.fd,
+    progressFd: options.progressFd ?? process.stderr.fd,
     env: process.env,
-    git: fake.git,
+    git: options.git ?? createGit(process.env),
     classifyFile,
-    mutator: testMutator(exitCode, stdout, calls, discards),
-    calls,
-    discards,
+    mutator: port,
   };
 }
 
-const MIGRATED_AREAS = [
-  '.pi/**',
-  'tooling/**',
-  'starter/**',
-  'issue/management/**',
-  'issue/mutation-check/**',
-];
-
-/** 移行後に追加される除外領域を対象外として扱う分類である。 */
-function migratedClassify(file: string): TargetClass {
-  return MIGRATED_AREAS.some((pattern) => matchesGlob(file, pattern))
-    ? 'outside'
-    : classifyFile(file);
+/**
+ * 表のデータ行を、逃がした縦棒で分けずにセルへ分ける。
+ * @param table 候補表
+ * @returns 行ごとのセル
+ */
+function rows(table: string): readonly (readonly string[])[] {
+  return table
+    .split('\n')
+    .slice(2)
+    .filter((line) => line.startsWith('|'))
+    .map((line) =>
+      line
+        .slice(1, -1)
+        .split(/(?<!\\)\|/)
+        .map((cell) => cell.trim()),
+    );
 }
 
-/** 移行後の Mutator 設定を模した状態で、指定した入口を実行する */
-async function runWithMigratedConfig(
-  argv: readonly string[],
-  io: WrapperIo,
-): Promise<WrapperOutcome> {
-  return run(argv, { ...io, classifyFile: migratedClassify });
+/** Check を 1 回成功させたリポジトリと記録を作る。 */
+async function checkedWorkspace(): Promise<{
+  readonly repo: GitRepo;
+  readonly initial: string;
+  readonly todo: string;
+  readonly body: string;
+  readonly raw: string;
+}> {
+  const repo = workspace({ 'lib/a.ts': 'export const a = 1;\nexport const b = 2;\n' });
+  const initial = repo.git.headCommit(repo.dir);
+  const todo = commitChanges(
+    repo,
+    { 'lib/a.ts': 'export const a = 1;\nexport const b = 20;\n' },
+    'todo 1',
+  );
+  writeFile(repo.dir, ISSUE, anIssueBody([todo]));
+  const raw = reportJson([
+    gap('k1', { line: 2, original: 'export const b = 2;', replacement: 'export const b = 20;' }),
+  ]);
+  const outcome = await run(ARGS, ioAt(repo.dir, mutatorFor({ raw, exitCode: 0 }).port));
+  if (outcome.kind !== 'result') {
+    throw new Error(`check must succeed: ${outcome.kind}`);
+  }
+  return { repo, initial, todo, body: readFileSync(join(repo.dir, ISSUE), 'utf8'), raw };
 }
 
-describe('mutation-check: arguments and execution scope', () => {
-  it('(happy) --help → 検査を実行せず使い方を案内する', async () => {
-    expect(await run(['--help'], setup(0, agentJson()))).toEqual({ kind: 'help', exitCode: 0 });
+describe('mutation-check: M1 検査の実行と記録', () => {
+  it('複数の Todo と混在変更 → 実 Git の範囲で候補を絞り、Check 行と候補表を記録する', async () => {
+    const repo = workspace({
+      'lib/a.ts': INITIAL_A,
+      'src/a.test.ts': 'test a\n',
+      'vite.config.ts': 'export default {};\n',
+      'lib/old.ts': OLD_CONTENT,
+    });
+    const initial = repo.git.headCommit(repo.dir);
+    const first = commitChanges(
+      repo,
+      {
+        'lib/a.ts': INITIAL_A.replace('five = 5;', 'five = 50;'),
+        'src/a.test.ts': 'test a1\ntest a2\n',
+        'vite.config.ts': 'export default { a: 1 };\n',
+        'lib/old.ts': null,
+        'lib/new.ts': OLD_CONTENT,
+      },
+      'todo 1',
+    );
+    const second = commitChanges(
+      repo,
+      {
+        'lib/a.ts': INITIAL_A.replace('two = 2;', 'two = 20;').replace('five = 5;', 'five = 50;'),
+        'src/b.test.ts': 'test b\n',
+      },
+      'todo 2',
+    );
+    const issueBody = anIssueBody([first, second]);
+    writeFile(repo.dir, ISSUE, issueBody);
+
+    const raw = reportJson(
+      [
+        gap('k1', { line: 5 }),
+        gap('k2', {
+          line: 5,
+          critical: true,
+          childProcess: true,
+          coveredByCount: 3,
+          simplify: 'condition',
+        }),
+        gap('k3', { file: 'lib/new.ts', line: 3, coveredByCount: 0 }),
+        gap('k4', { file: 'src/a.test.ts', line: 2 }),
+        gap('k5', { file: 'vite.config.ts', line: 1 }),
+        gap('k6', { file: 'lib/not-changed.ts', line: 1, critical: true }),
+        gap('k7', { file: 'lib/also-untouched.ts', line: 1 }),
+        gap('k8', { line: 3 }),
+      ],
+      {
+        findings: [
+          { kind: 'detectionRegression', key: 'k2' },
+          { kind: 'detectionRegression', key: 'k7' },
+        ],
+        warnings: [
+          { kind: 'childProcessTest', message: 'child 1' },
+          { kind: 'childProcessTest', message: 'child 2' },
+          { kind: 'skippedTest', message: 'skipped' },
+        ],
+        counts: { Survived: 8 },
+        score: null,
+      },
+    );
+    const mutator = mutatorFor({ raw, exitCode: 2, progress: true });
+    mkdirSync(join(repo.dir, '.mutator'), { recursive: true });
+    const progressFd = openSync(join(repo.dir, '.mutator', 'progress.log'), 'w');
+    let outcome: WrapperOutcome;
+    try {
+      outcome = await run(ARGS, ioAt(repo.dir, mutator.port, { progressFd }));
+    } finally {
+      closeSync(progressFd);
+    }
+
+    expect(outcome).toMatchObject({
+      kind: 'result',
+      exitCode: 2,
+      since: initial,
+      report: {
+        score: null,
+        comparison: 'unavailable',
+        actionableCount: 6,
+        reference: 2,
+        childProcessTest: 2,
+        warnings: [{ kind: 'skippedTest', message: 'skipped' }],
+      },
+    });
+    expect(mutator.calls).toHaveLength(1);
+    expect(mutator.calls[0]).toMatchObject({
+      root: repo.dir,
+      since: initial,
+      includeTestChanges: true,
+      saveReport: true,
+      env: process.env,
+      progressFd,
+    });
+    expect(readFileSync(join(repo.dir, '.mutator', 'progress.log'), 'utf8')).toBe('progress\n');
+
+    const body = readFileSync(join(repo.dir, ISSUE), 'utf8');
+    expect(body.match(/^\| Check \|/gm)).toHaveLength(1);
+    expect(body).toContain(`| Check | ${initial} | n/a | 6 | 2 |`);
+    expect(body.indexOf('| Check |')).toBeLessThan(body.indexOf('## Pre-review Confirmation'));
+    expect(body).toContain(`1. a todo Commit: ${first}`);
+    expect(body).toContain(`2. a todo Commit: ${second}`);
+    expect(body).toContain('## Pre-review Confirmation');
+
+    expect(readFileSync(join(repo.dir, REPORT), 'utf8')).toBe(raw);
+    const data = rows(readFileSync(join(repo.dir, CANDIDATES), 'utf8'));
+    expect(data).toHaveLength(6);
+    for (const row of data) {
+      expect(row).toHaveLength(9);
+    }
+    expect(data.map((row) => [row[0], row[3], row[4]])).toEqual([
+      ['01a', 'k1', 'changed'],
+      ['02a', 'k2', 'changed, regression, critical'],
+      ['03a', 'k3', 'changed'],
+      ['04a', 'k4', 'changed'],
+      ['05a', 'k6', 'critical'],
+      ['06a', 'k7', 'regression'],
+    ]);
+    expect(data[1]?.[8]).toBe('3 (childProcess)');
+    expect(data[1]?.[7]).toBe('condition');
+    expect(data.map((row) => row[3])).not.toContain('k5');
+    expect(data.map((row) => row[3])).not.toContain('k8');
   });
 
-  it('(happy) CLI を --help で起動 → 使い方を出力して exit 0', () => {
-    const result = spawnSync('node', [CLI, '--help'], { encoding: 'utf8' });
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(
+  it('CRLF の本文 → 改行コードを保ったまま Check 行を記録する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const initial = repo.git.headCommit(repo.dir);
+    const first = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, anIssueBody([first]).replaceAll('\n', '\r\n'));
+    const mutator = mutatorFor({ raw: reportJson() });
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome.kind).toBe('result');
+    const body = readFileSync(join(repo.dir, ISSUE), 'utf8');
+    expect(body).toContain(`\r\n| Check | ${initial} | n/a | 0 | 0 |\r\n`);
+    expect(body.replaceAll('\r\n', '')).not.toContain('\n');
+    expect(body).toContain('## Pre-review Confirmation');
+  });
+
+  it('テスト・fixture のみの変更 → 関連実装の再評価を依頼し、数値スコアを記録する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const initial = repo.git.headCommit(repo.dir);
+    const first = commitChanges(
+      repo,
+      { 'src/a.test.ts': 'test a\n', 'test/x.fixture.ts': 'export const x = 1;\n' },
+      'tests only',
+    );
+    writeFile(repo.dir, ISSUE, anIssueBody([first]));
+    const mutator = mutatorFor({ raw: reportJson([], { score: 0.75 }), exitCode: 0 });
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toMatchObject({ kind: 'result', exitCode: 0, since: initial });
+    const call = mutator.calls[0];
+    expect(call?.includeTestChanges).toBe(true);
+    const body = readFileSync(join(repo.dir, ISSUE), 'utf8');
+    expect(body).toContain(`| Check | ${initial} | 75.0% | 0 | 0 |`);
+    expect(rows(readFileSync(join(repo.dir, CANDIDATES), 'utf8'))).toEqual([]);
+  });
+});
+
+describe('mutation-check: M2 Verify の記録', () => {
+  it('判断と修正コミットを記録して Verify → Check を保って Verify 行だけを追記し、候補表と元レポートを置き換える', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\nexport const b = 2;\n' });
+    const initial = repo.git.headCommit(repo.dir);
+    const todo = commitChanges(
+      repo,
+      { 'lib/a.ts': 'export const a = 1;\nexport const b = 20;\n' },
+      'todo 1',
+    );
+    writeFile(repo.dir, ISSUE, anIssueBody([todo]));
+    const checkRaw = reportJson(
+      [
+        gap('k1', {
+          line: 2,
+          original: 'export const b = 2;',
+          replacement: 'export const b = 20;',
+        }),
+      ],
+      { score: 0.5, counts: { Survived: 1 } },
+    );
+    const check = await run(ARGS, ioAt(repo.dir, mutatorFor({ raw: checkRaw }).port));
+    expect(check.kind).toBe('result');
+    expect(readFileSync(join(repo.dir, CANDIDATES), 'utf8')).toContain('k1');
+
+    writeFile(repo.dir, 'lib/fix.ts', 'export const fixed = true;\n');
+    repo.git.stagePaths(repo.dir, ['lib/fix.ts']);
+    repo.git.commit(repo.dir, 'fix');
+    const fix = repo.git.headCommit(repo.dir);
+    const decision = `- D01: Fixed / Test — Targets: 01a — lib/a.ts:2
+  - Analysis: 入力の境界で比較が変わる。
+  - Proposal: 既存テストに境界の入力を追加する。
+  - Result: 境界の入力を追加（commit ${fix.slice(0, 7)}）`;
+    const beforeVerify = readFileSync(join(repo.dir, ISSUE), 'utf8').replace(
+      DECISION_BLOCK,
+      decision,
+    );
+    writeFile(repo.dir, ISSUE, beforeVerify);
+
+    const verifyRaw = reportJson([], { score: 0.9 });
+    const verifyMutator = mutatorFor({ raw: verifyRaw, exitCode: 0 });
+    const verify = await run(VERIFY, ioAt(repo.dir, verifyMutator.port));
+
+    expect(verify).toMatchObject({ kind: 'result', exitCode: 0, since: initial });
+    expect(verifyMutator.calls[0]).toMatchObject({
+      root: repo.dir,
+      since: initial,
+      includeTestChanges: true,
+      saveReport: true,
+    });
+    const checkRow = `| Check | ${initial} | 50.0% | 1 | 0 |`;
+    const verifyRow = `| Verify | ${initial} | 90.0% | 0 | 0 |`;
+    const afterVerify = readFileSync(join(repo.dir, ISSUE), 'utf8');
+    expect(afterVerify).toBe(beforeVerify.replace(checkRow, `${checkRow}\n${verifyRow}`));
+    expect(afterVerify).toContain(decision);
+    expect(rows(readFileSync(join(repo.dir, CANDIDATES), 'utf8'))).toEqual([]);
+    expect(readFileSync(join(repo.dir, REPORT), 'utf8')).toBe(verifyRaw);
+
+    const again = mutatorFor({ raw: verifyRaw });
+    const third = await run(VERIFY, ioAt(repo.dir, again.port));
+    expect(third.kind).not.toBe('result');
+    expect(again.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(afterVerify);
+  });
+});
+
+describe('mutation-check: M3 対象外だけの変更', () => {
+  it('対象外だけの変更 → 実行せず skipped を返し、記録も成果物も作らない', async () => {
+    const repo = workspace({ 'README.md': '# readme\n', 'vite.config.ts': 'export default {};\n' });
+    const first = commitChanges(repo, { 'README.md': '# changed\n' }, 'docs only');
+    const issueBody = anIssueBody([first]);
+    writeFile(repo.dir, ISSUE, issueBody);
+    const mutator = mutatorFor();
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toEqual({ kind: 'skipped', exitCode: 0 });
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(issueBody);
+    expect(existsSync(join(repo.dir, CANDIDATES))).toBe(false);
+    expect(existsSync(join(repo.dir, REPORT))).toBe(false);
+  });
+});
+
+describe('mutation-check: M4 引数と対象 issue の拒否', () => {
+  it('--help → 検査を実行せず使い方を返す', async () => {
+    const repo = workspace();
+    expect(await run(['--help'], ioAt(repo.dir, mutatorFor().port))).toEqual({
+      kind: 'help',
+      exitCode: 0,
+    });
+
+    const cli = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
+    expect(cli.status).toBe(0);
+    expect(cli.stdout).toContain(
       'usage: node issue/mutation-check/index.ts --issue <ID> [--verify]',
     );
   });
 
   it.each([
-    ['--help', ID],
-    [ID],
-    ['--other', ID],
-    [...ARGS, '--help'],
-    ['--issue', ''],
-    [...ARGS, '--verify', 'extra'],
-  ])('(error) 不正な引数 %s → 正しい形式を示して停止する', async (...args) => {
-    expect(await run(args, setup(0, agentJson()))).toMatchObject({
+    { name: '不明なコマンド形式', argv: ['--help', ID] },
+    { name: 'ID だけ', argv: [ID] },
+    { name: '知らないオプション', argv: ['--other', ID] },
+    { name: '--verify の代わりの値', argv: [...ARGS, '--help'] },
+    { name: '空の ID', argv: ['--issue', ''] },
+    { name: '余分な値', argv: [...ARGS, '--verify', 'extra'] },
+  ])('$name → 正しい形式を示して停止する', async ({ argv }) => {
+    const repo = workspace();
+    const mutator = mutatorFor();
+
+    expect(await run(argv, ioAt(repo.dir, mutator.port))).toMatchObject({
       kind: 'notRun',
+      exitCode: 1,
       reason: expect.stringContaining('--issue <ID>'),
     });
+    expect(mutator.calls).toHaveLength(0);
   });
 
-  it('(error) 指定した issue がない → 名前を示して停止する', async () => {
-    expect(await run(['--issue', '261130_AAA_02'], setup(0, agentJson()))).toMatchObject({
+  it('存在しない issue → 名前を示して停止する', async () => {
+    const repo = workspace();
+    const mutator = mutatorFor();
+
+    expect(await run(['--issue', '261130_AAA_02'], ioAt(repo.dir, mutator.port))).toEqual({
       kind: 'notRun',
+      exitCode: 1,
       reason: 'no such issue: 261130_AAA_02',
     });
+    expect(mutator.calls).toHaveLength(0);
   });
 
-  it('(error) 完了済みの issue を指定 → 検査の起動前に拒否する', async () => {
-    const io = setup(0, agentJson());
-    const done = `issue/records/30done/${ID}.md`;
-    const body = anIssueBody(['aaaaaaa', 'bbbbbbb']);
-    writeFile(io.root, done, body);
-    rmSync(join(io.root, ISSUE));
-    // 作業ツリーに未コミットの変更はない
-    const fake = mutationGit({ changes: [] });
+  it('完了済みの issue → wip でないため停止する', async () => {
+    const repo = workspace();
+    writeFile(repo.dir, `issue/records/30done/${ID}.md`, anIssueBody(['aaaaaaa']));
+    const mutator = mutatorFor();
 
-    const result = await run(ARGS, { ...io, git: fake.git });
-
-    expect(result).toMatchObject({ kind: 'notRun', reason: expect.stringContaining('wip') });
-    expect(io.calls).toHaveLength(0);
-    expect(readFileSync(join(io.root, done), 'utf8')).toBe(body);
-  });
-
-  it('(empty) 文書と対象外の設定だけ → 検査を起動せず issue を変えない', async () => {
-    const io = setup(0, agentJson(), {
-      files: ['README.md', '.pi/skills/work/SKILL.md', 'vitest.config.ts'],
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: 'mutation checks require a wip issue',
     });
-    expect(await run(ARGS, io)).toEqual({ kind: 'skipped', exitCode: 0 });
-    expect(io.calls).toHaveLength(0);
-    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
+    expect(mutator.calls).toHaveLength(0);
   });
 
-  it('(empty) 移行後に5つの除外領域の実装・テスト・Fixtureだけを変更する → 変異検査の実行を見送る', async () => {
-    const io = setup(0, agentJson(), {
-      files: [
-        '.pi/extensions/example/index.ts',
-        '.pi/extensions/example.test.ts',
-        'tooling/git/index.ts',
-        'tooling/mutator/index.test.ts',
-        'starter/sync/index.ts',
-        'starter/product-ready/product-ready.fixture.ts',
-        'issue/management/index.ts',
-        'issue/management/index.test.ts',
-        'issue/mutation-check/index.ts',
-        'issue/mutation-check/index.test.ts',
-      ],
+  it('同じ ID が 2 か所にある → 重複を示して停止する', async () => {
+    const repo = workspace();
+    writeFile(repo.dir, ISSUE, anIssueBody(['aaaaaaa']));
+    writeFile(repo.dir, `issue/records/30done/${ID}.md`, anIssueBody(['aaaaaaa']));
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: `the issue is in more than one place: ${ID}`,
     });
-    expect(await runWithMigratedConfig(ARGS, io)).toEqual({ kind: 'skipped', exitCode: 0 });
-    expect(io.calls).toHaveLength(0);
-    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
+    expect(mutator.calls).toHaveLength(0);
   });
 
-  it('(happy) 移行後に除外領域の変更とプロダクトの変更が混在する → プロダクトの変更だけが評価に使われる', async () => {
-    const excludedGap = { ...DEFAULT_GAP, key: 'k2', file: 'tooling/git/index.ts' };
-    const io = setup(0, agentJson([excludedGap, DEFAULT_GAP]), {
-      files: ['tooling/git/index.ts', 'lib/b.ts'],
-    });
-    const result = await runWithMigratedConfig(ARGS, io);
-    expect(result).toMatchObject({ kind: 'result', report: { actionableCount: 1 } });
-    expect(io.calls).toHaveLength(1);
-    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).not.toContain('tooling/git/index.ts');
-    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).toContain('lib/b.ts');
-    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(
-      `| Check | ${PARENT} | 0.0% | 1 | 1 |`,
+  it('依存更新の issue → 通常 issue を要求して拒否する', async () => {
+    const repo = workspace();
+    const upgrade = anIssueBody(['aaaaaaa']).replace(
+      '# an issue:mid\n',
+      '# an issue:mid\n\n<!-- issue-kind: upgrade -->\n',
     );
-  });
+    writeFile(repo.dir, ISSUE, upgrade);
+    const mutator = mutatorFor();
 
-  it.each([
-    '.pi/extensions/example/index.ts',
-    'tooling/git/index.ts',
-    'starter/sync/index.ts',
-    'issue/management/index.ts',
-    'issue/mutation-check/index.ts',
-  ])('(happy) 移行前に5領域の%sだけを変更する → 変異検査を実行する', async (file) => {
-    const io = setup(0, agentJson(), { files: [file] });
-    expect((await run(ARGS, io)).kind).toBe('result');
-    expect(io.calls).toHaveLength(1);
-  });
-
-  it.each(['src/example.test.ts', 'test/example.fixture.ts'])(
-    '(happy) %s だけを変更 → 検査を実行して初めて記録欄を作る',
-    async (file) => {
-      const io = setup(0, agentJson(), { files: [file] });
-      expect((await run(ARGS, io)).kind).toBe('result');
-      expect(readFileSync(join(io.root, ISSUE), 'utf8')).toContain(
-        `| Check | ${PARENT} | 0.0% | 0 | 1 |`,
-      );
-    },
-  );
-
-  it('(happy) 作業中の issue と未追跡の別 issue がある → 検査を実行できる', async () => {
-    const io = setup(0, agentJson(), {
-      changes: [ISSUE, 'issue/records/01not_yet/別件.md'],
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toMatchObject({
+      kind: 'error',
+      exitCode: 1,
+      reason: 'mutation check requires a normal issue',
     });
-    expect((await run(ARGS, io)).kind).toBe('result');
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(upgrade);
   });
 
-  it('(error) 未追跡のコードの後に別のIssue記録が並ぶ → コードの変更を理由に起動を見送る', async () => {
-    const io = setup(0, agentJson(), {
-      changes: ['issue/records/01not_yet/tool.ts', 'issue/records/01not_yet/別件.md'],
+  it('Pre-review Confirmation がない → 記入欄の欠落で拒否する', async () => {
+    const repo = workspace();
+    const missing = anIssueBody(['aaaaaaa']).split('## Pre-review Confirmation')[0] ?? '';
+    writeFile(repo.dir, ISSUE, missing);
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toMatchObject({
+      kind: 'error',
+      exitCode: 1,
+      reason: 'missing Pre-review Confirmation',
     });
-    expect(await run(ARGS, io)).toMatchObject({
-      kind: 'notRun',
-      reason: 'the working tree has changes: issue/records/01not_yet/tool.ts',
-    });
-    expect(io.calls).toHaveLength(0);
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(missing);
   });
 
-  it('(error) 差分一覧の取得後に1ファイルの変更行を取得できない → 部分的な範囲で変異検査を起動しない', async () => {
-    const io = setup(0, agentJson());
-    const fake = mutationGit({
-      changes: [ISSUE],
-      failOn: 'diffChangedLines',
-      failReason: 'cannot read patch',
+  it('Mutation check の形式が不正 → 記録の形式エラーで拒否する', async () => {
+    const repo = workspace();
+    const malformed = anIssueBody(['aaaaaaa']).replace(
+      '## Pre-review Confirmation',
+      '## Mutation check\n\n## Pre-review Confirmation',
+    );
+    writeFile(repo.dir, ISSUE, malformed);
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toMatchObject({
+      kind: 'error',
+      exitCode: 1,
+      reason: 'invalid Mutation check layout',
     });
-    expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
-      kind: 'notRun',
-      reason: expect.stringContaining('cannot read patch'),
-    });
-    expect(io.calls).toHaveLength(0);
-  });
-
-  it('(happy) 複数のTodoのコミットが履歴と一致する → 最初のTodoの親が比較起点として検査に渡る', async () => {
-    const io = setup(0, agentJson());
-    await run(ARGS, io);
-    expect(io.calls).toHaveLength(1);
-    expect(io.calls[0]).toMatchObject({
-      root: io.root,
-      since: PARENT,
-      includeTestChanges: true,
-      saveReport: true,
-    });
-  });
-
-  it('(happy) フック由来の変数と通常の変数を持つ環境で検査対象のある issue → Mutator に検査環境が渡る', async () => {
-    const io = setup(0, agentJson());
-    const env = {
-      ...process.env,
-      GIT_DIR: '/hook/.git',
-      GIT_INDEX_FILE: '/hook/.git/index',
-      KEEP_ME: 'keep',
-    };
-
-    const result = await run(ARGS, { ...io, env });
-
-    expect(result.kind).toBe('result');
-    expect(io.calls[0]?.env).toBe(env);
-    expect(io.calls[0]?.env['KEEP_ME']).toBe('keep');
-  });
-
-  it('(error) Todoに記録されていないコミットが履歴に混在する → 変異検査は起動しない', async () => {
-    const io = setup(0, agentJson(), { extraCommit: 'eeeeeee' });
-    const result = await run(ARGS, io);
-    expect(result.kind).toBe('notRun');
-    expect(io.calls).toHaveLength(0);
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(malformed);
   });
 });
 
-describe('mutation-check: reports and verification', () => {
-  it('(happy) 進捗とレポートが別々に届く → 元の JSON だけが保存される', async () => {
-    const raw = agentJson();
-    const io = setup(0, raw);
-    writeFile(io.root, REPORT, 'previous report');
-    const progress = join(io.root, 'progress.log');
-    const progressFd = openSync(progress, 'w');
-    try {
-      const result = await run(ARGS, { ...io, progressFd });
-      expect(result.kind).toBe('result');
-    } finally {
-      closeSync(progressFd);
-    }
-    expect(readFileSync(join(io.root, REPORT), 'utf8')).toBe(raw);
-    expect(readFileSync(progress, 'utf8')).toBe('progress\n');
-  });
+describe('mutation-check: M5 範囲の確定と拒否', () => {
+  it('未完了の Todo がある → 欠けたコミットを示して停止する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, anIssueBody([todo, null]));
+    const mutator = mutatorFor();
 
-  it('(empty) 前回の表に候補が残っている → 今回の表に前回の候補が残らない', async () => {
-    const io = setup(0, agentJson([]));
-    writeFile(io.root, CANDIDATES, PREVIOUS);
-    expect(await run(ARGS, io)).toMatchObject({
-      kind: 'result',
-      report: { actionableCount: 0 },
-    });
-    const table = readFileSync(join(io.root, CANDIDATES), 'utf8');
-    expect(table).not.toContain('old.ts');
-    expect(table.split('\n').filter((line) => line.startsWith('|'))).toHaveLength(2);
-  });
-
-  it('(error) 品質基準未達で今回の候補を含むレポートが返る → 今回の対応対象が一時表に反映される', async () => {
-    const io = setup(2, agentJson());
-    const result = await run(ARGS, io);
-    const body = readFileSync(join(io.root, ISSUE), 'utf8');
-    expect(body).toContain(`| Check | ${PARENT} | 0.0% | 1 | 0 |`);
-    expect(result).toMatchObject({
-      kind: 'result',
-      exitCode: 2,
-      report: {
-        comparison: 'unavailable',
-        actionableCount: 1,
-        actionable: [{ reasons: ['changed'], variants: [{ key: 'k1' }] }],
-      },
-    });
-    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).toContain(
-      '| 01a | lib/b.ts | 4 | k1 | changed | `true` → `false` | notDetected | - | 0 |',
-    );
-  });
-
-  it('(happy) 初回結果と判断を記録し、Fixed の修正をコミットした → 初回結果と判断を保持して Verify にだけ結果を追記する', async () => {
-    const check = setup(0, agentJson());
-    await run(ARGS, check);
-    const body = decide(readFileSync(join(check.root, ISSUE), 'utf8'));
-    const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
-    writeFile(io.root, ISSUE, body);
-    expect(await run(VERIFY, io)).toMatchObject({ kind: 'result', since: PARENT });
-    const result = readFileSync(join(io.root, ISSUE), 'utf8');
-    const checkRow = `| Check | ${PARENT} | 0.0% | 1 | 0 |`;
-    const verifyRow = `| Verify | ${PARENT} | 0.0% | 1 | 0 |`;
-    expect(result).toBe(body.replace(checkRow, `${checkRow}\n${verifyRow}`));
-    expect(result).toContain(DECISION);
-    expect((await run(VERIFY, io)).kind).not.toBe('result');
-    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(result);
-  });
-
-  it('(happy) Check と Verify → Mutator に条件付き検査を依頼する', async () => {
-    const check = setup(0, agentJson());
-
-    expect((await run(ARGS, check)).kind).toBe('result');
-    expect(check.calls).toHaveLength(1);
-    expect(check.calls[0]).toMatchObject({
-      root: check.root,
-      since: PARENT,
-      includeTestChanges: true,
-      saveReport: true,
-      env: check.env,
-      progressFd: check.progressFd,
-    });
-
-    const body = decide(readFileSync(join(check.root, ISSUE), 'utf8'));
-    const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
-    writeFile(io.root, ISSUE, body);
-
-    expect((await run(VERIFY, io)).kind).toBe('result');
-    expect(io.calls).toHaveLength(1);
-    expect(io.calls[0]).toMatchObject({
-      root: io.root,
-      since: PARENT,
-      includeTestChanges: true,
-      saveReport: true,
-      env: io.env,
-      progressFd: io.progressFd,
-    });
-  });
-
-  it('(error) 初回と比較起点が異なる → Verify を起動せず記録を残す', async () => {
-    const io = setup(0, agentJson(), { extraCommit: 'ccccccc' });
-    const check = setup(0, agentJson());
-    await run(ARGS, check);
-    const body = decide(readFileSync(join(check.root, ISSUE), 'utf8')).replace(PARENT, '2222222');
-    writeFile(io.root, ISSUE, body);
-    expect(await run(VERIFY, io)).toMatchObject({
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toEqual({
       kind: 'notRun',
-      reason: expect.stringContaining('Since'),
+      exitCode: 1,
+      reason: 'todo 2 has no commit',
     });
-    expect(io.calls).toHaveLength(0);
-    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(body);
+    expect(mutator.calls).toHaveLength(0);
   });
 
-  it('(error) 検査中に issue が更新される → 編集を上書きしない', async () => {
-    const io = setup(0, agentJson());
-    const edited = anIssueBody(['aaaaaaa', 'bbbbbbb']) + '別の記録\n';
-    const fake = mutationGit({
-      changes: [ISSUE],
-      onCommitsSince: () => {
-        writeFile(io.root, ISSUE, edited);
-      },
+  it('記録したコミットが履歴にない → 欠けたコミットを示して停止する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    const missing = '0000000';
+    writeFile(repo.dir, ISSUE, anIssueBody([todo, missing]));
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: `the recorded commit is not in the history: ${missing}`,
     });
-    expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
-      kind: 'error',
-      reason: expect.stringContaining('issue moved or changed'),
-    });
-    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(edited);
-    expect(existsSync(join(io.root, REPORT))).toBe(false);
-    expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
+    expect(mutator.calls).toHaveLength(0);
   });
 
-  it('(error) 候補表の作成後、記録前にIssueがwipから別の状態へ移動した → 更新拒否後に今回の元レポートと候補表が残らない', async () => {
-    const io = setup(0, agentJson());
-    const fake = mutationGit({
-      changes: [ISSUE],
-      onCommitsSince: () => {
-        const moved = join(io.root, 'issue', 'records', '20in_review');
-        mkdirSync(moved, { recursive: true });
-        renameSync(join(io.root, ISSUE), join(moved, `${ID}.md`));
-      },
-    });
+  it('履歴に記録にないコミットが混ざる → 混ざったコミットを示して停止する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const first = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    const extra = commitChanges(repo, { 'lib/a.ts': 'export const a = 3;\n' }, 'extra');
+    writeFile(repo.dir, ISSUE, anIssueBody([first]));
+    const mutator = mutatorFor();
 
-    expect(await run(ARGS, { ...io, git: fake.git })).toMatchObject({
-      kind: 'error',
-      reason: expect.stringContaining('issue moved or changed'),
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: `the history has a commit that is not recorded: ${extra}`,
     });
-
-    expect(readFileSync(join(io.root, 'issue', 'records', '20in_review', `${ID}.md`), 'utf8')).toBe(
-      anIssueBody(['aaaaaaa', 'bbbbbbb']),
-    );
-    expect(existsSync(join(io.root, REPORT))).toBe(false);
-    expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
+    expect(mutator.calls).toHaveLength(0);
   });
 
-  it('(error) Mutator の起動が失敗した結果が返る → 起動失敗を報告する', async () => {
-    const io = setup(0, agentJson());
-    const failing: WrapperIo = {
-      ...io,
-      mutator: {
-        ...io.mutator,
-        run: async () => ({
-          kind: 'failed',
-          exitCode: 1,
-          reason: 'mutator failed to start: ENOENT',
-        }),
-      },
+  it('記録と履歴の順序が違う → 順序違いを示して停止する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const first = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    const second = commitChanges(repo, { 'lib/a.ts': 'export const a = 3;\n' }, 'todo 2');
+    const third = commitChanges(repo, { 'lib/a.ts': 'export const a = 4;\n' }, 'todo 3');
+    writeFile(repo.dir, ISSUE, anIssueBody([first, third, second]));
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: 'the recorded commits are in a different order',
+    });
+    expect(mutator.calls).toHaveLength(0);
+  });
+
+  it('Todos の外にあるコミット記述 → 履歴に混ぜずに検査を実行する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, `${anIssueBody([todo])}\n## Notes\n\n9. quoted Commit: 0000000\n`);
+    const mutator = mutatorFor({ raw: reportJson([], { score: 1 }) });
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome.kind).toBe('result');
+    expect(mutator.calls).toHaveLength(1);
+  });
+
+  it.each(['lib/a.ts', 'mutator.config.ts'])(
+    '未コミットの変更 %s がある → 拒否するファイルを示して停止する',
+    async (file) => {
+      const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+      const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+      writeFile(repo.dir, ISSUE, anIssueBody([todo]));
+      writeFile(repo.dir, file, 'changed\n');
+      const mutator = mutatorFor();
+
+      expect(await run(ARGS, ioAt(repo.dir, mutator.port))).toEqual({
+        kind: 'notRun',
+        exitCode: 1,
+        reason: `the working tree has changes: ${file}`,
+      });
+      expect(mutator.calls).toHaveLength(0);
+    },
+  );
+
+  it('Git リポジトリでない場所 → 親コミットの取得失敗を示して停止する', async () => {
+    const root = tempDir();
+    writeFile(root, ISSUE, anIssueBody(['aaaaaaa']));
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(root, mutator.port))).toMatchObject({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: expect.stringContaining('the parent of the first todo commit is not found'),
+    });
+    expect(mutator.calls).toHaveLength(0);
+  });
+
+  it('差分の取得が失敗する → 部分的な範囲で検査せず停止する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, anIssueBody([todo]));
+    const real = createGit(process.env);
+    const git: Git = {
+      ...real,
+      diffFiles: () => ({ kind: 'failed', reason: 'cannot read diff' }),
     };
-    expect(await run(ARGS, failing)).toMatchObject({
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port, { git }))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: 'git diff failed: cannot read diff',
+    });
+    expect(mutator.calls).toHaveLength(0);
+  });
+});
+
+describe('mutation-check: M6 記録済みの拒否と前回結果の保持', () => {
+  it('記録済みの Check を再実行 → 拒否し、前回の記録と成果物を残す', async () => {
+    const { repo, body, raw } = await checkedWorkspace();
+    const savedCandidates = readFileSync(join(repo.dir, CANDIDATES), 'utf8');
+    const mutator = mutatorFor();
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toMatchObject({
       kind: 'error',
       exitCode: 1,
-      reason: expect.stringContaining('ENOENT'),
+      reason: expect.stringContaining('Mutation check result already recorded'),
     });
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(body);
+    expect(readFileSync(join(repo.dir, CANDIDATES), 'utf8')).toBe(savedCandidates);
+    expect(readFileSync(join(repo.dir, REPORT), 'utf8')).toBe(raw);
   });
 
-  it('(error) 変異前のテストが失敗 → 終了コード 4 を維持する', async () => {
-    expect(await run(ARGS, setup(4, ''))).toEqual({
+  it('判断がない Verify → 拒否し、前回の成果物を残す', async () => {
+    const { repo, body, raw } = await checkedWorkspace();
+    const savedCandidates = readFileSync(join(repo.dir, CANDIDATES), 'utf8');
+    const mutator = mutatorFor();
+
+    const outcome = await run(VERIFY, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toMatchObject({
       kind: 'error',
-      exitCode: 4,
-      reason: 'mutator exited with 4',
+      exitCode: 1,
+      reason: 'Verify requires recorded decisions',
     });
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(body);
+    expect(readFileSync(join(repo.dir, CANDIDATES), 'utf8')).toBe(savedCandidates);
+    expect(readFileSync(join(repo.dir, REPORT), 'utf8')).toBe(raw);
   });
 
-  it('(error) Mutatorがレポートを出力した後に実行失敗の終了コードを返す → 失敗した検査の元レポートと候補表が残らない', async () => {
-    const io = setup(4, agentJson());
-    writeFile(io.root, REPORT, 'previous report');
-    writeFile(io.root, CANDIDATES, PREVIOUS);
-    expect(await run(ARGS, io)).toMatchObject({ kind: 'error', exitCode: 4 });
-    expect(existsSync(join(io.root, REPORT))).toBe(false);
-    expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
-    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
+  it('Fixed の Result がない Verify → 拒否し、前回の成果物を残す', async () => {
+    const { repo, body, raw } = await checkedWorkspace();
+    const fixedNoResult = `- D01: Fixed / Test — Targets: 01a — lib/a.ts:2
+  - Analysis: 入力の境界で比較が変わる。
+  - Proposal: 既存テストに境界の入力を追加する。`;
+    writeFile(repo.dir, ISSUE, body.replace(DECISION_BLOCK, fixedNoResult));
+    const mutator = mutatorFor();
+
+    const outcome = await run(VERIFY, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toMatchObject({
+      kind: 'error',
+      exitCode: 1,
+      reason: 'Verify requires a Fixed Result commit',
+    });
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, REPORT), 'utf8')).toBe(raw);
   });
 
-  it('(error) 前回の候補が残っている → 前回の候補を今回の結果として提示しない', async () => {
-    const io = setup(0, '{"version":1}');
-    writeFile(io.root, REPORT, agentJson());
-    writeFile(io.root, CANDIDATES, PREVIOUS);
-    expect(await run(ARGS, io)).toMatchObject({ kind: 'error', exitCode: 1 });
-    expect(existsSync(join(io.root, REPORT))).toBe(false);
-    expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
-    expect(readFileSync(join(io.root, ISSUE), 'utf8')).toBe(anIssueBody(['aaaaaaa', 'bbbbbbb']));
+  it('Fixed の Result のコミットが履歴にない Verify → 拒否し、前回の成果物を残す', async () => {
+    const { repo, body, raw } = await checkedWorkspace();
+    const fixedMissing = `- D01: Fixed / Test — Targets: 01a — lib/a.ts:2
+  - Analysis: 入力の境界で比較が変わる。
+  - Proposal: 既存テストに境界の入力を追加する。
+  - Result: 境界の入力を追加（commit ddddddd）`;
+    writeFile(repo.dir, ISSUE, body.replace(DECISION_BLOCK, fixedMissing));
+    const mutator = mutatorFor();
+
+    const outcome = await run(VERIFY, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: 'the recorded commit is not in the history: ddddddd',
+    });
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, REPORT), 'utf8')).toBe(raw);
   });
 
-  it('(error) 候補表を作成した後でIssueの記録が失敗する → 今回の元レポートと候補表がともに破棄される', async () => {
-    if (typeof process.getuid === 'function' && process.getuid() === 0) return;
-    const io = setup(0, agentJson());
-    const issuePath = join(io.root, ISSUE);
-    const original = io.mutator;
-    const failing: TestIo = {
-      ...io,
-      mutator: {
-        ...original,
-        run: async (options) => {
-          const outcome = await original.run(options);
-          chmodSync(issuePath, 0o444);
-          return outcome;
-        },
+  it('Verify の比較起点が Check と違う → 拒否し、前回の成果物を残す', async () => {
+    const { repo, body, raw } = await checkedWorkspace();
+    writeFile(repo.dir, 'lib/fix.ts', 'export const fixed = true;\n');
+    repo.git.stagePaths(repo.dir, ['lib/fix.ts']);
+    repo.git.commit(repo.dir, 'fix');
+    const fix = repo.git.headCommit(repo.dir);
+    const decision = `- D01: Fixed / Test — Targets: 01a — lib/a.ts:2
+  - Analysis: 入力の境界で比較が変わる。
+  - Proposal: 既存テストに境界の入力を追加する。
+  - Result: 境界の入力を追加（commit ${fix.slice(0, 7)}）`;
+    const otherSince = '2'.repeat(40);
+    const bodyWithOtherSince = body
+      .replace(DECISION_BLOCK, decision)
+      .replace(/^\| Check \| [a-f0-9]+ \|/m, `| Check | ${otherSince} |`);
+    writeFile(repo.dir, ISSUE, bodyWithOtherSince);
+    const mutator = mutatorFor();
+
+    const outcome = await run(VERIFY, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: 'Verify must use the same Since as Check',
+    });
+    expect(mutator.calls).toHaveLength(0);
+    expect(readFileSync(join(repo.dir, REPORT), 'utf8')).toBe(raw);
+  });
+});
+
+describe('mutation-check: M7 開始後の異常終了と無効なレポート', () => {
+  it('異常終了の結果 → 失敗理由を返し、前回の候補表と元レポートを残さない', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    const issueBody = anIssueBody([todo]);
+    writeFile(repo.dir, ISSUE, issueBody);
+    mkdirSync(join(repo.dir, '.mutator'), { recursive: true });
+    writeFileSync(join(repo.dir, REPORT), 'previous report');
+    writeFileSync(join(repo.dir, CANDIDATES), SAVED_CANDIDATES);
+    const mutator = mutatorFor({ raw: reportJson(), exitCode: 4 });
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toEqual({ kind: 'error', exitCode: 4, reason: 'mutator exited with 4' });
+    expect(mutator.calls).toHaveLength(1);
+    expect(existsSync(join(repo.dir, REPORT))).toBe(false);
+    expect(existsSync(join(repo.dir, CANDIDATES))).toBe(false);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(issueBody);
+  });
+
+  it('無効なレポート → 実際の検証処理で失敗させ、成果物を残さず issue も更新しない', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    const issueBody = anIssueBody([todo]);
+    writeFile(repo.dir, ISSUE, issueBody);
+    mkdirSync(join(repo.dir, '.mutator'), { recursive: true });
+    writeFileSync(join(repo.dir, REPORT), 'previous report');
+    writeFileSync(join(repo.dir, CANDIDATES), SAVED_CANDIDATES);
+    const mutator = mutatorFor({ raw: '{"version":1}', exitCode: 0 });
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toEqual({
+      kind: 'error',
+      exitCode: 1,
+      reason: 'invalid mutator agent report',
+    });
+    expect(existsSync(join(repo.dir, REPORT))).toBe(false);
+    expect(existsSync(join(repo.dir, CANDIDATES))).toBe(false);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(issueBody);
+  });
+
+  it('検査の起動前に失敗した結果 → 理由を返し、候補表と元レポートを残さない', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    const issueBody = anIssueBody([todo]);
+    writeFile(repo.dir, ISSUE, issueBody);
+    mkdirSync(join(repo.dir, '.mutator'), { recursive: true });
+    writeFileSync(join(repo.dir, REPORT), 'previous report');
+    writeFileSync(join(repo.dir, CANDIDATES), SAVED_CANDIDATES);
+    const mutator = mutatorFor({
+      fail: { exitCode: 1, reason: 'mutator failed to start: ENOENT' },
+    });
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toEqual({
+      kind: 'error',
+      exitCode: 1,
+      reason: 'mutator failed to start: ENOENT',
+    });
+    expect(existsSync(join(repo.dir, REPORT))).toBe(false);
+    expect(existsSync(join(repo.dir, CANDIDATES))).toBe(false);
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(issueBody);
+  });
+});
+
+describe('mutation-check: M8 実行中の変化と保存不能', () => {
+  it('実行中に本文が変わった → 上書きせず失敗し、候補表と元レポートを破棄する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, anIssueBody([todo]));
+    const edited = `${anIssueBody([todo])}別の記録\n`;
+    const mutator = mutatorFor({
+      raw: reportJson(),
+      onRun: () => {
+        writeFileSync(join(repo.dir, ISSUE), edited);
       },
-    };
-    try {
-      expect(await run(ARGS, failing)).toMatchObject({ kind: 'error', exitCode: 1 });
-    } finally {
-      chmodSync(issuePath, 0o644);
-    }
-    expect(existsSync(join(io.root, REPORT))).toBe(false);
-    expect(existsSync(join(io.root, CANDIDATES))).toBe(false);
-    expect(io.discards).toEqual([io.root]);
+    });
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toMatchObject({
+      kind: 'error',
+      exitCode: 1,
+      reason: expect.stringContaining('issue moved or changed during mutation check'),
+    });
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(edited);
+    expect(existsSync(join(repo.dir, REPORT))).toBe(false);
+    expect(existsSync(join(repo.dir, CANDIDATES))).toBe(false);
+    expect(mutator.discards).toEqual([repo.dir]);
   });
 
-  it('(error) 記録の検証で止まる → 前回のレポートと候補表を消さない', async () => {
-    const io = setup(0, agentJson());
-    writeFile(io.root, REPORT, 'previous report');
-    writeFile(io.root, CANDIDATES, PREVIOUS);
-    expect(await run(VERIFY, io)).toMatchObject({ kind: 'error', exitCode: 1 });
-    expect(readFileSync(join(io.root, REPORT), 'utf8')).toBe('previous report');
-    expect(readFileSync(join(io.root, CANDIDATES), 'utf8')).toBe(PREVIOUS);
-    expect(io.calls).toHaveLength(0);
+  it('実行中に状態が移った → 移動後の記録を保って失敗し、候補表と元レポートを破棄する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    const issueBody = anIssueBody([todo]);
+    writeFile(repo.dir, ISSUE, issueBody);
+    const moved = `issue/records/20in_review/${ID}.md`;
+    const mutator = mutatorFor({
+      raw: reportJson(),
+      onRun: () => {
+        mkdirSync(join(repo.dir, 'issue', 'records', '20in_review'), { recursive: true });
+        renameSync(join(repo.dir, ISSUE), join(repo.dir, moved));
+      },
+    });
+
+    const outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
+
+    expect(outcome).toMatchObject({
+      kind: 'error',
+      exitCode: 1,
+      reason: expect.stringContaining('issue moved or changed during mutation check'),
+    });
+    expect(readFileSync(join(repo.dir, moved), 'utf8')).toBe(issueBody);
+    expect(existsSync(join(repo.dir, REPORT))).toBe(false);
+    expect(existsSync(join(repo.dir, CANDIDATES))).toBe(false);
+    expect(mutator.discards).toEqual([repo.dir]);
   });
 
-  it('(error) 保存先に書き込めない → 後片付けで例外にせずエラー結果を返す', async () => {
+  it('記録を書き込めない → 失敗し、候補表と元レポートを破棄する', async () => {
     if (typeof process.getuid === 'function' && process.getuid() === 0) return;
-    const io = setup(0, agentJson());
-    const dir = join(io.root, '.mutator');
-    mkdirSync(dir);
-    chmodSync(dir, 0o500);
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    const issueBody = anIssueBody([todo]);
+    writeFile(repo.dir, ISSUE, issueBody);
+    chmodSync(join(repo.dir, ISSUE), 0o444);
+    const mutator = mutatorFor({ raw: reportJson() });
+    let outcome: WrapperOutcome;
     try {
-      expect(await run(ARGS, io)).toMatchObject({ kind: 'error', exitCode: 1 });
+      outcome = await run(ARGS, ioAt(repo.dir, mutator.port));
     } finally {
-      chmodSync(dir, 0o700);
+      chmodSync(join(repo.dir, ISSUE), 0o644);
     }
+
+    expect(outcome).toMatchObject({
+      kind: 'error',
+      exitCode: 1,
+      reason: expect.stringContaining('issue moved or changed during mutation check'),
+    });
+    expect(readFileSync(join(repo.dir, ISSUE), 'utf8')).toBe(issueBody);
+    expect(existsSync(join(repo.dir, REPORT))).toBe(false);
+    expect(existsSync(join(repo.dir, CANDIDATES))).toBe(false);
+    expect(mutator.discards).toEqual([repo.dir]);
   });
 });
