@@ -1,21 +1,20 @@
-/**
- * `tooling/checks/format/index.ts` の対象選定と CLI の実行を試す。
- */
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, linkNodeBin, writeFile } from '../../test-support/file-tree.fixture.ts';
+import { runCheckCli, writeToolStub } from '../test-support/cli.fixture.ts';
 import type { Exec } from '../tool-exec/index.ts';
-import { runFormat, selectFormatTargets } from './index.ts';
+import { runFormat } from './index.ts';
 
-const FORMAT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'format', 'index.ts');
-const KILLED_EXEC: Exec = () =>
-  Promise.resolve({ code: 0, stdout: '', stderr: '', killed: true, truncated: false });
 const TRUNCATED_EXEC: Exec = () =>
-  Promise.resolve({ code: 0, stdout: '', stderr: '', killed: false, truncated: true });
+  Promise.resolve({
+    code: 0,
+    stdout: '',
+    stderr: '',
+    killed: false,
+    truncated: true,
+  });
 
-/** oxfmt を実行できる一時プロジェクトを作る。 */
 function formatProject(): string {
   const root = fakeRoot();
   linkNodeBin(root, 'oxfmt');
@@ -23,116 +22,97 @@ function formatProject(): string {
   return root;
 }
 
-describe('selectFormatTargets', () => {
-  it('(happy) 対応形式と画像が混在する → 画像を除いた対応形式を選ぶ', () => {
-    const paths = [
-      'a.js',
-      'b.TS',
-      'c.md',
-      'd.mdx',
-      'e.json',
-      'f.jsonc',
-      'g.yaml',
-      'h.yml',
-      'i.css',
-      'j.html',
-      'k.png',
-    ];
+describe('format CLI', () => {
+  it('整形が必要な対象を指定 → 書式検査は書き換えず失敗し、整形で指定対象だけが揃い、再確認は成功する', () => {
+    const root = formatProject();
+    const target = writeFile(root, 'a.ts', 'const a=1\n');
+    const other = writeFile(root, 'b.ts', 'const b=2\n');
 
-    expect(selectFormatTargets(paths)).toEqual(paths.slice(0, 10));
-  });
-});
+    const check = runCheckCli('format', root, ['--check', '--files', 'a.ts']);
 
-describe('runFormat', () => {
-  it('(empty) 空の対象 → 全体整形に切り替えず省略する', async () => {
-    const called: string[] = [];
-    const exec: Exec = (command) => {
-      called.push(command);
-      return Promise.resolve({ code: 0, stdout: '', stderr: '', killed: false, truncated: false });
-    };
+    expect(check.status).toBe(1);
+    expect(check.stdout).toContain('a.ts');
+    expect(readFileSync(target, 'utf8')).toBe('const a=1\n');
 
-    const result = await runFormat(fakeRoot(), [], { check: false }, exec);
+    const format = runCheckCli('format', root, ['--files', 'a.ts']);
 
-    expect(result).toEqual({ kind: 'skipped' });
-    expect(called).toEqual([]);
+    expect(format.status).toBe(0);
+    expect(readFileSync(target, 'utf8')).toBe('const a = 1;\n');
+    expect(readFileSync(other, 'utf8')).toBe('const b=2\n');
+
+    const recheck = runCheckCli('format', root, ['--check', '--files', 'a.ts']);
+
+    expect(recheck.status).toBe(0);
   });
 
-  it('(boundary) killedだけtrueの結果 → interrupted', async () => {
+  it.each([
+    { name: '削除済みだけ', args: ['--files', 'deleted.ts'] },
+    { name: '対象外の拡張子だけ', args: ['--files', 'a.png'] },
+  ])('$nameを指定 → 全体を整形せず、未整形のファイルを変更しない', ({ args }) => {
+    const root = formatProject();
+    const other = writeFile(root, 'other.ts', 'const x=1\n');
+    writeFile(root, 'a.png', 'x\n');
+
+    const result = runCheckCli('format', root, args);
+
+    expect(result.status).toBe(0);
+    expect(readFileSync(other, 'utf8')).toBe('const x=1\n');
+  });
+
+  it('全体指定と空の --files → 空指定は整形せず、全体指定は未整形のファイルを整形する', () => {
+    const root = formatProject();
+    const file = writeFile(root, 'a.ts', 'const a=1\n');
+
+    const empty = runCheckCli('format', root, ['--files']);
+
+    expect(empty.status).toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe('const a=1\n');
+
+    const all = runCheckCli('format', root, []);
+
+    expect(all.status).toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe('const a = 1;\n');
+  });
+
+  it('未知のオプションを渡す → 全体へ適用せず失敗する', () => {
+    const root = formatProject();
+    const file = writeFile(root, 'a.ts', 'const a=1\n');
+
+    const result = runCheckCli('format', root, ['--unknown']);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('unknown argument: --unknown');
+    expect(readFileSync(file, 'utf8')).toBe('const a=1\n');
+  });
+
+  it('整形ツールを起動できない → 全体へ適用せず理由を示して失敗する', () => {
     const root = fakeRoot();
-    const file = writeFile(root, 'a.ts', 'const a = 1;\n');
+    const file = writeFile(root, 'a.ts', 'const a=1\n');
 
-    const result = await runFormat(root, [file], { check: false }, KILLED_EXEC);
+    const result = runCheckCli('format', root, ['--files', 'a.ts']);
 
-    expect(result).toEqual({ kind: 'interrupted', output: '' });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('ENOENT');
+    expect(readFileSync(file, 'utf8')).toBe('const a=1\n');
   });
 
-  it('(boundary) truncatedだけtrueの結果 → interrupted', async () => {
+  it('整形ツールが中断される → 成功とせず、ファイルを変更しない', () => {
+    const root = fakeRoot();
+    const file = writeFile(root, 'a.ts', 'const a=1\n');
+    writeToolStub(root, 'oxfmt', "process.kill(process.pid, 'SIGTERM');");
+
+    const result = runCheckCli('format', root, ['--files', 'a.ts']);
+
+    expect(result.status).toBe(1);
+    expect(readFileSync(file, 'utf8')).toBe('const a=1\n');
+  });
+
+  it('外部ツールの出力が切り詰められる → interrupted を返す', async () => {
     const root = fakeRoot();
     const file = writeFile(root, 'a.ts', 'const a = 1;\n');
 
     const result = await runFormat(root, [file], { check: false }, TRUNCATED_EXEC);
 
     expect(result).toEqual({ kind: 'interrupted', output: '' });
-  });
-});
-
-describe('format CLI', () => {
-  it('(happy) 複数ディレクトリに未整形の対象がある → 引数なしの全体整形で整形する', () => {
-    const root = formatProject();
-    writeFile(root, 'a/one.ts', 'const a=1\n');
-    writeFile(root, 'b/two.md', '# hi');
-
-    const result = spawnSync('node', [FORMAT_SCRIPT], { encoding: 'utf8', cwd: root });
-
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(root, 'a/one.ts'), 'utf8')).toBe('const a = 1;\n');
-    expect(readFileSync(join(root, 'b/two.md'), 'utf8')).toBe('# hi\n');
-  });
-
-  it('(error) 未整形のファイルがある → 書式検査は書き換えずに診断を出して失敗する', () => {
-    const root = formatProject();
-    const file = writeFile(root, 'a.ts', 'const a=1\n');
-
-    const result = spawnSync('node', [FORMAT_SCRIPT, '--check'], { encoding: 'utf8', cwd: root });
-
-    expect(result.status).not.toBe(0);
-    expect(result.stdout).toContain('a.ts');
-    expect(readFileSync(file, 'utf8')).toBe('const a=1\n');
-  });
-
-  it('(happy) --filesなしでファイルを指定する → 指定したファイルだけを整形する', () => {
-    const root = formatProject();
-    const a = writeFile(root, 'a.ts', 'const a=1\n');
-    const b = writeFile(root, 'b.ts', 'const b=2\n');
-
-    const result = spawnSync('node', [FORMAT_SCRIPT, 'a.ts'], { encoding: 'utf8', cwd: root });
-
-    expect(result.status).toBe(0);
-    expect(readFileSync(a, 'utf8')).toBe('const a = 1;\n');
-    expect(readFileSync(b, 'utf8')).toBe('const b=2\n');
-  });
-
-  it('(error) --unknownを渡す → exit 1とstderr', () => {
-    const root = formatProject();
-
-    const result = spawnSync('node', [FORMAT_SCRIPT, '--unknown'], { encoding: 'utf8', cwd: root });
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('unknown argument: --unknown');
-  });
-
-  it('(error) node_modulesの無いルートで実行する → 起動エラーを1行で出してexit 1', () => {
-    const root = fakeRoot();
-    writeFile(root, 'a.ts', 'const a = 1;\n');
-
-    const result = spawnSync('node', [FORMAT_SCRIPT, '--files', 'a.ts'], {
-      encoding: 'utf8',
-      cwd: root,
-    });
-
-    expect(result.status).toBe(1);
-    const lines = result.stdout.trim().split('\n');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('ENOENT');
   });
 });

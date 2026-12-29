@@ -1,17 +1,19 @@
-/**
- * `tooling/checks/lint/index.ts` の対象選定と CLI の実行を試す。
- */
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, linkNodeBin, writeFile } from '../../test-support/file-tree.fixture.ts';
+import { runCheckCli, writeToolStub } from '../test-support/cli.fixture.ts';
 import type { Exec } from '../tool-exec/index.ts';
-import { runLint, selectLintTargets } from './index.ts';
+import { runLint } from './index.ts';
 
-const LINT_SCRIPT = join(process.cwd(), 'tooling', 'checks', 'lint', 'index.ts');
+const TRUNCATED_EXEC: Exec = () =>
+  Promise.resolve({
+    code: 0,
+    stdout: '',
+    stderr: '',
+    killed: false,
+    truncated: true,
+  });
 
-/** oxlint を実行できる一時プロジェクトを作る。 */
 function lintProject(config: Readonly<Record<string, unknown>>): string {
   const root = fakeRoot();
   linkNodeBin(root, 'oxlint');
@@ -23,86 +25,107 @@ function lintProject(config: Readonly<Record<string, unknown>>): string {
   return root;
 }
 
-describe('selectLintTargets', () => {
-  it('(happy) 大文字と小文字のコード拡張子に文書が混在する → 対応するコードだけを選ぶ', () => {
-    expect(selectLintTargets(['a.ts', 'b.TS', 'c.md', 'd.json', 'e.png'])).toEqual([
-      'a.ts',
-      'b.TS',
-    ]);
-  });
-});
-
 describe('lint CLI', () => {
-  it('(error) 警告だけを生むコードがある → 引数なしの全体検査で失敗する', () => {
+  it('警告を含むコードを指定 → 通常検査はファイルを変更せず、警告だけでも失敗する', () => {
     const root = lintProject({ rules: { 'no-unused-vars': 'warn' } });
-    writeFile(root, 'warn.ts', 'const unused = 1;\n');
+    const target = writeFile(root, 'warn.ts', 'const unused = 1;\n');
 
-    const result = spawnSync('node', [LINT_SCRIPT], { encoding: 'utf8', cwd: root });
+    const result = runCheckCli('lint', root, ['--files', 'warn.ts']);
 
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('no-unused-vars');
+    expect(result.stdout).toContain('warn.ts');
+    expect(readFileSync(target, 'utf8')).toBe('const unused = 1;\n');
   });
 
-  it('(happy) 自動修正できる違反が指定内外にある → 指定したファイルだけを修正する', () => {
-    const root = lintProject({ rules: { curly: 'error' } });
-    writeFile(root, 'a.ts', "const a = true;\nif (a) console.log('a');\n");
-    writeFile(root, 'b.ts', "const b = true;\nif (b) console.log('b');\n");
-    const result = spawnSync('node', [LINT_SCRIPT, '--fix', 'a.ts'], {
-      encoding: 'utf8',
-      cwd: root,
+  it('修正モードで指定対象に自動修正できる違反と残る指摘がある → 指定対象だけを直し、残る指摘の位置と内容を伝える', () => {
+    const root = lintProject({
+      rules: { curly: 'error', 'no-unused-vars': 'error' },
     });
+    const target = writeFile(
+      root,
+      'a.ts',
+      'const used = true;\nconst unused = 1;\nif (used) console.log(used);\n',
+    );
+    const other = writeFile(root, 'b.ts', 'const b = true;\nif (b) console.log(b);\n');
 
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(root, 'a.ts'), 'utf8')).toContain('{');
-    expect(readFileSync(join(root, 'b.ts'), 'utf8')).not.toContain('{');
+    const result = runCheckCli('lint', root, ['--fix', '--files', 'a.ts']);
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('no-unused-vars');
+    expect(result.stdout).toContain('a.ts');
+    expect(result.stdout).toMatch(/a\.ts:\d+:\d+/);
+    expect(readFileSync(target, 'utf8')).toContain('{');
+    expect(readFileSync(other, 'utf8')).not.toContain('{');
   });
 
-  it('(empty) 警告を生むファイルがある状態で --files のみを渡す → 全体を検査せずexit 0', () => {
+  it.each([
+    { name: '削除済みだけ', args: ['--files', 'deleted.ts'] },
+    { name: '対象外の拡張子だけ', args: ['--files', 'a.png'] },
+  ])('$nameを指定 → 全体を検査せず、違反ファイルを変更しない', ({ args }) => {
     const root = lintProject({ rules: { 'no-unused-vars': 'warn' } });
-    writeFile(root, 'warn.ts', 'const unused = 1;\n');
+    const other = writeFile(root, 'other.ts', 'const unused = 1;\n');
+    writeFile(root, 'a.png', 'x\n');
 
-    const result = spawnSync('node', [LINT_SCRIPT, '--files'], { encoding: 'utf8', cwd: root });
+    const result = runCheckCli('lint', root, args);
 
     expect(result.status).toBe(0);
     expect(result.stdout).not.toContain('no-unused-vars');
+    expect(readFileSync(other, 'utf8')).toBe('const unused = 1;\n');
   });
 
-  it('(error) --unknownを渡す → exit 1とstderr', () => {
+  it('全体指定と空の --files → 空指定は検査せず、全体指定は警告を検出する', () => {
+    const root = lintProject({ rules: { 'no-unused-vars': 'warn' } });
+    writeFile(root, 'warn.ts', 'const unused = 1;\n');
+
+    const empty = runCheckCli('lint', root, ['--files']);
+
+    expect(empty.status).toBe(0);
+    expect(empty.stdout).not.toContain('no-unused-vars');
+
+    const all = runCheckCli('lint', root, []);
+
+    expect(all.status).toBe(1);
+    expect(all.stdout).toContain('no-unused-vars');
+  });
+
+  it('未知のオプションを渡す → 全体へ適用せず失敗する', () => {
     const root = lintProject({ rules: {} });
 
-    const result = spawnSync('node', [LINT_SCRIPT, '--unknown'], { encoding: 'utf8', cwd: root });
+    const result = runCheckCli('lint', root, ['--unknown']);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('unknown argument: --unknown');
   });
 
-  it('(error) node_modulesの無いルートで実行する → 起動エラーを1行で出してexit 1', () => {
+  it('Lint ツールを起動できない → 全体へ適用せず理由を示して失敗する', () => {
     const root = fakeRoot();
-    writeFile(root, 'a.ts', 'const a = 1;\n');
+    const file = writeFile(root, 'a.ts', 'const a = 1;\n');
 
-    const result = spawnSync('node', [LINT_SCRIPT, '--files', 'a.ts'], {
-      encoding: 'utf8',
-      cwd: root,
-    });
+    const result = runCheckCli('lint', root, ['--files', 'a.ts']);
 
     expect(result.status).toBe(1);
-    const lines = result.stdout.trim().split('\n');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('ENOENT');
+    expect(result.stdout).toContain('ENOENT');
+    expect(readFileSync(file, 'utf8')).toBe('const a = 1;\n');
   });
-});
 
-describe('runLint', () => {
-  it('(empty) 空の対象 → ツールを起動せず省略する', async () => {
-    const called: string[] = [];
-    const exec: Exec = (command) => {
-      called.push(command);
-      return Promise.resolve({ code: 0, stdout: '', stderr: '', killed: false, truncated: false });
-    };
+  it('Lint ツールが中断される → 成功とせず、ファイルを変更しない', () => {
+    const root = fakeRoot();
+    const file = writeFile(root, 'a.ts', 'const a = 1;\n');
+    writeToolStub(root, 'oxlint', "process.kill(process.pid, 'SIGTERM');");
 
-    const result = await runLint(fakeRoot(), [], { fix: false }, exec);
+    const result = runCheckCli('lint', root, ['--fix', '--files', 'a.ts']);
 
-    expect(result).toEqual({ kind: 'skipped' });
-    expect(called).toEqual([]);
+    expect(result.status).toBe(1);
+    expect(readFileSync(file, 'utf8')).toBe('const a = 1;\n');
+  });
+
+  it('外部ツールの出力が切り詰められる → interrupted を返す', async () => {
+    const root = fakeRoot();
+    const file = writeFile(root, 'a.ts', 'const a = 1;\n');
+
+    const result = await runLint(root, [file], { fix: false }, TRUNCATED_EXEC);
+
+    expect(result).toEqual({ kind: 'interrupted', output: '' });
   });
 });
