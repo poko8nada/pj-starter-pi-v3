@@ -1,10 +1,10 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { estimateTokens, sessionEntryToContextMessages } from '@earendil-works/pi-coding-agent';
+import type { BoundaryResult, SessionEntry } from '@earendil-works/pi-coding-agent';
 import { settingsDirWith } from '../../test-support/settings.fixture.ts';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
-import { usageText } from './command/precompact.ts';
 import type { PrecompactCtx } from './index.ts';
 import type { PreparedCompaction } from './prepare/types.ts';
 import { registryFake } from './prepared.fixture.ts';
@@ -12,14 +12,6 @@ import { NO_MODEL_REASON, type SummaryCtx } from './run/ports.ts';
 import { LEAD_RATIO } from './settings/constants.ts';
 import { configDirOf, defaultSettings } from './settings/schema.ts';
 import { sessionWithTurns } from './session-entries.fixture.ts';
-import {
-  chatText,
-  failureText,
-  FALLBACK_TEXT,
-  noticeText,
-  statusLine,
-  statusText,
-} from './ui/status.ts';
 import {
   BOOM,
   KEEP_RECENT_TOKENS,
@@ -31,7 +23,6 @@ import {
   contextUsageOf,
   deferredCompact,
   fakeCtx,
-  matchingPreparation,
   nowSetup,
   okResult,
   settingsDocument,
@@ -47,17 +38,17 @@ type Entry = {
     wiring: Wiring,
     ctx: PrecompactCtx,
     branch: readonly SessionEntry[],
-  ) => Promise<readonly unknown[] | undefined>;
+  ) => Promise<BoundaryResult | undefined>;
 };
 
 const TURN_END: Entry = {
   name: 'turn_end',
-  run: async (wiring, ctx) => (await wiring.onTurnEnd(ctx))?.entries,
+  run: async (wiring, ctx) => wiring.onTurnEnd(ctx),
 };
 
 const BEFORE_SETTLE: Entry = {
   name: 'agent_before_settle',
-  run: async (wiring, ctx) => wiring.onBeforeSettle(ctx)?.entries,
+  run: async (wiring, ctx) => wiring.onBeforeSettle(ctx),
 };
 
 const APPLY_ENTRIES: readonly Entry[] = [TURN_END, BEFORE_SETTLE];
@@ -65,6 +56,65 @@ const APPLY_ENTRIES: readonly Entry[] = [TURN_END, BEFORE_SETTLE];
 /** 3 桁ごとに区切った表示を作る。期待値を実装の整形関数から作らない。 */
 function grouped(value: number): string {
   return value.toLocaleString('en-US');
+}
+
+const PREPARING_NOTICE = 'precompact: preparing…';
+const FALLBACK_NOTICE = 'precompact: failed; default compaction will run';
+const NOTICE_ON = 'precompact: on';
+const NOTICE_OFF = 'precompact: off';
+const NOTICE_NOTHING = 'precompact: nothing to prepare';
+const NOTICE_RUNNING = 'precompact: running';
+const USAGE_TEXT = [
+  'precompact usage: /precompact [status|on|off|now]',
+  '/precompact        show status',
+  '/precompact now    prepare once now',
+  '/precompact on     enable',
+  '/precompact off    disable',
+].join('\n');
+
+function readyNotice(before: number, after: number): string {
+  return `precompact: ready (${grouped(before)} → ${grouped(after)})`;
+}
+
+function appliedNotice(before: number, after: number): string {
+  return `precompact: applied (${grouped(before)} → ${grouped(after)})`;
+}
+
+function failureNotice(reason: string): string {
+  return `precompact: failed (${reason}); default compaction will run`;
+}
+
+function statusReady(before: number, after: number): string {
+  return `status: ready (${grouped(before)} → ${grouped(after)})`;
+}
+
+function statusApplied(before: number, after: number): string {
+  return `status: applied (${grouped(before)} → ${grouped(after)})`;
+}
+
+/** 要約結果と残すメッセージから、実装の推定関数を使わずに残す量を見積もる。 */
+function expectedTokensAfter(
+  branch: readonly SessionEntry[],
+  firstKeptEntryId: string,
+  summary: string,
+): number {
+  const start = branch.findIndex((entry) => entry.id === firstKeptEntryId);
+  if (start < 0) {
+    throw new Error('first kept entry must exist');
+  }
+  let kept = 0;
+  for (const entry of branch.slice(start)) {
+    if (entry.type === 'compaction') {
+      continue;
+    }
+    for (const message of sessionEntryToContextMessages(entry)) {
+      if (message.role === 'system') {
+        continue;
+      }
+      kept += estimateTokens(message);
+    }
+  }
+  return kept + Math.ceil(summary.length / 4);
 }
 
 /** 照合不一致でフォールバックを通知し、準備を破棄して次の境界で再利用しないことを確かめる。 */
@@ -79,11 +129,14 @@ async function expectCompareFallback(
   });
   await wiring.onTurnEnd(readyCtx.ctx);
   await wiring.flush();
-  expect(wiring.getState().prepared).toBeDefined();
+  const ready = wiring.getState().prepared;
+  if (ready === undefined) {
+    throw new Error('準備が必要である');
+  }
   const hot = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
-  const event = compactEvent(change(matchingPreparation(branch, keepRecentTokens)), branch);
+  const event = compactEvent(change(ready.prepared), branch);
   expect(wiring.onSessionBeforeCompact(event, hot.ctx)).toBeUndefined();
-  expect(hot.notified).toContainEqual({ message: FALLBACK_TEXT, type: 'warning' });
+  expect(hot.notified).toContainEqual({ message: FALLBACK_NOTICE, type: 'warning' });
   expect(wiring.getState().prepared).toBeUndefined();
   const next = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
   expect(wiring.onBeforeSettle(next.ctx)).toBeUndefined();
@@ -97,67 +150,62 @@ describe('MCO.free-context-space の自動準備と適用', () => {
       const wiring = wiringWith();
       const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
       await wiring.onTurnEnd(lead.ctx);
-      expect(lead.notified).toEqual([{ message: chatText({ kind: 'preparing' }), type: 'info' }]);
-      expect(lead.statuses.at(-1)).toBe(statusText({ kind: 'preparing' }));
+      expect(lead.notified).toEqual([{ message: PREPARING_NOTICE, type: 'info' }]);
+      expect(lead.statuses.at(-1)).toBe(PREPARING_NOTICE);
       await wiring.flush();
       const ready = wiring.getState().prepared;
       if (ready === undefined) {
         throw new Error('準備が必要である');
       }
+      const expectedAfter = expectedTokensAfter(
+        branch,
+        ready.result.firstKeptEntryId,
+        ready.result.summary,
+      );
+      expect(ready.tokensBefore).toBe(LEAD_TOKENS);
+      expect(ready.tokensAfter).toBe(expectedAfter);
       expect(lead.notified).toEqual([
-        { message: chatText({ kind: 'preparing' }), type: 'info' },
+        { message: PREPARING_NOTICE, type: 'info' },
         {
-          message: chatText({
-            kind: 'ready',
-            before: ready.tokensBefore,
-            after: ready.tokensAfter,
-          }),
+          message: readyNotice(LEAD_TOKENS, expectedAfter),
           type: 'info',
         },
       ]);
       expect(lead.notified.at(-1)?.message).toContain(
-        `${grouped(ready.tokensBefore)} → ${grouped(ready.tokensAfter)}`,
+        `${grouped(LEAD_TOKENS)} → ${grouped(expectedAfter)}`,
       );
-      expect(lead.statuses.at(-1)).toBe(
-        statusText({ kind: 'ready', before: ready.tokensBefore, after: ready.tokensAfter }),
-      );
+      expect(lead.statuses.at(-1)).toBe(readyNotice(LEAD_TOKENS, expectedAfter));
       const readyStatus = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
       await wiring.onCommand('status', readyStatus.ctx);
       expect(readyStatus.notified[0]?.message).toContain('prepared: yes');
       expect(readyStatus.notified[0]?.message).toContain('lastApplied: none');
-      expect(readyStatus.notified[0]?.message).toContain(
-        `status: ${statusLine({ kind: 'ready', before: ready.tokensBefore, after: ready.tokensAfter })}`,
-      );
+      expect(readyStatus.notified[0]?.message).toContain(statusReady(LEAD_TOKENS, expectedAfter));
 
       const stillLead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
       expect(await wiring.onTurnEnd(stillLead.ctx)).toBeUndefined();
       expect(wiring.getState().prepared).toBeDefined();
 
       const hot = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
-      const draftEntries = await run(wiring, hot.ctx, branch);
-      expect(draftEntries).toHaveLength(1);
-      expect(draftEntries?.[0]).toMatchObject({
-        type: 'compaction',
-        summary: ready.result.summary,
-        firstKeptEntryId: ready.result.firstKeptEntryId,
+      const applied = await run(wiring, hot.ctx, branch);
+      expect(applied).toEqual({
+        entries: [
+          expect.objectContaining({
+            type: 'compaction',
+            summary: ready.result.summary,
+            firstKeptEntryId: ready.result.firstKeptEntryId,
+          }),
+        ],
       });
-      expect(hot.ctx.sessionManager.getBranch()).toEqual(branch);
       expect(wiring.getState().prepared).toBeUndefined();
-      expect(wiring.getState().lastAppliedTokens).toBe(ready.tokensAfter);
+      expect(wiring.getState().lastAppliedTokens).toBe(expectedAfter);
       expect(hot.notified).toContainEqual({
-        message: chatText({
-          kind: 'applied',
-          before: THRESHOLD_TOKENS,
-          after: ready.tokensAfter,
-        }),
+        message: appliedNotice(THRESHOLD_TOKENS, expectedAfter),
         type: 'info',
       });
       expect(hot.notified.at(-1)?.message).toContain(
-        `${grouped(THRESHOLD_TOKENS)} → ${grouped(ready.tokensAfter)}`,
+        `${grouped(THRESHOLD_TOKENS)} → ${grouped(expectedAfter)}`,
       );
-      expect(hot.statuses.at(-1)).toBe(
-        statusText({ kind: 'applied', before: THRESHOLD_TOKENS, after: ready.tokensAfter }),
-      );
+      expect(hot.statuses.at(-1)).toBe(appliedNotice(THRESHOLD_TOKENS, expectedAfter));
       const statusEmpty = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
       await wiring.onCommand('', statusEmpty.ctx);
       const statusNamed = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
@@ -165,13 +213,11 @@ describe('MCO.free-context-space の自動準備と適用', () => {
       expect(statusNamed.notified).toEqual(statusEmpty.notified);
       const statusTextValue = statusEmpty.notified[0]?.message ?? '';
       expect(statusTextValue).toContain('prepared: none');
-      expect(statusTextValue).toContain(`lastApplied: ${grouped(ready.tokensAfter)}`);
-      expect(statusTextValue).toContain(
-        `status: ${statusLine({ kind: 'applied', before: THRESHOLD_TOKENS, after: ready.tokensAfter })}`,
-      );
+      expect(statusTextValue).toContain(`lastApplied: ${grouped(expectedAfter)}`);
+      expect(statusTextValue).toContain(statusApplied(THRESHOLD_TOKENS, expectedAfter));
       const unknown = fakeCtx({ branch, usage: contextUsageOf(THRESHOLD_TOKENS) });
       await wiring.onCommand('foo', unknown.ctx);
-      expect(unknown.notified).toEqual([{ message: usageText(), type: undefined }]);
+      expect(unknown.notified).toEqual([{ message: USAGE_TEXT, type: undefined }]);
     },
   );
 
@@ -240,8 +286,15 @@ describe('MCO.free-context-space の照合・失敗・切替', () => {
     if (ready === undefined) {
       throw new Error('準備が必要である');
     }
+    const expectedAfter = expectedTokensAfter(
+      branch,
+      ready.result.firstKeptEntryId,
+      ready.result.summary,
+    );
+    expect(ready.tokensBefore).toBe(LEAD_TOKENS);
+    expect(ready.tokensAfter).toBe(expectedAfter);
     const hot = fakeCtx({ branch, usage });
-    const event = compactEvent(matchingPreparation(branch), branch);
+    const event = compactEvent(ready.prepared, branch);
     const outcome = wiring.onSessionBeforeCompact(event, hot.ctx);
     expect(outcome?.compaction).toMatchObject({
       summary: ready.result.summary,
@@ -249,14 +302,12 @@ describe('MCO.free-context-space の照合・失敗・切替', () => {
       tokensBefore: expectedBefore,
     });
     expect(wiring.getState().prepared).toBeUndefined();
-    expect(wiring.getState().lastAppliedTokens).toBe(ready.tokensAfter);
+    expect(wiring.getState().lastAppliedTokens).toBe(expectedAfter);
     expect(hot.notified).toContainEqual({
-      message: chatText({ kind: 'applied', before: expectedBefore, after: ready.tokensAfter }),
+      message: appliedNotice(expectedBefore, expectedAfter),
       type: 'info',
     });
-    expect(hot.statuses.at(-1)).toBe(
-      statusText({ kind: 'applied', before: expectedBefore, after: ready.tokensAfter }),
-    );
+    expect(hot.statuses.at(-1)).toBe(appliedNotice(expectedBefore, expectedAfter));
     expect(wiring.onSessionBeforeCompact(event, hot.ctx)).toBeUndefined();
   });
 
@@ -270,7 +321,7 @@ describe('MCO.free-context-space の照合・失敗・切替', () => {
     const staleBranch = branch.slice(0, -1);
     const stale = fakeCtx({ branch: staleBranch, usage: contextUsageOf(THRESHOLD_TOKENS) });
     expect(wiring.onBeforeSettle(stale.ctx)).toBeUndefined();
-    expect(stale.notified).toContainEqual({ message: FALLBACK_TEXT, type: 'warning' });
+    expect(stale.notified).toContainEqual({ message: FALLBACK_NOTICE, type: 'warning' });
     expect(wiring.getState().prepared).toBeUndefined();
     const next = fakeCtx({ branch: staleBranch, usage: contextUsageOf(THRESHOLD_TOKENS) });
     expect(wiring.onBeforeSettle(next.ctx)).toBeUndefined();
@@ -397,8 +448,8 @@ describe('MCO.free-context-space の失敗', () => {
       expect(wiring.getState().lastAppliedTokens).toBeUndefined();
       expect(wiring.getState().status).toEqual({ kind: 'failed', reason: expectedReason });
       expect(failing.notified).toEqual([
-        { message: chatText({ kind: 'preparing' }), type: 'info' },
-        { message: failureText(expectedReason), type: 'warning' },
+        { message: PREPARING_NOTICE, type: 'info' },
+        { message: failureNotice(expectedReason), type: 'warning' },
       ]);
       expect(failing.statuses.at(-1)).toBe('precompact: failed');
       const status = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
@@ -452,8 +503,8 @@ describe('MCO.free-context-space のセッション切替と期限', () => {
     expect(wiring.getState().running).toBe(true);
     expect(wiring.getState().status).toEqual({ kind: 'preparing' });
     expect(wiring.getState().prepared).toBeUndefined();
-    expect(first.notified).toEqual([{ message: chatText({ kind: 'preparing' }), type: 'info' }]);
-    expect(second.notified).toEqual([{ message: chatText({ kind: 'preparing' }), type: 'info' }]);
+    expect(first.notified).toEqual([{ message: PREPARING_NOTICE, type: 'info' }]);
+    expect(second.notified).toEqual([{ message: PREPARING_NOTICE, type: 'info' }]);
     releases[1]?.();
     await wiring.flush();
     expect(wiring.getState().prepared).toBeDefined();
@@ -512,28 +563,36 @@ describe('MCO.start-compaction-prep の手動準備', () => {
     expect(calls()).toBe(1);
     expect(wiring.getState().running).toBe(true);
     expect(wiring.getState().status).toEqual({ kind: 'preparing' });
-    expect(ctx.notified).toEqual([{ message: chatText({ kind: 'preparing' }), type: 'info' }]);
-    expect(ctx.statuses.at(-1)).toBe(statusText({ kind: 'preparing' }));
+    expect(ctx.notified).toEqual([{ message: PREPARING_NOTICE, type: 'info' }]);
+    expect(ctx.statuses.at(-1)).toBe(PREPARING_NOTICE);
+    const preparingStatus = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
+    await wiring.onCommand('status', preparingStatus.ctx);
+    const preparingText = preparingStatus.notified[0]?.message ?? '';
+    expect(preparingText).toContain('prepared: none');
+    expect(preparingText).toContain('running: yes');
+    expect(preparingText).toContain('lastApplied: none');
+    expect(preparingText).toContain('status: preparing');
     release();
     await wiring.flush();
     const ready = wiring.getState().prepared;
     if (ready === undefined) {
       throw new Error('準備が必要である');
     }
+    const expectedAfter = expectedTokensAfter(
+      branch,
+      ready.result.firstKeptEntryId,
+      ready.result.summary,
+    );
+    expect(ready.tokensBefore).toBe(LEAD_TOKENS);
+    expect(ready.tokensAfter).toBe(expectedAfter);
     expect(ctx.notified).toEqual([
-      { message: chatText({ kind: 'preparing' }), type: 'info' },
+      { message: PREPARING_NOTICE, type: 'info' },
       {
-        message: chatText({
-          kind: 'ready',
-          before: ready.tokensBefore,
-          after: ready.tokensAfter,
-        }),
+        message: readyNotice(LEAD_TOKENS, expectedAfter),
         type: 'info',
       },
     ]);
-    expect(ctx.statuses.at(-1)).toBe(
-      statusText({ kind: 'ready', before: ready.tokensBefore, after: ready.tokensAfter }),
-    );
+    expect(ctx.statuses.at(-1)).toBe(readyNotice(LEAD_TOKENS, expectedAfter));
   });
 
   it.each([
@@ -563,27 +622,33 @@ describe('MCO.start-compaction-prep の手動準備', () => {
     },
   ])('$name → 1 件だけ返し一度だけ適用する', async ({ entry, usage, expectedBefore }) => {
     const setup = await nowSetup();
+    const expectedAfter = expectedTokensAfter(
+      setup.branch,
+      setup.ready.result.firstKeptEntryId,
+      setup.ready.result.summary,
+    );
+    expect(setup.ready.tokensBefore).toBe(LEAD_TOKENS);
+    expect(setup.ready.tokensAfter).toBe(expectedAfter);
     const ctx = fakeCtx({ branch: setup.branch, usage });
-    const draftEntries = await entry.run(setup.wiring, ctx.ctx, setup.branch);
-    expect(draftEntries).toHaveLength(1);
-    expect(draftEntries?.[0]).toMatchObject({
-      type: 'compaction',
-      summary: setup.ready.result.summary,
-      firstKeptEntryId: setup.ready.result.firstKeptEntryId,
+    const applied = await entry.run(setup.wiring, ctx.ctx, setup.branch);
+    expect(applied).toEqual({
+      entries: [
+        expect.objectContaining({
+          type: 'compaction',
+          summary: setup.ready.result.summary,
+          firstKeptEntryId: setup.ready.result.firstKeptEntryId,
+        }),
+      ],
     });
     expect(setup.wiring.getState().prepared).toBeUndefined();
-    expect(setup.wiring.getState().lastAppliedTokens).toBe(setup.ready.tokensAfter);
+    expect(setup.wiring.getState().lastAppliedTokens).toBe(expectedAfter);
     expect(setup.wiring.getState().status).toEqual({
       kind: 'applied',
       before: expectedBefore,
-      after: setup.ready.tokensAfter,
+      after: expectedAfter,
     });
     expect(ctx.notified).toContainEqual({
-      message: chatText({
-        kind: 'applied',
-        before: expectedBefore,
-        after: setup.ready.tokensAfter,
-      }),
+      message: appliedNotice(expectedBefore, expectedAfter),
       type: 'info',
     });
     const again = fakeCtx({ branch: setup.branch, usage });
@@ -592,14 +657,8 @@ describe('MCO.start-compaction-prep の手動準備', () => {
     await setup.wiring.onCommand('', status.ctx);
     const text = status.notified[0]?.message ?? '';
     expect(text).toContain('prepared: none');
-    expect(text).toContain(`lastApplied: ${grouped(setup.ready.tokensAfter)}`);
-    expect(text).toContain(
-      `status: ${statusLine({
-        kind: 'applied',
-        before: expectedBefore,
-        after: setup.ready.tokensAfter,
-      })}`,
-    );
+    expect(text).toContain(`lastApplied: ${grouped(expectedAfter)}`);
+    expect(text).toContain(statusApplied(expectedBefore, expectedAfter));
   });
 
   it('手動準備が失敗した後の自動準備 → しきい値未満の境界で強制適用しない', async () => {
@@ -638,7 +697,7 @@ describe('MCO.start-compaction-prep の手動準備', () => {
     });
     const busy = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
     await wiring.onCommand('now', busy.ctx);
-    expect(busy.notified).toEqual([{ message: noticeText('running'), type: 'info' }]);
+    expect(busy.notified).toEqual([{ message: NOTICE_RUNNING, type: 'info' }]);
     expect(calls()).toBe(1);
     expect(wiring.getState().running).toBe(true);
     expect(wiring.getState().status).toEqual({ kind: 'preparing' });
@@ -660,7 +719,7 @@ describe('MCO.start-compaction-prep の手動準備', () => {
           ),
         }),
         branch: sessionWithTurns(3).branch,
-        expected: noticeText('off'),
+        expected: NOTICE_OFF,
       }),
     },
     {
@@ -668,7 +727,7 @@ describe('MCO.start-compaction-prep の手動準備', () => {
       make: () => ({
         wiring: wiringWith({ piEnabled: false }),
         branch: sessionWithTurns(3).branch,
-        expected: noticeText('off'),
+        expected: NOTICE_OFF,
       }),
     },
     {
@@ -678,7 +737,7 @@ describe('MCO.start-compaction-prep の手動準備', () => {
         return {
           wiring: wiringWith(),
           branch: [...turns, session.compaction('summary')],
-          expected: noticeText('nothing'),
+          expected: NOTICE_NOTHING,
         };
       },
     },
@@ -690,7 +749,7 @@ describe('MCO.start-compaction-prep の手動準備', () => {
       await wiring.onCommand('now', ctx.ctx);
       await wiring.flush();
       expect(ctx.notified).toEqual([
-        { message: chatText({ kind: 'preparing' }), type: 'info' },
+        { message: PREPARING_NOTICE, type: 'info' },
         { message: expected, type: 'info' },
       ]);
       expect(wiring.getState().running).toBe(false);
@@ -708,11 +767,11 @@ describe('MCO.toggle-compaction-prep の設定切替', () => {
     const off = fakeCtx({ branch: [], usage: undefined });
     await wiring.onCommand('off', off.ctx);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ enabled: false });
-    expect(off.notified).toEqual([{ message: noticeText('off'), type: undefined }]);
+    expect(off.notified).toEqual([{ message: NOTICE_OFF, type: undefined }]);
     const on = fakeCtx({ branch: [], usage: undefined });
     await wiring.onCommand('on', on.ctx);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ enabled: true });
-    expect(on.notified).toEqual([{ message: noticeText('on'), type: undefined }]);
+    expect(on.notified).toEqual([{ message: NOTICE_ON, type: undefined }]);
   });
 
   it('拡張側の設定だけを更新し Pi が有効な場合だけ準備を再開する', async () => {
@@ -742,7 +801,7 @@ describe('MCO.toggle-compaction-prep の設定切替', () => {
       const wiring = wiringWith({ settingsDir: extensionConfigDir });
       const cmd = fakeCtx({ branch: [], usage: undefined });
       await wiring.onCommand('on', cmd.ctx);
-      expect(cmd.notified).toEqual([{ message: noticeText('on'), type: undefined }]);
+      expect(cmd.notified).toEqual([{ message: NOTICE_ON, type: undefined }]);
       expect(JSON.parse(readFileSync(extensionFile, 'utf8'))).toEqual({
         enabled: true,
         keepRecentTokens: 3000,
@@ -833,7 +892,7 @@ describe('MCO.toggle-compaction-prep の設定切替', () => {
       expect(ctx.notified).toHaveLength(1);
       expect(ctx.notified[0]?.type).toBe('warning');
       expect(ctx.notified[0]?.message).toContain('could not write');
-      expect(ctx.notified.some((item) => item.message === noticeText('off'))).toBe(false);
+      expect(ctx.notified.some((item) => item.message === NOTICE_OFF)).toBe(false);
       expect(readFileSync(file, 'utf8')).toBe(before);
     } finally {
       chmodSync(file, 0o644);

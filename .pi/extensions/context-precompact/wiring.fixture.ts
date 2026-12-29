@@ -7,23 +7,28 @@ import type {
 import { settingsDirWith } from '../../test-support/settings.fixture.ts';
 import { llmUsage } from './llm-usage.fixture.ts';
 import { modelFake } from './model.fixture.ts';
-import { createPrecompactWiring, type PiPort, type PrecompactCtx } from './index.ts';
-import { prepareFromProjection } from './prepare/copied.ts';
+import {
+  createPrecompactWiring,
+  type PiPort,
+  type PrecompactCtx,
+  type PrecompactWiring,
+} from './index.ts';
 import type { PreparedCompaction, PreparedMessage } from './prepare/types.ts';
 import { projectEntries, registryFake } from './prepared.fixture.ts';
-import { RESERVE_TOKENS } from './settings/constants.ts';
+import type { SummaryCtx } from './run/ports.ts';
+import { LEAD_RATIO } from './settings/constants.ts';
 import { defaultSettings, type Settings } from './settings/schema.ts';
 import { sessionWithTurns } from './session-entries.fixture.ts';
 
 export const CONTEXT_WINDOW = 10_000;
 export const THRESHOLD_RATIO = defaultSettings().thresholdRatio;
 export const THRESHOLD_TOKENS = Math.floor(THRESHOLD_RATIO * CONTEXT_WINDOW);
-export const LEAD_TOKENS = Math.floor((THRESHOLD_RATIO - 0.025) * CONTEXT_WINDOW);
+export const LEAD_TOKENS = Math.floor((THRESHOLD_RATIO - LEAD_RATIO / 2) * CONTEXT_WINDOW);
 export const KEEP_RECENT_TOKENS = 1_500;
 export const SESSION_ID = 'sess-1';
 export const BOOM = 'boom';
 
-export type Wiring = ReturnType<typeof createPrecompactWiring>;
+export type Wiring = PrecompactWiring;
 
 export function settingsDocument(overrides: Partial<Settings> = {}): Record<string, unknown> {
   return { keepRecentTokens: KEEP_RECENT_TOKENS, thresholdRatio: THRESHOLD_RATIO, ...overrides };
@@ -114,10 +119,8 @@ export function fakePi(piEnabled = true): PiPort {
 }
 
 export function okResult(
-  preparation: Parameters<
-    NonNullable<Parameters<typeof createPrecompactWiring>[1]['compactFn']>
-  >[0],
-): Awaited<ReturnType<NonNullable<Parameters<typeof createPrecompactWiring>[1]['compactFn']>>> {
+  preparation: Parameters<SummaryCtx['compactFn']>[0],
+): Awaited<ReturnType<SummaryCtx['compactFn']>> {
   return {
     summary: 's'.repeat(400),
     firstKeptEntryId: preparation.firstKeptEntryId,
@@ -127,16 +130,14 @@ export function okResult(
   };
 }
 
-export function compactOk(): NonNullable<
-  Parameters<typeof createPrecompactWiring>[1]['compactFn']
-> {
+export function compactOk(): SummaryCtx['compactFn'] {
   return async (preparation) => okResult(preparation);
 }
 
 export function wiringWith(
   options: {
     readonly settingsDir?: string;
-    readonly compactFn?: Parameters<typeof createPrecompactWiring>[1]['compactFn'];
+    readonly compactFn?: SummaryCtx['compactFn'] | undefined;
     readonly piEnabled?: boolean;
     readonly now?: () => number;
   } = {},
@@ -147,22 +148,6 @@ export function wiringWith(
     now: options.now ?? (() => 0),
     compactFn: options.compactFn ?? compactOk(),
   });
-}
-
-export function matchingPreparation(
-  branch: readonly SessionEntry[],
-  keepRecentTokens = KEEP_RECENT_TOKENS,
-): PreparedCompaction {
-  const theirs = prepareFromProjection({
-    projectedEntries: projectEntries(branch),
-    pathEntries: branch,
-    settings: { enabled: true, reserveTokens: RESERVE_TOKENS, keepRecentTokens },
-    tokensBefore: LEAD_TOKENS,
-  });
-  if (theirs === undefined) {
-    throw new Error('expected preparation must exist');
-  }
-  return theirs;
 }
 
 /** 本文だけを差し替えた先頭メッセージを含む列を返す */
@@ -212,7 +197,7 @@ export function compactEvent(
 }
 
 export function deferredCompact(): {
-  readonly compactFn: NonNullable<Parameters<typeof createPrecompactWiring>[1]['compactFn']>;
+  readonly compactFn: SummaryCtx['compactFn'];
   readonly calls: () => number;
   readonly release: () => void;
 } {
@@ -221,9 +206,7 @@ export function deferredCompact(): {
   const gate = new Promise<void>((resolve) => {
     mark = resolve;
   });
-  const compactFn: NonNullable<Parameters<typeof createPrecompactWiring>[1]['compactFn']> = async (
-    preparation,
-  ) => {
+  const compactFn: SummaryCtx['compactFn'] = async (preparation) => {
     calls += 1;
     await gate;
     return okResult(preparation);
@@ -244,16 +227,10 @@ export interface NowSetup {
   readonly ready: NonNullable<ReturnType<Wiring['getState']>['prepared']>;
 }
 
-export async function nowSetup(
-  compactFn?: Parameters<typeof createPrecompactWiring>[1]['compactFn'],
-): Promise<NowSetup> {
+export async function nowSetup(compactFn?: SummaryCtx['compactFn']): Promise<NowSetup> {
   const { branch } = sessionWithTurns(3);
   const dir = settingsDirWith(settingsDocument(), 'context-precompact.json');
-  const wiring = createPrecompactWiring(fakePi(), {
-    settingsDir: dir,
-    now: () => 0,
-    compactFn: compactFn ?? compactOk(),
-  });
+  const wiring = wiringWith({ settingsDir: dir, now: () => 0, compactFn });
   const lead = fakeCtx({ branch, usage: contextUsageOf(LEAD_TOKENS) });
   await wiring.onCommand('now', lead.ctx);
   await wiring.flush();

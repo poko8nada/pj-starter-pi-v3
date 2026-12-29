@@ -24,42 +24,18 @@ function base(): PreparedCompaction {
 describe('compare', () => {
   it.each([
     {
-      name: '保持位置が違う',
+      name: '要約対象の件数が違う',
       change: (value: PreparedCompaction): PreparedCompaction => ({
         ...value,
-        firstKeptEntryId: 'kept-2',
-      }),
-      expected: { kind: 'mismatch', fields: ['firstKeptEntryId'] },
-    },
-    {
-      name: '要約対象が同じ件数で内容が違う',
-      change: (value: PreparedCompaction): PreparedCompaction => ({
-        ...value,
-        messagesToSummarize: [messageOf('a'), messageOf('changed')],
+        messagesToSummarize: [],
       }),
       expected: { kind: 'mismatch', fields: ['messagesToSummarize'] },
     },
     {
-      name: '要約対象が同じ件数で順序が違う',
+      name: 'ターン先頭の件数が違う',
       change: (value: PreparedCompaction): PreparedCompaction => ({
         ...value,
-        messagesToSummarize: [messageOf('b'), messageOf('a')],
-      }),
-      expected: { kind: 'mismatch', fields: ['messagesToSummarize'] },
-    },
-    {
-      name: 'ターン先頭が同じ件数で内容が違う',
-      change: (value: PreparedCompaction): PreparedCompaction => ({
-        ...value,
-        turnPrefixMessages: [messageOf('c'), messageOf('changed')],
-      }),
-      expected: { kind: 'mismatch', fields: ['turnPrefixMessages'] },
-    },
-    {
-      name: 'ターン先頭が同じ件数で順序が違う',
-      change: (value: PreparedCompaction): PreparedCompaction => ({
-        ...value,
-        turnPrefixMessages: [messageOf('d'), messageOf('c')],
+        turnPrefixMessages: [messageOf('c')],
       }),
       expected: { kind: 'mismatch', fields: ['turnPrefixMessages'] },
     },

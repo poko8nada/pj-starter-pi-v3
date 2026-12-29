@@ -40,7 +40,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function broken(reason: string): SettingsRead {
+function broken(reason: string): { readonly kind: 'broken'; readonly reason: string } {
   return { kind: 'broken', reason: `context-precompact settings: ${reason}` };
 }
 
@@ -78,8 +78,16 @@ function overlaySettings(document: Record<string, unknown>, base: Settings): Set
   return settings;
 }
 
-/** 読んだ文字列を設定にする。型が違えば broken を返す。 */
-export function parseSettings(text: string): SettingsRead {
+export type SettingsDocumentRead =
+  | {
+      readonly kind: 'ok';
+      readonly settings: Settings;
+      readonly document: Record<string, unknown>;
+    }
+  | { readonly kind: 'broken'; readonly reason: string };
+
+/** 読んだ文字列を検証し、設定と元の文書を返す。型が違えば broken を返す。 */
+export function readSettingsDocument(text: string): SettingsDocumentRead {
   let document: unknown;
   try {
     document = JSON.parse(text);
@@ -94,5 +102,14 @@ export function parseSettings(text: string): SettingsRead {
   if (typeof overlaid === 'string') {
     return broken(overlaid);
   }
-  return { kind: 'ok', settings: overlaid };
+  return { kind: 'ok', settings: overlaid, document };
+}
+
+/** 読んだ文字列を設定にする。型が違えば broken を返す。 */
+export function parseSettings(text: string): SettingsRead {
+  const read = readSettingsDocument(text);
+  if (read.kind === 'broken') {
+    return read;
+  }
+  return { kind: 'ok', settings: read.settings };
 }

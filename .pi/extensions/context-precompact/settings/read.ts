@@ -5,7 +5,12 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { defaultSettings, parseSettings, type SettingsRead } from './schema.ts';
+import {
+  defaultSettings,
+  parseSettings,
+  readSettingsDocument,
+  type SettingsRead,
+} from './schema.ts';
 
 export const SETTINGS_FILE = 'context-precompact.json';
 
@@ -20,10 +25,6 @@ function errorCode(error: unknown): string | undefined {
 export type WriteEnabledResult =
   | { readonly kind: 'ok' }
   | { readonly kind: 'broken'; readonly reason: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** 文書をファイルへ書き、失敗を broken に変換する。 */
 function writeDocument(file: string, document: unknown): WriteEnabledResult {
@@ -75,19 +76,9 @@ export function writeEnabled(dir: string, enabled: boolean): WriteEnabledResult 
       reason: `context-precompact settings: could not read ${file} (${detail})`,
     };
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (parseError) {
-    const detail = parseError instanceof Error ? parseError.message : String(parseError);
-    return { kind: 'broken', reason: `context-precompact settings: not JSON (${detail})` };
+  const parsed = readSettingsDocument(text);
+  if (parsed.kind === 'broken') {
+    return parsed;
   }
-  if (!isRecord(parsed)) {
-    return { kind: 'broken', reason: 'context-precompact settings: must be an object' };
-  }
-  const validated = parseSettings(text);
-  if (validated.kind === 'broken') {
-    return validated;
-  }
-  return writeDocument(file, { ...parsed, enabled });
+  return writeDocument(file, { ...parsed.document, enabled });
 }

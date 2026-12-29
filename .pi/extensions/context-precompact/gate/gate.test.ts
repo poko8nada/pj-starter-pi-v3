@@ -37,7 +37,7 @@ describe('gate', () => {
     readonly expected: GateDecision;
   }[] = [
     {
-      name: '準備域の直前',
+      name: '準備域の開始点ちょうど',
       overrides: { tokens: LEAD_TOKENS },
       expected: { kind: 'start' },
     },
