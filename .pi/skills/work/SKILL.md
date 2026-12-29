@@ -144,28 +144,60 @@ Work through the remaining regular Todos in order. Finish each before starting t
 
 ### 1. Make the change
 
+Consult the relevant section of `rules/work.rules.md` as each decision arises.
+For a `_w/owner_` Todo, show each intermediate result and revise it with the owner until they agree.
+
 Steps:
 
-1. Make the change, following `rules/work.rules.md`.
-   - **While implementing, follow the rules strictly.** If you do not comply, this issue will not be closed.
-   - When the change adds, moves or drops a path, update `## Files` in the same Todo. Keep the badges aligned.
-   - Do not commit temporary checks. Before retaining a test outside the plan, identify the failure existing tests miss and apply `Test` in `rules/work.rules.md`.
-   - Update `Capability Acceptance` for any test plan change. For removals, include the reason and any replacement case.
-2. If this Todo has a `_w/owner_` badge:
-   - **show it and ask while the work is moving step by step.**
-   - take the direction and the correction, and repeat until the owner agrees.
-3. Record necessary changes not in the original Todo under `Unplanned`, including changes to the test plan. Use `Findings` for what you found and left alone.
-   - `なし` when there is nothing.
-   - If having `OutOfScope`, go to the `Out of scope` step. Otherwise can write `なし`.
+1. Match the Todo and its paths in `## Files` to `Scope` and `Capability Acceptance`.
+   - Identify what must change, what must still hold and what is out of scope.
+   - Check assumptions affected by earlier Todos against the current code.
+2. Before adding code, revisit the candidates for reuse under `Reuse and extraction`.
+   - Extend the search to any behavior first identified during implementation.
+   - Compare each candidate's inputs, outputs and failure handling with the current requirements.
+3. Identify how each input, read, write or external call can succeed or fail.
+   - Use `Errors` to decide where to detect, propagate and catch failures.
+   - At each failure point, identify what has already changed and what the caller must see.
+4. Define success and failure states under `Types and state` before writing functions.
+   - Identify required values for each state and rule out invalid combinations.
+   - For constraints the compiler cannot check, trace creation paths to the factory that validates them.
+   - Try alternatives to type assertions first. **Get explicit owner approval before using any permitted assertion.**
+5. Implement the operation using `Implementation and comments`.
+   - Compare proposed stored values with what the inputs and existing state already determine.
+   - Isolate decisions that can be made without reading or writing external state.
+6. Update the tests for this Todo's `Capability Acceptance` cases.
+   - Match each guarantee to existing cases before adding tests. Improve existing cases first.
+   - Use `Test` to check the test type, inputs, doubles and expected results for each scenario or unit risk.
+   - Keep an unplanned test only if you can name a failure the existing cases would still miss.
+7. Update instructions and examples that no longer match the operations, settings or results.
+   - Follow `Docs` and the document's own rules for audience, language and structure.
+   - For README changes, check both languages.
 
-Notes: A `Findings` line is a fact the issue did not plan. Do not fix it here.
+Notes:
+
+- **Before doing required work outside the agreed scope, follow `Out of scope`**, regardless of size.
+- If ownership, reuse, a public operation, placement or dependencies change, revisit `Write the Todos` and `Write the files`.
+  - Recheck dependency direction, Todo order and independence. Reconcile the affected Todos and paths.
+  - Resolve any new owner decision before proceeding, including changes to `_w/owner_`.
 
 ### 2. Owner's look
 
 Steps:
 
-1. Show the owner the change before the commit.
-2. When the owner agrees, commit:
+1. Trace each failure through the implementation. Check that callers cannot mistake partial completion for success.
+   - For promised recovery, compare the states immediately after failure and after recovery with `Capability Acceptance`.
+2. Reconcile this Todo's diff with `Scope` and the plan.
+   - Update `## Files` for paths added, moved, changed or dropped in this Todo. Align the badges.
+   - Update `Capability Acceptance` for test plan changes. For removals or merges, give the reason and any replacement case.
+   - Check comments against the implementation.
+3. Complete the Todo's records. Write `なし` for empty entries.
+   - `Unplanned`: work needed within scope but absent from the Todo, including test plan changes.
+   - `Findings`: facts discovered but left unaddressed. Do not fix them here.
+   - `OutOfScope`: decisions recorded in `Out of scope`.
+4. Show the owner the diff and any plan revisions. After corrections, repeat the affected checks and show the revised diff.
+5. Once the owner approves, commit:
+   - Exclude temporary checks and the deferred `DEFINITION.md` changes.
+   - If a hook fails, fix the cause it reports and retry the commit.
 
 ```bash
 git commit -F- <<'EOF'
@@ -173,35 +205,28 @@ YYMMDD_VOO_NN todo N done: <one liner description in English>
 EOF
 ```
 
-3. Write the commit's short hash in that Todo's `Commit:`.
-
-Notes:
-
-- When a hook stops the commit, fix the code as the message says, and commit again.
-- The Todo is closed when its commit passes. A Todo whose check did not run is not closed.
+6. Record the short hash in the Todo's `Commit:` only after the project checks pass and the commit succeeds.
 
 ### 3. Out of scope
 
 Steps:
 
-1. Stop the work, and explain the situation to the owner as a whole flow: what came up, why it is outside the issue, and what it would take.
-   - What belongs here is a change the issue's scope does not hold, and that is heavy: the stack, or a file of another Module outside `## Files`.
-2. When the owner approves it, do it here, and write it under `OutOfScope` as `Approved`.
-3. When the owner stops it:
-   - Put back what this issue changed and did not commit: the lines it wrote to `DEFINITION.md`, and the change the Todo had in hand.
+1. Stop and explain what came up, why it exceeds the agreed scope and what it would take.
+   - A missing path in `## Files` alone does not change the scope.
+2. If the owner approves, update `Scope` and record the change as `Approved` under `OutOfScope`.
+   - Return to `Make the change` and implement the approved change in this Todo.
+3. If the owner stops the issue:
+   - Revert this Todo's unfinished implementation and this issue's uncommitted changes to `DEFINITION.md`.
+   - Preserve completed Todo records, including commit hashes.
+   - Record the reason and `Stopped` under the current Todo's `OutOfScope`.
    - Run `--set pending <YYMMDD_VOO_NN>`.
-   - Commit the issue:
+   - Commit only the move and the issue records:
 
 ```bash
 git commit -F- <<'EOF'
 YYMMDD_VOO_NN pending: <one liner description in English>
 EOF
 ```
-
-Notes:
-
-- A stopped issue leaves nothing uncommitted behind, and its commit carries only the move.
-- A change the Todo needed inside the scope is not this. It goes in `Unplanned`.
 
 ## Mutation check
 
