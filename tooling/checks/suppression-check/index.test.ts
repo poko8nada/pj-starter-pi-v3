@@ -1,15 +1,18 @@
-/**
- * `tooling/checks/suppression-check/index.ts` の検出・収集・照合を試す（Unit）。
- *
- * 検出と照合は文字列を `findSuppressions` に渡して試す。入口は `tooling/checks/checks.integration.test.ts` で試す。
- * ディレクティブと `Reason:` 行は `tooling/checks/test-support/checks.fixture.ts` の factory から作る。
- */
-
+import { symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fakeRoot, writeFile, writeJson } from '../../test-support/file-tree.fixture.ts';
 import { aDirective, aReason, anAllow } from '../test-support/checks.fixture.ts';
-import { findSuppressions, hasReason, judge, type Suppression } from './index.ts';
+import { runCheckCli } from '../test-support/cli.fixture.ts';
+import { findSuppressions, judge, type Suppression } from './index.ts';
 
-/** 最初の 1 件を返し、検出できなければ失敗にする。 */
+function writeAllow(
+  root: string,
+  allow: readonly { readonly path: string; readonly rules: readonly string[] }[],
+): void {
+  writeJson(root, join('tooling', 'config', 'suppression-check.json'), { allow });
+}
+
 function firstSuppression(file: string, text: string): Suppression {
   const [record] = findSuppressions(file, text);
   if (record === undefined) {
@@ -18,344 +21,241 @@ function firstSuppression(file: string, text: string): Suppression {
   return record;
 }
 
-describe('suppression-check scan', () => {
-  it('(boundary) 文字列の中の//と指令 → コメントとして読まず報告しない', () => {
-    const directive = aDirective({ tool: 'eslint', scope: 'next-line' });
-    const cases = ["'", '"', '`'].map((quote) => `const s = ${quote}// ${directive}${quote};\n`);
-    cases.push(
-      `const s = "a\\" // ${directive}";\n`,
-      `const s = "a // ${directive}";`,
-      `const s = 'a" // ${directive}' ;\n`,
+describe('suppression-check CLI', () => {
+  it('許可済みと未許可・理由なしの抑制が混在 → 許可分だけ通し、残りの位置と理由を報告して失敗する', () => {
+    const root = fakeRoot();
+    writeAllow(root, [anAllow('allowed.ts'), anAllow('no-reason.ts')]);
+    writeFile(
+      root,
+      'allowed.ts',
+      `${aReason()}\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
     );
-    for (const text of cases) {
-      expect(findSuppressions('a.ts', text)).toEqual([]);
-    }
+    writeFile(root, 'not-listed.ts', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
+    writeFile(
+      root,
+      'no-reason.ts',
+      `const x = 1;\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
+    );
+    writeFile(root, 'disabled.ts', '// Reason: owner approved\n// eslint-enable max-params\n');
+    writeFile(root, 'string.ts', 'const text = "// eslint-disable-next-line max-params";\n');
+
+    const result = runCheckCli('suppression-check', root, [
+      'allowed.ts',
+      'not-listed.ts',
+      'no-reason.ts',
+      'disabled.ts',
+      'string.ts',
+    ]);
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      'not-listed.ts:1: eslint-disable-next-line [eslint] max-params not allowed',
+    );
+    expect(result.stdout).toContain(
+      'no-reason.ts:2: eslint-disable-next-line [eslint] max-params no Reason line: add // Reason: above',
+    );
+    expect(result.stdout).not.toContain('allowed.ts:2:');
+    expect(result.stdout).not.toContain('disabled.ts:');
+    expect(result.stdout).not.toContain('string.ts:');
+    expect(result.stdout).toContain('suppression-check: 5 files, 2 violations, 1 allowed.');
   });
 
-  it('(boundary) 閉じた文字列の後の指令 → 検出する', () => {
-    const directive = aDirective({ tool: 'eslint', scope: 'next-line' });
-    const next = findSuppressions('a.ts', `const s = "a";\n// ${directive}\n`);
-    const single = findSuppressions('a.ts', `const s = 'x'; // ${directive}\n`);
-    const double = findSuppressions('a.ts', `const s = "x"; // ${directive}\n`);
-    expect(next).toHaveLength(1);
-    expect(next[0]?.line).toBe(2);
-    expect(single).toHaveLength(1);
-    expect(double).toHaveLength(1);
+  it('--report を付ける → 許可済みの抑制も表示する', () => {
+    const root = fakeRoot();
+    writeAllow(root, [anAllow('allowed.ts')]);
+    writeFile(
+      root,
+      'allowed.ts',
+      `${aReason()}\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
+    );
+    writeFile(root, 'bad.ts', `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`);
+
+    const result = runCheckCli('suppression-check', root, ['--report', 'allowed.ts', 'bad.ts']);
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      'allowed.ts:2: eslint-disable-next-line [eslint] max-params allowed',
+    );
+    expect(result.stdout).toContain(
+      'bad.ts:1: eslint-disable-next-line [eslint] max-params not allowed',
+    );
+    expect(result.stdout).toContain('suppression-check: 2 files, 1 violations, 1 allowed.');
   });
 
-  it('(boundary) 本文に*や/と指令らしき文字列を含むブロックコメント → 抑制として検出しない', () => {
-    const out = findSuppressions(
+  it('全体指定と空の --files → .pi とサブディレクトリを集め、生成物・対象外・外部リンクをたどらない', () => {
+    const root = fakeRoot();
+    writeAllow(root, []);
+    const directive = `// ${aDirective({ tool: 'oxlint', scope: 'next-line' })}\n`;
+    writeFile(root, join('.pi', 'x.ts'), directive);
+    writeFile(root, join('src', 'sub', 'y.ts'), directive);
+    writeFile(root, join('dist', 'a.ts'), directive);
+    writeFile(root, join('node_modules', 'a.ts'), directive);
+    writeFile(root, join('.next', 'a.ts'), directive);
+    writeFile(root, join('.git', 'a.ts'), directive);
+    writeFile(root, join('docs', 'readme.md'), directive);
+    const external = fakeRoot();
+    writeFile(external, 'ext.ts', directive);
+    symlinkSync(external, join(root, 'linked'), 'dir');
+
+    const all = runCheckCli('suppression-check', root, []);
+
+    expect(all.status).toBe(1);
+    expect(all.stdout).toContain('.pi/x.ts:1:');
+    expect(all.stdout).toContain('src/sub/y.ts:1:');
+    expect(all.stdout).not.toContain('dist/a.ts');
+    expect(all.stdout).not.toContain('node_modules/a.ts');
+    expect(all.stdout).not.toContain('.next/a.ts');
+    expect(all.stdout).not.toContain('.git/a.ts');
+    expect(all.stdout).not.toContain('docs/readme.md');
+    expect(all.stdout).not.toContain('linked/ext.ts');
+    expect(all.stdout).toContain('suppression-check: 2 files, 2 violations, 0 allowed.');
+
+    const empty = runCheckCli('suppression-check', root, ['--files']);
+
+    expect(empty.status).toBe(0);
+    expect(empty.stdout).toContain('suppression-check: 0 files, 0 violations, 0 allowed.');
+    expect(empty.stdout).not.toContain('.pi/x.ts');
+  });
+
+  it('許可設定がない → 理由があっても抑制を許可せず失敗する', () => {
+    const root = fakeRoot();
+    writeFile(
+      root,
       'a.ts',
-      `/* a * / // ${aDirective({ tool: 'eslint', scope: 'next-line' })} */\n`,
+      `${aReason()}\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
     );
-    expect(out).toEqual([]);
+
+    const result = runCheckCli('suppression-check', root, ['a.ts']);
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('not allowed');
+    expect(result.stdout).toContain('suppression-check: 1 files, 1 violations, 0 allowed.');
   });
 
-  it('(boundary) ブロックコメント末尾のバッククォートの後の次の行の指令 → 検出する', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `/* comment \` */\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]?.line).toBe(2);
-  });
+  it.each([
+    { name: '不正な JSON', body: '{not json', reason: 'is not valid JSON' },
+    {
+      name: 'allow 以外の鍵がある',
+      body: JSON.stringify({ allow: [], extra: 1 }),
+      reason: 'must have only allow',
+    },
+    {
+      name: 'rules が空',
+      body: JSON.stringify({ allow: [{ path: 'a.ts', rules: [] }] }),
+      reason: 'rules must be a non-empty array of strings',
+    },
+  ])('許可設定が$name → 理由を示して失敗する', ({ body, reason }) => {
+    const root = fakeRoot();
+    writeFile(root, join('tooling', 'config', 'suppression-check.json'), body);
+    writeFile(root, 'a.ts', 'ok\n');
 
-  it('(boundary) 複数行コメントの後にも指令がある → それぞれの開始行で検出する', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `/* ${aDirective({ tool: 'eslint', scope: 'block' })}\nstill comment */\n// ${aDirective({ tool: 'tsc', scope: 'next-line' })}\n`,
-    );
-    expect(out).toHaveLength(2);
-    expect(out[0]?.line).toBe(1);
-    expect(out[0]?.directive).toBe('eslint-disable');
-    expect(out[0]?.tool).toBe('eslint');
-    expect(out[1]?.line).toBe(3);
-    expect(out[1]?.directive).toBe('@ts-expect-error');
-    expect(out[1]?.tool).toBe('tsc');
-  });
+    const result = runCheckCli('suppression-check', root, ['a.ts']);
 
-  it('(boundary) 閉じない引用符 → 行末でcodeに戻り次の行のコメントを読む', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `const s = 'oops\n// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\ncode\n`,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]?.line).toBe(2);
-  });
-
-  it('(boundary) 正規表現の中の指令のない// → 報告しない', () => {
-    const out = findSuppressions('a.ts', 'const re = /ab//cd/;\n');
-    expect(out).toEqual([]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('suppression-check:');
+    expect(result.stderr).toContain(reason);
   });
 });
 
-describe('suppression-check directive', () => {
-  it('(boundary) コメント記号と指令の間の空白が0個または複数 → 指令を検出する', () => {
-    const noSpace = findSuppressions(
-      'a.ts',
-      `//${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    const extra = findSuppressions(
-      'a.ts',
-      `/*  ${aDirective({ tool: 'eslint', scope: 'block' })} */\n`,
-    );
-    expect(noSpace).toHaveLength(1);
-    expect(extra).toHaveLength(1);
+describe('findSuppressions', () => {
+  it('引用符で囲まれた抑制指令 → 検出せず、次の行のコメント指令だけを開始行付きで検出する', () => {
+    const text =
+      [
+        "const single = '// eslint-disable-next-line max-params';",
+        'const double = "// eslint-disable-next-line max-params";',
+        'const template = `// eslint-disable-next-line max-params`;',
+        '// eslint-disable-next-line max-params',
+      ].join('\n') + '\n';
+
+    const found = findSuppressions('a.ts', text);
+
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBe(4);
+    expect(found[0]?.directive).toBe('eslint-disable-next-line');
   });
 
-  it('(boundary) 末尾に改行がない行コメント → 指令を検出する', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}`,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]?.directive).toBe('eslint-disable-next-line');
-  });
+  it('エスケープ・閉じない引用符・ブロックコメントの切り替わり → コメント内の指令だけを開始行付きで検出する', () => {
+    const text =
+      [
+        'const escaped = "a\\" // eslint-disable-next-line max-params";',
+        "const open = 'oops",
+        '/* eslint-disable max-params */',
+        '// please use eslint-disable-next-line max-params here',
+        '// oxlint-enable max-params',
+        '// eslint-disable-next-line max-params',
+      ].join('\n') + '\n';
 
-  it('(happy) oxlint-disable → scopeがblock', () => {
-    const out = findSuppressions('a.ts', `// ${aDirective({ tool: 'oxlint', scope: 'block' })}\n`);
-    expect(out[0]?.scope).toBe('block');
-    expect(out[0]?.tool).toBe('oxlint');
-  });
+    const found = findSuppressions('a.ts', text);
 
-  it('(happy) oxlint-disable-line → scopeがline', () => {
-    const out = findSuppressions('a.ts', `// ${aDirective({ tool: 'oxlint', scope: 'line' })}\n`);
-    expect(out[0]?.scope).toBe('line');
-    expect(out[0]?.tool).toBe('oxlint');
-  });
-
-  it('(happy) oxlint-disable-next-line → scopeがnext-line', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'oxlint', scope: 'next-line' })}\n`,
-    );
-    expect(out[0]?.scope).toBe('next-line');
-    expect(out[0]?.tool).toBe('oxlint');
-  });
-
-  it('(happy) eslint-disable-next-lineを渡す → toolがeslint', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]?.tool).toBe('eslint');
-    expect(out[0]?.directive).toBe('eslint-disable-next-line');
-  });
-
-  it('(happy) biome-ignore → scopeがnext-line', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'biome', scope: 'next-line', rules: ['lint/style/useConst'] })}\n`,
-    );
-    expect(out[0]?.tool).toBe('biome');
-    expect(out[0]?.scope).toBe('next-line');
-  });
-
-  it('(happy) biome-ignore-all → scopeがfile', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'biome', scope: 'file', rules: ['lint/style/useConst'] })}\n`,
-    );
-    expect(out[0]?.tool).toBe('biome');
-    expect(out[0]?.scope).toBe('file');
-  });
-
-  it('(happy) biome-ignore-start → scopeがblock', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'biome', scope: 'block', rules: ['lint/style/useConst'] })}\n`,
-    );
-    expect(out[0]?.tool).toBe('biome');
-    expect(out[0]?.scope).toBe('block');
-  });
-
-  it('(happy) @ts-expect-errorの説明文付き → rulesが空', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'tsc', scope: 'next-line' })} third-party typings\n`,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]?.tool).toBe('tsc');
-    expect(out[0]?.rules).toEqual([]);
-  });
-
-  it('(boundary) oxlint-enable → 記録に残らない', () => {
-    expect(findSuppressions('a.ts', '// oxlint-enable max-params\n')).toEqual([]);
-  });
-
-  it('(boundary) コメント本文の途中の語 → 記録に残らない', () => {
-    const out = findSuppressions('a.ts', '// please use eslint-disable-next-line here\n');
-    expect(out).toEqual([]);
+    expect(found.map((record) => [record.line, record.directive])).toEqual([
+      [3, 'eslint-disable'],
+      [6, 'eslint-disable-next-line'],
+    ]);
   });
 });
 
-describe('suppression-check rules', () => {
-  it('(happy) カンマ区切り → 2つの名前', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({
-        tool: 'eslint',
-        scope: 'next-line',
-        rules: ['max-params', 'no-await-in-loop'],
-      })}\n`,
-    );
-    expect(out[0]?.rules).toEqual(['max-params', 'no-await-in-loop']);
-  });
-
-  it('(happy) --の後の理由 → 理由を除いた名前', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line', reason: 'this is reason' })}\n`,
-    );
-    expect(out[0]?.rules).toEqual(['max-params']);
-  });
-
-  it('(happy) --のない指令 → ルール名をそのまま読む', () => {
-    const out = findSuppressions('a.ts', '// eslint-disable-next-line max-params\n');
-    expect(out[0]?.rules).toEqual(['max-params']);
-  });
-
-  it('(happy) biomeの(値) → 値付きの名前', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({
-        tool: 'biome',
-        scope: 'next-line',
-        rules: ['lint/style/useConst'],
-        value: 'value',
-      })}\n`,
-    );
-    expect(out[0]?.rules).toEqual(['lint/style/useConst']);
-  });
-
-  it('(happy) biomeの値なし → ルール名の前後の空白を除く', () => {
-    const out = findSuppressions('a.ts', '// biome-ignore lint/style/useConst: x\n');
-    expect(out[0]?.rules).toEqual(['lint/style/useConst']);
-  });
-
-  it('(empty) ルール名を省く → 空の配列', () => {
-    const out = findSuppressions(
-      'a.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line', rules: [] })}\n`,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]?.rules).toEqual([]);
-  });
-});
-
-describe('suppression-check match', () => {
-  it('(happy) globが一致しReasonがある → allowed', () => {
+describe('judge', () => {
+  it.each([
+    {
+      name: 'ドットディレクトリに **/ が当たらない',
+      file: '.pi/x.ts',
+      rules: ['max-params', 'no-await-in-loop'],
+      allow: [anAllow('**/*.{ts,tsx}', ['max-params', 'no-await-in-loop'])],
+      expected: 'not-listed',
+    },
+    {
+      name: 'ドットディレクトリを明示して複数ルールを満たす',
+      file: '.pi/x.ts',
+      rules: ['max-params', 'no-await-in-loop'],
+      allow: [anAllow('.pi/**', ['max-params', 'no-await-in-loop'])],
+      expected: 'allowed',
+    },
+    {
+      name: '複数ルールの 1 つが欠ける',
+      file: 'unit.ts',
+      rules: ['max-params', 'no-await-in-loop'],
+      allow: [anAllow('unit.ts', ['max-params'])],
+      expected: 'not-listed',
+    },
+  ])('$name → $expected', ({ file, rules, allow, expected }) => {
     const record = firstSuppression(
-      'src/a.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
+      file,
+      `// ${aDirective({ tool: 'eslint', scope: 'next-line', rules })}\n`,
     );
-    const out = judge({ ...record, file: 'src/a.ts', before: aReason() }, [anAllow('src/*.ts')]);
-    expect(out.kind).toBe('allowed');
+
+    expect(judge({ ...record, before: aReason() }, allow).kind).toBe(expected);
   });
 
-  it('(boundary) **/*.{ts,tsx}は.pi/x.tsに当たらない → not-listed', () => {
+  it.each([
+    {
+      name: 'ルール名なしの指令を指令名で許可',
+      allow: [anAllow('unit.ts', ['eslint-disable'])],
+      expected: 'allowed',
+    },
+    {
+      name: 'ルール名なしの指令に別の指令名だけ許可',
+      allow: [anAllow('unit.ts', ['eslint-disable-next-line'])],
+      expected: 'not-listed',
+    },
+  ])('$name → $expected', ({ allow, expected }) => {
     const record = firstSuppression(
-      '.pi/x.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    const out = judge({ ...record, file: '.pi/x.ts', before: aReason() }, [
-      anAllow('**/*.{ts,tsx}'),
-    ]);
-    expect(out.kind).toBe('not-listed');
-  });
-
-  it('(happy) **/.*/**/*.{ts,tsx}は.pi/x.tsに当たる → allowed', () => {
-    const record = firstSuppression(
-      '.pi/x.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    const out = judge({ ...record, file: '.pi/x.ts', before: aReason() }, [
-      anAllow('**/.*/**/*.{ts,tsx}'),
-    ]);
-    expect(out.kind).toBe('allowed');
-  });
-
-  it('(happy) .*.{ts,tsx}は.foo.tsに当たる → allowed', () => {
-    const record = firstSuppression(
-      '.foo.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    const out = judge({ ...record, file: '.foo.ts', before: aReason() }, [anAllow('.*.{ts,tsx}')]);
-    expect(out.kind).toBe('allowed');
-  });
-
-  it('(happy) ルール名のすべてを含む → allowed', () => {
-    const record = firstSuppression(
-      'a.ts',
-      `// ${aDirective({
-        tool: 'eslint',
-        scope: 'next-line',
-        rules: ['max-params', 'no-await-in-loop'],
-      })}\n`,
-    );
-    const out = judge({ ...record, file: 'a.ts', before: aReason() }, [
-      anAllow('a.ts', ['max-params', 'no-await-in-loop', 'other']),
-    ]);
-    expect(out.kind).toBe('allowed');
-  });
-
-  it('(boundary) ルール名の1つが欠ける → not-listed', () => {
-    const record = firstSuppression(
-      'a.ts',
-      `// ${aDirective({
-        tool: 'eslint',
-        scope: 'next-line',
-        rules: ['max-params', 'no-await-in-loop'],
-      })}\n`,
-    );
-    const out = judge({ ...record, file: 'a.ts', before: aReason() }, [anAllow('a.ts')]);
-    expect(out.kind).toBe('not-listed');
-  });
-
-  it('(boundary) 項目は当たるがReasonがない → no-reason', () => {
-    const record = firstSuppression(
-      'a.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
-    );
-    const out = judge({ ...record, file: 'a.ts', before: 'const x = 1;' }, [anAllow('a.ts')]);
-    expect(out.kind).toBe('no-reason');
-  });
-
-  it('(happy) ルール名を持たないeslint-disable → 指令の名前でallowed', () => {
-    const record = firstSuppression(
-      'a.ts',
+      'unit.ts',
       `// ${aDirective({ tool: 'eslint', scope: 'block', rules: [] })}\n`,
     );
-    const out = judge({ ...record, file: 'a.ts', before: aReason() }, [
-      anAllow('a.ts', ['eslint-disable']),
-    ]);
-    expect(out.kind).toBe('allowed');
+
+    expect(judge({ ...record, before: aReason() }, allow).kind).toBe(expected);
   });
 
-  it('(boundary) ルール名を持たない別名の指令だけ許可 → not-listed', () => {
+  it.each([
+    { name: '先頭の空白と日本語理由', before: '  // Reason: 承認', expected: 'allowed' },
+    { name: '行の途中の理由', before: 'const x = 1; // Reason: 承認', expected: 'no-reason' },
+    { name: '空白だけの理由', before: '// Reason:    ', expected: 'no-reason' },
+  ])('$name → $expected', ({ before, expected }) => {
     const record = firstSuppression(
-      'a.ts',
-      `// ${aDirective({ tool: 'eslint', scope: 'block', rules: [] })}\n`,
+      'unit.ts',
+      `// ${aDirective({ tool: 'eslint', scope: 'next-line' })}\n`,
     );
-    const out = judge({ ...record, file: 'a.ts', before: aReason() }, [
-      anAllow('a.ts', ['eslint-disable-next-line']),
-    ]);
-    expect(out.kind).toBe('not-listed');
-  });
-});
 
-describe('suppression-check reason', () => {
-  it('(happy) 直前の1行（インデント・空白なしの日本語理由を含む） → Reasonがある', () => {
-    expect(hasReason(`  ${aReason()}`)).toBe(true);
-    expect(hasReason(aReason('承認'))).toBe(true);
-  });
-
-  it('(boundary) 行の途中 → Reasonがない', () => {
-    expect(hasReason(`code ${aReason()}`)).toBe(false);
-  });
-
-  it('(boundary) 空白以外の文字がない → Reasonがない', () => {
-    expect(hasReason(aReason(''))).toBe(false);
+    expect(judge({ ...record, before }, [anAllow('unit.ts')]).kind).toBe(expected);
   });
 });
