@@ -14,19 +14,17 @@ export interface CheckOutcome {
   readonly output: string;
 }
 
-/** チェック実行の結果と実際に検査したファイルである。 */
+/** チェック実行の結果と、実際に検査したファイルである。 */
 export interface CheckRun {
   readonly outcomes: readonly CheckOutcome[];
-  /** 検査対象から外れたファイルである（削除済み、または git 管理外）。 */
-  readonly skipped: readonly string[];
+  /** 実際に検査したファイルである。 */
+  readonly checked: readonly string[];
 }
 
 /** 検査の対象になったファイルである（相対パス）。 */
 interface TouchedFiles {
   /** 変更したファイルである。 */
   readonly relativePaths: readonly string[];
-  /** 検査対象から外れたファイルである。 */
-  readonly skippedPaths: readonly string[];
 }
 
 /** 失敗レポートを組み立てるための入力である。 */
@@ -82,19 +80,12 @@ function formatCheckSection(outcome: CheckOutcome): string {
   return section;
 }
 
-/** 対象になったファイルと、検査から外れたファイルを並べる。見出しは早期検査と最終検査で異なる。 */
+/** 対象になったファイルを並べる。見出しは早期検査と最終検査で異なる。 */
 function formatTouched(report: TouchedFiles, scope: 'this turn' | 'this run'): string {
-  const lines: string[] = [];
-  if (report.relativePaths.length > 0) {
-    lines.push(`Files touched in ${scope}:`, ...report.relativePaths);
+  if (report.relativePaths.length === 0) {
+    return `Files touched in ${scope}: (none)`;
   }
-  if (report.skippedPaths.length > 0) {
-    lines.push('', 'Skipped (deleted or git-ignored, not checked):', ...report.skippedPaths);
-  }
-  if (lines.length === 0) {
-    lines.push(`Files touched in ${scope}: (none)`);
-  }
-  return lines.join('\n');
+  return [`Files touched in ${scope}:`, ...report.relativePaths].join('\n');
 }
 
 /**

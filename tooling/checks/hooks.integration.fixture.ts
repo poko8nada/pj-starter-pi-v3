@@ -77,34 +77,34 @@ function writeConfig(root: string, base: string): void {
   write(root, 'tsconfig.json', '{}\n');
 }
 
+const LOG_NAMES: Readonly<Record<string, string>> = {
+  format: 'format',
+  lint: 'lint',
+  typecheck: 'typecheck',
+  'typecheck:staged': 'typecheck',
+  'suppression-check': 'suppression-check',
+  'git-check': 'git-check',
+  'test:related': 'test',
+  'test:run': 'test',
+};
+
 function writePackageJson(root: string): void {
+  const raw: unknown = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
+  if (!isRecord(raw) || !isRecord(raw.scripts)) {
+    throw new Error('package.json must have scripts');
+  }
+  const scripts: Record<string, string> = {};
+  for (const [key, logName] of Object.entries(LOG_NAMES)) {
+    const command = raw.scripts[key];
+    if (typeof command !== 'string') {
+      throw new Error(`package.json must have script: ${key}`);
+    }
+    scripts[key] = packageScript(logName, command);
+  }
   write(
     root,
     'package.json',
-    `${JSON.stringify(
-      {
-        name: 'hooks-test',
-        private: true,
-        scripts: {
-          format: packageScript('format', 'node tooling/checks/format/index.ts'),
-          lint: packageScript('lint', 'node tooling/checks/lint/index.ts'),
-          typecheck: packageScript('typecheck', 'node tooling/checks/typecheck/index.ts'),
-          'typecheck:staged': packageScript(
-            'typecheck',
-            'node tooling/checks/typecheck/index.ts --files',
-          ),
-          'suppression-check': packageScript(
-            'suppression-check',
-            'node tooling/checks/suppression-check/index.ts',
-          ),
-          'git-check': packageScript('git-check', 'node tooling/checks/git-check/index.ts'),
-          'test:related': packageScript('test', 'node tooling/vitest/index.ts related --run'),
-          'test:run': packageScript('test', 'node tooling/vitest/index.ts run'),
-        },
-      },
-      null,
-      2,
-    )}\n`,
+    `${JSON.stringify({ name: 'hooks-test', private: true, scripts }, null, 2)}\n`,
   );
 }
 

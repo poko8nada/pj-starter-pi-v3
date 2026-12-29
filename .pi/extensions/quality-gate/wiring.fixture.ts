@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type {
   AgentActivityOutcome,
@@ -47,10 +48,12 @@ export interface WiringSetup {
   readonly breakGit: () => void;
   readonly setIgnored: (paths: readonly string[]) => void;
   readonly setIgnoredFailure: () => void;
-  readonly setScript: (script: string, response: ScriptResponse) => void;
+  readonly setToolResult: (tool: string, response: ScriptResponse) => void;
+  readonly setToolResults: (tool: string, responses: readonly ScriptResponse[]) => void;
   readonly calls: readonly ExecCall[];
   readonly typecheckTargets: readonly string[];
   readonly scripts: () => string[];
+  readonly toolCalls: (tool: string) => readonly ExecCall[];
   readonly notified: { readonly message: string; readonly type: string | undefined }[];
   readonly sent: readonly SentMessage[];
 }
@@ -66,44 +69,46 @@ interface GitFake {
 interface PiFake {
   readonly pi: GatePort;
   readonly typecheckTargets: readonly string[];
-  readonly setScript: (script: string, response: ScriptResponse) => void;
+  readonly setToolResult: (tool: string, response: ScriptResponse) => void;
+  readonly setToolResults: (tool: string, responses: readonly ScriptResponse[]) => void;
   readonly scripts: () => string[];
+  readonly toolCalls: (tool: string) => readonly ExecCall[];
 }
 
-function toolName(command: string, args: readonly string[]): string {
-  const name = basename(command);
-  if (name === 'oxlint') {
-    return args.includes('--fix') ? 'lint:fix' : 'lint';
-  }
-  if (name === 'oxfmt') {
-    return args.includes('--check') ? 'format:check' : 'format';
-  }
-  if (name === 'tsc') {
-    return 'typecheck:staged';
-  }
-  return name;
-}
+const TYPECHECK_LOG = '.typecheck-targets.log';
 
 function execResult(result: ScriptResult): ExecResult {
   return { ...result, killed: result.killed ?? false, truncated: result.truncated ?? false };
 }
 
-function readTypecheckTargets(command: string, args: readonly string[], out: string[]): void {
-  if (basename(command) !== 'tsc') {
-    return;
-  }
-  const at = args.indexOf('-p');
-  const configPath = at >= 0 ? args[at + 1] : undefined;
-  if (configPath === undefined) {
-    return;
-  }
-  const parsed: unknown = JSON.parse(readFileSync(configPath, 'utf8'));
-  if (typeof parsed !== 'object' || parsed === null || !('files' in parsed)) {
-    return;
-  }
-  const files = parsed.files;
-  if (Array.isArray(files)) {
-    out.push(...files.map(String));
+function installTscStub(dir: string): void {
+  const bin = join(dir, 'node_modules', '.bin');
+  mkdirSync(bin, { recursive: true });
+  const path = join(bin, 'tsc');
+  const log = join(dir, TYPECHECK_LOG);
+  writeFileSync(
+    path,
+    `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const at = process.argv.indexOf('-p');
+if (at >= 0) {
+  const config = JSON.parse(fs.readFileSync(process.argv[at + 1], 'utf8'));
+  const files = Array.isArray(config.files) ? config.files : [];
+  const lines = files.map((file) => path.basename(String(file)) + '\\n').join('');
+  fs.appendFileSync(${JSON.stringify(log)}, lines);
+}
+process.exit(0);
+`,
+  );
+  chmodSync(path, 0o755);
+}
+
+function readTypecheckLog(dir: string): readonly string[] {
+  try {
+    return readFileSync(join(dir, TYPECHECK_LOG), 'utf8').trim().split('\n').filter(Boolean);
+  } catch {
+    return [];
   }
 }
 
@@ -173,18 +178,38 @@ function createGitFake(dir: string, calls: ExecCall[]): GitFake {
   };
 }
 
-function createPiFake(git: GatePort['git'], calls: ExecCall[], sent: SentMessage[]): PiFake {
-  const overrides = new Map<string, ScriptResponse>();
+function createPiFake(
+  dir: string,
+  git: GatePort['git'],
+  calls: ExecCall[],
+  sent: SentMessage[],
+): PiFake {
+  const queues = new Map<string, readonly ScriptResponse[]>();
+  const indices = new Map<string, number>();
   const typecheckTargets: string[] = [];
+  const nextResponse = (tool: string): ScriptResponse => {
+    const responses = queues.get(tool);
+    if (responses === undefined || responses.length === 0) {
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    const index = indices.get(tool) ?? 0;
+    const response = responses[Math.min(index, responses.length - 1)] ?? {
+      code: 0,
+      stdout: '',
+      stderr: '',
+    };
+    indices.set(tool, index + 1);
+    return response;
+  };
   const pi: GatePort = {
-    exec: (command, args) => {
+    exec: (command, args, options) => {
       calls.push({ command, args });
-      readTypecheckTargets(command, args, typecheckTargets);
-      const response = overrides.get(toolName(command, args)) ?? {
-        code: 0,
-        stdout: '',
-        stderr: '',
-      };
+      const tool = basename(command);
+      if (tool === 'tsc') {
+        spawnSync(command, args, { cwd: options?.cwd, encoding: 'utf8' });
+        typecheckTargets.splice(0, typecheckTargets.length, ...readTypecheckLog(dir));
+      }
+      const response = nextResponse(tool);
       const result = typeof response === 'function' ? response() : response;
       return Promise.resolve(execResult(result));
     },
@@ -199,24 +224,30 @@ function createPiFake(git: GatePort['git'], calls: ExecCall[], sent: SentMessage
   return {
     pi,
     typecheckTargets,
-    setScript: (script, response) => {
-      overrides.set(script, response);
+    setToolResult: (tool, response) => {
+      queues.set(tool, [response]);
+      indices.set(tool, 0);
+    },
+    setToolResults: (tool, responses) => {
+      queues.set(tool, responses);
+      indices.set(tool, 0);
     },
     scripts: () =>
-      calls
-        .filter((call) => call.command !== 'git')
-        .map((call) => toolName(call.command, call.args)),
+      calls.filter((call) => call.command !== 'git').map((call) => basename(call.command)),
+    toolCalls: (tool) =>
+      calls.filter((call) => call.command !== 'git' && basename(call.command) === tool),
   };
 }
 
 export function wiringSetup(): WiringSetup {
   const dir = tempDir();
   writeFileSync(join(dir, 'tsconfig.json'), '{}\n');
+  installTscStub(dir);
   const calls: ExecCall[] = [];
   const notified: { message: string; type: string | undefined }[] = [];
   const sent: SentMessage[] = [];
   const gitFake = createGitFake(dir, calls);
-  const piFake = createPiFake(gitFake.git, calls, sent);
+  const piFake = createPiFake(dir, gitFake.git, calls, sent);
   const ctx: GateCtx = {
     cwd: dir,
     hasUI: true,
@@ -242,10 +273,12 @@ export function wiringSetup(): WiringSetup {
     breakGit: gitFake.breakGit,
     setIgnored: gitFake.setIgnored,
     setIgnoredFailure: gitFake.setIgnoredFailure,
-    setScript: piFake.setScript,
+    setToolResult: piFake.setToolResult,
+    setToolResults: piFake.setToolResults,
     calls,
     typecheckTargets: piFake.typecheckTargets,
     scripts: piFake.scripts,
+    toolCalls: piFake.toolCalls,
     notified,
     sent,
   };

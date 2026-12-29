@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import type { ChangedFilesResult, IgnoredPathsResult } from '../../../../tooling/git/index.ts';
+import type { ChangedFilesResult, IgnoredPathsResult } from '../../../tooling/git/index.ts';
 
 /** quality-gate が使う Git の操作である。 */
 export interface GateGit {

@@ -240,7 +240,7 @@ describe('reviewTypes', () => {
     'src/a.spec.ts',
     'src/c.fixture.ts',
     'tooling/test-support/temp-dir.fixture.ts',
-    'tooling/checks/test-support/tsc.fixture.ts',
+    'tooling/checks/typecheck/tsc.fixture.ts',
     '.pi/test-support/settings.fixture.ts',
   ])('(happy) %s の追加だけ → 責務と依存関係を含め、実装ではなくテストを選ぶ', (path) => {
     expect(reviewTypes(withFiles([`${path}   add`]))).toEqual(['A', 'B', 'C', 'E']);

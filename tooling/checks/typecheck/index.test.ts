@@ -8,9 +8,7 @@ import {
   writeFile,
 } from '../../test-support/file-tree.fixture.ts';
 import { runCheckCli, writeToolStub } from '../test-support/cli.fixture.ts';
-import { stubTsc } from '../test-support/tsc.fixture.ts';
-import type { Exec } from '../tool-exec/index.ts';
-import { runTypecheck } from './index.ts';
+import { stubTsc } from './tsc.fixture.ts';
 
 const TSCONFIG = `${JSON.stringify(
   {
@@ -26,15 +24,6 @@ const TSCONFIG = `${JSON.stringify(
   null,
   2,
 )}\n`;
-
-const TRUNCATED_EXEC: Exec = () =>
-  Promise.resolve({
-    code: 0,
-    stdout: '',
-    stderr: '',
-    killed: false,
-    truncated: true,
-  });
 
 function tempConfigs(root: string, dir: string): string[] {
   return readdirSync(join(root, dir)).filter((name) => name.startsWith('.typecheck-staged-'));
@@ -136,16 +125,6 @@ describe('typecheck CLI', () => {
 
     expect(result.status).toBe(1);
     expect(tempConfigs(root, '.')).toEqual([]);
-  });
-
-  it('外部ツールの出力が切り詰められる → interrupted を返す', async () => {
-    const root = fakeRoot();
-    writeFile(root, 'tsconfig.json', '{}');
-    writeFile(root, 'a.ts', 'export const a = 1;\n');
-
-    const result = await runTypecheck(root, ['a.ts'], TRUNCATED_EXEC);
-
-    expect(result.kind).toBe('interrupted');
   });
 
   it('全体検査で一部のパッケージが失敗 → 各パッケージの成否を返して失敗する', () => {

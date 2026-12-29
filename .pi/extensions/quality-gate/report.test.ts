@@ -17,7 +17,6 @@ function report(overrides: Partial<GateFailureReport> = {}): GateFailureReport {
     attempt: 1,
     maxAttempts: 3,
     relativePaths: ['a.ts'],
-    skippedPaths: [],
     isFinalAttempt: false,
     ...overrides,
   };
@@ -149,16 +148,12 @@ describe('buildCouldNotRunMessage', () => {
         outcome({ label: 'suppression', status: 'interrupted', output: 'timed out' }),
       ],
       relativePaths: ['a.ts'],
-      skippedPaths: ['gone.ts'],
     });
     const expected = [
       '[quality-gate] Some checks could not run: typecheck, suppression.',
       '',
       'Files touched in this run:',
       'a.ts',
-      '',
-      'Skipped (deleted or git-ignored, not checked):',
-      'gone.ts',
       '',
       '### typecheck: COULD NOT RUN',
       '```',

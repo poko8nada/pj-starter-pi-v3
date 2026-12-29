@@ -8,11 +8,11 @@ import type {
   SessionBoundaryDraft,
 } from '@earendil-works/pi-coding-agent';
 import { createGit } from '../../../tooling/git/index.ts';
-import { runChecks, runEarlyChecks, toRelative } from './gate/checks.ts';
-import type { ExecPort } from './gate/checks.ts';
-import type { CheckRun } from './gate/report.ts';
-import { buildCouldNotRunMessage, buildEarlyMessage, buildGateMessage } from './gate/report.ts';
-import { snapshot, turnTargets } from './gate/targets.ts';
+import { runChecks, runEarlyChecks, toRelative } from './checks.ts';
+import type { ExecPort } from './checks.ts';
+import type { CheckRun } from './report.ts';
+import { buildCouldNotRunMessage, buildEarlyMessage, buildGateMessage } from './report.ts';
+import { snapshot, turnTargets } from './targets.ts';
 
 /**
  * 1 ターンで自動チェックをやり直せる回数の上限である。
@@ -165,14 +165,13 @@ interface FailureInput {
   readonly pi: GatePort;
   readonly ctx: GateCtx;
   readonly state: GateState;
-  readonly files: readonly string[];
   readonly run: CheckRun;
 }
 
 /** 失敗内容を LLM に followUp として渡し、修正ターンを起こす。 */
-function reportFailure({ pi, ctx, state, files, run }: FailureInput): void {
+function reportFailure({ pi, ctx, state, run }: FailureInput): void {
   state.attempts += 1;
-  const { outcomes, skipped } = run;
+  const { outcomes } = run;
   state.lastFailed = outcomes
     .filter((outcome) => outcome.status === 'violated')
     .map((outcome) => outcome.label);
@@ -186,8 +185,7 @@ function reportFailure({ pi, ctx, state, files, run }: FailureInput): void {
         outcomes,
         attempt: state.attempts,
         maxAttempts: MAX_ATTEMPTS,
-        relativePaths: files.map(toRel),
-        skippedPaths: skipped.map(toRel),
+        relativePaths: run.checked.map(toRel),
         isFinalAttempt,
       }),
       display: true,
@@ -215,20 +213,14 @@ function reportFailure({ pi, ctx, state, files, run }: FailureInput): void {
 }
 
 /** 違反がないまま実行不能だけが残った最終検査を、違反と区別してセッションに報告する。 */
-function reportCouldNotRun(
-  pi: GatePort,
-  ctx: GateCtx,
-  files: readonly string[],
-  run: CheckRun,
-): void {
+function reportCouldNotRun(pi: GatePort, ctx: GateCtx, run: CheckRun): void {
   const toRel = (file: string) => toRelative(ctx.cwd, file);
   pi.sendMessage(
     {
       customType: GATE_CUSTOM_TYPE,
       content: buildCouldNotRunMessage({
         outcomes: run.outcomes,
-        relativePaths: files.map(toRel),
-        skippedPaths: run.skipped.map(toRel),
+        relativePaths: run.checked.map(toRel),
       }),
       display: true,
     },
@@ -259,10 +251,10 @@ async function runGate(
 
   const violated = run.outcomes.filter((outcome) => outcome.status === 'violated');
   if (violated.length === 0) {
-    reportCouldNotRun(pi, ctx, files, run);
+    reportCouldNotRun(pi, ctx, run);
     return;
   }
-  reportFailure({ pi, ctx, state, files, run });
+  reportFailure({ pi, ctx, state, run });
 }
 
 /**
@@ -392,8 +384,7 @@ async function handleTurnEnd(
   const toRel = (file: string) => toRelative(ctx.cwd, file);
   const message = buildEarlyMessage({
     outcomes: run.outcomes,
-    relativePaths: files.map(toRel),
-    skippedPaths: run.skipped.map(toRel),
+    relativePaths: run.checked.map(toRel),
   });
   if (message === undefined) {
     return undefined;

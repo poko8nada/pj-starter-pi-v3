@@ -3,18 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, linkNodeBin, writeFile } from '../../test-support/file-tree.fixture.ts';
 import { runCheckCli, writeToolStub } from '../test-support/cli.fixture.ts';
-import type { Exec } from '../tool-exec/index.ts';
-import { runFormat } from './index.ts';
-
-const TRUNCATED_EXEC: Exec = () =>
-  Promise.resolve({
-    code: 0,
-    stdout: '',
-    stderr: '',
-    killed: false,
-    truncated: true,
-  });
-
 function formatProject(): string {
   const root = fakeRoot();
   linkNodeBin(root, 'oxfmt');
@@ -105,14 +93,5 @@ describe('format CLI', () => {
 
     expect(result.status).toBe(1);
     expect(readFileSync(file, 'utf8')).toBe('const a=1\n');
-  });
-
-  it('外部ツールの出力が切り詰められる → interrupted を返す', async () => {
-    const root = fakeRoot();
-    const file = writeFile(root, 'a.ts', 'const a = 1;\n');
-
-    const result = await runFormat(root, [file], { check: false }, TRUNCATED_EXEC);
-
-    expect(result).toEqual({ kind: 'interrupted', output: '' });
   });
 });

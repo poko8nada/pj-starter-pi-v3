@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs';
 import { relative } from 'node:path';
-import { runFormat } from '../../../../tooling/checks/format/index.ts';
-import { runLint } from '../../../../tooling/checks/lint/index.ts';
-import { runGitCheck } from '../../../../tooling/checks/git-check/index.ts';
-import { runSuppressionCheck } from '../../../../tooling/checks/suppression-check/index.ts';
-import type { Exec } from '../../../../tooling/checks/tool-exec/index.ts';
-import { runTypecheck } from '../../../../tooling/checks/typecheck/index.ts';
+import { runFormat } from '../../../tooling/checks/format/index.ts';
+import { runLint } from '../../../tooling/checks/lint/index.ts';
+import { runGitCheck } from '../../../tooling/checks/git-check/index.ts';
+import { runSuppressionCheck } from '../../../tooling/checks/suppression-check/index.ts';
+import type { Exec } from '../../../tooling/checks/tool-exec/index.ts';
+import { runTypecheck } from '../../../tooling/checks/typecheck/index.ts';
 import type { CheckOutcome, CheckRun, CheckStatus } from './report.ts';
 import type { GateGit } from './targets.ts';
 
@@ -101,24 +101,20 @@ async function prepareTargets(
   pi: ExecPort,
   cwd: string,
   paths: readonly string[],
-): Promise<{ checked: string[]; skipped: string[] }> {
+): Promise<string[]> {
   const existing = paths.filter((path) => existsSync(path));
-  const deleted = paths.filter((path) => !existing.includes(path));
   if (existing.length === 0) {
-    return { checked: [], skipped: deleted };
+    return [];
   }
 
   const result = await pi.git.ignoredPaths(cwd, existing);
   if (result.kind === 'failed') {
     // 判定できなかったファイルは検査対象に残す
-    return { checked: existing, skipped: deleted };
+    return existing;
   }
 
   const ignored = new Set(result.ignored);
-  return {
-    checked: existing.filter((path) => !ignored.has(path)),
-    skipped: [...deleted, ...existing.filter((path) => ignored.has(path))],
-  };
+  return existing.filter((path) => !ignored.has(path));
 }
 
 /** 検査 Module の結果を CheckOutcome に変換する。省略なら undefined を返す。 */
@@ -147,7 +143,7 @@ async function runSpecs(
   targets: readonly string[],
   specs: readonly CheckSpec[],
 ): Promise<CheckRun> {
-  const { checked, skipped } = await prepareTargets(pi, ctx.cwd, targets);
+  const checked = await prepareTargets(pi, ctx.cwd, targets);
   const outcomes: CheckOutcome[] = [];
 
   for (const spec of specs) {
@@ -162,7 +158,7 @@ async function runSpecs(
     }
   }
 
-  return { outcomes, skipped };
+  return { outcomes, checked };
 }
 
 /**

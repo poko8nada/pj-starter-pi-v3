@@ -2,7 +2,7 @@ import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile, writeJson } from '../../test-support/file-tree.fixture.ts';
-import { aDirective, aReason, anAllow } from '../test-support/checks.fixture.ts';
+import { aDirective, aReason, anAllow } from './checks.fixture.ts';
 import { runCheckCli } from '../test-support/cli.fixture.ts';
 import { findSuppressions, judge, type Suppression } from './index.ts';
 

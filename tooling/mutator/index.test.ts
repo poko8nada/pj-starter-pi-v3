@@ -48,7 +48,7 @@ describe('classifyFile', () => {
       'src/c.fixture.ts',
       '.pi/extensions/assistant/child-process.fixture.ts',
       '.pi/test-support/settings.fixture.ts',
-      'tooling/checks/test-support/checks.fixture.ts',
+      'tooling/checks/suppression-check/checks.fixture.ts',
       'tooling/test-support/file-tree.fixture.ts',
     ]) {
       expect(classifyFile(file)).toBe('reevaluation');

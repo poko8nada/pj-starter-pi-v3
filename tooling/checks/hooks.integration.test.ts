@@ -99,11 +99,17 @@ describe('pre-commit フック', () => {
 });
 
 describe('pre-push フック', () => {
-  it.each([
+  const cases = [
     { name: '型検査だけが失敗', fail: 'typecheck', expected: 1 },
     { name: '全テストだけが失敗', fail: 'test', expected: 1 },
     { name: '両方成功', fail: '', expected: 0 },
-  ])('$name → 期待どおりの終了コードになる', ({ fail, expected }) => {
+  ].map((row) => ({
+    name: row.name,
+    fail: row.fail,
+    expected: row.expected,
+    title: `${row.name} → ${row.expected === 0 ? '終了コード 0 で成功する' : `終了コード ${row.expected} で失敗する`}`,
+  }));
+  it.each(cases)('$title', ({ fail, expected }) => {
     const repo = hookRepo();
     repo.clearLog();
     vi.stubEnv('HOOK_FAIL', fail);
