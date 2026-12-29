@@ -66,7 +66,9 @@ export function cliMutatorStub(exitCode: number): string {
     "fs.writeFileSync(path.join(out, 'args.json'), JSON.stringify(process.argv.slice(2)));",
     "const seedPath = path.join(process.cwd(), 'seed.txt');",
     "const seed = fs.existsSync(seedPath) ? fs.readFileSync(seedPath, 'utf8') : null;",
-    "fs.writeFileSync(path.join(out, 'state.json'), JSON.stringify({ cwd: process.cwd(), seed }));",
+    "const configPath = path.join(process.cwd(), 'mutator.config.ts');",
+    "const config = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf8') : null;",
+    "fs.writeFileSync(path.join(out, 'state.json'), JSON.stringify({ cwd: process.cwd(), seed, config }));",
     `process.exitCode = ${exitCode};`,
   ].join('\n');
 }

@@ -44,7 +44,9 @@ import { runIsolatedMutator } from './sandbox.ts';
 describe('T1 手動実行の隔離と環境', () => {
   it('--since を指定した手動実行 → 独立 clone で導入後に起動し、未コミット変更を写さずに結果を返す', () => {
     const { origin, head, binDir, outDir } = setupCli(0);
+    const committedConfig = readFileSync(join(origin, 'mutator.config.ts'), 'utf8');
     writeFileSync(join(origin, 'seed.txt'), 'dirty\n');
+    writeFileSync(join(origin, 'mutator.config.ts'), `${committedConfig}\n// dirty config\n`);
     const env = {
       ...process.env,
       PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}`,
@@ -75,6 +77,7 @@ describe('T1 手動実行の隔離と環境', () => {
     expect(state['cwd']).not.toBe(origin);
     expect(String(state['cwd']).startsWith(`${origin}${sep}`)).toBe(false);
     expect(state['seed']).toBe('seed\n');
+    expect(state['config']).toBe(committedConfig);
     expect(existsSync(String(state['cwd']))).toBe(false);
     expect(readFileSync(join(origin, 'seed.txt'), 'utf8')).toBe('dirty\n');
   });
