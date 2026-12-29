@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 - The owner starts yolo; the agent cannot choose it.
 - **The stages run in their order. The standard flow is issue → work → review**
-- **Each keeps its own work. Each loses only owner's checking and confirmation.**
+- **Skip only the wait for routine confirmation.** Keep the checks, reports and records required by each stage.
 
 ## End timing
 
@@ -32,30 +32,46 @@ The stage the issue sits in comes from the issue's state, not from a folder name
 | `wip`       | work      |
 | `in_review` | review    |
 
-Note: **The pre-review confirmation in the work stage of a normal issue is none of these ends.** Run it, and skip only the owner's approval.
-
 Steps:
 
-1. Read the value from the message that starts yolo alone. A value sent in a later message does not name the stage.
-2. Ask the management CLI for the states with `--list not_yet`, `--list wip` and `--list in_review`, and match the issue's ID to find the state it sits in before any work. Do not infer the state from folder names.
-3. When the named stage comes before it, stop and report it as a trouble. Do not rewind, do not continue, and do not move the issue.
-4. **Tell the owner where it will stop**, before the first work:
-   - The end of the named stage, and each decision the stage leaves to the owner that comes before it.
-   - A checking or a confirmation the stage asks of the owner is not a decision here: it is skipped.
-   - This is a report, not a question. Go on after it.
-5. Walk from where the issue is to the end of the named stage. End the yolo role there, and tell the owner which point it reached.
-6. End the yolo role the same way when a `_w/owner_` Todo, or a decision the stage leaves to the owner, comes up first, and hand that point to the owner.
-7. From then on, follow the steps of the skill that runs this issue.
+1. Use only the owner's start message to determine the endpoint.
+   - After an interruption, resume only an active delegation for the same issue. Once yolo ends, only the owner can start it again.
+2. Match the issue ID against `--list not_yet`, `--list wip` and `--list in_review` from the management CLI.
+   - If the requested stage has already passed, end yolo and report it. Do not rewind or move the issue.
+3. **Tell the owner the current stage, the endpoint and any decisions still reserved for them along the way.** Continue without waiting for a reply.
+4. Follow each stage's skill up to the endpoint. Apply `Criteria for judgment` at each owner checkpoint along the way.
+5. End yolo at the endpoint or sooner if the owner must decide. Tell the owner where you stopped.
+   - For `all`, end yolo **before** `Confirmation with the owner`. The owner judges the demonstration.
+6. From then on, follow the stage's skill without yolo.
 
 ## Criteria for judgment
 
-- Since the owner's confirmation is omitted, the decision is made by the agent.
-- The standard is always within you. CoC and principles.
-- In addition to these, Also refer to the `work.rules.md` when making decisions regarding implementation.
+Steps:
 
-## When in a trouble
+1. Identify what remains to be decided, not just whether the step says to wait for approval.
+   - If only confirmation of agreed work remains, present the result and continue without waiting.
+   - If only the owner can make the choice or authorize a specific action, go to step 4. This includes deferring a mutation finding.
+2. For a new choice, compare the alternatives with the issue's agreements, applicable rules, Code of Conduct and principles.
+   - For implementation, check `rules/work.rules.md` and the existing behavior.
+   - Before reversing an earlier decision, identify the changed premise, new evidence or misapplied rule.
+3. If the choice is technical and within the agreement, decide and continue even when several solutions fit.
+   - Leave new requirements, changes to the agreement and unresolved conflicts in the evidence to the owner.
+4. **End yolo before making a decision reserved for the owner.** State the current agreement, the open question, your recommendation and its impact.
+   - Neither a question nor silence counts as approval.
 
-- If you encounter a problem like the case below, report it to the owner immediately.
+View:
+
+| Normal issue            | What to do at the checkpoint                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Plan                    | Run both reviews, verify the findings and correct the plan. Skip only the wait for plan approval.                           |
+| `_w/owner_`             | Stop before assigning the badge or starting a marked Todo.                                                                  |
+| Implementation          | Obtain any required owner approval before a type assertion. For a routine commit, show the diff and commit without waiting. |
+| Pre-review confirmation | Verify and record both Outcomes and Capabilities. Present both results before committing.                                   |
+| Verdict                 | Verify each finding and decide within the agreement. Stop before a fix changes the specification or an explicit `Out`.      |
+
+## When blocked
+
+Stop and report the problem immediately. If it requires an owner decision, end yolo. Otherwise, resume only after the blocker is resolved.
 
 View:
 
