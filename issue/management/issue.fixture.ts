@@ -13,11 +13,10 @@
  * - `tempDir` の `afterEach` が `vitest` の外では使えないため、読み込みの時点でエラーになる。hang はしない。
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tempDir } from '../../tooling/test-support/temp-dir.fixture.ts';
-import { parse } from './args/index.ts';
-import { getIssue, run } from './index.ts';
+import { getIssue, saveIssue } from './index.ts';
 import { fileName, type IssueName } from './name/index.ts';
 import { directoryOf, type State } from './store/index.ts';
 
@@ -71,12 +70,18 @@ export function wipRoot(name: IssueName, body: string): string {
 }
 
 /**
- * 記録の本文を、`--path` で開いたファイルで書き換える。
+ * 取得した記録を保存し直して本文を書き換える。見つからない・保存できないときは拒否する。
  * @param root プロジェクトのルート
  * @param name issue の名
  * @param edit 現在の本文から新しい本文を作る処理
  */
 export function editIssue(root: string, name: IssueName, edit: (body: string) => string): void {
-  const path = run(root, parse(['--path', name]));
-  writeFileSync(path, edit(readFileSync(path, 'utf8')));
+  const found = getIssue(root, name);
+  if (found.kind !== 'found') {
+    throw new Error(`the issue must be found: ${name}`);
+  }
+  const saved = saveIssue(root, name, { state: found.state, body: found.body }, edit(found.body));
+  if (saved.kind !== 'saved') {
+    throw new Error(`the issue must be saved: ${name}: ${saved.kind}`);
+  }
 }

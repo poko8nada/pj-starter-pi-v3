@@ -1,12 +1,13 @@
 /**
- * issue の名の採番と読み取りを試す。
+ * issue の名の採番・読み取りと、名に使う日付の変換を試す。
  *
- * 連番の桁の境界と、扱う範囲・形式を外れた値を区別する。
+ * 連番の桁の境界、扱う範囲・形式を外れた値、月日のゼロ埋めと不正な日時を区別する。
  */
 
 import { describe, expect, it } from 'vitest';
 import {
   assignNames,
+  formatDate,
   formatName,
   parseFileName,
   parseName,
@@ -32,6 +33,20 @@ const CODE: GroupCode = 'CIM';
 function aFileName(date: DateStamp, sequence: Sequence, code: GroupCode = CODE): string {
   return `${formatName(date, code, sequence)}.md`;
 }
+
+describe('formatDate', () => {
+  it('1 月 1 日 → 月と日を 2 桁にゼロ埋めする', () => {
+    expect(formatDate(new Date(2026, 0, 1))).toBe('260101');
+  });
+
+  it('12 月 31 日 → 月と日を 2 桁のままにする', () => {
+    expect(formatDate(new Date(2026, 11, 31))).toBe('261231');
+  });
+
+  it('不正な日時 → 拒否する', () => {
+    expect(() => formatDate(new Date(Number.NaN))).toThrow(/invalid/);
+  });
+});
 
 describe('formatName', () => {
   it('連番 1 → 2 桁にゼロを補う', () => {

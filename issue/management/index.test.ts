@@ -298,6 +298,11 @@ describe('不正な指定の拒否とヘルプ', () => {
       error: /takes 2 value/,
     },
     { name: '不足した --remove', argv: ['--remove'], error: /takes 1 value/ },
+    {
+      name: '余分な --remove',
+      argv: ['--remove', '261130_CIM_01', '261130_CIM_02'],
+      error: /takes 1 value/,
+    },
     { name: '不足した --list', argv: ['--list'], error: /takes 1 value/ },
     { name: '余分な --list', argv: ['--list', 'wip', 'extra'], error: /takes 1 value/ },
     { name: '不足した --path', argv: ['--path'], error: /takes 1 value/ },
@@ -456,7 +461,7 @@ describe('通常の進行列の移動制限', () => {
   });
 });
 
-describe('Affected の読み取り', () => {
+describe('Affected の記入から wip へ移す', () => {
   it('調査欄にも Code と Path の例がある → Affected 直下の対象だけが Files に並び、既存の記録を保って wip に移る', () => {
     const root = issueRoot();
     call(root, ['--add', 'CIM', '題名', 'mid']);
@@ -612,7 +617,7 @@ describe('依存更新 issue の記録', () => {
   });
 });
 
-describe('種別マーカーの判別', () => {
+describe('通常 issue と依存更新 issue を区別する', () => {
   it('本文で更新用マーカーを引用した通常 issue → 通常のままで更新専用欄が付かない', () => {
     const root = issueRoot();
     call(root, ['--add', 'CIM', '題名', 'mid']);
