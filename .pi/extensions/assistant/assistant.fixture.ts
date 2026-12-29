@@ -5,13 +5,14 @@
  * 実行の一式は公開入口 `wire` で組み立て、登録された道具から操作する。
  */
 
-import { writeFileSync } from 'node:fs';
-import { expect, vi } from 'vitest';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { createFakeSpawn, type FakeChild } from './child-process.fixture.ts';
 import { wire, type PiPort, type SessionContext } from './index.ts';
 import type { Role } from './policy/types.ts';
-import { placeFor, projectKey, type Place } from './run/place.ts';
+import { writeLock, type LockRecord } from './run/lock.ts';
+import { ensurePlace, placeFor, projectKey, type Place } from './run/place.ts';
 import type { KillGroup, Spawn, SpawnOptions } from './run/proc.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { AssistantGit } from './run/worktree.ts';
@@ -279,24 +280,47 @@ export async function runRaw(rig: Rig, params: unknown, callId = 'call-1'): Prom
   ]);
 }
 
-/** 1 件走らせて、子に渡った引数を返す */
-export async function launched(
-  rig: Rig,
-  role = 'review',
-  callId = 'call-1',
-): Promise<readonly string[]> {
-  const index = rig.calls.length;
-  const done = rig.run(callId, { tasks: [{ role, task: 'x' }] }, undefined, undefined, {
-    cwd: rig.repo,
-  });
-  await vi.waitFor(() => {
-    expect(rig.children.length).toBeGreaterThan(index);
-  });
+/** 起動した子の 1 つ分 */
+export interface Started {
+  readonly child: FakeChild;
+  readonly args: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+}
+
+/** 起動順の位置から子を取り出す */
+export function launchAt(rig: Rig, index: number): Started {
+  const args = rig.calls[index];
   const child = rig.children[index];
-  if (child === undefined) {
-    throw new Error('no child was started');
+  const spawnOptions = rig.spawns[index];
+  if (args === undefined || child === undefined || spawnOptions === undefined) {
+    throw new Error(`child ${index} was not started`);
   }
-  close(child, 0);
-  await done;
-  return rig.calls[index] ?? [];
+  return { child, args, env: spawnOptions.env, cwd: spawnOptions.cwd };
+}
+
+/** 名前から子を取り出す */
+export function started(rig: Rig, name: string): Started {
+  const index = rig.calls.findIndex((args) => args[args.indexOf('--name') + 1] === name);
+  return launchAt(rig, index);
+}
+
+/** 過去の場所を作り、ロックと作業ディレクトリを置く */
+export function seedPlace(
+  root: string,
+  project: string,
+  session: string,
+  lock?: LockRecord | 'broken',
+): Place {
+  const place = placeFor(root, project, session);
+  ensurePlace(place);
+  if (lock === 'broken') {
+    writeFileSync(join(place.dir, 'lock.json'), '{');
+  } else if (lock !== undefined) {
+    writeLock(place.dir, lock);
+  }
+  const tree = join(place.worktrees, 'review-01');
+  mkdirSync(tree, { recursive: true });
+  writeFileSync(join(tree, 'work.txt'), 'keep\n');
+  return place;
 }

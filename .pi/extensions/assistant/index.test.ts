@@ -13,14 +13,16 @@ import {
   first,
   messageEnd,
   runRaw,
+  seedPlace,
   send,
+  started,
   textOf,
   type Rig,
 } from './assistant.fixture.ts';
 import { parseLimits } from './policy/access.ts';
 import { configDirOf, loadRoles, type Role } from './policy/types.ts';
-import { readLock, writeLock, type LockRecord } from './run/lock.ts';
-import { conversationFile, ensurePlace, placeFor, projectKey, worktreePath } from './run/place.ts';
+import { readLock } from './run/lock.ts';
+import { conversationFile, projectKey, worktreePath } from './run/place.ts';
 import type { InstallRunner } from './run/preparation.ts';
 import type { AssistantGit } from './run/worktree.ts';
 
@@ -28,25 +30,6 @@ import type { AssistantGit } from './run/worktree.ts';
 function writeConfig(configDir: string, roles: readonly Role[]): void {
   mkdirSync(configDir, { recursive: true });
   writeFileSync(join(configDir, 'assistant.json'), JSON.stringify({ types: roles }));
-}
-
-/** 起動した子を名前から取り出す */
-interface Started {
-  readonly child: FakeChild;
-  readonly args: readonly string[];
-  readonly env: NodeJS.ProcessEnv;
-  readonly cwd: string;
-}
-
-function started(rig: Rig, name: string): Started {
-  const index = rig.calls.findIndex((args) => args[args.indexOf('--name') + 1] === name);
-  const args = rig.calls[index];
-  const child = rig.children[index];
-  const spawnOptions = rig.spawns[index];
-  if (args === undefined || child === undefined || spawnOptions === undefined) {
-    throw new Error(`child ${name} was not started`);
-  }
-  return { child, args, env: spawnOptions.env, cwd: spawnOptions.cwd };
 }
 
 /** 子に渡った起動条件がロールの設定と一致することを確かめる */
@@ -81,26 +64,6 @@ function expectLaunch(rig: Rig, name: string, role: Role, plan: LaunchPlan): voi
   expect(run.cwd).toBe(plan.cwd);
   expect(args.join('\n')).not.toContain(plan.task);
   expect(run.child.stdinText).toEqual([plan.task]);
-}
-
-/** 過去の場所を作り、ロックと作業ディレクトリを置く */
-function seedPlace(
-  root: string,
-  project: string,
-  session: string,
-  lock?: LockRecord | 'broken',
-): ReturnType<typeof placeFor> {
-  const place = placeFor(root, project, session);
-  ensurePlace(place);
-  if (lock === 'broken') {
-    writeFileSync(join(place.dir, 'lock.json'), '{');
-  } else if (lock !== undefined) {
-    writeLock(place.dir, lock);
-  }
-  const tree = join(place.worktrees, 'review-01');
-  mkdirSync(tree, { recursive: true });
-  writeFileSync(join(tree, 'work.txt'), 'keep\n');
-  return place;
 }
 
 /** 登録の一覧取得に失敗する Git */
