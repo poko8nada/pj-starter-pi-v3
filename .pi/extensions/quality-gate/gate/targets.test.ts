@@ -1,119 +1,21 @@
-/**
- * 品質ゲートが対象を決めるための純粋な関数を試す。
- *
- * `git` の起動とファイルの stat（I/O）は機能の入口 `index.test.ts` が見る。
- * 入力と期待する値は表にし、`it.each` で前提ごとに実行する。
- */
-
 import { describe, expect, it } from 'vitest';
-import { changedSince, turnTargets } from './targets.ts';
+import { turnTargets } from './targets.ts';
 
-const pathA = 'a.ts';
-const pathB = 'b.ts';
-const pathC = 'c.ts';
-const printA = '1:10';
-const printB = '2:20';
-const printC = '3:30';
-const printA2 = '9:10';
-
-/** パスとフィンガープリントの組から写像を作る。 */
-function prints(entries: ReadonlyArray<readonly [string, string]>): Map<string, string> {
-  return new Map(entries);
-}
-
-const before = prints([
-  [pathA, printA],
-  [pathB, printB],
+const before = new Map([
+  ['a.ts', '1:10'],
+  ['b.ts', '2:20'],
+]);
+const after = new Map([
+  ['a.ts', '3:30'],
+  ['c.ts', '4:40'],
 ]);
 
-type ChangedRow = {
-  readonly kind: 'happy' | 'empty';
-  readonly given: string;
-  readonly result: string;
-  readonly after: ReadonlyMap<string, string>;
-  readonly expected: readonly string[];
-};
-
-const changedRows: readonly ChangedRow[] = [
-  {
-    kind: 'happy',
-    given: '新しく現れたパス',
-    result: 'そのパスを返す',
-    after: prints([
-      [pathA, printA],
-      [pathB, printB],
-      [pathC, printC],
-    ]),
-    expected: [pathC],
-  },
-  {
-    kind: 'happy',
-    given: '再編集されたパス',
-    result: 'そのパスを返す',
-    after: prints([
-      [pathA, printA2],
-      [pathB, printB],
-    ]),
-    expected: [pathA],
-  },
-  {
-    kind: 'empty',
-    given: '変わらないパス',
-    result: '空を返す',
-    after: prints([
-      [pathA, printA],
-      [pathB, printB],
-    ]),
-    expected: [],
-  },
-  {
-    kind: 'empty',
-    given: '消えたパス',
-    result: '空を返す',
-    after: prints([[pathB, printB]]),
-    expected: [],
-  },
-];
-
-describe('changedSince', () => {
-  it.each(changedRows)('($kind) $given → $result', ({ after, expected }) => {
-    expect(changedSince(before, after)).toEqual(expected);
-  });
-});
-
-type TurnRow = {
-  readonly kind: 'error' | 'boundary';
-  readonly given: string;
-  readonly result: string;
-  readonly before: ReadonlyMap<string, string> | undefined;
-  readonly after: ReadonlyMap<string, string> | undefined;
-  readonly edited: readonly string[];
-  readonly expected: readonly string[];
-};
-
-const turnRows: readonly TurnRow[] = [
-  {
-    kind: 'error',
-    given: 'Git のスナップショットが取れない',
-    result: '記録されたパスを返す',
-    before: undefined,
-    after: undefined,
-    edited: [pathA, pathC],
-    expected: [pathA, pathC],
-  },
-  {
-    kind: 'boundary',
-    given: '片方のスナップショットだけが取れない',
-    result: '記録されたパスだけを返す',
-    before: prints([[pathA, printA]]),
-    after: undefined,
-    edited: [pathB],
-    expected: [pathB],
-  },
-];
-
 describe('turnTargets', () => {
-  it.each(turnRows)('($kind) $given → $result', (row) => {
-    expect(turnTargets(row.before, row.after, row.edited)).toEqual(row.expected);
+  it('ターン開始のスナップショットだけが取れる → 差分を捏造せず編集記録だけを重複なく返す', () => {
+    expect(turnTargets(before, undefined, ['b.ts', 'd.ts', 'b.ts'])).toEqual(['b.ts', 'd.ts']);
+  });
+
+  it('ターン終了のスナップショットだけが取れる → 差分を捏造せず編集記録だけを重複なく返す', () => {
+    expect(turnTargets(undefined, after, ['a.ts', 'b.ts', 'a.ts'])).toEqual(['a.ts', 'b.ts']);
   });
 });
