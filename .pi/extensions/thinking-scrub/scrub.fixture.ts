@@ -27,13 +27,10 @@ function piUsage(): Usage {
 }
 
 /** 退化の前後の印である。`degenerate()` と期待値を同じ値から組む。 */
-export const DEGENERATE_PREFIX = 'foo';
-export const DEGENERATE_SUFFIX = 'bar';
+const DEGENERATE_PREFIX = 'foo';
+const DEGENERATE_SUFFIX = 'bar';
 export const DEGENERATE_UNIT = 'the *';
 export const DEGENERATE_REPEATS = 12;
-
-/** 退化ではない thinking の本文である。 */
-export const NORMAL_THINKING = 'normal thinking here';
 
 /** 周期の検出に使う 4 文字の単位である。 */
 export const PERIODIC_UNIT = 'abcd';
@@ -120,11 +117,7 @@ export const SCRUB_REMOVED_MARK = 'thinking-scrub: removed';
 export const SCRUB_OFF_LINE = 'thinking-scrub: off';
 export const SCRUB_ON_LINE = 'thinking-scrub: on';
 export const SCRUB_SHOW_LINE = 'thinking-scrub: show';
-export const SCRUB_HIDE_LINE = 'thinking-scrub: hide';
 export const SCRUB_USAGE_LINE = 'thinking-scrub usage: /thinking-scrub [on|off|show|hide]';
 export const SCRUB_SHOW_ON = 'show: on';
 export const SCRUB_SHOW_OFF = 'show: off';
 export const SCRUB_REMOVED_LABEL = 'removed:';
-export const SCRUB_BROKEN_MARK = 'broken';
-export const SCRUB_DEFAULTS_MARK = 'defaults';
-export const SCRUB_LAST_NONE = 'last: まだない';

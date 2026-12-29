@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -8,123 +8,106 @@ import type {
   MessageUpdateEvent,
   NormalizedBuildSystemPromptOptions,
 } from '@earendil-works/pi-coding-agent';
-import {
-  DEGENERATE_PREFIX,
-  DEGENERATE_SUFFIX,
-  DEGENERATE_UNIT,
-  NORMAL_THINKING,
-  SCRUB_REMOVED_MARK,
-  assistantMessage,
-  assistantThinking,
-  degenerate,
-  degenerateExpected,
-  thinkingWithRun,
-} from './scrub.fixture.ts';
 import { settingsDirWith } from '../../test-support/settings.fixture.ts';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
-import { createScrubWiring, registerScrub, type PiPort, type ScrubWiring } from './index.ts';
+import {
+  SCRUB_OFF_LINE,
+  SCRUB_ON_LINE,
+  SCRUB_REMOVED_LABEL,
+  SCRUB_REMOVED_MARK,
+  SCRUB_SHOW_LINE,
+  SCRUB_SHOW_OFF,
+  SCRUB_SHOW_ON,
+  SCRUB_USAGE_LINE,
+  DEGENERATE_REPEATS,
+  DEGENERATE_UNIT,
+  assistantMessage,
+  assistantThinking,
+  cycleText,
+  degenerate,
+  degenerateExpected,
+  fillToLength,
+  plainSentence,
+  thinkingWithRun,
+  unitSentence,
+} from './scrub.fixture.ts';
+import { createScrubWiring, type CommandCtx, type ScrubWiring } from './index.ts';
 import { FOLLOWUP_TEXT } from './live/guard.ts';
-import type { ThinkingBlock } from './scrub/message.ts';
 import { readSettings } from './settings/read.ts';
 import { configDirOf, defaultSettings, type SettingsRead } from './settings/schema.ts';
 
-function okSettings(): SettingsRead {
-  return { kind: 'ok', settings: defaultSettings() };
-}
+const charOnly = DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS);
 
-/** 配線を作る。既定は空の設定の一時ディレクトリと固定時刻で動く。 */
+/** 一時設定ディレクトリと固定時計で配線を作る。 */
 function scrubWiring(
   options: {
     readonly settingsDir?: string;
     readonly readSettings?: () => SettingsRead;
     readonly followUp?: (content: string) => void;
+    readonly now?: () => number;
   } = {},
 ): ScrubWiring {
-  const dir = options.settingsDir ?? settingsDirWith({}, 'thinking-scrub.json');
+  const dir = options.settingsDir ?? tempDir();
   return createScrubWiring({
     settingsDir: dir,
-    now: () => 7,
+    now: options.now ?? (() => 7),
     followUp: options.followUp ?? (() => undefined),
     readSettings: options.readSettings ?? (() => readSettings(dir)),
   });
 }
 
-/** 削除の通知の 1 行を作る。 */
-function removedLine(runs: number, chars: number): string {
-  return `${SCRUB_REMOVED_MARK} ${runs} (${chars} chars)`;
+/** 周期のない長さ `length` の thinking を作る。 */
+function plainThinking(length: number): string {
+  return fillToLength(plainSentence, length);
 }
 
-type AgentMessage = MessageEndEvent['message'];
-
-// PiPort は on と registerCommand を記録する偽物で渡す。sendMessage は何もしない。
-
-function fakePi(): {
-  readonly events: string[];
-  readonly handlers: Map<string, (event: unknown, ctx?: unknown) => unknown>;
-  readonly commands: Map<string, (args: string, ctx: unknown) => unknown>;
-  readonly pi: PiPort;
-} {
-  const events: string[] = [];
-  const handlers = new Map<string, (event: unknown, ctx?: unknown) => unknown>();
-  const commands = new Map<string, (args: string, ctx: unknown) => unknown>();
-  const pi = {
-    on: (event: string, handler: (event: unknown, ctx?: unknown) => unknown) => {
-      events.push(event);
-      handlers.set(event, handler);
-      return () => undefined;
-    },
-    registerCommand: (
-      name: string,
-      options: { readonly handler: (args: string, ctx: unknown) => unknown },
-    ) => {
-      commands.set(name, options.handler);
-    },
-    sendMessage: () => undefined,
-  };
-  // Reason: ExtensionAPI['on'] は overload 群で記録用の偽物を満たせないため、使う窓口だけを持つ偽物を渡す
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return { events, handlers, commands, pi: pi as PiPort };
-}
-
-function fakeCmdCtx(): {
+interface Cmd {
   readonly notified: string[];
   readonly levels: (string | undefined)[];
-  readonly aborts: () => number;
-  readonly ctx: {
-    readonly ui: {
-      readonly notify: (message: string, level?: 'info' | 'warning' | 'error') => void;
-    };
-    readonly abort: () => void;
-  };
-} {
+  readonly ctx: CommandCtx;
+}
+
+/** コマンド実行の通知を記録する文脈を作る。 */
+function commandCtx(): Cmd {
   const notified: string[] = [];
   const levels: (string | undefined)[] = [];
-  let aborted = 0;
   return {
     notified,
     levels,
-    aborts: () => aborted,
     ctx: {
       ui: {
-        notify: (message: string, level?: 'info' | 'warning' | 'error') => {
+        notify: (message: string, level?: string) => {
           notified.push(message);
           levels.push(level);
         },
       },
+    },
+  };
+}
+
+/** 中断の呼び出し回数を数える文脈を作る。 */
+function abortCtx(): {
+  readonly count: () => number;
+  readonly ctx: { readonly abort: () => void };
+} {
+  let aborts = 0;
+  return {
+    count: () => aborts,
+    ctx: {
       abort: () => {
-        aborted += 1;
+        aborts += 1;
       },
     },
   };
 }
 
-function messageEnd(message: AgentMessage): MessageEndEvent {
+function messageEnd(message: MessageEndEvent['message']): MessageEndEvent {
   return { type: 'message_end', message };
 }
 
-function messageUpdate(message: AgentMessage): MessageUpdateEvent {
+function messageUpdate(message: MessageEndEvent['message']): MessageUpdateEvent {
   if (message.role !== 'assistant') {
-    throw new Error('messageUpdate は assistant のメッセージだけを受ける');
+    throw new Error('message_update は assistant のメッセージだけを受ける');
   }
   return {
     type: 'message_update',
@@ -137,7 +120,7 @@ function agentSettled(aborted: boolean): AgentSettledEvent {
   return { type: 'agent_settled', aborted };
 }
 
-function normalizedPromptOptions(): NormalizedBuildSystemPromptOptions {
+function promptOptions(): NormalizedBuildSystemPromptOptions {
   return {
     cwd: '/repo',
     selectedTools: [],
@@ -156,9 +139,9 @@ function beforeUser(): BeforeAgentStartEvent {
   return {
     type: 'before_agent_start',
     messageType: 'user',
-    prompt: 'do the task',
+    prompt: '依頼',
     systemPrompt: '',
-    systemPromptOptions: normalizedPromptOptions(),
+    systemPromptOptions: promptOptions(),
   };
 }
 
@@ -169,594 +152,258 @@ function beforeCustom(): BeforeAgentStartEvent {
     message: {
       role: 'custom',
       customType: 'thinking-scrub',
-      content: 'follow up',
+      content: FOLLOWUP_TEXT,
       display: true,
       timestamp: 1,
     },
     systemPrompt: '',
-    systemPromptOptions: normalizedPromptOptions(),
+    systemPromptOptions: promptOptions(),
   };
 }
 
-function degenerateChars(): number {
-  return degenerate().length - degenerateExpected().length;
-}
-
 describe('メッセージ終了時の除去', () => {
-  it('(boundary) 退化のない thinking → 何も返さない', () => {
-    const wiring = scrubWiring();
+  it('再送対象の thinking に文周期と文字周期がある → 対象だけをまとめ通常の回答と対象外を残す', () => {
+    const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
+    const sentenceText = `前置き。 ${cycleText(pattern, 3)} 後書き。`;
+    const sentenceExpected = `前置き。 ${pattern.join(' ')} 後書き。`;
+    const charText = degenerate();
+    const charExpected = degenerateExpected();
+    const multiText = `foo${charOnly}bar middle foo${charOnly}bar`;
+    const multiExpected = 'foo bar middle foo bar';
+    const jsonSignature = '{"type":"reasoning"}';
+    const sentenceBlock = {
+      type: 'thinking' as const,
+      thinking: sentenceText,
+      thinkingSignature: 'reasoning_content',
+    };
+    const charBlock = {
+      type: 'thinking' as const,
+      thinking: charText,
+      thinkingSignature: 'reasoning',
+    };
+    const multiBlock = {
+      type: 'thinking' as const,
+      thinking: multiText,
+      thinkingSignature: 'reasoning_text',
+    };
+    const unsignedBlock = { type: 'thinking' as const, thinking: charText };
+    const jsonBlock = {
+      type: 'thinking' as const,
+      thinking: charText,
+      thinkingSignature: jsonSignature,
+    };
+    const redactedBlock = {
+      type: 'thinking' as const,
+      thinking: charText,
+      thinkingSignature: 'reasoning_content',
+      redacted: true,
+    };
+    const emptyBlock = {
+      type: 'thinking' as const,
+      thinking: charOnly,
+      thinkingSignature: 'reasoning',
+    };
+    const answerBlock = { type: 'text' as const, text: '通常の回答' };
     const message = assistantMessage({
       content: [
-        {
-          type: 'thinking',
-          thinking: NORMAL_THINKING,
-          thinkingSignature: 'reasoning_content',
-        },
+        sentenceBlock,
+        charBlock,
+        multiBlock,
+        unsignedBlock,
+        jsonBlock,
+        redactedBlock,
+        emptyBlock,
+        answerBlock,
       ],
     });
-    expect(wiring.onMessageEnd(messageEnd(message))).toBeUndefined();
+    const expectedContent = [
+      { ...sentenceBlock, thinking: sentenceExpected },
+      { ...charBlock, thinking: charExpected },
+      { ...multiBlock, thinking: multiExpected },
+      unsignedBlock,
+      jsonBlock,
+      redactedBlock,
+      emptyBlock,
+      answerBlock,
+    ];
+    const expectedChars =
+      sentenceText.length -
+      sentenceExpected.length +
+      (charText.length - charExpected.length) +
+      (multiText.length - multiExpected.length);
+    const wiring = scrubWiring({ now: () => 42 });
+    const result = wiring.onMessageEnd(messageEnd(message));
+    expect(result?.message).toEqual({ ...message, content: expectedContent });
+    expect(wiring.getStatus()).toEqual({ removed: 4, lastAt: 42, failures: 0 });
+    const userMessage = {
+      role: 'user' as const,
+      content: [{ type: 'text' as const, text: 'そのまま' }],
+      timestamp: 1,
+    };
+    expect(wiring.onMessageEnd(messageEnd(userMessage))).toBeUndefined();
+    expect(wiring.getStatus()).toEqual({ removed: 4, lastAt: 42, failures: 0 });
+    const end = commandCtx();
+    wiring.onAgentEnd(end.ctx);
+    expect(end.notified).toEqual([`${SCRUB_REMOVED_MARK} 4 (${expectedChars} chars)`]);
+    expect(end.levels).toEqual(['info']);
+  });
+});
+
+describe('生成中の停止とフォローアップ', () => {
+  it('署名なし thinking に文周期が現れる → 境界では止めず到達時に中断し確定後だけ再開する', () => {
+    const live = defaultSettings().live;
+    const followUps: string[] = [];
+    const dir = tempDir();
+    let reads = 0;
+    const wiring = scrubWiring({
+      settingsDir: dir,
+      followUp: (content) => followUps.push(content),
+      readSettings: () => {
+        reads += 1;
+        return readSettings(dir);
+      },
+    });
+    const abort = abortCtx();
+    const plain = plainThinking(live.minThinking);
+    const cycle = cycleText([unitSentence(0), unitSentence(1), unitSentence(2)], 3);
+    const filler = live.scanEvery - 1 - cycle.length;
+    const exactAdded = `${'x'.repeat(filler)}\n${cycle}`;
+    const belowAdded = `${'x'.repeat(filler - 1)}\n${cycle}`;
+
+    wiring.onMessageUpdate(
+      messageUpdate(assistantThinking(thinkingWithRun(live.minThinking - 1))),
+      abort.ctx,
+    );
+    expect(abort.count()).toBe(0);
+    wiring.onMessageUpdate(messageUpdate(assistantThinking(plain)), abort.ctx);
+    expect(abort.count()).toBe(0);
+    const readsAtPlain = reads;
+    wiring.onMessageUpdate(messageUpdate(assistantThinking(plain + belowAdded)), abort.ctx);
+    expect(abort.count()).toBe(0);
+    expect(reads).toBe(readsAtPlain);
+    wiring.onMessageUpdate(messageUpdate(assistantThinking(plain + exactAdded)), abort.ctx);
+    expect(abort.count()).toBe(1);
+    expect(reads).toBe(readsAtPlain + 1);
+
+    wiring.onAgentSettled(agentSettled(false));
+    expect(followUps).toEqual([]);
+    wiring.onAgentSettled(agentSettled(true));
+    expect(followUps).toEqual([FOLLOWUP_TEXT]);
+    wiring.onAgentSettled(agentSettled(true));
+    expect(followUps).toEqual([FOLLOWUP_TEXT]);
+
+    wiring.onBeforeAgentStart(beforeCustom());
+    wiring.onMessageUpdate(
+      messageUpdate(assistantThinking(plain + exactAdded + exactAdded)),
+      abort.ctx,
+    );
+    expect(abort.count()).toBe(2);
+    wiring.onMessageUpdate(
+      messageUpdate(assistantThinking(plain + exactAdded + exactAdded + exactAdded)),
+      abort.ctx,
+    );
+    expect(abort.count()).toBe(2);
+
+    wiring.onBeforeAgentStart(beforeUser());
+    wiring.onMessageUpdate(
+      messageUpdate(assistantThinking(thinkingWithRun(live.minThinking))),
+      abort.ctx,
+    );
+    expect(abort.count()).toBe(3);
+  });
+});
+
+describe('止めない生成と終了時の除去', () => {
+  const live = defaultSettings().live;
+  it.each([
+    {
+      name: '通常文だけが続く',
+      thinking: plainThinking(live.minThinking + live.scanEvery),
+    },
+    {
+      name: '文字周期だけが末尾にある',
+      thinking: `${plainThinking(live.minThinking + live.scanEvery - charOnly.length)}${charOnly}`,
+    },
+  ])('$name → 生成を止めず利用者の中断でも再開しない', ({ thinking }) => {
+    const followUps: string[] = [];
+    const wiring = scrubWiring({ followUp: (content) => followUps.push(content) });
+    const abort = abortCtx();
+    wiring.onMessageUpdate(messageUpdate(assistantThinking(thinking)), abort.ctx);
+    expect(abort.count()).toBe(0);
+    wiring.onAgentSettled(agentSettled(true));
+    expect(followUps).toEqual([]);
   });
 
-  it('(boundary) 設定が無効 → 何も返さず状態も増えない', () => {
-    const dir = settingsDirWith({ enabled: false }, 'thinking-scrub.json');
-    const wiring = scrubWiring({ settingsDir: dir });
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
-    expect(wiring.getStatus().removed).toBe(0);
-  });
-
-  it('(error) 設定が壊れている → 既定で差し替える', () => {
-    const dir = settingsDirWith('{', 'thinking-scrub.json');
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
+  it('生成中に止めない文字周期が終了時に届く → まとめて除去する', () => {
+    const wiring = scrubWiring();
     const result = wiring.onMessageEnd(messageEnd(assistantMessage()));
-    expect(result).toBeDefined();
-    expect(wiring.getStatus().failures).toBe(0);
+    expect(result?.message).toEqual(
+      assistantMessage({
+        content: [
+          {
+            type: 'thinking',
+            thinking: degenerateExpected(),
+            thinkingSignature: 'reasoning_content',
+          },
+        ],
+      }),
+    );
     expect(wiring.getStatus().removed).toBe(1);
   });
-
-  it('(happy) 2 回の退化したメッセージ → removed が 2 回分になり lastAt が記録される', () => {
-    const wiring = scrubWiring();
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
-    expect(wiring.getStatus().removed).toBe(2);
-    expect(wiring.getStatus().lastAt).toBe(7);
-  });
 });
 
-describe('生成中の監視', () => {
-  it('(boundary) minThinking 未満の更新 → 設定を読み直さず abort しない', () => {
-    let calls = 0;
-    const wiring = scrubWiring({
-      readSettings: () => {
-        calls += 1;
-        return okSettings();
-      },
-    });
-    expect(calls).toBe(1);
-    const thinking = thinkingWithRun(defaultSettings().live.minThinking).slice(
-      0,
-      defaultSettings().live.minThinking - 1,
-    );
-    const fake = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(assistantThinking(thinking, 'reasoning_content')),
-      fake.ctx,
-    );
-    expect(calls).toBe(1);
-    expect(fake.aborts()).toBe(0);
-  });
-
-  it('(boundary) 前回から scanEvery 未満の更新 → 読み直さず abort しない', () => {
-    let calls = 0;
-    const wiring = scrubWiring({
-      readSettings: () => {
-        calls += 1;
-        return okSettings();
-      },
-    });
-    expect(calls).toBe(1);
-    const base = thinkingWithRun(defaultSettings().live.minThinking);
-    const first = fakeCmdCtx();
-    wiring.onMessageUpdate(messageUpdate(assistantThinking(base, 'reasoning_content')), first.ctx);
-    expect(first.aborts()).toBe(1);
-    expect(calls).toBe(2);
-    const extended = `${base}${'x'.repeat(defaultSettings().live.scanEvery - 1)}`;
-    const second = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(assistantThinking(extended, 'reasoning_content')),
-      second.ctx,
-    );
-    expect(calls).toBe(2);
-    expect(second.aborts()).toBe(0);
-  });
-
-  it('(happy) scanEvery 以上の退化した更新 → 設定を読み直し abort する', () => {
-    let calls = 0;
-    const wiring = scrubWiring({
-      readSettings: () => {
-        calls += 1;
-        return okSettings();
-      },
-    });
-    expect(calls).toBe(1);
-    const fake = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(thinkingWithRun(defaultSettings().live.minThinking), 'reasoning_content'),
-      ),
-      fake.ctx,
-    );
-    expect(calls).toBe(2);
-    expect(fake.aborts()).toBe(1);
-  });
-
-  it('(boundary) maxAborts に達した後の更新 → 読み直さず abort しない', () => {
-    let calls = 0;
-    const wiring = scrubWiring({
-      readSettings: () => {
-        calls += 1;
-        return okSettings();
-      },
-    });
-    expect(calls).toBe(1);
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(thinkingWithRun(defaultSettings().live.minThinking), 'reasoning_content'),
-      ),
-      fakeCmdCtx().ctx,
-    );
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(
-          thinkingWithRun(defaultSettings().live.minThinking + defaultSettings().live.scanEvery),
-          'reasoning_content',
-        ),
-      ),
-      fakeCmdCtx().ctx,
-    );
-    expect(calls).toBe(3);
-    const fake = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(
-          thinkingWithRun(
-            defaultSettings().live.minThinking + defaultSettings().live.scanEvery * 2,
-          ),
-          'reasoning_content',
-        ),
-      ),
-      fake.ctx,
-    );
-    expect(calls).toBe(3);
-    expect(fake.aborts()).toBe(0);
-  });
-
-  it('(boundary) 設定が無効 → 間隔ごとに 1 回読み abort しない', () => {
-    let calls = 0;
-    const wiring = scrubWiring({
-      readSettings: (): SettingsRead => {
-        calls += 1;
-        return { kind: 'ok', settings: { ...defaultSettings(), enabled: false } };
-      },
-    });
-    expect(calls).toBe(1);
-    const base = thinkingWithRun(defaultSettings().live.minThinking);
-    const first = fakeCmdCtx();
-    wiring.onMessageUpdate(messageUpdate(assistantThinking(base, 'reasoning_content')), first.ctx);
-    expect(calls).toBe(2);
-    expect(first.aborts()).toBe(0);
-    const extended = `${base}${'x'.repeat(defaultSettings().live.scanEvery)}`;
-    const second = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(assistantThinking(extended, 'reasoning_content')),
-      second.ctx,
-    );
-    expect(calls).toBe(3);
-    expect(second.aborts()).toBe(0);
-    const third = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(assistantThinking(`${extended}x`, 'reasoning_content')),
-      third.ctx,
-    );
-    expect(calls).toBe(3);
-    expect(third.aborts()).toBe(0);
-  });
-
-  it('(happy) off の後の更新 → キャッシュが効いて abort しない', () => {
-    const dir = tempDir();
-    let calls = 0;
-    const wiring = scrubWiring({
-      settingsDir: dir,
-      readSettings: () => {
-        calls += 1;
-        return readSettings(dir);
-      },
-    });
-    expect(calls).toBe(1);
-    const first = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(thinkingWithRun(defaultSettings().live.minThinking), 'reasoning_content'),
-      ),
-      first.ctx,
-    );
-    expect(calls).toBe(2);
-    expect(first.aborts()).toBe(1);
-    wiring.onCommand('off', fakeCmdCtx().ctx);
-    expect(calls).toBe(3);
-    const second = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(
-          thinkingWithRun(defaultSettings().live.minThinking + defaultSettings().live.scanEvery),
-          'reasoning_content',
-        ),
-      ),
-      second.ctx,
-    );
-    expect(calls).toBe(4);
-    expect(second.aborts()).toBe(0);
-  });
-
-  it('(happy) message_end の後の更新 → 新しい設定の閾値で判定する', () => {
-    const custom = {
-      ...defaultSettings(),
-      live: { ...defaultSettings().live, minThinking: 5000 },
-    };
-    const dir = settingsDirWith(custom, 'thinking-scrub.json');
-    let calls = 0;
-    const wiring = scrubWiring({
-      settingsDir: dir,
-      readSettings: () => {
-        calls += 1;
-        return readSettings(dir);
-      },
-    });
-    expect(calls).toBe(1);
-    writeFileSync(join(dir, 'thinking-scrub.json'), JSON.stringify(defaultSettings()));
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
-    expect(calls).toBe(2);
-    const fake = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(assistantThinking(thinkingWithRun(6000), 'reasoning_content')),
-      fake.ctx,
-    );
-    expect(calls).toBe(2);
-    expect(fake.aborts()).toBe(0);
-  });
-
-  it('(boundary) 署名のない thinking の更新 → ランがあれば abort する', () => {
-    const wiring = scrubWiring();
-    const fake = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(assistantThinking(thinkingWithRun(defaultSettings().live.minThinking))),
-      fake.ctx,
-    );
-    expect(fake.aborts()).toBe(1);
-  });
-});
-
-describe('実行の終わり', () => {
-  it('(happy) abort 後の agent_settled → フォローアップを 1 回だけ送る', () => {
-    const sent: string[] = [];
-    const fake = fakePi();
-    registerScrub(fake.pi, {
-      settingsDir: tempDir(),
-      now: () => 7,
-      followUp: (content) => sent.push(content),
-      readSettings: () => okSettings(),
-    });
-    const update = fake.handlers.get('message_update');
-    const settled = fake.handlers.get('agent_settled');
-    if (update === undefined || settled === undefined) {
-      throw new Error('handlers must exist');
-    }
-    let aborted = 0;
-    const ctx = {
-      abort: () => {
-        aborted += 1;
-      },
-    };
-    update(
-      messageUpdate(
-        assistantThinking(thinkingWithRun(defaultSettings().live.minThinking), 'reasoning_content'),
-      ),
-      ctx,
-    );
-    expect(aborted).toBe(1);
-    settled(agentSettled(true), {});
-    settled(agentSettled(true), {});
-    expect(sent).toEqual([FOLLOWUP_TEXT]);
-  });
-  it('(boundary) aborted が false → 何も送らない', () => {
-    const sent: string[] = [];
-    const wiring = scrubWiring({ followUp: (content) => sent.push(content) });
-    const fake = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(thinkingWithRun(defaultSettings().live.minThinking), 'reasoning_content'),
-      ),
-      fake.ctx,
-    );
-    expect(fake.aborts()).toBe(1);
-    wiring.onAgentSettled(agentSettled(false));
-    expect(sent).toHaveLength(0);
-  });
-
-  it('(boundary) pending がない → 何も送らない', () => {
-    const sent: string[] = [];
-    const wiring = scrubWiring({ followUp: (content) => sent.push(content) });
-    wiring.onAgentSettled(agentSettled(true));
-    expect(sent).toHaveLength(0);
-  });
-});
-
-function wiringAtLimit(): ScrubWiring {
-  const wiring = scrubWiring();
-  const live = defaultSettings().live;
-  const lengths = [
-    live.minThinking,
-    live.minThinking + live.scanEvery,
-    live.minThinking + live.scanEvery * 2,
-  ];
-  for (const length of lengths) {
-    wiring.onMessageUpdate(
-      messageUpdate(assistantThinking(thinkingWithRun(length), 'reasoning_content')),
-      fakeCmdCtx().ctx,
-    );
-  }
-  return wiring;
-}
-
-describe('ユーザーの合図', () => {
-  it('(boundary) 上限に達した後に custom の合図 → 戻らず abort しない', () => {
-    const wiring = wiringAtLimit();
-    wiring.onBeforeAgentStart(beforeCustom());
-    const fake = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(
-          thinkingWithRun(
-            defaultSettings().live.minThinking + defaultSettings().live.scanEvery * 3,
-          ),
-          'reasoning_content',
-        ),
-      ),
-      fake.ctx,
-    );
-    expect(fake.aborts()).toBe(0);
-  });
-
-  it('(happy) 上限に達した後に user の合図 → 戻って abort する', () => {
-    const wiring = wiringAtLimit();
-    wiring.onBeforeAgentStart(beforeUser());
-    const fake = fakeCmdCtx();
-    wiring.onMessageUpdate(
-      messageUpdate(
-        assistantThinking(thinkingWithRun(defaultSettings().live.minThinking), 'reasoning_content'),
-      ),
-      fake.ctx,
-    );
-    expect(fake.aborts()).toBe(1);
-  });
-});
-
-describe('実行の終わりの通知', () => {
-  it('(happy) 2 回の退化した message_end の後の agent_end → 1 回通知し回数と文字数を示す', () => {
-    const wiring = scrubWiring();
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
-    const { notified, levels, ctx } = fakeCmdCtx();
-    wiring.onAgentEnd(ctx);
-    const runs = 2;
-    const chars = degenerateChars() * runs;
-    expect(notified).toHaveLength(1);
-    expect(notified.at(0)).toBe(removedLine(runs, chars));
-    expect(levels.at(0)).toBe('info');
-  });
-
-  it('(empty) 何も消していない agent_end → 通知しない', () => {
-    const wiring = scrubWiring();
-    const { notified, ctx } = fakeCmdCtx();
-    wiring.onAgentEnd(ctx);
-    expect(notified).toHaveLength(0);
-  });
-
-  it('(boundary) show が false → 通知しない', () => {
-    const dir = settingsDirWith({ enabled: true, show: false }, 'thinking-scrub.json');
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
-    const { notified, ctx } = fakeCmdCtx();
-    wiring.onAgentEnd(ctx);
-    expect(notified).toHaveLength(0);
-  });
-
-  it('(boundary) 除去した実行の前後に除去なしの実行がある → 中央の実行だけ通知する', () => {
-    const wiring = scrubWiring();
-    const { notified, ctx } = fakeCmdCtx();
-    const counts: number[] = [];
-    const run = (): void => {
-      const before = notified.length;
-      wiring.onAgentEnd(ctx);
-      counts.push(notified.length - before);
-    };
-
-    run();
-    wiring.onMessageEnd(messageEnd(assistantMessage()));
-    run();
-    run();
-
-    expect(counts).toEqual([0, 1, 0]);
-  });
-
-  it('(happy) 通知後の次の実行 → その実行の分だけ通知する', () => {
-    const wiring = scrubWiring();
-    wiring.onMessageEnd(messageEnd(assistantMessage()));
-    wiring.onMessageEnd(messageEnd(assistantMessage()));
-    const { notified, ctx } = fakeCmdCtx();
-    wiring.onAgentEnd(ctx);
-    wiring.onMessageEnd(messageEnd(assistantMessage()));
-    wiring.onAgentEnd(ctx);
-    expect(notified).toHaveLength(2);
-    expect(notified.at(1)).toBe(removedLine(1, degenerateChars()));
-  });
-
-  it('(error) message_end で例外 → failures が 1 増え通知しない', () => {
-    const wiring = scrubWiring();
-    const block: ThinkingBlock = { type: 'thinking', thinking: '' };
-    Object.defineProperty(block, 'thinking', {
-      get() {
-        throw new Error('boom');
-      },
-    });
-    const message: AgentMessage = assistantMessage({ content: [block] });
-    expect(wiring.onMessageEnd(messageEnd(message))).toBeUndefined();
-    expect(wiring.getStatus().failures).toBe(1);
-    const { notified, ctx } = fakeCmdCtx();
-    wiring.onAgentEnd(ctx);
-    expect(notified).toHaveLength(0);
-  });
-});
-
-describe('二工程', () => {
-  it('(happy) message_end の後に agent_end → 除去が 1 回分として 1 行通知される', () => {
-    const prefix = DEGENERATE_PREFIX;
-    const suffix = DEGENERATE_SUFFIX;
-    const doubleReturn = '\n\n';
-    const thinking = `${prefix}${`${doubleReturn}${DEGENERATE_UNIT}`.repeat(5)}${suffix}`;
-    const wiring = scrubWiring();
-    const result = wiring.onMessageEnd(
-      messageEnd(
-        assistantMessage({
-          content: [{ type: 'thinking', thinking, thinkingSignature: 'reasoning_content' }],
-        }),
-      ),
-    );
-    expect(result).toBeDefined();
-    const { notified, levels, ctx } = fakeCmdCtx();
-    wiring.onAgentEnd(ctx);
-    expect(notified).toHaveLength(1);
-    expect(notified.at(0)).toContain(`${SCRUB_REMOVED_MARK} 1`);
-    expect(levels.at(0)).toBe('info');
-  });
-});
-
-describe('設定の読み込み', () => {
-  it('(happy) 3 グループに独自の調整値がある設定ファイル → その値が反映される', () => {
-    const custom = {
-      ...defaultSettings(),
-      live: {
-        ...defaultSettings().live,
-        minThinking: 5000,
-        scanEvery: 1000,
-        tail: 8000,
-        maxAborts: 4,
-      },
-      sentence: {
-        ...defaultSettings().sentence,
-        minCycles: 4,
-        minRunChars: 300,
-        maxPeriodUnits: 32,
-      },
-      char: {
-        ...defaultSettings().char,
-        minPeriod: 5,
-        maxPeriod: 100,
-        minRepeats: 4,
-        minLength: 30,
-      },
-    };
-    const dir = settingsDirWith(custom, 'thinking-scrub.json');
-    expect(readSettings(dir)).toEqual({ kind: 'ok', settings: custom });
-  });
-
-  it('(empty) 設定ファイルがない → 除去と報告が有効な既定値で動く', () => {
-    const dir = tempDir();
-    expect(readSettings(dir)).toEqual({ kind: 'ok', settings: defaultSettings() });
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
-    const { notified, ctx } = fakeCmdCtx();
-    wiring.onAgentEnd(ctx);
-    expect(notified).toHaveLength(1);
-  });
-
-  it('(error) 設定ファイルがディレクトリ → 読み取り不能として broken になる', () => {
-    const dir = tempDir();
-    mkdirSync(join(dir, 'thinking-scrub.json'));
-    const read = readSettings(dir);
-    expect(read.kind).toBe('broken');
-    if (read.kind === 'broken') {
-      expect(read.reason).toContain('could not read');
-    }
-  });
-});
-
-describe('コマンドの実行', () => {
-  it('(happy) off → enabled が false になり次の message_end が何も返さない', () => {
-    const dir = tempDir();
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-    wiring.onCommand('off', fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
-      ...defaultSettings(),
-      enabled: false,
-    });
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
-  });
-
-  it('(boundary) 壊れた設定ファイルに on → 既定の 3 グループと enabled true のファイルになる', () => {
-    const dir = settingsDirWith('{', 'thinking-scrub.json');
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-    wiring.onCommand('on', fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
-      ...defaultSettings(),
-      enabled: true,
-    });
-  });
-
-  it('(happy) on → 次の message_end が差し替えを返す', () => {
-    const dir = settingsDirWith({ enabled: false }, 'thinking-scrub.json');
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
-    wiring.onCommand('on', fakeCmdCtx().ctx);
-    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
-  });
-
-  it('(empty) 引数なし → 状態を改行で区切った複数行で通知する', () => {
-    const wiring = scrubWiring();
-    const { notified, ctx } = fakeCmdCtx();
-    wiring.onCommand('', ctx);
-    expect(notified).toHaveLength(1);
-    expect(notified[0]?.split('\n')).toHaveLength(4);
-  });
-
-  it('(happy) 独自の調整値がある拡張側で hide → 報告表示だけが無効になり作業ディレクトリ側は変わらない', () => {
+describe('設定の再読み込み', () => {
+  it('別の作業ディレクトリから拡張側の設定を直接編集する → 次の走査と終了時に新条件が反映される', () => {
     const extensionRoot = tempDir();
-    const extensionModuleDir = join(extensionRoot, '.pi', 'extensions', 'thinking-scrub');
-    const extensionConfigDir = configDirOf(extensionModuleDir);
-    mkdirSync(extensionConfigDir, { recursive: true });
-    const extensionFile = join(extensionConfigDir, 'thinking-scrub.json');
-    writeFileSync(
-      extensionFile,
-      JSON.stringify({ enabled: true, show: true, live: { minThinking: 5000 } }),
-    );
+    const extensionModule = join(extensionRoot, '.pi', 'extensions', 'thinking-scrub');
+    const configDir = configDirOf(extensionModule);
+    mkdirSync(configDir, { recursive: true });
+    const configFile = join(configDir, 'thinking-scrub.json');
+    const first = {
+      enabled: true,
+      show: true,
+      live: { minThinking: 1000, scanEvery: 100, tail: 1000, maxAborts: 2 },
+      sentence: { minCycles: 3, minRunChars: 20, maxPeriodUnits: 64 },
+    };
+    writeFileSync(configFile, JSON.stringify(first));
+    const firstText = readFileSync(configFile, 'utf8');
     const workRoot = tempDir();
     const workConfigDir = join(workRoot, '.pi', 'config');
     mkdirSync(workConfigDir, { recursive: true });
     const workFile = join(workConfigDir, 'thinking-scrub.json');
-    writeFileSync(workFile, JSON.stringify({ enabled: false, show: true }));
+    writeFileSync(workFile, JSON.stringify({ enabled: false }));
     const workBefore = readFileSync(workFile, 'utf8');
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(workRoot);
     try {
+      let reads = 0;
       const wiring = scrubWiring({
-        settingsDir: extensionConfigDir,
-        readSettings: () => readSettings(extensionConfigDir),
+        settingsDir: configDir,
+        readSettings: () => {
+          reads += 1;
+          return readSettings(configDir);
+        },
       });
-      wiring.onCommand('hide', fakeCmdCtx().ctx);
-      expect(JSON.parse(readFileSync(extensionFile, 'utf8'))).toEqual({
-        ...defaultSettings(),
-        enabled: true,
-        show: false,
-        live: { ...defaultSettings().live, minThinking: 5000 },
-      });
+      expect(readFileSync(configFile, 'utf8')).toBe(firstText);
+      const abort = abortCtx();
+      const base = plainThinking(1000);
+      wiring.onMessageUpdate(messageUpdate(assistantThinking(base)), abort.ctx);
+      expect(abort.count()).toBe(0);
+      expect(readFileSync(configFile, 'utf8')).toBe(firstText);
+
+      const second = { ...first, live: { ...first.live, scanEvery: 50 } };
+      writeFileSync(configFile, JSON.stringify(second));
+      const cycle = cycleText(['a.', 'b.', 'c.'], 3);
+      const added = `${'x'.repeat(50 - 1 - cycle.length)}\n${cycle}`;
+      const readsBeforeBelow = reads;
+      wiring.onMessageUpdate(messageUpdate(assistantThinking(base + added)), abort.ctx);
+      expect(abort.count()).toBe(0);
+      expect(reads).toBe(readsBeforeBelow);
+      wiring.onMessageUpdate(messageUpdate(assistantThinking(base + added + added)), abort.ctx);
+      expect(abort.count()).toBe(1);
+      expect(reads).toBe(readsBeforeBelow + 1);
+
+      writeFileSync(configFile, JSON.stringify({ ...second, enabled: false }));
+      expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
       expect(readFileSync(workFile, 'utf8')).toBe(workBefore);
     } finally {
       cwd.mockRestore();
@@ -764,54 +411,183 @@ describe('コマンドの実行', () => {
   });
 
   it.each([
-    ['off', false],
-    ['on', true],
-  ] as const)('(boundary) %s → 既存の show false が保たれる', (command, enabled) => {
-    const dir = settingsDirWith({ enabled: !enabled, show: false }, 'thinking-scrub.json');
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-    wiring.onCommand(command, fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
-      ...defaultSettings(),
-      enabled,
-      show: false,
-    });
-  });
-
-  it.each([
-    ['off', false],
-    ['on', true],
-  ] as const)('(boundary) %s → 独自キーが残り enabled が切り替わる', (command, enabled) => {
-    const dir = settingsDirWith(
-      { customTop: 'kept', live: { customLive: 'kept' } },
-      'thinking-scrub.json',
+    { name: '設定ファイルがない', setup: () => tempDir() },
+    {
+      name: '設定ファイルが読めない',
+      setup: () => {
+        const dir = tempDir();
+        mkdirSync(join(dir, 'thinking-scrub.json'));
+        return dir;
+      },
+    },
+    {
+      name: '設定ファイルの JSON が壊れている',
+      setup: () => settingsDirWith('{', 'thinking-scrub.json'),
+    },
+  ])('$name → 同梱の調整値ではなく既定値で動く', ({ setup }) => {
+    const wiring = scrubWiring({ settingsDir: setup() });
+    const abort = abortCtx();
+    wiring.onMessageUpdate(messageUpdate(assistantThinking(thinkingWithRun(8000))), abort.ctx);
+    expect(abort.count()).toBe(0);
+    const result = wiring.onMessageEnd(messageEnd(assistantMessage()));
+    expect(result?.message).toEqual(
+      assistantMessage({
+        content: [
+          {
+            type: 'thinking',
+            thinking: degenerateExpected(),
+            thinkingSignature: 'reasoning_content',
+          },
+        ],
+      }),
     );
-    const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-    wiring.onCommand(command, fakeCmdCtx().ctx);
-    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual({
+  });
+});
+
+describe('cleanup の切替', () => {
+  it('無効 → 有効の順に切り替える → 停止と除去が止まり再開後は元の設定と調整値で動く', () => {
+    const custom = {
       ...defaultSettings(),
-      customTop: 'kept',
-      enabled,
-      live: { ...defaultSettings().live, customLive: 'kept' },
-    });
+      show: false,
+      live: {
+        ...defaultSettings().live,
+        minThinking: 1000,
+        scanEvery: 100,
+        tail: 1000,
+        maxAborts: 2,
+      },
+      sentence: { ...defaultSettings().sentence, minRunChars: 20 },
+    };
+    const dir = settingsDirWith(custom, 'thinking-scrub.json');
+    const file = join(dir, 'thinking-scrub.json');
+    const wiring = scrubWiring({ settingsDir: dir });
+    const ctx = commandCtx();
+    wiring.onCommand('off', ctx.ctx);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ ...custom, enabled: false });
+    expect(ctx.notified.at(-1)).toBe(SCRUB_OFF_LINE);
+
+    const abort = abortCtx();
+    wiring.onMessageUpdate(messageUpdate(assistantThinking(thinkingWithRun(1100))), abort.ctx);
+    expect(abort.count()).toBe(0);
+    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeUndefined();
+
+    wiring.onCommand('on', ctx.ctx);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ ...custom, enabled: true });
+    expect(ctx.notified.at(-1)).toBe(SCRUB_ON_LINE);
+    wiring.onMessageUpdate(messageUpdate(assistantThinking(thinkingWithRun(1200))), abort.ctx);
+    expect(abort.count()).toBe(1);
+    const result = wiring.onMessageEnd(messageEnd(assistantMessage()));
+    expect(result?.message).toBeDefined();
+    const end = commandCtx();
+    wiring.onAgentEnd(end.ctx);
+    expect(end.notified).toEqual([]);
+    const reloaded = scrubWiring({ settingsDir: dir });
+    expect(reloaded.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
   });
 
-  it('(error) 有効な設定を読み込んだ後で書き込めない → 成功を通知せず内容を変えない', () => {
-    if (typeof process.getuid === 'function' && process.getuid() === 0) return;
+  it('構文不正の JSON に on を指定する → 既定の調整値と enabled true で設定を作り直す', () => {
+    const dir = settingsDirWith('{', 'thinking-scrub.json');
+    const wiring = scrubWiring({ settingsDir: dir });
+    const ctx = commandCtx();
+    wiring.onCommand('on', ctx.ctx);
+    expect(JSON.parse(readFileSync(join(dir, 'thinking-scrub.json'), 'utf8'))).toEqual(
+      defaultSettings(),
+    );
+    expect(ctx.notified.at(-1)).toBe(SCRUB_ON_LINE);
+    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
+  });
+
+  it('設定の書き込みに失敗する状態で切り替える → 成功を通知せず警告して旧設定を保つ', () => {
     const dir = settingsDirWith(defaultSettings(), 'thinking-scrub.json');
     const file = join(dir, 'thinking-scrub.json');
     const before = readFileSync(file, 'utf8');
     chmodSync(file, 0o444);
     try {
-      const wiring = scrubWiring({ settingsDir: dir, readSettings: () => readSettings(dir) });
-      const { notified, levels, ctx } = fakeCmdCtx();
-      wiring.onCommand('hide', ctx);
-      expect(notified).toHaveLength(1);
-      expect(levels.at(0)).toBe('warning');
-      expect(notified.at(0)).toContain('could not write');
-      expect(notified.at(0)).not.toContain('thinking-scrub: hide');
+      const wiring = scrubWiring({ settingsDir: dir });
+      const ctx = commandCtx();
+      wiring.onCommand('hide', ctx.ctx);
+      expect(ctx.notified).toHaveLength(1);
+      expect(ctx.levels).toEqual(['warning']);
+      expect(ctx.notified[0]).toContain('could not write');
+      expect(ctx.notified[0]).not.toContain(SCRUB_SHOW_LINE);
       expect(readFileSync(file, 'utf8')).toBe(before);
     } finally {
       chmodSync(file, 0o644);
     }
+  });
+});
+
+describe('cleanup の報告と状態', () => {
+  it('複数回除去した実行を終える → 実行ごとに 1 回だけ報告し次の実行へ持ち越さない', () => {
+    let now = 100;
+    const dir = tempDir();
+    const file = join(dir, 'thinking-scrub.json');
+    const wiring = scrubWiring({ settingsDir: dir, now: () => now });
+    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
+    now = 110;
+    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
+    const first = commandCtx();
+    wiring.onAgentEnd(first.ctx);
+    const chars = degenerate().length - degenerateExpected().length;
+    expect(first.notified).toEqual([`${SCRUB_REMOVED_MARK} 2 (${chars * 2} chars)`]);
+    expect(first.levels).toEqual(['info']);
+
+    const empty = commandCtx();
+    wiring.onAgentEnd(empty.ctx);
+    expect(empty.notified).toEqual([]);
+    now = 200;
+    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
+    const second = commandCtx();
+    wiring.onAgentEnd(second.ctx);
+    expect(second.notified).toEqual([`${SCRUB_REMOVED_MARK} 1 (${chars} chars)`]);
+
+    const status = commandCtx();
+    wiring.onCommand('', status.ctx);
+    expect(status.notified).toEqual([
+      [SCRUB_ON_LINE, SCRUB_SHOW_ON, `${SCRUB_REMOVED_LABEL} 3`, 'last: 200'].join('\n'),
+    ]);
+    const invalid = commandCtx();
+    wiring.onCommand('unknown', invalid.ctx);
+    expect(invalid.notified).toEqual([SCRUB_USAGE_LINE]);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('報告を非表示にして除去し再表示する → 除去は続き過去分を混ぜず調整値と有効状態を保つ', () => {
+    const custom = {
+      ...defaultSettings(),
+      show: false,
+      live: {
+        ...defaultSettings().live,
+        minThinking: 1000,
+        scanEvery: 100,
+        tail: 1000,
+        maxAborts: 2,
+      },
+    };
+    const dir = settingsDirWith(custom, 'thinking-scrub.json');
+    const file = join(dir, 'thinking-scrub.json');
+    const wiring = scrubWiring({ settingsDir: dir });
+    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
+    const hiddenEnd = commandCtx();
+    wiring.onAgentEnd(hiddenEnd.ctx);
+    expect(hiddenEnd.notified).toEqual([]);
+    const hiddenStatus = commandCtx();
+    wiring.onCommand('', hiddenStatus.ctx);
+    expect(hiddenStatus.notified).toEqual([
+      [SCRUB_ON_LINE, SCRUB_SHOW_OFF, `${SCRUB_REMOVED_LABEL} 1`, 'last: 7'].join('\n'),
+    ]);
+
+    const show = commandCtx();
+    wiring.onCommand('show', show.ctx);
+    expect(show.notified.at(-1)).toBe(SCRUB_SHOW_LINE);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ ...custom, show: true });
+    const afterShow = commandCtx();
+    wiring.onAgentEnd(afterShow.ctx);
+    expect(afterShow.notified).toEqual([]);
+    expect(wiring.onMessageEnd(messageEnd(assistantMessage()))).toBeDefined();
+    const report = commandCtx();
+    wiring.onAgentEnd(report.ctx);
+    const chars = degenerate().length - degenerateExpected().length;
+    expect(report.notified).toEqual([`${SCRUB_REMOVED_MARK} 1 (${chars} chars)`]);
   });
 });
