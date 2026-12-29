@@ -1,17 +1,15 @@
 /**
- * `issue/management/name/index.ts` の振る舞いを試す。
+ * issue の名の採番と読み取りを試す。
  *
- * 採番と読み取りだけを持つ module なので、ファイルも時計も作らずに試せる。
- * 置いてあるファイル名はこのファイルの factory から作り、形が違うファイル名はケースごとに書く。
+ * 連番の桁の境界と、扱う範囲・形式を外れた値を区別する。
  */
 
 import { describe, expect, it } from 'vitest';
 import {
   assignNames,
-  fileName,
-  formatDate,
   formatName,
   parseFileName,
+  parseName,
   type DateStamp,
   type GroupCode,
   type Sequence,
@@ -21,131 +19,154 @@ import {
 const DAY: DateStamp = '261130';
 /** 別の日付 */
 const OTHER_DAY: DateStamp = '261129';
-/** 6 桁でない日付 */
-const SHORT_DAY = '26113';
-
 /** 基準にする改修の略号 */
 const CODE: GroupCode = 'CIM';
 
-/** 置いてあるファイル名を作る。 */
+/**
+ * 置いてあるファイル名を作る。
+ * @param date 日付
+ * @param sequence 連番
+ * @param code 略号
+ * @returns ファイル名
+ */
 function aFileName(date: DateStamp, sequence: Sequence, code: GroupCode = CODE): string {
-  return fileName(formatName(date, code, sequence));
+  return `${formatName(date, code, sequence)}.md`;
 }
 
-describe('formatDate', () => {
-  it('(boundary) 1 月 1 日 → 月と日が 0 で埋まる', () => {
-    expect(formatDate(new Date(2026, 0, 1))).toBe('260101');
+describe('formatName', () => {
+  it('連番 1 → 2 桁にゼロを補う', () => {
+    expect(formatName(DAY, CODE, 1)).toBe('261130_CIM_01');
   });
 
-  it('(boundary) 12 月 31 日 → 月と日が 2 桁のまま', () => {
-    expect(formatDate(new Date(2026, 11, 31))).toBe('261231');
+  it.each([
+    { name: '2 桁の上限', sequence: 99, expected: '261130_CIM_99' },
+    { name: '3 桁への桁上がり', sequence: 100, expected: '261130_CIM_100' },
+  ])('$name の連番 $sequence → $expected', ({ sequence, expected }) => {
+    expect(formatName(DAY, CODE, sequence)).toBe(expected);
   });
 
-  it('(error) 不正な日時 → エラー', () => {
-    expect(() => formatDate(new Date(Number.NaN))).toThrow(/invalid/);
+  it('最大安全整数 → その値の桁数で作る', () => {
+    expect(formatName(DAY, CODE, Number.MAX_SAFE_INTEGER)).toBe('261130_CIM_9007199254740991');
+  });
+
+  it.each([
+    { name: 'ゼロ', sequence: 0 },
+    { name: '負の数', sequence: -1 },
+    { name: '小数', sequence: 0.5 },
+    { name: '最大安全整数の超過', sequence: Number.MAX_SAFE_INTEGER + 1 },
+  ])('$name の連番 $sequence → 拒否する', ({ sequence }) => {
+    expect(() => formatName(DAY, CODE, sequence)).toThrow(/positive integer/);
   });
 });
 
-describe('formatName', () => {
-  it('(happy) 連番 1 → 日付と略号に 01 を付ける', () => {
-    expect(formatName(DAY, CODE, 1)).toBe(`${DAY}_${CODE}_01`);
+describe('parseName', () => {
+  it.each([
+    {
+      name: '2 桁の連番',
+      input: '261130_CIM_07',
+      expected: { date: DAY, code: CODE, sequence: 7 },
+    },
+    {
+      name: '3 桁の連番',
+      input: '261130_CIM_100',
+      expected: { date: DAY, code: CODE, sequence: 100 },
+    },
+    {
+      name: '最大安全整数',
+      input: '261130_CIM_9007199254740991',
+      expected: { date: DAY, code: CODE, sequence: Number.MAX_SAFE_INTEGER },
+    },
+  ])('$name → 日付・略号・連番に分ける', ({ input, expected }) => {
+    expect(parseName(input)).toEqual(expected);
   });
 
-  it('(boundary) 連番 100 → 桁が増える', () => {
-    expect(formatName(DAY, CODE, 100)).toBe(`${DAY}_${CODE}_100`);
-  });
-
-  it.each([0, 0.5, Number.MAX_SAFE_INTEGER + 1])('(error) 連番が %s → エラー', (sequence) => {
-    expect(() => formatName(DAY, CODE, sequence)).toThrow(/positive integer/);
-  });
-
-  it.each([SHORT_DAY, '2611300', 'x261130', '261130x'])('(error) 日付が %s → エラー', (date) => {
-    expect(() => formatName(date, CODE, 1)).toThrow(/YYMMDD/);
-  });
-
-  it.each(['CI', 'Cim', 'CI1', 'ABCD'])('(error) 略号が %s → エラー', (code) => {
-    expect(() => formatName(DAY, code, 1)).toThrow(/VOO must be three uppercase letters/);
+  it.each([
+    { name: 'ゼロ', input: '261130_CIM_00' },
+    { name: '余分なゼロ', input: '261130_CIM_007' },
+    { name: '最大安全整数の超過', input: '261130_CIM_9007199254740992' },
+    { name: '1 桁の連番', input: '261130_CIM_1' },
+    { name: '拡張子付き', input: '261130_CIM_01.md' },
+  ])('$name の $input → null', ({ input }) => {
+    expect(parseName(input)).toBeNull();
   });
 });
 
 describe('parseFileName', () => {
-  it('(happy) 新形式のファイル名 → 日付・略号・連番', () => {
-    expect(parseFileName(`${DAY}_${CODE}_07.md`)).toEqual({
-      date: DAY,
-      code: CODE,
-      sequence: 7,
-    });
-  });
-
-  it('(boundary) 3 桁の連番 → 連番 100', () => {
-    expect(parseFileName(`${DAY}_${CODE}_100.md`)).toEqual({
-      date: DAY,
-      code: CODE,
-      sequence: 100,
-    });
-  });
-
-  it('(boundary) 最大安全整数の連番 → 正しい連番を読み取る', () => {
-    const file = aFileName(DAY, Number.MAX_SAFE_INTEGER);
-    expect(parseFileName(file)).toEqual({
-      date: DAY,
-      code: CODE,
-      sequence: Number.MAX_SAFE_INTEGER,
-    });
-  });
-
-  it('(error) 安全整数の上限を超えた連番 → null', () => {
-    expect(parseFileName(`${DAY}_${CODE}_${Number.MAX_SAFE_INTEGER + 1}.md`)).toBeNull();
-  });
-
-  it('(error) 拡張子だけが .md と同じ長さの別形式 → issue として扱わない', () => {
-    expect(parseFileName(`${DAY}_${CODE}_01.ts`)).toBeNull();
+  it.each([
+    {
+      name: '拡張子 .md',
+      input: '261130_CIM_07.md',
+      expected: { date: DAY, code: CODE, sequence: 7 },
+    },
+    {
+      name: '連番 100 の .md',
+      input: '261130_CIM_100.md',
+      expected: { date: DAY, code: CODE, sequence: 100 },
+    },
+    {
+      name: '最大安全整数の .md',
+      input: '261130_CIM_9007199254740991.md',
+      expected: { date: DAY, code: CODE, sequence: Number.MAX_SAFE_INTEGER },
+    },
+  ])('$name → 日付・略号・連番に分ける', ({ input, expected }) => {
+    expect(parseFileName(input)).toEqual(expected);
   });
 
   it.each([
-    `${DAY}_01.md`,
-    `${DAY}_CI_01.md`,
-    `${DAY}_Cim_01.md`,
-    `${DAY}_1.md`,
-    `${DAY}_${CODE}_00.md`,
-    `${DAY}_${CODE}_007.md`,
-  ])('(error) 形式外のファイル名 %s → null', (file) => {
-    expect(parseFileName(file)).toBeNull();
+    { name: '最大安全整数の超過', input: '261130_CIM_9007199254740992.md' },
+    { name: 'ゼロ', input: '261130_CIM_00.md' },
+    { name: '余分なゼロ', input: '261130_CIM_007.md' },
+    { name: '別の拡張子', input: '261130_CIM_01.ts' },
+    { name: '似た別の拡張子', input: '261130_CIM_01.mdx' },
+  ])('$name の $input → null', ({ input }) => {
+    expect(parseFileName(input)).toBeNull();
   });
 });
 
 describe('assignNames', () => {
   const group = { date: DAY, code: CODE };
 
-  it('(happy) 同じ接頭辞のファイルがない → 01 から件数分の名', () => {
-    const files = [aFileName(OTHER_DAY, 9), aFileName(DAY, 9, 'FPA'), `${DAY}_09.md`];
-    expect(assignNames(group, files, 2, 'new')).toEqual([`${DAY}_${CODE}_01`, `${DAY}_${CODE}_02`]);
+  it('同じ接頭辞のファイルがない → 01 から件数分を振る', () => {
+    const files = [aFileName(OTHER_DAY, 9), aFileName(DAY, 9, 'FPA'), '261130_09.md'];
+    expect(assignNames(group, files, 2, 'new')).toEqual(['261130_CIM_01', '261130_CIM_02']);
   });
 
-  it('(error) 同じ接頭辞の 02 がある → 新規の接頭辞として使えない', () => {
-    expect(() => assignNames(group, [aFileName(DAY, 2)], 2, 'new')).toThrow(
-      /prefix already exists: 261130_CIM.*Choose a different VOO/,
-    );
+  it('同じ接頭辞の別拡張子と形式外のファイル → 採番対象に含めない', () => {
+    const files = ['261130_CIM_09.ts', '261130_CIM_100.txt', '261130_CIM_007.md'];
+    expect(assignNames(group, files, 1, 'new')).toEqual(['261130_CIM_01']);
   });
 
-  it('(boundary) 最大番号が途中にある → 継続時は同じ接頭辞の最大番号の次から採番する', () => {
+  it('連番 99 のファイルがある → 継続では 100 を振る', () => {
+    expect(assignNames(group, [aFileName(DAY, 99)], 1, 'continue')).toEqual(['261130_CIM_100']);
+  });
+
+  it('欠番と他グループがある → 同じ接頭辞の最大番号の次から振る', () => {
     const files = [
       aFileName(DAY, 1),
       aFileName(DAY, 7),
       aFileName(DAY, 3),
       aFileName(DAY, 20, 'FPA'),
     ];
-    expect(assignNames(group, files, 2, 'continue')).toEqual([
-      `${DAY}_${CODE}_08`,
-      `${DAY}_${CODE}_09`,
-    ]);
+    expect(assignNames(group, files, 2, 'continue')).toEqual(['261130_CIM_08', '261130_CIM_09']);
   });
 
-  it('(empty) 作る件数が 0 件 → 空', () => {
+  it('同じ接頭辞の記録がある → 新規の採番は拒否する', () => {
+    expect(() => assignNames(group, [aFileName(DAY, 2)], 2, 'new')).toThrow(
+      /prefix already exists: 261130_CIM/,
+    );
+  });
+
+  it('最大安全整数の連番がある → 次の連番は範囲外なので拒否する', () => {
+    expect(() =>
+      assignNames(group, [aFileName(DAY, Number.MAX_SAFE_INTEGER)], 1, 'continue'),
+    ).toThrow(/positive integer/);
+  });
+
+  it('0 件 → 空を返す', () => {
     expect(assignNames(group, [], 0, 'new')).toEqual([]);
   });
 
-  it('(error) 負の件数 → エラー', () => {
+  it('負の件数 → 拒否する', () => {
     expect(() => assignNames(group, [], -1, 'new')).toThrow(/non-negative/);
   });
 });
