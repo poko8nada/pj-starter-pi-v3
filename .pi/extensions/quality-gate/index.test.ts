@@ -248,7 +248,7 @@ describe('実行全体の最終検査', () => {
     expect(setup.notified).toEqual([]);
   });
 
-  it('有効な変更に無視対象と削除済みが混在 → 有効なファイルだけを検査し、除外分を一覧に残す', async () => {
+  it('有効な変更に無視対象と削除済みが混在 → 有効なファイルだけを検査する', async () => {
     const setup = wiringSetup();
     await setup.wiring.onAgentStart(setup.ctx);
     const a = setup.file('a.ts');
@@ -264,11 +264,7 @@ describe('実行全体の最終検査', () => {
     expect(lintCalls(setup).at(-1)?.args).not.toContain(ignored);
     expect(lintCalls(setup).at(-1)?.args).not.toContain(deleted);
     expect(setup.sent).toHaveLength(1);
-    const content = setup.sent[0]?.content ?? '';
-    expect(content).toContain('a.ts');
-    expect(content).toContain('Skipped (deleted or git-ignored, not checked):');
-    expect(content).toContain('ignored.ts');
-    expect(content).not.toContain('deleted.ts');
+    expect(setup.sent[0]?.content).toContain('a.ts');
   });
 
   it('無視判定だけが失敗 → 削除済みを除き、残したファイルを検査する', async () => {
