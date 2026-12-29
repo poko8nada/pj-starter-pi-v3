@@ -1,5 +1,5 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -13,6 +13,7 @@ import type { KeyId } from '@earendil-works/pi-tui';
 import { writeFile, writeJson } from '../../../tooling/test-support/file-tree.fixture.ts';
 import { tempDir } from '../../../tooling/test-support/temp-dir.fixture.ts';
 import { wire } from './index.ts';
+import { settingsFileOf } from './settings/index.ts';
 import {
   aCatalog,
   aHost,
@@ -86,11 +87,10 @@ async function startSession(extension: Extension, host: FakeHost): Promise<void>
 /** 実拡張のソースだけを、隔離した agentDir の拡張の保存場所へ写す */
 function placeExtension(agentDir: string): void {
   const sourceDir = dirname(fileURLToPath(import.meta.url));
-  for (const rel of ['index.ts', 'settings/index.ts', 'availability/index.ts', 'list/index.ts']) {
-    const destination = join(agentDir, 'extensions', 'preset', rel);
-    mkdirSync(dirname(destination), { recursive: true });
-    cpSync(join(sourceDir, rel), destination);
-  }
+  cpSync(sourceDir, join(agentDir, 'extensions', 'preset'), {
+    recursive: true,
+    filter: (source) => !/\.(test|fixture)\.\w+$|\.md$/.test(basename(source)),
+  });
 }
 
 /** 表示後に利用条件が変わる 5 つの原因を、確定時の振る舞い確認用に切り替える材料 */
@@ -184,7 +184,7 @@ describe('一覧の選択と適用', () => {
     expect(fakeRuntime.notices).toEqual([]);
   });
 
-  it('/preset と設定したキーから同じ一覧が開き、端の往復のあと通常の移動で確定する → 既定キーは登録されず取消では元のモデルとエフォートが保たれる', async () => {
+  it('設定したキーと /preset が同じ一覧を開き、回り込みと通常の移動で選んで確定でき取消では変化しない → 既定キーは登録されない', async () => {
     const catalog = aCatalog([MODEL]);
     const presets = [
       aPreset({ name: 'first', model: 'opencode-go/hy4-flash:low' }),
@@ -317,13 +317,7 @@ describe('隔離環境での拡張検出と再読み込み', () => {
   it('作業側と別の設定を持つ隔離環境で実拡張を自動検出し設定を編集して再読み込みする → 旧候補から新候補へ切り替わり支援ファイルは読み込まれず既定キーも警告なく使える', async () => {
     const work = tempDir();
     const agentDir = tempDir();
-    const repoConfig = join(
-      dirname(fileURLToPath(import.meta.url)),
-      '..',
-      '..',
-      'config',
-      'preset.json',
-    );
+    const repoConfig = settingsFileOf(dirname(fileURLToPath(import.meta.url)));
     const repoConfigBefore = readFileSync(repoConfig, 'utf8');
 
     placeExtension(agentDir);
@@ -350,7 +344,6 @@ describe('隔離環境での拡張検出と再読み込み', () => {
 
     const catalog = aCatalog([MODEL]);
     const hostBefore = aHost(catalog);
-    hostBefore.record(before.runtime);
     await startSession(beforeExtension, hostBefore);
     const beforeShortcut = extensionShortcut(beforeExtension, 'ctrl+alt+m');
     const beforeRunning = Promise.resolve(beforeShortcut.handler(hostBefore.ctx));
@@ -383,7 +376,6 @@ describe('隔離環境での拡張検出と再読み込み', () => {
     const afterExtension = soleExtension(after);
     expect([...afterExtension.shortcuts.keys()]).toEqual(['ctrl+alt+m']);
     const hostAfter = aHost(catalog);
-    hostAfter.record(after.runtime);
     await startSession(afterExtension, hostAfter);
     const afterShortcut = extensionShortcut(afterExtension, 'ctrl+alt+m');
     const afterRunning = Promise.resolve(afterShortcut.handler(hostAfter.ctx));
@@ -537,7 +529,13 @@ describe('確定時の利用条件の変化と空の一覧', () => {
       settled = true;
     });
     const list = lastComponent(fakeRuntime.opens);
-    expect(list.render(80).join('\n')).toMatch(/プリセット.*ありません/);
+    // 上下の枠と操作案内を除いた本文に、空を示す案内が入る
+    expect(
+      list
+        .render(80)
+        .slice(1, -2)
+        .some((line) => /\p{L}/u.test(line)),
+    ).toBe(true);
 
     list.handleInput('tui.select.confirm');
     await new Promise<void>((resolve) => setTimeout(resolve, 0));

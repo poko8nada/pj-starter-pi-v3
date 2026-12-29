@@ -3,10 +3,10 @@
  *
  * モデルとモデル登録情報、コマンドとキーの登録先、一覧を出す文脈を、テストごとに作る。
  * 本物の `ModelRegistry` の代わりに、判定が読む 3 つを持つ。
- * 実拡張を自動検出して動かすテストでは、偽の `ExtensionContext` と runtime の適用結果の記録を使う。
+ * 実拡張を自動検出して動かすテストでは、偽の `ExtensionContext` も作る。
  */
 
-import type { ExtensionCommandContext, ExtensionRuntime } from '@earendil-works/pi-coding-agent';
+import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { KeyId } from '@earendil-works/pi-tui';
 import type { Effort, ModelCatalog } from './availability/index.ts';
@@ -209,14 +209,6 @@ export interface FakeHost {
   readonly notices: readonly FakeNotice[];
   /** 開かれた一覧。開いた順 */
   readonly opens: readonly Component[];
-  /** setModel に渡したモデル（呼んだ順） */
-  readonly models: readonly Model<Api>[];
-  /** setThinkingLevel に渡したエフォート（呼んだ順） */
-  readonly efforts: readonly Effort[];
-  /** setModel を拒否させる */
-  readonly refuses: (value: boolean) => void;
-  /** 拡張の runtime に、適用結果を記録する振る舞いを差し込む */
-  readonly record: (runtime: ExtensionRuntime) => void;
 }
 
 /**
@@ -227,9 +219,6 @@ export interface FakeHost {
 export function aHost(catalog: ModelCatalog): FakeHost {
   const notices: FakeNotice[] = [];
   const opens: Component[] = [];
-  const models: Model<Api>[] = [];
-  const efforts: Effort[] = [];
-  let refuses = false;
   const impl = {
     modelRegistry: {
       getProvider: (provider: string) => (catalog.hasProvider(provider) ? {} : undefined),
@@ -249,26 +238,5 @@ export function aHost(catalog: ModelCatalog): FakeHost {
   // Reason: ExtensionCommandContext のうち、preset 拡張が runtimeOf で読む modelRegistry と ui だけを満たす偽物を渡す
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const ctx = impl as unknown as ExtensionCommandContext;
-  return {
-    ctx,
-    notices,
-    opens,
-    models,
-    efforts,
-    refuses: (value) => {
-      refuses = value;
-    },
-    record: (runtime) => {
-      runtime.setModel = async (model) => {
-        if (refuses) {
-          return false;
-        }
-        models.push(model);
-        return true;
-      };
-      runtime.setThinkingLevel = (level) => {
-        efforts.push(level);
-      };
-    },
-  };
+  return { ctx, notices, opens };
 }
