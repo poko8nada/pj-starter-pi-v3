@@ -122,15 +122,20 @@ Its remaining steps may overlap with discussions on the next issue.
 
 Steps:
 
-1. Compare each numbered outcome with the current behavior in `Research & Trial` to identify the changes it requires.
-2. Use all 14 definitions in the Scope Table to look for changes you missed.
-   - For each kind, ask what would prevent an outcome or break an existing obligation if nothing of that kind changed.
-   - When you find another change, check whether it affects earlier decisions about other kinds.
-   - Return to research for missing facts. If the findings require a change to `Purpose & Description`, agree on it with the owner and update it first.
-3. Show one row per kind in chat: `Kind | In or Out | Reason`.
-   - `In`: Name the change and explain why it is needed. For a benchmark, state the target and the outcome that requires it.
-   - `Out`: Explain why no change is needed in this issue. **Absence from the initial list is not a reason.**
-4. Ask the owner what is missing or unnecessary. Resolve corrections and wait for approval of the scope before proceeding to Approach.
+1. Compare each numbered outcome with the current behavior in `Research & Trial`. List the changes it requires without classifying them yet.
+2. Read the Scope Table below and its two notes. For each of the 14 kinds, use the full condition in `What qualifies as In`, not the name of the kind.
+   - Ask which outcome would fail or which existing obligation would be broken if nothing of this kind changed.
+   - If facts are missing, return to research before deciding. If the findings require a change to `Purpose & Description`, agree on it with the owner and update it first.
+   - Compare each required change with the condition, including its limits and exclusions. Decide `In` or `Out` from that comparison.
+   - Assess `other` last. Check for a concrete change that none of the other 13 kinds covers.
+3. When you find another change or revise an outcome, repeat the affected comparisons, including the check for `other`.
+4. Show all 14 kinds in one table in chat, one row per kind: `Kind | What qualifies as In | Comparison | In or Out`.
+   - Copy each condition verbatim from the Scope Table.
+   - For `In`, name the change in `Comparison`, explain why it is needed and identify the part of the condition it meets. For a benchmark, give the target and the outcome that requires it.
+   - For `Out`, compare what changes and what stays the same with the condition. Explain why no change of this kind is needed. **Absence from the initial list is not a reason.**
+5. Ask the owner what is missing or unnecessary. **STOP and wait for approval of the scope.**
+   - After a correction, repeat the affected comparisons, show the revised table and ask again.
+   - If the owner asks a question, answer it and wait. Do not proceed to Approach until the owner explicitly approves the scope.
 
 Scope Table:
 
@@ -162,7 +167,7 @@ Steps:
 2. Answer those questions from the owner's decisions and `Research & Trial`.
    - Recover the chosen method and the reasons for it. Where a choice remains open, distinguish your proposal from prior agreements.
    - If the approach adds or removes a change, **return to Scope** to reassess the affected kinds and get approval of the revised scope.
-3. Write `## Scope` in the issue. List each kind once and keep the reason for each `Out`.
+3. Write `## Scope` in the issue. List each kind once. For each `Out`, keep the explanation from `Comparison`, not the full text of the condition.
    - For each `In`, state what changes, how and why. Keep the decisions, not the full research record.
    - Where interpretations could differ, **specify the relevant responsibilities, constraints, conditions, exceptions, processing order or boundaries with existing behavior.**
    - Give a before-and-after example if the result is unclear from words alone.
