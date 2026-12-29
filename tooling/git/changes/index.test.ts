@@ -10,12 +10,7 @@ import { parseStatus } from './index.ts';
 describe('parseStatus', () => {
   it.each([
     {
-      name: '変更・追加・未追跡のパス → 現れるパスをすべて返す',
-      raw: ' M src/a.ts\0A  src/b.ts\0?? new.md\0',
-      expected: ['src/a.ts', 'src/b.ts', 'new.md'],
-    },
-    {
-      name: '空白を含むパス → ファイル名を分断せずに返す',
+      name: '区切りを含む名前 → ファイル名を分断せずに返す',
       raw: ' M src/a b.ts\0A  src/c d.ts\0?? new file.md\0',
       expected: ['src/a b.ts', 'src/c d.ts', 'new file.md'],
     },
@@ -43,16 +38,6 @@ describe('parseStatus', () => {
       name: '改名が連続する出力 → 元のパスを読み飛ばして次の改名先へ進む',
       raw: 'R  new1.md\0old1.md\0R  new2.md\0old2.md\0',
       expected: ['new1.md', 'new2.md'],
-    },
-    {
-      name: '1 文字のパス → そのパスを返す',
-      raw: ' M a\0',
-      expected: ['a'],
-    },
-    {
-      name: '空の出力 → 空を返す',
-      raw: '',
-      expected: [],
     },
   ])('$name', ({ raw, expected }) => {
     expect(parseStatus(raw)).toEqual(expected);

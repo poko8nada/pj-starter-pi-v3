@@ -93,6 +93,11 @@ describe('T1 手動実行の隔離と環境', () => {
 
     expect(result.code).toBe(7);
     const records = readRecords(trace);
+    const pnpmRecord = records.find((record) => record['kind'] === 'pnpm');
+    if (pnpmRecord === undefined) {
+      throw new Error('pnpm was not called');
+    }
+    expect(pnpmRecord).toMatchObject({ args: ['install', '--frozen-lockfile'] });
     const mutatorRecord = records.find((record) => record['kind'] === 'mutator');
     if (mutatorRecord === undefined) {
       throw new Error('mutator was not called');
@@ -196,7 +201,7 @@ describe('T2 変異を行わない直接操作', () => {
     expect(existsSync(join(outDir, 'pnpm-called'))).toBe(false);
   });
 
-  it('直接実行でも終了コードをそのまま伝える', () => {
+  it('変異を行わないサブコマンドが終了コード 3 で終わる → 終了コード 3 をそのまま返す', () => {
     const { origin, binDir, outDir } = setupCli(3);
     const env = {
       ...process.env,

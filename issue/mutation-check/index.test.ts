@@ -15,7 +15,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createGit, type Git } from '../../tooling/git/index.ts';
 import {
@@ -27,8 +27,8 @@ import {
 } from '../../tooling/mutator/index.ts';
 import { tempDir } from '../../tooling/test-support/temp-dir.fixture.ts';
 import { writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
-import type { GitRepo } from '../../tooling/test-support/git-repo.fixture.ts';
-import { anIssueBody, commitChanges, workspace } from './issue.fixture.ts';
+import { gitRepo, type GitRepo } from '../../tooling/test-support/git-repo.fixture.ts';
+import { anIssueBody, rows } from './issue.fixture.ts';
 import { run, type MutatorPort, type WrapperIo, type WrapperOutcome } from './index.ts';
 
 const ID = '261130_AAA_01';
@@ -55,6 +55,42 @@ const OLD_CONTENT = [
   'export const moved4 = 4;',
   '',
 ].join('\n');
+
+/**
+ * 初期コミットに `.gitignore` を含む一時リポジトリを作る。
+ * @param files 初期コミットに入れるファイル
+ * @returns 一時リポジトリ
+ */
+function workspace(files: Readonly<Record<string, string>> = {}): GitRepo {
+  return gitRepo({
+    files: { '.gitignore': '.mutator/\n', ...files },
+    commit: 'initial',
+  });
+}
+
+/**
+ * ファイルの変更を 1 つのコミットにする。内容が null のファイルは削除する。
+ * @param repo 一時リポジトリ
+ * @param files パスと内容
+ * @param message コミットメッセージ
+ * @returns コミットのハッシュ
+ */
+function commitChanges(
+  repo: GitRepo,
+  files: Readonly<Record<string, string | null>>,
+  message: string,
+): string {
+  for (const [path, content] of Object.entries(files)) {
+    if (content === null) {
+      rmSync(join(repo.dir, path), { force: true });
+    } else {
+      writeFile(repo.dir, path, content);
+    }
+  }
+  repo.git.stageAll(repo.dir);
+  repo.git.commit(repo.dir, message);
+  return repo.git.headCommit(repo.dir);
+}
 
 /** テスト用の Mutator の窓口とその呼び出し記録 */
 interface TestMutator {
@@ -170,24 +206,6 @@ function ioAt(
     classifyFile,
     mutator: port,
   };
-}
-
-/**
- * 表のデータ行を、逃がした縦棒で分けずにセルへ分ける。
- * @param table 候補表
- * @returns 行ごとのセル
- */
-function rows(table: string): readonly (readonly string[])[] {
-  return table
-    .split('\n')
-    .slice(2)
-    .filter((line) => line.startsWith('|'))
-    .map((line) =>
-      line
-        .slice(1, -1)
-        .split(/(?<!\\)\|/)
-        .map((cell) => cell.trim()),
-    );
 }
 
 /** Check を 1 回成功させたリポジトリと記録を作る。 */
@@ -354,6 +372,47 @@ describe('mutation-check: M1 検査の実行と記録', () => {
     expect(body).toContain(`\r\n| Check | ${initial} | n/a | 0 | 0 |\r\n`);
     expect(body.replaceAll('\r\n', '')).not.toContain('\n');
     expect(body).toContain('## Pre-review Confirmation');
+  });
+
+  it('公開 CLI → 進捗を stderr、機械可読の要約を stdout に分けて返す', () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const initial = repo.git.headCommit(repo.dir);
+    const first = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, anIssueBody([first]));
+    const binDir = tempDir();
+    const report = reportJson([], { score: 1 });
+    const mutator = [
+      '#!/usr/bin/env node',
+      `process.stdout.write(${JSON.stringify(report)});`,
+      "process.stderr.write('mutator-progress\\n');",
+    ].join('\n');
+    const pnpm = [
+      '#!/usr/bin/env node',
+      "const fs = require('node:fs');",
+      "const path = require('node:path');",
+      "const dir = path.join(process.cwd(), 'node_modules', '.bin');",
+      'fs.mkdirSync(dir, { recursive: true });',
+      "const bin = path.join(dir, 'mutator');",
+      `fs.writeFileSync(bin, ${JSON.stringify(mutator)});`,
+      'fs.chmodSync(bin, 0o755);',
+    ].join('\n');
+    writeFile(binDir, 'pnpm', pnpm);
+    chmodSync(join(binDir, 'pnpm'), 0o755);
+
+    const result = spawnSync(process.execPath, [CLI, '--issue', ID], {
+      cwd: repo.dir,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}` },
+      timeout: 60_000,
+    });
+
+    expect(result.status).toBe(0);
+    const stdout = result.stdout ?? '';
+    const stderr = result.stderr ?? '';
+    expect(stderr).toContain('mutator-progress');
+    expect(stdout).not.toContain('mutator-progress');
+    const summary: unknown = JSON.parse(stdout);
+    expect(summary).toMatchObject({ since: initial, score: 1, actionableCount: 0, reference: 0 });
   });
 
   it('テスト・fixture のみの変更 → 関連実装の再評価を依頼し、数値スコアを記録する', async () => {
@@ -708,6 +767,63 @@ describe('mutation-check: M5 範囲の確定と拒否', () => {
     });
     expect(mutator.calls).toHaveLength(0);
   });
+
+  it('履歴の取得が失敗する → 部分的な範囲で検査せず停止する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, anIssueBody([todo]));
+    const real = createGit(process.env);
+    const git: Git = {
+      ...real,
+      commitsSince: () => ({ kind: 'failed', reason: 'cannot read log' }),
+    };
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port, { git }))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: 'git log failed: cannot read log',
+    });
+    expect(mutator.calls).toHaveLength(0);
+  });
+
+  it('作業ツリーの変化取得が失敗する → 部分的な範囲で検査せず停止する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, anIssueBody([todo]));
+    const real = createGit(process.env);
+    const git: Git = {
+      ...real,
+      workingChanges: () => ({ kind: 'failed', reason: 'cannot read status' }),
+    };
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port, { git }))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: 'git status failed: cannot read status',
+    });
+    expect(mutator.calls).toHaveLength(0);
+  });
+
+  it('変更行の取得が失敗する → 部分的な範囲で検査せず停止する', async () => {
+    const repo = workspace({ 'lib/a.ts': 'export const a = 1;\n' });
+    const todo = commitChanges(repo, { 'lib/a.ts': 'export const a = 2;\n' }, 'todo 1');
+    writeFile(repo.dir, ISSUE, anIssueBody([todo]));
+    const real = createGit(process.env);
+    const git: Git = {
+      ...real,
+      diffChangedLines: () => ({ kind: 'failed', reason: 'cannot read patch' }),
+    };
+    const mutator = mutatorFor();
+
+    expect(await run(ARGS, ioAt(repo.dir, mutator.port, { git }))).toEqual({
+      kind: 'notRun',
+      exitCode: 1,
+      reason: 'git diff failed: lib/a.ts: cannot read patch',
+    });
+    expect(mutator.calls).toHaveLength(0);
+  });
 });
 
 describe('mutation-check: M6 記録済みの拒否と前回結果の保持', () => {
@@ -891,7 +1007,7 @@ describe('mutation-check: M8 実行中の変化と保存不能', () => {
     const mutator = mutatorFor({
       raw: reportJson(),
       onRun: () => {
-        writeFileSync(join(repo.dir, ISSUE), edited);
+        writeFile(repo.dir, ISSUE, edited);
       },
     });
 

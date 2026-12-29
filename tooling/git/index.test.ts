@@ -166,7 +166,7 @@ describe('G2 worktree の作成・列挙・削除', () => {
     expect(readFileSync(join(main.dir, 'note.txt'), 'utf8')).toBe(beforeContent);
   });
 
-  it('実パスで隣接ディレクトリと保存先自身を除外する', () => {
+  it('隣接ディレクトリと保存先自身が候補になる保存先 → 実パスで除外し配下の登録だけを返す', () => {
     const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
     const root = realpathSync(tempDir());
     const saved = join(root, 'worktrees');
@@ -193,7 +193,7 @@ describe('G2 worktree の作成・列挙・削除', () => {
     expect(main.git.listWorktrees(main.dir, saved)).toEqual({ kind: 'listed', paths: [path] });
   });
 
-  it('(boundary) 保存先がリンクのループで実体を判定できない → 空の成功ではなく失敗の結果になる', () => {
+  it('保存先がリンクのループで実体を判定できない → 空の成功ではなく失敗の結果になる', () => {
     const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
     const loop = join(realpathSync(tempDir()), 'loop');
     symlinkSync('loop', loop);
@@ -206,7 +206,7 @@ describe('G2 worktree の作成・列挙・削除', () => {
     expect(result.reason).toContain(loop);
   });
 
-  it('(boundary) 登録済みworktreeの実体がリンクのループで判定できない → 空の成功ではなく失敗の結果になる', () => {
+  it('登録済みworktreeの実体がリンクのループで判定できない → 空の成功ではなく失敗の結果になる', () => {
     const main = gitRepo({ files: { 'note.txt': 'base\n' }, commit: 'base' });
     const saved = join(realpathSync(tempDir()), 'worktrees');
     mkdirSync(saved, { recursive: true });

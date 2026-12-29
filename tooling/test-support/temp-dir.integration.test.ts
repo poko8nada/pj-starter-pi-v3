@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { fakeRoot, writeFile } from './tooling/test-support/file-tree.fixture.ts';
 
-it('(happy) 複数の一時ルートに同じ相対パスを書く → 内容が混ざらず、終了後に作成分が消える', () => {
+it('複数の一時ルートに同じ相対パスを書く → 内容が混ざらず、終了後に作成分が消える', () => {
   const first = fakeRoot();
   const second = fakeRoot();
   const rel = 'nested/value.txt';
@@ -47,7 +47,7 @@ function tempProject(): { readonly root: string; readonly manifest: string } {
 }
 
 describe('共通テスト支援', () => {
-  it('(happy) 一時プロジェクトで複数の一時ルートへ同じ相対パスを書くテストを独立して実行する → 内容は混ざらず、終了後に作成分だけが片付く', () => {
+  it('一時プロジェクトで複数の一時ルートへ同じ相対パスを書くテストを独立して実行する → 内容は混ざらず、終了後に作成分だけが片付く', () => {
     const { root, manifest } = tempProject();
     writeFile(root, 'keep.txt', 'keep\n');
     const result = spawnSync(VITEST, ['run', '--root', root], {

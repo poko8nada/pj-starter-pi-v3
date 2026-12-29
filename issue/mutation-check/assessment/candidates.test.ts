@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { verifyReport } from '../../../tooling/mutator/index.ts';
+import { rows } from '../issue.fixture.ts';
 import { candidatesTable, extractReport } from './index.ts';
 
 /**
@@ -54,23 +55,6 @@ function report(...gaps: readonly Readonly<Record<string, unknown>>[]) {
     warnings: [],
   });
   return extractReport(verifyReport(raw), changes);
-}
-
-/**
- * 表のデータ行を、逃がした縦棒で分けずにセルへ分ける。
- * @param table 候補表
- * @returns 行ごとのセル
- */
-function rows(table: string): readonly (readonly string[])[] {
-  return table
-    .split('\n')
-    .slice(2)
-    .map((line) =>
-      line
-        .slice(1, -1)
-        .split(/(?<!\\)\|/)
-        .map((cell) => cell.trim()),
-    );
 }
 
 describe('candidatesTable', () => {
