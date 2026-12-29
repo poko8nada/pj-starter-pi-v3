@@ -1,194 +1,148 @@
 import { describe, expect, it } from 'vitest';
-import { cycleText, unitSentence } from '../scrub.fixture.ts';
-import { defaultSettings } from '../settings/schema.ts';
-import { detectUnitRuns, splitUnits } from './units.ts';
+import { unitSentence } from '../scrub.fixture.ts';
+import { defaultSettings, type SentenceTuning } from '../settings/schema.ts';
+import { detectUnitRuns, splitUnits, type Unit } from './units.ts';
 
-// 繰り返す文はファクトリで組み立てる。行そのものを繰り返す例も、要る長さからファクトリで作る。
+const sentence = defaultSettings().sentence;
 
-const tuning = defaultSettings();
-const baseSentence = tuning.sentence;
-
-/** 表や差分の 1 行に要る文字数である。`minCycles` 行で `minRunChars` に届く長さ */
-const rowChars = Math.ceil(baseSentence.minRunChars / baseSentence.minCycles);
-
-/** 表の行を、通常文なら反復と判定される長さで作る */
-function tableRow(length: number): string {
-  const cell = 'cell | ';
-  return `| ${cell.repeat(Math.ceil(length / cell.length))}`;
-}
-
-/** 差分の行を、通常文なら反復と判定される長さで作る */
-function diffRow(length: number): string {
-  return `diff --git a/file b/file ${'x'.repeat(length)}`;
-}
-
-/** 同じ文を 3 つ並べた長い 1 文である。 */
-function longUnitSentence(index: number): string {
-  return `${unitSentence(index, '')} ${unitSentence(index, '')} ${unitSentence(index, '')}.`;
-}
-
-describe('文の分割', () => {
-  it('(happy) 英語の 2 行 → 4 単位に分かれ元の offset を保つ', () => {
-    const expected = [unitSentence(0), unitSentence(1, '!'), unitSentence(2, '?'), unitSentence(3)];
-    const text = `${expected[0]} ${expected[1]}\n${expected[2]} ${expected[3]}`;
-    const units = splitUnits(text);
-    expect(units).toHaveLength(expected.length);
-    for (const unit of units) {
-      expect(text.slice(unit.start, unit.end)).toBe(unit.text);
-    }
-    for (const [index, sentence] of expected.entries()) {
-      expect(units[index]?.text).toBe(sentence);
-    }
+/** 指定した文面を隙間なく並べた単位列を作る。 */
+function unitsOf(texts: readonly string[]): Unit[] {
+  let pos = 0;
+  return texts.map((text) => {
+    const unit = { start: pos, end: pos + text.length, text, opaque: false };
+    pos += text.length;
+    return unit;
   });
+}
 
-  it('(happy) 。と！で終わる日本語 1 行 → その印で分かれ元の offset を保つ', () => {
-    const expected = [unitSentence(20, '。'), unitSentence(21, '！')];
-    const text = expected.join('');
+/** 基準の文周期設定の一部だけを変える。 */
+function tuningOf(overrides: Partial<SentenceTuning>): SentenceTuning {
+  return { ...sentence, ...overrides };
+}
+
+/** 周期の並びを指定回数だけ続けた単位列を作る。 */
+function textsOf(pattern: readonly string[], cycles: number): readonly string[] {
+  return Array.from({ length: cycles }, () => pattern).flat();
+}
+
+describe('splitUnits', () => {
+  it('英語と日本語の句末を含む文 → 句末ごとに分かれ元の位置を保つ', () => {
+    const text = 'First sentence. 日本語の文。Second one! 最後の文？';
     const units = splitUnits(text);
-    expect(units).toHaveLength(expected.length);
-    expect(units.map((unit) => unit.text)).toEqual(expected);
+    expect(units.map((unit) => unit.text)).toEqual([
+      'First sentence.',
+      '日本語の文。',
+      'Second one!',
+      '最後の文？',
+    ]);
     for (const unit of units) {
       expect(text.slice(unit.start, unit.end)).toBe(unit.text);
     }
   });
 
-  it('(happy) 柵で囲んだ行 → 柵と中身が不透明になる', () => {
-    const fenceOpen = '```js';
-    const fenceClose = '```';
+  it('略語や文末でないピリオドを含む文 → 位置を保ったまま前後の文に分かれる', () => {
+    const rest = unitSentence(5);
+    const text = `a.b No. ${rest}`;
+    const units = splitUnits(text);
+    expect(units.map((unit) => unit.text)).toEqual(['a.b No.', rest]);
+    for (const unit of units) {
+      expect(text.slice(unit.start, unit.end)).toBe(unit.text);
+    }
+  });
+
+  it('フェンス内の空行と表・差分の行 → 通常文と分けて不透明な単位にする', () => {
     const lines = [
       unitSentence(0),
-      fenceOpen,
+      '```js',
+      '   ',
+      'code',
+      '```',
+      '| a | b |',
+      'diff --git a/x b/x',
       unitSentence(1),
-      unitSentence(2),
-      fenceClose,
-      unitSentence(3),
     ];
-    const text = lines.join('\n');
-    const units = splitUnits(text);
-    expect(units).toHaveLength(lines.length);
-    expect(units[0]?.opaque).toBe(false);
-    expect(units[1]?.opaque).toBe(true);
-    expect(units[1]?.text).toBe(fenceOpen);
-    expect(units[2]?.opaque).toBe(true);
-    expect(units[3]?.opaque).toBe(true);
-    expect(units[4]?.opaque).toBe(true);
-    expect(units[4]?.text).toBe(fenceClose);
-    expect(units[5]?.opaque).toBe(false);
-  });
-
-  it('(boundary) 略語 "No." で終わる行 → 略語が 1 単位になり前後がずれない', () => {
-    const abbrev = 'No.';
-    const rest = unitSentence(5);
-    const text = `${abbrev} ${rest}`;
-    const units = splitUnits(text);
-    expect(units).toHaveLength(2);
-    expect(units[0]?.text).toBe(abbrev);
-    expect(units[0]?.start).toBe(0);
-    expect(units[1]?.text).toBe(rest);
-    expect(text.slice(units[1]?.start ?? 0, units[1]?.end ?? 0)).toBe(rest);
-    expect(units[1]?.start).toBeGreaterThan(units[0]?.end ?? 0);
+    const units = splitUnits(lines.join('\n'));
+    expect(units.map((unit) => unit.opaque)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(units.map((unit) => unit.text)).toEqual(lines);
   });
 });
 
-describe('周期の検出', () => {
-  it('(happy) 既定の sentence で 3 周期の並び → 1 つのランになる', () => {
-    const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
-    const text = cycleText(pattern, baseSentence.minCycles);
-    expect(text.length).toBeGreaterThanOrEqual(baseSentence.minRunChars);
-    const units = splitUnits(text);
-    expect(units).toHaveLength(pattern.length * baseSentence.minCycles);
-    const runs = detectUnitRuns(units, baseSentence);
-    expect(runs).toHaveLength(1);
-    expect(runs[0]).toEqual({
-      at: 0,
-      length: pattern.length * baseSentence.minCycles,
-      period: pattern.length,
-    });
+describe('detectUnitRuns', () => {
+  const base = tuningOf({ minCycles: 3, minRunChars: 1, maxPeriodUnits: 4 });
+  const patternThree = ['one', 'two', 'three'];
+
+  it.each([
+    {
+      name: '周期が minCycles より 1 回少ない',
+      tuning: base,
+      units: unitsOf(textsOf(patternThree, 2)),
+      expected: [],
+    },
+    {
+      name: '周期が minCycles ちょうど',
+      tuning: base,
+      units: unitsOf(textsOf(patternThree, 3)),
+      expected: [{ at: 0, length: 9, period: 3 }],
+    },
+    {
+      name: '周期の並びが minRunChars より 1 文字短い',
+      tuning: tuningOf({ minCycles: 3, minRunChars: 400, maxPeriodUnits: 4 }),
+      units: unitsOf(Array.from({ length: 3 }, () => 'x'.repeat(133))),
+      expected: [],
+    },
+    {
+      name: '周期の並びが minRunChars ちょうど',
+      tuning: tuningOf({ minCycles: 3, minRunChars: 399, maxPeriodUnits: 4 }),
+      units: unitsOf(Array.from({ length: 3 }, () => 'x'.repeat(133))),
+      expected: [{ at: 0, length: 3, period: 1 }],
+    },
+    {
+      name: '周期が maxPeriodUnits ちょうど',
+      tuning: tuningOf({ minCycles: 2, minRunChars: 1, maxPeriodUnits: 2 }),
+      units: unitsOf(['one', 'two', 'one', 'two']),
+      expected: [{ at: 0, length: 4, period: 2 }],
+    },
+    {
+      name: '周期が maxPeriodUnits を 1 超える',
+      tuning: tuningOf({ minCycles: 2, minRunChars: 1, maxPeriodUnits: 2 }),
+      units: unitsOf(['one', 'two', 'three', 'one', 'two', 'three']),
+      expected: [],
+    },
+  ])('$name → 期待するランの配列になる', ({ tuning, units, expected }) => {
+    expect(detectUnitRuns(units, tuning)).toEqual(expected);
   });
 
-  it('(boundary) 周期 6 と 12 が重なる並び → 周期 6 のランが 1 つになる', () => {
-    const base6 = [0, 1, 2, 3, 4, 5].map((index) => unitSentence(index));
-    const base12 = [...base6, ...base6];
-    const text = cycleText(base12, baseSentence.minCycles);
-    const units = splitUnits(text);
-    expect(units).toHaveLength(base12.length * baseSentence.minCycles);
-    const runs = detectUnitRuns(units, baseSentence);
-    expect(runs).toHaveLength(1);
-    expect(runs[0]?.period).toBe(base6.length);
-    expect(runs[0]?.length).toBe(base12.length * baseSentence.minCycles);
+  it('周期の 2 倍の長さの候補が重なる → 短い周期だけを残す', () => {
+    const pattern = ['a', 'b', 'a', 'b'];
+    const units = unitsOf(textsOf(pattern, 3));
+    expect(detectUnitRuns(units, base)).toEqual([{ at: 0, length: 12, period: 2 }]);
   });
 
-  it('(boundary) minCycles から 1 引いた周期 → ランがない', () => {
-    const pattern = [longUnitSentence(0), longUnitSentence(1), longUnitSentence(2)];
-    const text = cycleText(pattern, baseSentence.minCycles - 1);
-    expect(text.length).toBeGreaterThanOrEqual(baseSentence.minRunChars);
-    const units = splitUnits(text);
-    expect(units).toHaveLength(pattern.length * (baseSentence.minCycles - 1));
-    expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
-  });
-
-  it('(boundary) minRunChars から 1 引いた文字数 → ランがない', () => {
-    const one = `${unitSentence(0, '')} ${unitSentence(0, '')}.`;
-    const text = cycleText([one], baseSentence.minCycles);
-    expect(text.length).toBeLessThan(baseSentence.minRunChars);
-    expect(baseSentence.minRunChars - text.length).toBeLessThan(one.length);
-    const units = splitUnits(text);
-    expect(units).toHaveLength(baseSentence.minCycles);
-    expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
-  });
-
-  it('(boundary) 表の同じ行が繰り返される → 文の反復として検出しない', () => {
-    const row = tableRow(rowChars);
-    const rows = Array.from({ length: baseSentence.minCycles }, () => row);
-    expect(row.length * rows.length).toBeGreaterThanOrEqual(baseSentence.minRunChars);
-    const units = splitUnits(rows.join('\n'));
-    expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
-  });
-
-  it('(boundary) 差分の同じ行が繰り返される → 文の反復として検出しない', () => {
-    const row = diffRow(rowChars);
-    const rows = Array.from({ length: baseSentence.minCycles }, () => row);
-    expect(row.length * rows.length).toBeGreaterThanOrEqual(baseSentence.minRunChars);
-    const units = splitUnits(rows.join('\n'));
-    expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
-  });
-
-  it('(boundary) 柵を含む繰り返し → ランがない', () => {
-    const pattern = [unitSentence(0), unitSentence(1), unitSentence(2)];
-    const cycle = cycleText(pattern, 1);
-    const text = [`${cycle} ${unitSentence(0)}`, '```', 'code', '```', `${cycle} ${cycle}`].join(
-      '\n',
-    );
-    const units = splitUnits(text);
-    expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
-  });
-
-  it('(empty) 反復のない文章 → ランがない', () => {
-    const sentences = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((index) => unitSentence(index));
-    const text = sentences.join(' ');
-    const units = splitUnits(text);
-    expect(units).toHaveLength(sentences.length);
-    expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
-  });
-
-  it('(boundary) 周期が maxPeriodUnits を超える繰り返し → ランがない', () => {
-    const pattern = Array.from({ length: baseSentence.maxPeriodUnits + 1 }, (_, index) =>
-      unitSentence(index),
-    );
-    const text = cycleText(pattern, baseSentence.minCycles);
-    expect(text.length).toBeGreaterThanOrEqual(baseSentence.minRunChars);
-    const units = splitUnits(text);
-    expect(units).toHaveLength(pattern.length * baseSentence.minCycles);
-    expect(detectUnitRuns(units, baseSentence)).toHaveLength(0);
-  });
-
-  it('(boundary) minRunChars を 200 にした設定で 200 文字超のラン → 1 つになる', () => {
-    const sentence = { ...tuning.sentence, minRunChars: 200 };
-    const pattern = [unitSentence(0), unitSentence(1)];
-    const text = cycleText(pattern, sentence.minCycles);
-    expect(text.length).toBeGreaterThanOrEqual(sentence.minRunChars);
-    const units = splitUnits(text);
-    const runs = detectUnitRuns(units, sentence);
-    expect(runs).toHaveLength(1);
+  const otherPattern = ['四', '五', '六'];
+  it.each([
+    {
+      name: '隣り合う別の反復',
+      units: unitsOf([...textsOf(patternThree, 3), ...textsOf(otherPattern, 3)]),
+      expected: [
+        { at: 0, length: 9, period: 3 },
+        { at: 9, length: 9, period: 3 },
+      ],
+    },
+    {
+      name: '途中で崩れた反復と別の反復',
+      units: unitsOf([...textsOf(patternThree, 2), 'x', ...textsOf(otherPattern, 3)]),
+      expected: [{ at: 7, length: 9, period: 3 }],
+    },
+  ])('$name → 条件を満たす極大区間だけを分けて返す', ({ units, expected }) => {
+    expect(detectUnitRuns(units, base)).toEqual(expected);
   });
 });

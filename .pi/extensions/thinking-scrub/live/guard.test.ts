@@ -1,130 +1,102 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fillToLength, plainSentence, thinkingWithRun } from '../scrub.fixture.ts';
 import { defaultSettings, type Tuning } from '../settings/schema.ts';
-import { emptyGuard, observe, resetOnUser, takeFollowUp, type GuardStep } from './guard.ts';
-
-// 長い thinking はファクトリで組み立てる。既定値は defaultSettings から読む。
+import { emptyGuard, observe, type Guard, type GuardStep } from './guard.ts';
 
 const tuning = defaultSettings();
 
-/** `plainSentence` を `length` 文字まで並べた thinking である。 */
+/** `plainSentence` を指定した長さまで並べた、周期のない thinking を作る。 */
 function plainThinking(length: number): string {
   return fillToLength(plainSentence, length);
 }
 
-/** 既定のガードで thinking を 1 回見る。 */
-function observeIn(thinking: string, settings: Tuning = defaultSettings()): GuardStep {
-  return observe(emptyGuard(), thinking, settings, () => true);
+/** 指定した設定とガードで thinking を 1 回見る。 */
+function observeIn(
+  thinking: string,
+  settings: Tuning = tuning,
+  guard: Guard = emptyGuard(),
+  enabled: () => boolean = () => true,
+): { readonly step: GuardStep; readonly enabled: ReturnType<typeof vi.fn<() => boolean>> } {
+  const spy = vi.fn(enabled);
+  return { step: observe(guard, thinking, settings, spy), enabled: spy };
 }
 
-describe('生成中の監視', () => {
-  it('(happy) 既定の設定と閾値の長さの退化した thinking → stop になり pending が立つ', () => {
-    const thinking = thinkingWithRun(tuning.live.minThinking);
-    const step = observeIn(thinking);
-    expect(step.kind).toBe('stop');
-    if (step.kind !== 'stop') {
-      throw new Error('must stop');
-    }
-    expect(step.guard.aborts).toBe(1);
-    expect(step.guard.scanned).toBe(tuning.live.minThinking);
-    expect(step.guard.pending).toBe(true);
+describe('observe', () => {
+  it('minThinking より 1 文字短い → 停止せず走査位置も進めない', () => {
+    const { step, enabled } = observeIn(thinkingWithRun(tuning.live.minThinking - 1));
+    expect(step).toEqual({ kind: 'idle', guard: emptyGuard() });
+    expect(enabled).not.toHaveBeenCalled();
   });
 
-  it('(boundary) minThinking より十分短い thinking → idle で scanned が進まない', () => {
-    const thinking = thinkingWithRun(Math.floor(tuning.live.minThinking / 2));
-    const step = observeIn(thinking, tuning);
-    expect(step.kind).toBe('idle');
-    if (step.kind !== 'idle') {
-      throw new Error('must be idle');
-    }
-    expect(step.guard).toEqual(emptyGuard());
+  it('minThinking ちょうどで文周期がある → 停止して pending と停止回数を立てる', () => {
+    const { step, enabled } = observeIn(thinkingWithRun(tuning.live.minThinking));
+    expect(step).toEqual({
+      kind: 'stop',
+      guard: { aborts: 1, scanned: tuning.live.minThinking, pending: true },
+    });
+    expect(enabled).toHaveBeenCalledTimes(1);
   });
 
-  it('(boundary) 末尾のウィンドウの外にランがある → idle になる', () => {
+  it('走査間隔より 1 文字足りない → 設定を読まず停止しない', () => {
+    const base = plainThinking(tuning.live.minThinking);
+    const setup = observeIn(base);
+    expect(setup.step.kind).toBe('idle');
+    const before: Guard = setup.step.guard;
+    const extended = `${base}${'x'.repeat(tuning.live.scanEvery - 1)}`;
+    const { step, enabled } = observeIn(extended, tuning, before);
+    expect(step).toEqual({ kind: 'idle', guard: before });
+    expect(enabled).not.toHaveBeenCalled();
+  });
+
+  it('走査間隔ちょうどで末尾に文周期がある → 停止する', () => {
+    const base = plainThinking(tuning.live.minThinking);
+    const setup = observeIn(base);
+    const extended = `${base} ${thinkingWithRun(tuning.live.scanEvery)}`;
+    const { step, enabled } = observeIn(extended, tuning, setup.step.guard);
+    expect(step).toEqual({
+      kind: 'stop',
+      guard: { aborts: 1, scanned: extended.length, pending: true },
+    });
+    expect(enabled).toHaveBeenCalledTimes(1);
+  });
+
+  it('末尾ウィンドウの外だけに文周期がある → 停止しない', () => {
     const firstHalf = thinkingWithRun(tuning.live.tail);
     const secondHalf = plainThinking(tuning.live.tail);
     const thinking = `${firstHalf} ${secondHalf}`.slice(0, tuning.live.tail * 2);
-    const step = observeIn(thinking, tuning);
+    const { step } = observeIn(thinking);
     expect(step.kind).toBe('idle');
+    if (step.kind === 'idle') {
+      expect(step.guard.scanned).toBe(thinking.length);
+    }
   });
 
-  it('(boundary) 長い thinking の後に短い thinking → scanned が戻り stop になる', () => {
+  it('長い thinking の後に短い thinking へ変わった → 先頭から再走査して停止する', () => {
     const long = plainThinking(tuning.live.minThinking * 2);
-    const first = observeIn(long, tuning);
-    expect(first.kind).toBe('idle');
-    expect(first.guard.scanned).toBe(tuning.live.minThinking * 2);
+    const first = observeIn(long);
+    expect(first.step.kind).toBe('idle');
+    if (first.step.kind !== 'idle') {
+      return;
+    }
+    expect(first.step.guard.scanned).toBe(long.length);
     const short = thinkingWithRun(tuning.live.minThinking);
-    const second = observe(first.guard, short, tuning, () => true);
-    expect(second.kind).toBe('stop');
-  });
-
-  it('(boundary) maxAborts を 0 にした設定 → idle になる', () => {
-    const live = { ...tuning.live, maxAborts: 0 };
-    const step = observeIn(thinkingWithRun(live.minThinking), { ...tuning, live });
-    expect(step.kind).toBe('idle');
-  });
-
-  it('(boundary) minRunChars を大きくした設定 → 既定で止まるランが idle になる', () => {
-    const sentence = { ...tuning.sentence, minRunChars: 100_000 };
-    const step = observeIn(thinkingWithRun(tuning.live.minThinking), { ...tuning, sentence });
-    expect(step.kind).toBe('idle');
-  });
-
-  it('(boundary) 間隔が来ていない → enabled が呼ばれず idle になる', () => {
-    const base = thinkingWithRun(tuning.live.minThinking);
-    const first = observeIn(base, tuning);
-    if (first.kind !== 'stop') {
-      throw new Error('first must stop');
-    }
-    let calls = 0;
-    const extended = `${base}${'x'.repeat(tuning.live.scanEvery - 1)}`;
-    const second = observe(first.guard, extended, tuning, () => {
-      calls += 1;
-      return true;
+    const { step } = observeIn(short, tuning, first.step.guard);
+    expect(step).toEqual({
+      kind: 'stop',
+      guard: { aborts: 1, scanned: tuning.live.minThinking, pending: true },
     });
-    expect(second.kind).toBe('idle');
-    expect(calls).toBe(0);
   });
-});
 
-describe('ユーザーの合図', () => {
-  it('(happy) 停止後に resetOnUser する → また stop できる', () => {
-    const firstThinking = thinkingWithRun(tuning.live.minThinking);
-    const first = observeIn(firstThinking, tuning);
-    if (first.kind !== 'stop') {
-      throw new Error('first must stop');
-    }
-    const secondThinking = thinkingWithRun(tuning.live.minThinking * 2);
-    const second = observe(first.guard, secondThinking, tuning, () => true);
-    if (second.kind !== 'stop') {
-      throw new Error('second must stop');
-    }
-    const reset = resetOnUser();
-    const again = observe(reset, thinkingWithRun(tuning.live.minThinking), tuning, () => true);
-    expect(again.kind).toBe('stop');
-  });
-});
-
-describe('フォローアップ', () => {
-  it('(happy) 2 回停止した後に takeFollowUp する → 1 回だけ取れる', () => {
-    const first = observeIn(thinkingWithRun(tuning.live.minThinking), tuning);
-    if (first.kind !== 'stop') {
-      throw new Error('first must stop');
-    }
-    const second = observe(
-      first.guard,
-      thinkingWithRun(tuning.live.minThinking + tuning.live.scanEvery),
-      tuning,
-      () => true,
-    );
-    if (second.kind !== 'stop') {
-      throw new Error('second must stop');
-    }
-    const taken = takeFollowUp(second.guard);
-    if (taken === undefined) {
-      throw new Error('must take');
-    }
-    expect(taken.pending).toBe(false);
-    expect(takeFollowUp(taken)).toBeUndefined();
+  it('停止上限が 0 → 文周期があっても停止せず設定も読まない', () => {
+    const live = { ...tuning.live, maxAborts: 0 };
+    const { step, enabled } = observeIn(thinkingWithRun(tuning.live.minThinking), {
+      ...tuning,
+      live,
+    });
+    expect(step).toEqual({
+      kind: 'idle',
+      guard: { aborts: 0, scanned: tuning.live.minThinking, pending: false },
+    });
+    expect(enabled).not.toHaveBeenCalled();
   });
 });

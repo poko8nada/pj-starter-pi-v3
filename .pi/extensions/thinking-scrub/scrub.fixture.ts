@@ -38,6 +38,11 @@ export const NORMAL_THINKING = 'normal thinking here';
 /** 周期の検出に使う 4 文字の単位である。 */
 export const PERIODIC_UNIT = 'abcd';
 
+/** 指定した長さの基本周期だけを持つ文字列を作る。 */
+export function periodicBlock(length: number): string {
+  return `${'a'.repeat(length - 1)}b`;
+}
+
 /** 退化した thinking の本文である。前後の印の間に短い周期が続く。 */
 export function degenerate(): string {
   return `${DEGENERATE_PREFIX}${DEGENERATE_UNIT.repeat(DEGENERATE_REPEATS)}${DEGENERATE_SUFFIX}`;
