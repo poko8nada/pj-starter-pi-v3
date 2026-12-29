@@ -29,6 +29,10 @@
       "path": ".pi/extensions/context-precompact/**/*.{ts,tsx}",
       "rules": ["typescript/no-unsafe-type-assertion"]
     },
+    {
+      "path": ".pi/extensions/preset/**/*.{ts,tsx}",
+      "rules": ["typescript/no-unsafe-type-assertion"]
+    },
     { "path": ".pi/extensions/quality-gate/**/*.{ts,tsx}", "rules": ["no-await-in-loop"] }
   ]
 }
