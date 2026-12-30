@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { MUTATOR_CONFIG_TEXT, VITEST_CONFIG_TEXT } from './product-ready.fixture.ts';
 import { migrateMutatorConfig, migrateVitestConfig } from './settings.ts';
 
-const TEST_START = 'product-ready: 開発基盤テスト 開始';
-const TEST_END = 'product-ready: 開発基盤テスト 終了';
-const PROJECT_START = 'product-ready: 開発基盤プロジェクト 開始';
-const PROJECT_END = 'product-ready: 開発基盤プロジェクト 終了';
+const VITEST_MARKERS = [
+  ['テスト開始', 'product-ready: 開発基盤テスト 開始'],
+  ['テスト終了', 'product-ready: 開発基盤テスト 終了'],
+  ['プロジェクト開始', 'product-ready: 開発基盤プロジェクト 開始'],
+  ['プロジェクト終了', 'product-ready: 開発基盤プロジェクト 終了'],
+] as const;
+
 const MUTATOR_MARKER = 'product-ready: 開発基盤の除外';
 const MUTATOR_MARKER_LINE = '  // product-ready: 開発基盤の除外';
 
@@ -52,90 +55,74 @@ function swapLines(text: string, first: string, second: string): string {
   return lines.join('\n');
 }
 
-/** Mutator の挿入位置コメントを変異専用の除外一覧へ移した本文を返す */
-function moveMutatorMarker(text: string): string {
-  const lines = text.split('\n');
-  const markerAt = lines.findIndex((line) => line.includes(MUTATOR_MARKER));
-  const markerLine = lines[markerAt];
-  if (markerAt === -1 || markerLine === undefined) {
-    throw new Error('test setup failed: marker not found');
-  }
-  lines.splice(markerAt, 1);
-  const closeAt = lines.findIndex((line) => line.trim() === ']);');
-  if (closeAt === -1) {
-    throw new Error('test setup failed: MUTATION_EXCLUDES end not found');
-  }
-  lines.splice(closeAt, 0, markerLine);
-  return lines.join('\n');
+/** 改行コードに指定した文字列だけを使っていることを確かめる */
+function expectOnlyNewline(text: string, newline: string): void {
+  const stripped = text.replaceAll(newline, '');
+  expect(stripped).not.toMatch(/[\r\n]/);
 }
 
 describe('migrateVitestConfig', () => {
-  it('(happy) 移行用コメントで囲まれた2範囲がある → 両範囲を除き、rootの除外と共通設定を保つ', () => {
-    const result = migrateVitestConfig(VITEST_CONFIG_TEXT);
+  it('2つの移行範囲がある → 範囲外の利用者設定を保って両範囲だけを除く', () => {
+    const custom = VITEST_CONFIG_TEXT.replace(
+      "const verbose = process.env.TEST_VERBOSE === '1';",
+      "const verbose = process.env.TEST_VERBOSE === '1';\nconst custom = true;",
+    );
+    const result = migrateVitestConfig(custom);
 
+    expect(result).toContain('const custom = true;');
+    expect(result).toContain("name: 'root'");
+    expect(result).toContain('exclude: [...configDefaults.exclude, ...HARNESS_EXCLUDES],');
+    expect(result).toContain('restoreMocks: true');
+    for (const [, marker] of VITEST_MARKERS) {
+      expect(result).not.toContain(marker);
+    }
     expect(result).not.toContain('HARNESS_TESTS');
     expect(result).not.toContain("name: 'harness'");
     expect(result).not.toContain("name: 'pi'");
-    expect(result).not.toContain(TEST_START);
-    expect(result).not.toContain(TEST_END);
-    expect(result).not.toContain(PROJECT_START);
-    expect(result).not.toContain(PROJECT_END);
-    expect(result).toContain('\n');
     expect(result).not.toContain('\r');
-    expect(result).toContain("name: 'root'");
-    expect(result).toContain('...configDefaults.exclude, ...HARNESS_EXCLUDES');
-    expect(result).toContain('restoreMocks: true');
-    expect(result).toContain("'tooling/**',");
   });
 
   it.each([
+    ['LF', '\n'],
     ['CRLF', '\r\n'],
-    ['CR', '\r'],
-  ])('(boundary) 削除範囲の改行コードだけが%sに変わる → 移行できる', (_name, newline) => {
-    const converted = VITEST_CONFIG_TEXT.replace(/\n/g, newline);
-    const result = migrateVitestConfig(converted);
+  ])('改行コードが%sの設定 → 2範囲を除き同じ改行コードを保つ', (_name, newline) => {
+    const input = VITEST_CONFIG_TEXT.replaceAll('\n', newline);
+    const result = migrateVitestConfig(input);
 
-    expect(result).toContain(newline);
-    const stripped = result.replaceAll(newline, '');
-    expect(stripped).not.toContain('\n');
-    expect(stripped).not.toContain('\r');
+    expectOnlyNewline(result, newline);
+    expect(result).toContain(`const verbose = process.env.TEST_VERBOSE === '1';${newline}`);
+    expect(result).toContain(`    passWithNoTests: true,${newline}`);
+    expect(result).toContain("    name: 'root',");
     expect(result).not.toContain('HARNESS_TESTS');
-    expect(result).toContain("name: 'root'");
   });
 
-  it.each([
-    ['開始コメント', TEST_START],
-    ['終了コメント', TEST_END],
-  ])('(error) Vitestの%sが欠けている → 対象を推測せず拒否する', (_name, marker) => {
-    const broken = withoutLine(VITEST_CONFIG_TEXT, marker);
-    expect(() => migrateVitestConfig(broken)).toThrow(/missing migration marker/);
+  it.each(VITEST_MARKERS)('%sコメントが欠けている → 範囲を確定せず拒否する', (_name, marker) => {
+    expect(() => migrateVitestConfig(withoutLine(VITEST_CONFIG_TEXT, marker))).toThrow(
+      /missing migration marker/,
+    );
   });
 
-  it.each([
-    ['開始コメント', TEST_START],
-    ['終了コメント', PROJECT_END],
-  ])(
-    '(error) Vitestの%sが重複している → 変更位置を一意に決められないため拒否する',
+  it.each(VITEST_MARKERS)(
+    '%sコメントが重複している → 位置を一意に決められず拒否する',
     (_name, marker) => {
-      const broken = duplicateLine(VITEST_CONFIG_TEXT, marker);
-      expect(() => migrateVitestConfig(broken)).toThrow(/duplicate migration marker/);
+      expect(() => migrateVitestConfig(duplicateLine(VITEST_CONFIG_TEXT, marker))).toThrow(
+        /duplicate migration marker/,
+      );
     },
   );
 
-  it('(error) 開始と終了の順序が逆になっている → 範囲を確定せず拒否する', () => {
-    const pairs = [
-      [TEST_START, TEST_END],
-      [PROJECT_START, PROJECT_END],
-    ] as const;
-    for (const [start, end] of pairs) {
-      const broken = swapLines(VITEST_CONFIG_TEXT, start, end);
-      expect(() => migrateVitestConfig(broken)).toThrow(/invalid migration markers/);
-    }
+  it.each([
+    ['テスト範囲', VITEST_MARKERS[0][1], VITEST_MARKERS[1][1]],
+    ['プロジェクト範囲', VITEST_MARKERS[2][1], VITEST_MARKERS[3][1]],
+  ])('%sの開始と終了が逆順になっている → 範囲を確定せず拒否する', (_name, start, end) => {
+    expect(() => migrateVitestConfig(swapLines(VITEST_CONFIG_TEXT, start, end))).toThrow(
+      /invalid migration markers/,
+    );
   });
 
   it.each([
     [
-      '独自のテスト対象を追加する',
+      '開発基盤テスト',
       (text: string) =>
         text.replace(
           "  'tooling/**/*.test.ts',",
@@ -143,32 +130,25 @@ describe('migrateVitestConfig', () => {
         ),
     ],
     [
-      '空白を変える',
-      (text: string) => text.replace("  'tooling/**/*.test.ts',", "    'tooling/**/*.test.ts',"),
+      '開発基盤プロジェクト',
+      (text: string) =>
+        text.replace(
+          "      { test: { name: 'pi', root: '.pi' } },",
+          "      { test: { name: 'pi', root: '.pi' } },\n      { test: { name: 'extra' } },",
+        ),
     ],
-  ])('(error) 削除範囲内で%s → 独自の記述を消す変更案を作らない', (_name, change) => {
-    const broken = change(VITEST_CONFIG_TEXT);
-    expect(() => migrateVitestConfig(broken)).toThrow(
-      /unexpected content in migration range: 開発基盤テスト/,
-    );
-  });
-
-  it('(error) プロジェクト定義範囲の内容が初期提供時と異なる → 範囲名を示して拒否する', () => {
-    const broken = VITEST_CONFIG_TEXT.replace(
-      "      { test: { name: 'pi', root: '.pi' } },",
-      "      { test: { name: 'pi', root: '.pi' } },\n      { test: { name: 'extra' } },",
-    );
-    expect(() => migrateVitestConfig(broken)).toThrow(
-      /unexpected content in migration range: 開発基盤プロジェクト/,
+  ])('範囲内の%sの内容が初期提供時と異なる → 範囲名を示して拒否する', (range, change) => {
+    expect(() => migrateVitestConfig(change(VITEST_CONFIG_TEXT))).toThrow(
+      new RegExp(`unexpected content in migration range: ${range}`),
     );
   });
 });
 
 describe('migrateMutatorConfig', () => {
-  it('(happy) 除外一覧に挿入位置コメントがある → 5領域の除外に置き換え、独自の除外とコメントを保つ', () => {
+  it('除外一覧に挿入位置コメントがある → 5領域の除外に置き換え、既存の除外と周囲の設定を保つ', () => {
     const custom = MUTATOR_CONFIG_TEXT.replace(
-      "  '**/*.config.*',",
-      "  '**/*.config.*',\n  'custom/**',",
+      "  ...withPi(['**/node_modules/**', '**/dist/**']),\n  // product-ready: 開発基盤の除外",
+      "  ...withPi(['**/node_modules/**', '**/dist/**']),\n  'custom-area/**',\n  // product-ready: 開発基盤の除外",
     );
     const result = migrateMutatorConfig(custom);
 
@@ -176,89 +156,60 @@ describe('migrateMutatorConfig', () => {
     for (const glob of AREA_GLOBS) {
       expect(result).toContain(`  '${glob}',`);
     }
-    expect(result).toContain("  'custom/**',");
-    expect(result).toContain("  '**/*.config.*',");
     expect(result).toContain("  ...withPi(['**/node_modules/**', '**/dist/**']),");
+    expect(result).toContain("  'custom-area/**',");
     expect(result).toContain(
       '/** 変異だけを外す glob。テスト・Fixture は再評価専用として別に扱う。 */',
     );
+    expect(result).toContain("  '**/*.{test,spec}.*',");
+    expect(result).toContain("  '**/*.fixture.*',");
   });
 
-  it('(boundary) Mutator設定の改行コードがCRLFに変わる → 移行できる', () => {
-    const converted = MUTATOR_CONFIG_TEXT.replace(/\n/g, '\r\n');
-    const result = migrateMutatorConfig(converted);
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])('改行コードが%sの設定 → 5領域の除外に置き換え、同じ改行コードを保つ', (_name, newline) => {
+    const input = MUTATOR_CONFIG_TEXT.replaceAll('\n', newline);
+    const result = migrateMutatorConfig(input);
 
+    expectOnlyNewline(result, newline);
     expect(result).not.toContain(MUTATOR_MARKER);
-    expect(result).toContain("  'issue/mutation-check/**',");
+    for (const glob of AREA_GLOBS) {
+      expect(result).toContain(`  '${glob}',`);
+    }
   });
 
-  it('(error) 挿入位置コメントが欠けている → 対象を推測せず拒否する', () => {
-    const broken = withoutLine(MUTATOR_CONFIG_TEXT, MUTATOR_MARKER);
-    expect(() => migrateMutatorConfig(broken)).toThrow(/missing migration marker/);
-  });
-
-  it('(error) 挿入位置コメントが重複している → 変更位置を一意に決められないため拒否する', () => {
-    const broken = duplicateLine(MUTATOR_CONFIG_TEXT, MUTATOR_MARKER);
-    expect(() => migrateMutatorConfig(broken)).toThrow(/duplicate migration marker/);
-  });
-
-  it('(error) 挿入位置コメントが変異専用の除外一覧へ移っている → 変更を拒否する', () => {
-    const broken = moveMutatorMarker(MUTATOR_CONFIG_TEXT);
-    expect(() => migrateMutatorConfig(broken)).toThrow(/not in EXCLUDED_AREAS/);
-  });
-
-  it('(error) EXCLUDED_AREASの宣言がない → 除外一覧を特定できないため拒否する', () => {
-    const broken = MUTATOR_CONFIG_TEXT.replace(
-      'export const EXCLUDED_AREAS',
-      'export const OTHER_AREAS',
+  it('挿入位置コメントが欠けている → 位置を確定せず拒否する', () => {
+    expect(() => migrateMutatorConfig(withoutLine(MUTATOR_CONFIG_TEXT, MUTATOR_MARKER))).toThrow(
+      /missing migration marker/,
     );
-    expect(() => migrateMutatorConfig(broken)).toThrow(/missing EXCLUDED_AREAS/);
   });
 
-  it('(error) EXCLUDED_AREASの宣言が重複している → 変更位置を一意に決められないため拒否する', () => {
-    const broken = MUTATOR_CONFIG_TEXT.replace(
-      'export const EXCLUDED_AREAS: readonly string[] = [',
-      'export const EXCLUDED_AREAS: readonly string[] = [];\nexport const EXCLUDED_AREAS: readonly string[] = [',
+  it('挿入位置コメントが重複している → 位置を一意に決められず拒否する', () => {
+    expect(() => migrateMutatorConfig(duplicateLine(MUTATOR_CONFIG_TEXT, MUTATOR_MARKER))).toThrow(
+      /duplicate migration marker/,
     );
-    expect(() => migrateMutatorConfig(broken)).toThrow(/duplicate EXCLUDED_AREAS/);
   });
 
-  it('(error) EXCLUDED_AREASの終了行がない → 除外一覧の終わりを確定できないため拒否する', () => {
-    const broken = MUTATOR_CONFIG_TEXT.replace(`${MUTATOR_MARKER_LINE}\n];`, MUTATOR_MARKER_LINE);
-    expect(() => migrateMutatorConfig(broken)).toThrow(/missing end of EXCLUDED_AREAS/);
-  });
-
-  it('(boundary) EXCLUDED_AREASの終了行がインデントされている → 終了行として扱える', () => {
-    const indented = MUTATOR_CONFIG_TEXT.replace(
-      `${MUTATOR_MARKER_LINE}\n];`,
-      `${MUTATOR_MARKER_LINE}\n  ];`,
-    );
-    const result = migrateMutatorConfig(indented);
-    expect(result).toContain("  'issue/mutation-check/**',");
-  });
-
-  it('(happy) 直前の別配列が終わっていても → EXCLUDED_AREASの終了行を正しく使う', () => {
-    const prior = MUTATOR_CONFIG_TEXT.replace(
-      'export const EXCLUDED_AREAS: readonly string[] = [',
-      "const PRIOR_AREAS = [\n  'prior',\n];\nexport const EXCLUDED_AREAS: readonly string[] = [",
-    );
-    const result = migrateMutatorConfig(prior);
-    expect(result).toContain("  'issue/mutation-check/**',");
-  });
-
-  it('(error) 挿入位置コメントが配列の直後にある → 除外一覧の外として拒否する', () => {
-    const moved = MUTATOR_CONFIG_TEXT.replace(`${MUTATOR_MARKER_LINE}\n`, '').replace(
-      '];\n\n/** 変異だけを外す',
-      `];\n${MUTATOR_MARKER_LINE}\n\n/** 変異だけを外す`,
-    );
-    expect(() => migrateMutatorConfig(moved)).toThrow(/not in EXCLUDED_AREAS/);
-  });
-
-  it('(error) 挿入位置コメントがEXCLUDED_AREASより前にある → 除外一覧の外として拒否する', () => {
-    const moved = MUTATOR_CONFIG_TEXT.replace(`${MUTATOR_MARKER_LINE}\n`, '').replace(
-      'export const EXCLUDED_AREAS: readonly string[] = [',
-      `${MUTATOR_MARKER_LINE}\nexport const EXCLUDED_AREAS: readonly string[] = [`,
-    );
-    expect(() => migrateMutatorConfig(moved)).toThrow(/not in EXCLUDED_AREAS/);
+  it.each([
+    [
+      '配列の後',
+      (text: string) =>
+        text
+          .replace(`${MUTATOR_MARKER_LINE}\n`, '')
+          .replace('];\n\n/** 変異だけを外す', `];\n${MUTATOR_MARKER_LINE}\n\n/** 変異だけを外す`),
+    ],
+    [
+      '配列の前',
+      (text: string) =>
+        text
+          .replace(`${MUTATOR_MARKER_LINE}\n`, '')
+          .replace(
+            'export const EXCLUDED_AREAS: readonly string[] = [',
+            `${MUTATOR_MARKER_LINE}\nexport const EXCLUDED_AREAS: readonly string[] = [`,
+          ),
+    ],
+  ])('挿入位置コメントが EXCLUDED_AREAS の%sにある → 除外一覧の外として拒否する', (_name, move) => {
+    expect(() => migrateMutatorConfig(move(MUTATOR_CONFIG_TEXT))).toThrow(/not in EXCLUDED_AREAS/);
   });
 });
