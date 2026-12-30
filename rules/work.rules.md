@@ -203,23 +203,38 @@ Use unit tests only for pure logic that would be inefficient to verify through i
 
 ### Language and coverage
 
-Keep documents consistent with the implementation.
-As a general rule, use English for docs intended for agents, and Japanese for docs intended for owner or human users.
+Follow the applicable rules in `rules/` and keep documents consistent with the implementation.
+By default, write in English for agents and in Japanese for the owner and other human readers.
 
 - DEFINITION: follow the language and field conventions in [Definition format](definition.format.md).
 - ROADMAP: Japanese
 - README: must have README and README.ja
 - Harness docs (skills, rules, AGENTS): English
 
+### Editing
+
+- Use an unchanged passage with the same purpose as a model for wording, sentence patterns and level of detail.
+- Preserve heading levels, section order and list style unless the change requires otherwise.
+- Compare the revised passage with the original in context.
+  - Check who does what, when, in what order and under which conditions.
+  - Keep requirements, exceptions and priorities intact unless the requested change affects them.
+  - Do not move an instruction out of the step or branch where it applies.
+
 ### Writing
 
-1. Follow any applicable rules in `rules/`.
-2. When editing, preserve the document's structure and formatting unless the change requires otherwise.
-   - Keep heading levels, section order, and list style consistent.
-3. Use the simplest format that fits the content.
-   - Use headings up to level 4 to group related topics.
-   - Keep sentences short, with one instruction per item.
-   - Nest details and exceptions under the rule they qualify.
-   - Use bullets for unordered items and numbered lists for steps or priorities.
-   - Use short tables for consistent mappings and fenced code blocks for code.
-4. Use bold only for instructions readers must not miss, not for headings or list labels.
+- Keep sentences short. Start an instruction with the action, not an announcement of what follows.
+- Say what to check and what result to expect.
+  - Instead of “Verify that the file was saved correctly,” write “Check that the saved file matches the original, including line endings.”
+- Cut sentences that merely repeat the heading or introduce the next item.
+- State each point once. Do not repeat a table row by row in prose.
+
+### Structure and formatting
+
+- Use the simplest format that fits the content. Use headings up to level 3. Use level 4 only when a section needs further subdivision.
+- Use bullets for unordered items and numbered lists for steps or priorities.
+- Keep one instruction per item. In a procedure, make each numbered step an action.
+- Nest conditions, details, branches, exceptions and examples under the item they qualify.
+  - Omit parent items that only introduce a list, such as “Check the following.”
+  - Keep a short condition and its action together: “If the file exists, ask before overwriting it.”
+- Use short tables for consistent mappings and fenced code blocks for code.
+- Use bold only for instructions readers must not miss, not for headings or list labels.
