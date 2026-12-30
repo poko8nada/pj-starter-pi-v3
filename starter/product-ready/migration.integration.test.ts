@@ -195,7 +195,7 @@ describe('移行後のプロダクトの検査対象', () => {
       'starter/sync',
       'issue/management',
       'issue/mutation-check',
-    ];
+    ] as const;
     const harnessFiles: string[] = [];
     for (const area of areas) {
       harnessFiles.push(`${area}/sample.ts`);
@@ -278,7 +278,7 @@ describe('移行後の手動復元とスターター除去', () => {
       'ROADMAP.md',
       'README.md',
       'README.ja.md',
-    ];
+    ] as const;
     const backups = new Map(
       names.map((name) => [name, readFileSync(join(root, name), 'utf8')] as const),
     );

@@ -38,7 +38,7 @@ const AREA_GLOBS = [
   'starter/**',
   'issue/management/**',
   'issue/mutation-check/**',
-];
+] as const;
 
 interface RunOut {
   readonly status: number;
@@ -270,6 +270,14 @@ describe('product-ready の移行', () => {
     expect(lines).toContain('no replace to replace');
     expect(result.output).not.toContain('headings:');
     expect(snapTree(root)).toEqual(before);
+  });
+
+  it('空の .starter → 通常ファイルとして受け付けて予定を表示する', () => {
+    const root = makeProject();
+    writeFile(root, STARTER_AT, '');
+    const result = run(root, []);
+    expect(result.status).toBe(0);
+    expect(result.output).toContain('product:ready — dry run. Add --run to apply.');
   });
 });
 
@@ -587,7 +595,9 @@ describe('product-ready の適用失敗', () => {
 
     expect(result.status).toBe(1);
     expect(result.errors.split('\n')).toContain('completed: none');
-    expect(result.errors).toContain('failed: vitest.config.ts:');
+    expect(result.errors).toMatch(
+      /failed: vitest\.config\.ts: .*(?:EACCES|EPERM|permission denied)/u,
+    );
     expect(snapTree(root)).toEqual(before);
   });
 
@@ -610,7 +620,9 @@ describe('product-ready の適用失敗', () => {
 
     expect(result.status).toBe(1);
     expect(result.errors.split('\n')).toContain('completed: vitest.config.ts');
-    expect(result.errors).toContain('failed: mutator.config.ts:');
+    expect(result.errors).toMatch(
+      /failed: mutator\.config\.ts: .*(?:EACCES|EPERM|permission denied)/u,
+    );
     expect(readFileSync(join(root, 'vitest.config.ts'), 'utf8')).not.toBe(vitestBefore);
     expect(readFileSync(join(root, 'mutator.config.ts'), 'utf8')).toBe(mutatorBefore);
     expect(readFileSync(join(root, 'ROADMAP.md'), 'utf8')).toBe('# Roadmap\n\n## old\n');
@@ -639,7 +651,7 @@ describe('product-ready の適用失敗', () => {
     expect(result.errors.split('\n')).toContain(
       'completed: vitest.config.ts, mutator.config.ts, ROADMAP.md',
     );
-    expect(result.errors).toContain('failed: README.md:');
+    expect(result.errors).toMatch(/failed: README\.md: .*(?:EACCES|EPERM|permission denied)/u);
     expect(readFileSync(join(root, 'README.md'), 'utf8')).toBe(readmeBefore);
     expect(readFileSync(join(root, 'README.ja.md'), 'utf8')).toBe(readmeJaBefore);
     expect(readFileSync(join(root, 'ROADMAP.md'), 'utf8')).toBe(ROADMAP_SKELETON_TEXT);
@@ -665,7 +677,9 @@ describe('product-ready の適用失敗', () => {
     expect(result.errors.split('\n')).toContain(
       'completed: vitest.config.ts, mutator.config.ts, ROADMAP.md, README.md, README.ja.md',
     );
-    expect(result.errors).toContain('failed: issues:');
+    expect(result.errors).toMatch(
+      /failed: issues: .*(?:EACCES|EPERM|ENOTEMPTY|permission denied)/u,
+    );
     expect(existsSync(join(root, RECORDS_DIR))).toBe(true);
     expect(existsSync(join(root, STARTER_AT))).toBe(true);
     expect(readFileSync(join(root, 'ROADMAP.md'), 'utf8')).toBe(ROADMAP_SKELETON_TEXT);
@@ -689,7 +703,9 @@ describe('product-ready の適用失敗', () => {
     expect(result.errors.split('\n')).toContain(
       'completed: vitest.config.ts, mutator.config.ts, ROADMAP.md, README.md, README.ja.md, issues',
     );
-    expect(result.errors).toContain(`failed: ${STARTER_AT}:`);
+    expect(result.errors).toMatch(
+      /failed: starter\/product-ready\/\.starter: .*(?:EACCES|EPERM|permission denied)/u,
+    );
     expect(existsSync(join(root, STARTER_AT))).toBe(true);
     expect(existsSync(join(root, RECORDS_DIR))).toBe(false);
     expect(readFileSync(join(root, 'ROADMAP.md'), 'utf8')).toBe(ROADMAP_SKELETON_TEXT);

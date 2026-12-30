@@ -69,7 +69,7 @@ export const NOT_COPIED_LINE = 'not copied: sync stopped because some patterns m
 /** dry-run で実行を案内する行 */
 export const DRY_RUN_LINE = 'dry run. Add --run to copy.';
 
-/** `starter` の既定対象に含まれる転送用パッケージ定義 */
+/** pull の既定対象に含まれる転送用パッケージ定義 */
 export const ASSISTANT = '.pi/config/assistant.json';
 
 const DEFAULT_SOURCE_FILES: readonly (readonly [string, string])[] = [

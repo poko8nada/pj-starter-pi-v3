@@ -18,7 +18,7 @@ const AREA_GLOBS = [
   'starter/**',
   'issue/management/**',
   'issue/mutation-check/**',
-];
+] as const;
 
 /** 指定した文字列を含む行をすべて除いた本文を返す */
 function withoutLine(text: string, fragment: string): string {

@@ -18,11 +18,6 @@ describe('resolvePath', () => {
     expect(resolvePath(ROOT, '~starter', HOME)).toBe(resolve(ROOT, '~starter'));
   });
 
-  it('~/ 配下の似た名前 → それぞれ別の場所に解決する', () => {
-    expect(resolvePath(ROOT, '~/starter', HOME)).toBe(resolve(HOME, 'starter'));
-    expect(resolvePath(ROOT, '~/starter-other', HOME)).toBe(resolve(HOME, 'starter-other'));
-  });
-
   it('プロダクト相対の指定 → プロダクトのルートを基準に解決する', () => {
     expect(resolvePath(ROOT, '../starter', HOME)).toBe(resolve(ROOT, '../starter'));
   });

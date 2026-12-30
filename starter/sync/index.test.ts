@@ -82,7 +82,6 @@ function expectRejected(
   expectUnchanged(roots, before);
   return result;
 }
-
 describe('同期の既定の対象と計画', () => {
   it.each(DIRECTIONS)(
     '既定の %s 計画 → 方向・対象・install 案内を示し、両側を変えない',
@@ -175,7 +174,6 @@ describe('同期の既定の対象と計画', () => {
     expect(result.stdout).not.toContain('pnpm install');
   });
 });
-
 describe('同期の実行と比較', () => {
   it.each(DIRECTIONS)(
     '既定の %s --run → 未存在・バイト差だけをコピーし、同内容と相手だけのファイルを変えない',
@@ -263,7 +261,6 @@ describe('同期の実行と比較', () => {
       expect(readFileSync(join(pair.to, 'tooling/b.ts'), 'utf8')).toBe('b new\n');
     },
   );
-
   const EMPTY_CASES = [
     ['空の指定', []],
     ['空のディレクトリ', ['tooling/empty']],
@@ -290,7 +287,6 @@ describe('同期の実行と比較', () => {
     expectUnchanged(roots, before);
   });
 });
-
 describe('同期の保護範囲', () => {
   it.each(DIRECTIONS)(
     '%s で一括・直接指定が混在 → 設定ディレクトリは直接指定だけを通し、保護対象とリンクを扱わず .starter を復活させない',
@@ -300,7 +296,7 @@ describe('同期の保護範囲', () => {
         '.pi/config/assistant.json',
         'tooling/config/ja-check.json',
         'starter/config/direct.json',
-      ];
+      ] as const;
       configure(pair, ['tooling', 'starter', 'issue', '.pi', '.pi/config/a*.json', ...direct]);
       const outside = fakeRoot();
       writeFile(outside, 'secret.txt', 'secret\n');
@@ -421,36 +417,27 @@ const CLI_INVALID_CASES: readonly (readonly [string, readonly string[], RegExp])
   ['余分な位置引数', ['pull', 'extra'], /unknown argument: extra/],
   ['未知の方向', ['sync'], /unknown direction: sync/],
 ];
-const INVALID_CONFIG_CASES: readonly (readonly [string, string | null, RegExp])[] = [
+const DIRECTORY_CONFIG = Symbol('directory');
+type ConfigCase = readonly [string, string | null | typeof DIRECTORY_CONFIG, RegExp];
+const INVALID_CONFIG_CASES: readonly ConfigCase[] = [
   ['設定ファイルがない', null, /no such file/],
+  ['設定ファイルを読み取れない', DIRECTORY_CONFIG, /cannot be read/],
   ['JSON の構文が壊れている', '{', /invalid JSON/],
   ['最上位が配列', '[]', /must be an object/],
   ['最上位が null', 'null', /must be an object/],
   ['最上位が文字列', '"text"', /must be an object/],
-  ['starter がない', JSON.stringify({ pull: [], push: [] }), /missing starter/],
-  ['starter が空', JSON.stringify({ starter: '   ', pull: [], push: [] }), /non-empty string/],
-  [
-    '未知のキーがある',
-    JSON.stringify({ starter: '~/s', pull: [], push: [], copy: [], extra: [] }),
-    /unknown keys.*copy, extra/,
-  ],
-  [
-    'pull が配列でない',
-    JSON.stringify({ starter: '~/s', pull: 'x', push: [] }),
-    /pull list must be an array of strings/,
-  ],
-  [
-    'push が配列でない',
-    JSON.stringify({ starter: '~/s', pull: [], push: 'x' }),
-    /push list must be an array of strings/,
-  ],
-  [
-    '対象が文字列でない',
-    JSON.stringify({ starter: '~/s', pull: [42], push: [] }),
-    /expected a string/,
-  ],
-  ['対象が空文字', JSON.stringify({ starter: '~/s', pull: [''], push: [] }), /empty path/],
-  ['対象が空白だけ', JSON.stringify({ starter: '~/s', pull: ['   '], push: [] }), /empty path/],
+  ['starter がない', '{"pull":[],"push":[]}', /missing starter/],
+  ['pull がない', '{"starter":"s","push":[]}', /missing pull/],
+  ['push がない', '{"starter":"s","pull":[]}', /missing push/],
+  ['starter が文字列でない', '{"starter":42,"pull":[],"push":[]}', /non-empty string/],
+  ['starter が空', '{"starter":"   ","pull":[],"push":[]}', /non-empty string/],
+  ['starter が空文字', '{"starter":"","pull":[],"push":[]}', /non-empty string/],
+  ['未知のキーがある', '{"copy":[],"extra":[]}', /unknown keys.*copy, extra/],
+  ['pull が配列でない', '{"starter":"s","pull":"x","push":[]}', /pull list must be/],
+  ['push が配列でない', '{"starter":"s","pull":[],"push":"x"}', /push list must be/],
+  ['対象が文字列でない', '{"starter":"s","pull":[42],"push":[]}', /expected a string/],
+  ['対象が空文字', '{"starter":"s","pull":[""],"push":[]}', /empty path/],
+  ['対象が空白だけ', '{"starter":"s","pull":["   "],"push":[]}', /empty path/],
 ];
 const INVALID_TARGET_CASES: readonly (readonly [string, string, RegExp])[] = [
   ['保護対象の直接指定', 'starter/config/sync.json', /protected/],
@@ -481,7 +468,6 @@ const INVALID_TARGET_ROWS = DIRECTIONS.flatMap((direction) =>
     ([name, target, pattern]) => [direction, name, target, pattern] as const,
   ),
 );
-
 describe('同期の入力検証', () => {
   it.each(CLI_INVALID_CASES)(
     'CLI 引数に %s がある → 理由を示して変更せず拒否する',
@@ -497,7 +483,9 @@ describe('同期の入力検証', () => {
     (_name, content, pattern) => {
       const pair = makePair('pull');
       writeFile(pair.origin, 'tooling/a.ts', 'new\n');
-      if (content !== null) {
+      if (content === DIRECTORY_CONFIG) {
+        mkdirSync(join(pair.product, 'starter', 'config', 'sync.json'), { recursive: true });
+      } else if (content !== null) {
         writeFile(pair.product, 'starter/config/sync.json', content);
       }
       const result = expectRejected(pair.product, ['pull', '--run'], pattern, [
@@ -563,21 +551,42 @@ const ROOT_FAILURE_CASES: readonly RootFailureCase[] = [
     },
     /overlap/,
   ],
+  ['同期元が同期先の親', (product) => join(product, '..'), /overlap/],
 ];
 const ROOT_FAILURE_ROWS = DIRECTIONS.flatMap((direction) =>
   ROOT_FAILURE_CASES.map(
     ([name, prepare, pattern]) => [direction, name, prepare, pattern] as const,
   ),
 );
-
 describe('同期元と同期先の関係', () => {
-  it.each(DIRECTIONS)('%s で同じ実体 → same と伝えて変更せず正常終了する', (direction) => {
-    const root = fakeRoot();
-    writeSyncConfig(root, { starter: root, pull: [], push: [] });
-    const before = snapshotTree(root);
-    expect(successLines(runCli(root, [direction, '--run']))).toEqual([sameLine(root)]);
-    expect(snapshotTree(root)).toEqual(before);
-  });
+  it.each(DIRECTIONS)(
+    '%s で同じ実体とリンク経由の同一実体・入れ子 → self と overlap として扱う',
+    (direction) => {
+      const root = fakeRoot();
+      writeSyncConfig(root, { starter: root, pull: [], push: [] });
+      const before = snapshotTree(root);
+      expect(successLines(runCli(root, [direction, '--run']))).toEqual([sameLine(root)]);
+      expect(snapshotTree(root)).toEqual(before);
+      const base = fakeRoot();
+      const linkedRoot = join(base, 'root');
+      const link = join(base, 'link');
+      mkdirSync(linkedRoot);
+      symlinkSync(linkedRoot, link, 'dir');
+      mkdirSync(join(linkedRoot, 'nested'));
+      writeSyncConfig(linkedRoot, { starter: link, pull: [], push: [] });
+      expect(successLines(runCli(linkedRoot, [direction, '--run']))).toEqual([
+        sameLine(linkedRoot),
+      ]);
+      writeSyncConfig(linkedRoot, { starter: join(link, 'nested'), pull: [], push: [] });
+      const result = runCli(linkedRoot, [direction, '--run']);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/overlap/);
+      writeSyncConfig(join(linkedRoot, 'nested'), { starter: link, pull: [], push: [] });
+      const reverse = runCli(join(linkedRoot, 'nested'), [direction, '--run']);
+      expect(reverse.status).toBe(1);
+      expect(reverse.stderr).toMatch(/overlap/);
+    },
+  );
   it.each(DIRECTIONS)('%s で似た名前の別ルート → 同一とみなさず同期する', (direction) => {
     const base = fakeRoot();
     const product = join(base, 'work');
@@ -674,7 +683,6 @@ const READ_FAILURE_SIDES = ['source', 'dest'] as const;
 const READ_FAILURE_ROWS = DIRECTIONS.flatMap((direction) =>
   READ_FAILURE_SIDES.map((side) => [direction, side] as const),
 );
-
 describe('同期元のリンクと比較の失敗', () => {
   it.each(SOURCE_LINK_ROWS)(
     '%s で同期元の直接指定が %s → リンクまたはリンク配下として拒否する',
@@ -739,7 +747,6 @@ describe('同期元のリンクと比較の失敗', () => {
     },
   );
 });
-
 describe('同期の失敗と再実行', () => {
   it.each(DIRECTIONS)(
     '%s でコピー元の一部が欠落し glob も無一致 → 1 件もコピーせず失敗する',
@@ -754,7 +761,7 @@ describe('同期の失敗と再実行', () => {
         'tooling/c',
         'tooling/h',
         'tooling/*.nomatch',
-      ];
+      ] as const;
       configure(pair, ['.pi/package.json', 'tooling/a.ts', ...missingTargets]);
       writeFile(pair.from, '.pi/package.json', '{"name":"x"}\n');
       writeFile(pair.from, 'tooling/a.ts', 'new\n');
@@ -820,7 +827,6 @@ describe('同期の失敗と再実行', () => {
     expect(existsSync(join(pair.product, '.pi/package.json'))).toBe(false);
   });
 });
-
 describe('パッケージのコピーを含む失敗（Keep）', () => {
   it('pull で package のコピー後に別ファイルが失敗 → 完了分と失敗を示し、プロダクト側で install を案内する', () => {
     if (!canCheckPermissions()) {
@@ -910,7 +916,6 @@ const TILDE_ROWS = DIRECTIONS.flatMap((direction) =>
     ([label, starter, resolveOrigin]) => [direction, label, starter, resolveOrigin] as const,
   ),
 );
-
 describe('同期元の ~ の解決', () => {
   it.each(TILDE_ROWS)(
     '%s で starter に %s → home 基準で解決し、方向表示と差分コピーに使う',
