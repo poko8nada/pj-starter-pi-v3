@@ -1,5 +1,5 @@
 // 同期の計画と結果を表示の行にする（副作用なし）。
-import type { Diff } from '../diff/index.ts';
+import type { Diff } from './diff.ts';
 
 /** どちらへ運ぶか */
 export type Direction = 'pull' | 'push';

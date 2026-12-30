@@ -595,7 +595,7 @@ owner が以下の 7 分割と 01〜07 の実施順序を承認した。
   7. S7：同期先のルートが存在しない・ファイル・互いに入れ子、またはコピー先にリンクや種別衝突がある → コピー開始前に失敗し、正常な候補と外部のリンク先も変えない。同期元リンクの直接指定・リンク配下の直接指定や比較時の読取失敗でも開始しない。
   8. S8：コピー開始後に失敗 → 完了済みのファイルと失敗箇所を区別し後続を止める。`.pi/package.json` がコピー済みなら後続失敗時も同期先での install を案内し、未コピーなら案内しない。原因を取り除いて再実行すると残りの差分だけを写す。
   9. S9：同期入口のないプロダクトからスターター側の CLI で初回 pull → プロダクト側の設定に従って入口を取り込む。
-- Unit：`starter/sync/path/index.test.ts` の resolvePath。ホーム自身と配下、似た名前、プロジェクト相対と絶対指定の解決を区別する。実パスの比較は S6・S7 に残す。
+- Unit：`starter/sync/path.test.ts` の resolvePath。ホーム自身と配下、似た名前、プロジェクト相対と絶対指定の解決を区別する。実パスの比較は S6・S7 に残す。
 
 ### 07 選定理由
 
@@ -605,13 +605,13 @@ owner が以下の 7 分割と 01〜07 の実施順序を承認した。
 
 2 名が既存テストを読まずにレビューした後、`d29fba73` の product-ready 5 ファイル・116 件と sync 5 ファイル・106 件を静的に照合。以下の補強を反映した。テスト・移行・同期は実行していない。
 
-- P1〜P3：予定表示には対象なしと補完する見出しを含める。選択外のテンプレートがなくても --only issues は進む。設定の文字列差分だけでなく、移行後の独自配置のプロダクトテストが実行され、0 件だけでは失敗せず、Vitest と Mutator の対象変更が互いに波及しないことを確認する（product-ready/cli.test.ts、index.test.ts、migration.integration.test.ts）。
+- P1〜P3：予定表示には対象なしと補完する見出しを含める。選択外のテンプレートがなくても --only issues は進む。設定の文字列差分だけでなく、移行後の独自配置のプロダクトテストが実行され、0 件だけでは失敗せず、Vitest と Mutator の対象変更が互いに波及しないことを確認する（product-ready/index.test.ts、migration.integration.test.ts）。
 - P4〜P6：許可ファイルの内容に依存せず通常ファイルであることを確認。テンプレートの別見出しにあるブロックを採用しない。途中失敗後は完了分を手動で復元し、原因を取り除けば再実行できるところまで含める。README は復元を利用者に求めており、自動復元は要件にしない（product-ready/index.test.ts、migration.integration.test.ts）。
 - P7 追加（`starter/product-ready/migration.integration.test.ts`）：移行後の一時プロジェクトから starter を外しても、品質検査・テスト・新規 issue の変異検査が利用できる。04〜06 の各検査の判定を繰り返さず、スターター管理機能に依存しないことを確認する。
 - Unit：fillDefaults はテンプレート側に小見出しが足りず補完不要な場合と、元の README に必要な見出し・段落がなく補完不能な場合を区別する。設定の LF・CRLF を確認し、混在改行をどう扱うかは独自の仕様にしない（product-ready/targets.test.ts、settings.test.ts）。
-- S1〜S3：同じ更新日時でもバイト差は同期し、日時だけの差は無視する。共有・専用 fixture の相対位置、初期提供ファイルを方向別に追加できること、移行後に pull しても .starter が復活せず再初期化できないことを含める（sync/index.test.ts、diff/index.test.ts、product-ready/migration.integration.test.ts）。
-- S3〜S5：空の指定・空ディレクトリ・glob に一致した全件が保護対象のときはコピー不要で正常。無一致は missing で失敗。先頭 glob、保護対象の直接指定、同じ対象の重複や正規化は CLI から検証する。非公開の normalizeTarget を Unit のために公開しない（sync/collect/index.test.ts）。
-- S6〜S8：実パスの同一性と似た名前の別ルートを区別。同期元のリンク自体・リンク配下の直接指定や比較時の読取失敗では作業を開始しない。途中失敗を解消して再実行したら残りの差分だけを写す（sync/path/index.test.ts、index.test.ts）。
+- S1〜S3：同じ更新日時でもバイト差は同期し、日時だけの差は無視する。共有・専用 fixture の相対位置、初期提供ファイルを方向別に追加できること、移行後に pull しても .starter が復活せず再初期化できないことを含める（sync/index.test.ts、product-ready/migration.integration.test.ts）。
+- S3〜S5：空の指定・空ディレクトリ・glob に一致した全件が保護対象のときはコピー不要で正常。無一致は missing で失敗。先頭 glob、保護対象の直接指定、同じ対象の重複や正規化は CLI から検証する。非公開の normalizeTarget を Unit のために公開しない（sync/index.test.ts）。
+- S6〜S8：実パスの同一性と似た名前の別ルートを区別。同期元のリンク自体・リンク配下の直接指定や比較時の読取失敗では作業を開始しない。途中失敗を解消して再実行したら残りの差分だけを写す（sync/path.test.ts、sync/index.test.ts）。
 - S9 追加（`starter/sync/index.test.ts`）：同期入口がまだないプロダクトを作業ディレクトリとしてスターター側の CLI で初回 pull → スターター側の設定ではなくプロダクト側の設定で新しい入口を取り込める（README.ja.md の既存プロダクト移行手順、sync/index.test.ts）。
 
 - Keep（D20）：`starter/sync/index.test.ts`。S4 の pull で対象不足のためコピー前に中止するケース、S8 の pull・push で package コピー後に失敗、pull で原因未解消のまま再実行、push で package 自体のコピーに失敗するケース。同期先への install 案内の有無も含む。

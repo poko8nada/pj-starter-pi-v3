@@ -6,10 +6,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collect, readSyncConfig } from './collect/index.ts';
-import { diffPaths, sameFile, type Diff } from './diff/index.ts';
-import { formatLines, packageSynchronized, type Direction } from './display/index.ts';
-import { resolveStarter, toHome } from './path/index.ts';
+import { collect, readSyncConfig } from './collect.ts';
+import { diffPaths, sameFile, type Diff } from './diff.ts';
+import { formatLines, packageSynchronized, type Direction } from './display.ts';
+import { resolveStarter, toHome } from './path.ts';
 
 /** 引数（副作用なし） */
 interface Args {

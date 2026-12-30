@@ -1,801 +1,883 @@
-/**
- * `starter/sync/index.ts` の入口を通しで試す。
- *
- * 一時プロジェクトと一時スターターを作り、ルートを渡して `main` を直接呼ぶ。
- * 表示の細部は `display/index.test.ts`、収集と検証は `collect/index.test.ts` で確かめる。
- */
-
-import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { fakeRoot, writeFile } from '../../tooling/test-support/file-tree.fixture.ts';
-import { readSyncConfig } from './collect/index.ts';
-import { main } from './index.ts';
-import { installLine, pullLine, pushLine, sameLine, writeSyncConfig } from './sync.fixture.ts';
+import {
+  ASSISTANT,
+  COPIED,
+  DIRECTIONS,
+  COPIED_NOTE,
+  COPY,
+  COPY_NOTE,
+  DEFAULT_PATHS,
+  DRY_RUN_LINE,
+  MISSING,
+  MISSING_NOTE,
+  NOT_COPIED_LINE,
+  PULL_PATHS,
+  UNTARGETED_PATHS,
+  canCheckPermissions,
+  configure,
+  countLine,
+  defaultTargets,
+  indented,
+  installLine,
+  makePair,
+  preparePackageFailure,
+  pullLine,
+  pushLine,
+  runCli,
+  sameLine,
+  snapshotTree,
+  writeDefaultSource,
+  writeSyncConfig,
+} from './sync.fixture.ts';
+import type { RunOut } from './sync.fixture.ts';
 
-const CLI = join(process.cwd(), 'starter', 'sync', 'index.ts');
-
-interface RunResult {
-  readonly status: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
+function capture(...roots: readonly string[]): readonly Readonly<Record<string, string>>[] {
+  return roots.map((root) => snapshotTree(root));
 }
 
-interface Pair {
-  readonly product: string;
-  readonly origin: string;
+function expectUnchanged(
+  roots: readonly string[],
+  before: readonly Readonly<Record<string, string>>[],
+): void {
+  for (const [index, root] of roots.entries()) {
+    expect(snapshotTree(root)).toEqual(before[index]);
+  }
 }
 
-const DEFAULT_FILES: readonly (readonly [string, string])[] = [
-  ['.pi/extensions/example/index.ts', 'extension\n'],
-  ['.pi/skills/work/SKILL.md', 'skill\n'],
-  ['.pi/package.json', '{}\n'],
-  ['.pi/test-support/settings.fixture.ts', 'fixture\n'],
-  ['.pi/config/assistant.json', '{"source":"starter"}\n'],
-  ['tooling/test-support/helper.fixture.ts', 'helper\n'],
-  ['starter/keep.txt', 'keep\n'],
-  ['issue/management/index.ts', 'management\n'],
-  ['issue/mutation-check/index.ts', 'mutation\n'],
-  ['rules/work.rules.md', 'rules\n'],
+function successLines(result: RunOut): readonly string[] {
+  expect(result.status).toBe(0);
+  expect(result.stderr).toBe('');
+  return result.stdout.split('\n');
+}
+
+function failureLines(result: RunOut): readonly string[] {
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe('');
+  return result.stdout.split('\n');
+}
+
+function expectSection(
+  lines: readonly string[],
+  name: string,
+  note: string,
+  values: readonly string[],
+): void {
+  expect(lines).toContain(`${countLine(name, values.length)} ${note}`);
+  for (const value of values) {
+    expect(lines).toContain(indented(value));
+  }
+}
+
+function expectFailedAt(lines: readonly string[], path: string): void {
+  expect(lines.some((line) => line.startsWith(`failed: ${path} — `))).toBe(true);
+}
+
+function expectRejected(
+  product: string,
+  args: readonly string[],
+  pattern: RegExp,
+  roots: readonly string[],
+): RunOut {
+  const before = capture(...roots);
+  const result = runCli(product, args);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe('');
+  expect(result.stderr).toMatch(pattern);
+  expectUnchanged(roots, before);
+  return result;
+}
+
+describe('同期の既定の対象と計画', () => {
+  it.each(DIRECTIONS)(
+    '既定の %s 計画 → 方向・対象・install 案内を示し、両側を変えない',
+    (direction) => {
+      const pair = makePair(direction);
+      const targets = defaultTargets();
+      writeDefaultSource(pair.from);
+      writeSyncConfig(pair.product, {
+        starter: pair.origin,
+        pull: targets.pull,
+        push: targets.push,
+      });
+      const roots = [pair.from, pair.to];
+      const before = capture(...roots);
+      const lines = successLines(runCli(pair.product, [direction]));
+      expect(lines[0]).toBe(
+        direction === 'pull'
+          ? pullLine(pair.origin, pair.product)
+          : pushLine(pair.product, pair.origin),
+      );
+      expect(lines).toContain('missing: none');
+      const expected = direction === 'pull' ? PULL_PATHS : DEFAULT_PATHS;
+      expectSection(lines, COPY, COPY_NOTE, expected);
+      for (const rel of UNTARGETED_PATHS) {
+        expect(lines).not.toContain(indented(rel));
+      }
+      if (direction === 'pull') {
+        expect(lines).toContain(indented(ASSISTANT));
+      } else {
+        expect(lines).not.toContain(indented(ASSISTANT));
+      }
+      expect(lines).toContain(DRY_RUN_LINE);
+      expect(lines).toContain(installLine('.pi', pair.to));
+      expectUnchanged(roots, before);
+    },
+  );
+
+  it.each(DIRECTIONS)(
+    '%s の方向別設定に初期提供ファイルを追加 → 追加した方向だけ対象になる',
+    (direction) => {
+      const pair = makePair(direction);
+      const targets = defaultTargets();
+      writeDefaultSource(pair.from);
+      const pull = direction === 'pull' ? [...targets.pull, 'AGENTS.md'] : targets.pull;
+      const push = direction === 'push' ? [...targets.push, 'lefthook.yaml'] : targets.push;
+      writeSyncConfig(pair.product, { starter: pair.origin, pull, push });
+      const roots = [pair.from, pair.to];
+      const before = capture(...roots);
+      const lines = successLines(runCli(pair.product, [direction]));
+      const extra = direction === 'pull' ? 'AGENTS.md' : 'lefthook.yaml';
+      const other = direction === 'pull' ? 'lefthook.yaml' : 'AGENTS.md';
+      const expected = [...(direction === 'pull' ? PULL_PATHS : DEFAULT_PATHS), extra].toSorted();
+      expectSection(lines, COPY, COPY_NOTE, expected);
+      expect(lines).not.toContain(indented(other));
+      expectUnchanged(roots, before);
+    },
+  );
+
+  it('同期入口のないプロダクトの初回 pull → 予定を表示し、--run で入口を取り込める', () => {
+    const pair = makePair('pull');
+    writeFile(pair.origin, 'starter/sync/index.ts', 'new entry\n');
+    writeFile(pair.origin, 'starter/keep.txt', 'keep\n');
+    writeSyncConfig(pair.product, { starter: pair.origin, pull: ['starter'], push: ['starter'] });
+    const beforeOrigin = snapshotTree(pair.origin);
+    const configBefore = readFileSync(join(pair.product, 'starter/config/sync.json'), 'utf8');
+    const planned = successLines(runCli(pair.product, ['pull']));
+    expect(planned).toContain(pullLine(pair.origin, pair.product));
+    expect(planned).toContain(indented('starter/sync/index.ts'));
+    expect(planned).toContain(indented('starter/keep.txt'));
+    expect(planned).toContain(DRY_RUN_LINE);
+    expect(existsSync(join(pair.product, 'starter/sync/index.ts'))).toBe(false);
+    expect(successLines(runCli(pair.product, ['pull', '--run']))).toContain(
+      `${countLine(COPIED, 2)} ${COPIED_NOTE}`,
+    );
+    expect(readFileSync(join(pair.product, 'starter/sync/index.ts'), 'utf8')).toBe('new entry\n');
+    expect(readFileSync(join(pair.product, 'starter/keep.txt'), 'utf8')).toBe('keep\n');
+    expect(readFileSync(join(pair.product, 'starter/config/sync.json'), 'utf8')).toBe(configBefore);
+    expect(snapshotTree(pair.origin)).toEqual(beforeOrigin);
+  });
+
+  it.each(DIRECTIONS)('%s で package が同内容 → install を案内しない', (direction) => {
+    const pair = makePair(direction);
+    configure(pair, ['tooling', '.pi/package.json']);
+    writeFile(pair.from, 'tooling/a.ts', 'a\n');
+    writeFile(pair.from, '.pi/package.json', '{"same":true}\n');
+    writeFile(pair.to, '.pi/package.json', '{"same":true}\n');
+    expect(successLines(runCli(pair.product, [direction])).join('\n')).not.toContain(
+      'pnpm install',
+    );
+    const result = runCli(pair.product, [direction, '--run']);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(indented('tooling/a.ts'));
+    expect(result.stdout).not.toContain('pnpm install');
+  });
+});
+
+describe('同期の実行と比較', () => {
+  it.each(DIRECTIONS)(
+    '既定の %s --run → 未存在・バイト差だけをコピーし、同内容と相手だけのファイルを変えない',
+    (direction) => {
+      const pair = makePair(direction);
+      const targets = defaultTargets();
+      writeDefaultSource(pair.from);
+      const sourceFiles: readonly (readonly [string, string])[] = [
+        ['.pi/extensions/new.ts', 'new\n'],
+        ['.pi/extensions/same.ts', 'same\n'],
+        ['.pi/extensions/different.ts', 'new diff\n'],
+        ['.pi/package.json', '{"name":"new"}\n'],
+        ['.pi/test-support/shared.fixture.ts', 'shared\n'],
+        ['tooling/test-support/helper.fixture.ts', 'helper\n'],
+      ];
+      for (const [rel, content] of sourceFiles) {
+        writeFile(pair.from, rel, content);
+      }
+      writeFile(pair.to, '.pi/extensions/same.ts', 'same\n');
+      writeFile(pair.to, '.pi/extensions/different.ts', 'old diff\n');
+      writeFile(pair.to, 'tooling/only-dest.ts', 'only dest\n');
+      writeSyncConfig(pair.product, {
+        starter: pair.origin,
+        pull: targets.pull,
+        push: targets.push,
+      });
+      const expected = [
+        ...(direction === 'pull' ? PULL_PATHS : DEFAULT_PATHS),
+        '.pi/extensions/different.ts',
+        '.pi/extensions/new.ts',
+        'tooling/test-support/helper.fixture.ts',
+      ].toSorted();
+      const lines = successLines(runCli(pair.product, [direction, '--run']));
+      expectSection(lines, COPY, COPY_NOTE, expected);
+      expectSection(lines, COPIED, COPIED_NOTE, expected);
+      expect(lines).not.toContain(indented('.pi/extensions/same.ts'));
+      expect(lines).not.toContain(indented('tooling/only-dest.ts'));
+      expect(lines).toContain(installLine('.pi', pair.to));
+      for (const [rel, content] of sourceFiles) {
+        expect(readFileSync(join(pair.to, rel), 'utf8')).toBe(content);
+      }
+      expect(readFileSync(join(pair.to, 'tooling/only-dest.ts'), 'utf8')).toBe('only dest\n');
+      const beforeRerun = snapshotTree(pair.to);
+      const rerun = runCli(pair.product, [direction, '--run']);
+      expect(successLines(rerun)).toContain('copy: none');
+      expect(rerun.stdout).not.toContain('pnpm install');
+      expect(snapshotTree(pair.to)).toEqual(beforeRerun);
+    },
+  );
+
+  it.each(DIRECTIONS)(
+    '%s で正規化・重複・更新日時 → 辞書順に一度だけ処理し、同じ日時のバイト差だけをコピーする',
+    (direction) => {
+      const pair = makePair(direction);
+      configure(pair, ['./tooling/', 'tooling', 'tooling/a.ts', 'tooling////']);
+      writeFile(pair.from, 'tooling/a.ts', 'same\n');
+      writeFile(pair.from, 'tooling/b.ts', 'b new\n');
+      writeFile(pair.from, 'tooling/c.ts', 'c\n');
+      writeFile(pair.to, 'tooling/a.ts', 'same\n');
+      writeFile(pair.to, 'tooling/b.ts', 'b old\n');
+      const sameTime = new Date('2026-01-01T00:00:00Z');
+      const otherTime = new Date('2026-01-02T00:00:00Z');
+      utimesSync(join(pair.from, 'tooling/b.ts'), sameTime, sameTime);
+      utimesSync(join(pair.to, 'tooling/b.ts'), sameTime, sameTime);
+      utimesSync(join(pair.from, 'tooling/a.ts'), sameTime, sameTime);
+      utimesSync(join(pair.to, 'tooling/a.ts'), otherTime, otherTime);
+      const lines = successLines(runCli(pair.product, [direction, '--run']));
+      expectSection(lines, COPY, COPY_NOTE, ['tooling/b.ts', 'tooling/c.ts']);
+      const copiedAt = lines.indexOf(`${countLine(COPIED, 2)} ${COPIED_NOTE}`);
+      expect(copiedAt).toBeGreaterThanOrEqual(0);
+      expect(lines.slice(copiedAt + 1, copiedAt + 3)).toEqual([
+        indented('tooling/b.ts'),
+        indented('tooling/c.ts'),
+      ]);
+      expect(readFileSync(join(pair.to, 'tooling/a.ts'), 'utf8')).toBe('same\n');
+      expect(readFileSync(join(pair.to, 'tooling/b.ts'), 'utf8')).toBe('b new\n');
+    },
+  );
+
+  const EMPTY_CASES = [
+    ['空の指定', []],
+    ['空のディレクトリ', ['tooling/empty']],
+    ['一致した全件が保護対象', ['wrap']],
+  ] as const;
+  const EMPTY_ROWS = DIRECTIONS.flatMap((direction) =>
+    EMPTY_CASES.map(([name, patterns]) => [direction, name, patterns] as const),
+  );
+  it.each(EMPTY_ROWS)('%s で%s → コピー不要で正常終了する', (direction, _name, patterns) => {
+    const pair = makePair(direction);
+    configure(pair, patterns);
+    mkdirSync(join(pair.from, 'tooling', 'empty'), { recursive: true });
+    writeFile(pair.from, 'wrap/node_modules/pkg/index.js', 'x\n');
+    const roots = [pair.from, pair.to];
+    const before = capture(...roots);
+    const lines = successLines(runCli(pair.product, [direction, '--run']));
+    expect(lines).toContain('missing: none');
+    expect(lines).toContain('copy: none');
+    expectUnchanged(roots, before);
+  });
+});
+
+describe('同期の保護範囲', () => {
+  it.each(DIRECTIONS)(
+    '%s で一括・直接指定が混在 → 設定ディレクトリは直接指定だけを通し、保護対象とリンクを扱わず .starter を復活させない',
+    (direction) => {
+      const pair = makePair(direction);
+      const direct = [
+        '.pi/config/assistant.json',
+        'tooling/config/ja-check.json',
+        'starter/config/direct.json',
+      ];
+      configure(pair, ['tooling', 'starter', 'issue', '.pi', ...direct]);
+      const outside = fakeRoot();
+      writeFile(outside, 'secret.txt', 'secret\n');
+      const sourceFiles: readonly (readonly [string, string])[] = [
+        ['.pi/config/assistant.json', '{"a":1}\n'],
+        ['.pi/config/preset.json', 'source preset\n'],
+        ['.pi/extensions/e.ts', 'ext\n'],
+        ['tooling/config/ja-check.json', '{"ja":1}\n'],
+        ['tooling/config/other.json', 'source other\n'],
+        ['tooling/normal.ts', 'tool\n'],
+        ['starter/config/direct.json', '{"direct":1}\n'],
+        ['starter/config/other.json', 'source starter other\n'],
+        ['starter/keep.ts', 'keep\n'],
+        ['issue/management/m.ts', 'mgmt\n'],
+      ];
+      const contents = new Map(sourceFiles);
+      for (const [rel, content] of sourceFiles) {
+        writeFile(pair.from, rel, content);
+      }
+      writeFile(pair.from, 'starter/product-ready/.starter', 'marker\n');
+      writeFile(pair.from, 'issue/records/a.md', 'record a\n');
+      writeFile(pair.from, 'tooling/node_modules/pkg/index.js', 'nm\n');
+      writeFile(pair.from, 'tooling/.git/config', 'git\n');
+      symlinkSync(join(outside, 'secret.txt'), join(pair.from, 'tooling', 'link.ts'));
+      writeFile(pair.to, '.pi/config/preset.json', 'product preset\n');
+      writeFile(pair.to, 'tooling/config/other.json', 'product other\n');
+      writeFile(pair.to, 'starter/config/other.json', 'product starter other\n');
+      writeFile(pair.to, 'issue/records/product.md', 'product record\n');
+      const configBefore = readFileSync(join(pair.product, 'starter/config/sync.json'), 'utf8');
+      const outsideBefore = snapshotTree(outside);
+      const lines = successLines(runCli(pair.product, [direction, '--run']));
+      const expected = [
+        '.pi/config/assistant.json',
+        '.pi/extensions/e.ts',
+        'issue/management/m.ts',
+        'starter/config/direct.json',
+        'starter/keep.ts',
+        'tooling/config/ja-check.json',
+        'tooling/normal.ts',
+      ].toSorted();
+      expectSection(lines, COPY, COPY_NOTE, expected);
+      expectSection(lines, COPIED, COPIED_NOTE, expected);
+      for (const rel of expected) {
+        expect(readFileSync(join(pair.to, rel), 'utf8')).toBe(contents.get(rel));
+      }
+      for (const rel of [
+        '.pi/config/preset.json',
+        'tooling/config/other.json',
+        'starter/config/other.json',
+        'starter/product-ready/.starter',
+        'issue/records/a.md',
+        'tooling/node_modules/pkg/index.js',
+        'tooling/.git/config',
+        'tooling/link.ts',
+      ]) {
+        expect(lines).not.toContain(indented(rel));
+      }
+      expect(readFileSync(join(pair.to, '.pi/config/preset.json'), 'utf8')).toBe(
+        'product preset\n',
+      );
+      expect(readFileSync(join(pair.to, 'tooling/config/other.json'), 'utf8')).toBe(
+        'product other\n',
+      );
+      expect(readFileSync(join(pair.to, 'starter/config/other.json'), 'utf8')).toBe(
+        'product starter other\n',
+      );
+      expect(readFileSync(join(pair.to, 'issue/records/product.md'), 'utf8')).toBe(
+        'product record\n',
+      );
+      expect(existsSync(join(pair.to, 'starter/product-ready/.starter'))).toBe(false);
+      expect(existsSync(join(pair.to, 'issue/records/a.md'))).toBe(false);
+      expect(existsSync(join(pair.to, 'tooling/node_modules'))).toBe(false);
+      expect(existsSync(join(pair.to, 'tooling/.git'))).toBe(false);
+      expect(existsSync(join(pair.to, 'tooling/link.ts'))).toBe(false);
+      expect(readFileSync(join(pair.product, 'starter/config/sync.json'), 'utf8')).toBe(
+        configBefore,
+      );
+      expect(snapshotTree(outside)).toEqual(outsideBefore);
+    },
+  );
+});
+
+const CLI_INVALID_CASES: readonly (readonly [string, readonly string[], RegExp])[] = [
+  ['方向がない', [], /missing direction/],
+  ['未知のオプション', ['--bad', 'pull'], /unknown argument: --bad/],
+  ['余分な位置引数', ['pull', 'extra'], /unknown argument: extra/],
+  ['未知の方向', ['sync'], /unknown direction: sync/],
 ];
 
-/** 既定6領域の共有Fixtureと、それを参照するテストの組 */
-function domainFixtureFiles(): readonly (readonly [string, string])[] {
-  return [
-    ['.pi/test-support/shared.fixture.ts', 'export const shared = true;\n'],
-    ['.pi/extensions/example/index.test.ts', "import '../../test-support/shared.fixture.ts';\n"],
-    ['tooling/test-support/shared.fixture.ts', 'export const shared = true;\n'],
-    ['tooling/vitest/index.test.ts', "import '../test-support/shared.fixture.ts';\n"],
-    ['starter/test-support/shared.fixture.ts', 'export const shared = true;\n'],
-    ['starter/sync/index.test.ts', "import '../test-support/shared.fixture.ts';\n"],
-    ['issue/management/shared.fixture.ts', 'export const shared = true;\n'],
-    ['issue/management/content/index.test.ts', "import '../shared.fixture.ts';\n"],
-    ['issue/mutation-check/shared.fixture.ts', 'export const shared = true;\n'],
-    ['issue/mutation-check/index.test.ts', "import './shared.fixture.ts';\n"],
-    ['rules/shared.fixture.ts', 'export const shared = true;\n'],
-    ['rules/check.test.ts', "import './shared.fixture.ts';\n"],
-  ];
-}
+const INVALID_CONFIG_CASES: readonly (readonly [string, string | null, RegExp])[] = [
+  ['設定ファイルがない', null, /no such file/],
+  ['JSON の構文が壊れている', '{', /invalid JSON/],
+  ['最上位が配列', '[]', /must be an object/],
+  ['starter がない', JSON.stringify({ pull: [], push: [] }), /missing starter/],
+  ['starter が空', JSON.stringify({ starter: '   ', pull: [], push: [] }), /non-empty string/],
+  [
+    '未知のキーがある',
+    JSON.stringify({ starter: '~/s', pull: [], push: [], copy: [] }),
+    /unknown keys.*copy/,
+  ],
+  [
+    'pull が配列でない',
+    JSON.stringify({ starter: '~/s', pull: 'x', push: [] }),
+    /pull list must be an array of strings/,
+  ],
+  [
+    'push が配列でない',
+    JSON.stringify({ starter: '~/s', pull: [], push: 'x' }),
+    /push list must be an array of strings/,
+  ],
+  [
+    '対象が文字列でない',
+    JSON.stringify({ starter: '~/s', pull: [42], push: [] }),
+    /expected a string/,
+  ],
+  ['対象が空文字', JSON.stringify({ starter: '~/s', pull: [''], push: [] }), /empty path/],
+  ['対象が空白だけ', JSON.stringify({ starter: '~/s', pull: ['   '], push: [] }), /empty path/],
+];
 
-function runCli(cwd: string, args: readonly string[]): RunResult {
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const log = vi.spyOn(console, 'log').mockImplementation((...values: unknown[]) => {
-    stdout.push(values.map(String).join(' '));
-  });
-  const error = vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => {
-    stderr.push(values.map(String).join(' '));
-  });
-  try {
-    return { status: main(args, cwd, cwd), stdout: stdout.join('\n'), stderr: stderr.join('\n') };
-  } finally {
-    log.mockRestore();
-    error.mockRestore();
-  }
-}
+const INVALID_TARGET_CASES: readonly (readonly [string, string, RegExp])[] = [
+  ['保護対象の直接指定', 'starter/config/sync.json', /protected/],
+  ['正規化後に保護対象', './starter/product-ready/.starter', /protected/],
+  ['保護対象の記録領域', 'issue/records', /issue\/records is protected/],
+  ['保護対象の node_modules', 'tooling/node_modules/pkg', /node_modules is protected/],
+  ['保護対象の .git', '.git', /\.git is protected/],
+  ['親参照', '../outside', /parent directory segments/],
+  ['親参照を含む指定', 'tooling/../issue/records', /parent directory segments/],
+  ['絶対パス', '/tmp/outside', /relative to the project root/],
+  ['ホーム基準', '~/starter', /relative to the project root/],
+  ['ルート全体', '.', /project root cannot be synced/],
+  ['先頭 glob', '*.md', /glob must start with a concrete directory/],
+  ['先頭 glob が全階層', '**/*.ts', /glob must start with a concrete directory/],
+];
 
-function pair(): Pair {
-  return { product: fakeRoot(), origin: fakeRoot() };
-}
+const INVALID_TARGET_ROWS = DIRECTIONS.flatMap((direction) =>
+  INVALID_TARGET_CASES.map(
+    ([name, target, pattern]) => [direction, name, target, pattern] as const,
+  ),
+);
 
-function writeConfig(
-  product: string,
-  origin: string,
-  pull: readonly string[],
-  push: readonly string[],
-): void {
-  writeSyncConfig(product, { starter: origin, pull, push });
-}
+describe('同期の入力検証', () => {
+  it.each(CLI_INVALID_CASES)(
+    'CLI 引数に %s がある → 理由を示して変更せず拒否する',
+    (_name, args, pattern) => {
+      const pair = makePair('pull');
+      writeSyncConfig(pair.product, { starter: pair.origin, pull: ['tooling'], push: ['tooling'] });
+      writeFile(pair.origin, 'tooling/a.ts', 'new\n');
+      expectRejected(pair.product, args, pattern, [pair.product, pair.origin]);
+    },
+  );
 
-function defaultTargets(): { readonly pull: readonly string[]; readonly push: readonly string[] } {
-  const config = readSyncConfig(process.cwd());
-  return { pull: config.pull, push: config.push };
-}
-
-function seedDefault(root: string): void {
-  for (const [rel, content] of DEFAULT_FILES) {
-    writeFile(root, rel, content);
-  }
-}
-
-function snapshotTree(root: string, prefix = ''): Record<string, string> {
-  const snapshot: Record<string, string> = {};
-  for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
-    const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
-    if (entry.isDirectory()) {
-      Object.assign(snapshot, snapshotTree(root, rel));
-    } else if (entry.isFile()) {
-      snapshot[rel] = readFileSync(join(root, rel), 'utf8');
-    }
-  }
-  return snapshot;
-}
-
-function prepareFailurePair(): {
-  readonly product: string;
-  readonly origin: string;
-  readonly readonlyDir: string;
-} {
-  const { product, origin } = pair();
-  writeFile(origin, '.pi/package.json', '{"name":"x"}\n');
-  writeFile(origin, 'tooling/a.txt', 'A\n');
-  writeFile(origin, 'tooling/dir/b.txt', 'B\n');
-  const readonlyDir = join(product, 'tooling', 'dir');
-  mkdirSync(readonlyDir, { recursive: true });
-  chmodSync(readonlyDir, 0o555);
-  writeConfig(product, origin, ['.pi/package.json', 'tooling'], []);
-  return { product, origin, readonlyDir };
-}
-
-function preparePushFailurePair(): {
-  readonly product: string;
-  readonly origin: string;
-  readonly readonlyDir: string;
-} {
-  const { product, origin } = pair();
-  writeFile(product, '.pi/package.json', '{"name":"x"}\n');
-  writeFile(product, 'tooling/a.txt', 'A\n');
-  writeFile(product, 'tooling/dir/b.txt', 'B\n');
-  const readonlyDir = join(origin, 'tooling', 'dir');
-  mkdirSync(readonlyDir, { recursive: true });
-  chmodSync(readonlyDir, 0o555);
-  writeConfig(product, origin, [], ['.pi/package.json', 'tooling']);
-  return { product, origin, readonlyDir };
-}
-
-describe('starter sync CLI errors', () => {
-  it('(error) 方向を指定していない → 方向の指定漏れを理由に異常終了する', () => {
-    const { product, origin } = pair();
-    writeConfig(product, origin, [], []);
-    const result = runCli(product, []);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('missing direction');
-  });
-
-  it('(error) 未知のオプションがある → 不明な引数として異常終了する', () => {
-    const { product, origin } = pair();
-    writeConfig(product, origin, [], []);
-    const result = runCli(product, ['--bad']);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('unknown argument: --bad');
-  });
-
-  it('(error) 余分な位置引数がある → 不明な引数として異常終了する', () => {
-    const { product, origin } = pair();
-    writeConfig(product, origin, [], []);
-    const result = runCli(product, ['pull', 'extra']);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('unknown argument: extra');
-  });
-
-  it('(error) 未知の方向を指定した → 不明な方向として異常終了する', () => {
-    const { product, origin } = pair();
-    writeConfig(product, origin, [], []);
-    const result = runCli(product, ['sync']);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('unknown direction: sync');
-  });
-
-  it('(error) 同期相手が存在しない → 存在しない場所を示して異常終了する', () => {
-    const { product } = pair();
-    const missing = join(product, 'no-such-starter');
-    writeSyncConfig(product, { starter: missing, pull: [], push: [] });
-    const result = runCli(product, ['pull']);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(missing);
-  });
-
-  it('(error) 実行しない方向に不正なパス指定がある → 設定全体の不備としてコピー前に停止する', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/a.ts', 'new\n');
-    writeFile(product, 'tooling/a.ts', 'old\n');
-    writeConfig(product, origin, ['tooling'], ['../bad']);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('parent directory');
-    expect(readFileSync(join(product, 'tooling/a.ts'), 'utf8')).toBe('old\n');
-  });
-
-  it('(error) 同期禁止の直接指定が通常の変更に混ざる → 予定表示と実行を拒否し通常の差分も適用されない', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/a.ts', 'new\n');
-    writeConfig(product, origin, ['tooling', 'starter/config/sync.json'], []);
-    const dry = runCli(product, ['pull']);
-    expect(dry.status).toBe(1);
-    expect(dry.stderr).toContain('protected');
-    const run = runCli(product, ['pull', '--run']);
-    expect(run.status).toBe(1);
-    expect(existsSync(join(product, 'tooling/a.ts'))).toBe(false);
-  });
-});
-
-describe('starter sync direction and roots', () => {
-  it('(happy) 同期相手が自身と同じである → sameを示して正常終了する', () => {
-    const product = fakeRoot();
-    writeSyncConfig(product, { starter: product, pull: [], push: [] });
-    const result = runCli(product, ['pull']);
-    expect(result.status).toBe(0);
-    expect(result.stdout.trim()).toBe(sameLine(product));
-  });
-
-  it('(empty) pullは空配列でpushには一致する対象がある → 逆方向の対象を使わず変更なしで正常終了する', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/a.ts', 'new\n');
-    writeConfig(product, origin, [], ['tooling']);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('copy: none');
-    expect(existsSync(join(product, 'tooling/a.ts'))).toBe(false);
-  });
-
-  it('(happy) pullとpushで異なる対象が指定されている → pullはpushだけの対象に影響されずpullの範囲だけを取り込む', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'pull-only.txt', 'origin pull\n');
-    writeFile(product, 'pull-only.txt', 'product pull\n');
-    writeFile(origin, 'push-only.txt', 'origin push\n');
-    writeFile(product, 'push-only.txt', 'product push\n');
-    writeConfig(product, origin, ['pull-only.txt'], ['push-only.txt']);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(product, 'pull-only.txt'), 'utf8')).toBe('origin pull\n');
-    expect(readFileSync(join(product, 'push-only.txt'), 'utf8')).toBe('product push\n');
-  });
-
-  it('(happy) pullとpushで異なる対象が指定されている → pushはpullだけの対象に影響されずpushの範囲だけを書き戻す', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'pull-only.txt', 'origin pull\n');
-    writeFile(product, 'pull-only.txt', 'product pull\n');
-    writeFile(origin, 'push-only.txt', 'origin push\n');
-    writeFile(product, 'push-only.txt', 'product push\n');
-    writeConfig(product, origin, ['pull-only.txt'], ['push-only.txt']);
-    const result = runCli(product, ['push', '--run']);
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(origin, 'push-only.txt'), 'utf8')).toBe('product push\n');
-    expect(readFileSync(join(origin, 'pull-only.txt'), 'utf8')).toBe('origin pull\n');
-  });
-
-  it('(happy) 同期元に指定した空ディレクトリがある → 不足とは扱わず正常終了する', () => {
-    const { product, origin } = pair();
-    mkdirSync(join(origin, 'tooling', 'empty'), { recursive: true });
-    writeConfig(product, origin, ['tooling/empty'], []);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('copy: none');
-    expect(result.stdout).not.toContain('copied');
-  });
-
-  it('(happy) 同期元に変更がある → --runなしでは同期先のツリーが変わらない', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/a.ts', 'new\n');
-    writeFile(product, 'tooling/a.ts', 'old\n');
-    writeConfig(product, origin, ['tooling'], []);
-    const before = snapshotTree(product);
-    const result = runCli(product, ['pull']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('copy (1):');
-    expect(snapshotTree(product)).toEqual(before);
-  });
-
-  it('(empty) 両側の内容が一致する → コピー不要として正常終了する', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/a.ts', 'same\n');
-    writeFile(product, 'tooling/a.ts', 'same\n');
-    writeConfig(product, origin, ['tooling'], []);
-    const result = runCli(product, ['pull']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('missing: none');
-    expect(result.stdout).toContain('copy: none');
-    expect(result.stdout).not.toContain('dry run');
-  });
-});
-
-describe('starter sync protection and targets', () => {
-  it('(happy) スターターに移行許可ファイルがありプロダクトにはない → プロダクトに移行許可ファイルが復活しない', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'starter/product-ready/.starter', 'marker\n');
-    writeFile(origin, 'starter/product-ready/keep.txt', 'keep\n');
-    writeConfig(product, origin, ['starter/product-ready'], []);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(existsSync(join(product, 'starter/product-ready/.starter'))).toBe(false);
-    expect(readFileSync(join(product, 'starter/product-ready/keep.txt'), 'utf8')).toBe('keep\n');
-  });
-
-  it('(happy) 両側に異なるIssue記録がある → issue配下を両方向で一括指定しても記録が保たれる', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'issue/records/a.md', 'origin record\n');
-    writeFile(origin, 'issue/management/tool.ts', 'origin tool\n');
-    writeFile(product, 'issue/records/b.md', 'product record\n');
-    writeFile(product, 'issue/management/tool.ts', 'product tool\n');
-    writeConfig(product, origin, ['issue'], ['issue']);
-    expect(runCli(product, ['pull', '--run']).status).toBe(0);
-    expect(runCli(product, ['push', '--run']).status).toBe(0);
-    expect(readFileSync(join(product, 'issue/records/b.md'), 'utf8')).toBe('product record\n');
-    expect(readFileSync(join(origin, 'issue/records/a.md'), 'utf8')).toBe('origin record\n');
-    expect(existsSync(join(product, 'issue/records/a.md'))).toBe(false);
-    expect(existsSync(join(origin, 'issue/records/b.md'))).toBe(false);
-  });
-
-  it('(happy) スターターとプロダクトで同期相手や対象が異なる → スターター自身のsync.jsonが維持される', () => {
-    const { product, origin } = pair();
-    writeSyncConfig(origin, { starter: origin, pull: [], push: [] });
-    writeConfig(product, origin, [], ['starter']);
-    writeFile(product, 'starter/extra.txt', 'extra\n');
-    const before = readFileSync(join(origin, 'starter/config/sync.json'), 'utf8');
-    const result = runCli(product, ['push', '--run']);
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(origin, 'starter/config/sync.json'), 'utf8')).toBe(before);
-    expect(readFileSync(join(origin, 'starter/extra.txt'), 'utf8')).toBe('extra\n');
-  });
-
-  it('(happy) 設定の3領域に差分があり同期先assistantに独自キーがある → 既定pullで個別指定のassistantだけが置き換わりほか3設定は同期されない', () => {
-    const { product, origin } = pair();
-    seedDefault(origin);
-    seedDefault(product);
-    const targets = defaultTargets();
-    writeFile(origin, '.pi/config/assistant.json', '{"source":"starter"}\n');
-    writeFile(product, '.pi/config/assistant.json', '{"custom":true}\n');
-    writeFile(origin, '.pi/config/preset.json', 'origin preset\n');
-    writeFile(product, '.pi/config/preset.json', 'product preset\n');
-    writeFile(origin, 'tooling/config/ja-check.json', 'origin ja\n');
-    writeFile(product, 'tooling/config/ja-check.json', 'product ja\n');
-    writeFile(origin, 'starter/config/other.json', 'origin other\n');
-    writeFile(product, 'starter/config/other.json', 'product other\n');
-    writeConfig(product, origin, targets.pull, targets.push);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(product, '.pi/config/assistant.json'), 'utf8')).toBe(
-      '{"source":"starter"}\n',
-    );
-    expect(readFileSync(join(product, '.pi/config/preset.json'), 'utf8')).toBe('product preset\n');
-    expect(readFileSync(join(product, 'tooling/config/ja-check.json'), 'utf8')).toBe(
-      'product ja\n',
-    );
-    expect(readFileSync(join(product, 'starter/config/other.json'), 'utf8')).toBe(
-      'product other\n',
-    );
-  });
-
-  it('(happy) プロダクトのassistant.jsonを独自に変更した → pull対象から外すと独自設定が上書きされない', () => {
-    const { product, origin } = pair();
-    seedDefault(origin);
-    seedDefault(product);
-    const targets = defaultTargets();
-    const pull = targets.pull.filter((rel) => rel !== '.pi/config/assistant.json');
-    writeFile(origin, '.pi/extensions/extra/index.ts', 'extra\n');
-    writeFile(product, '.pi/config/assistant.json', '{"custom":true}\n');
-    writeConfig(product, origin, pull, targets.push);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(product, '.pi/config/assistant.json'), 'utf8')).toBe(
-      '{"custom":true}\n',
-    );
-    expect(readFileSync(join(product, '.pi/extensions/extra/index.ts'), 'utf8')).toBe('extra\n');
-  });
-
-  it('(happy) 設定の3領域を変更した → 既定pushでスターター側のassistantを含む設定が維持される', () => {
-    const { product, origin } = pair();
-    seedDefault(origin);
-    seedDefault(product);
-    const targets = defaultTargets();
-    writeFile(origin, '.pi/config/assistant.json', 'origin assistant\n');
-    writeFile(product, '.pi/config/assistant.json', 'product assistant\n');
-    writeFile(origin, 'tooling/config/ja-check.json', 'origin ja\n');
-    writeFile(product, 'tooling/config/ja-check.json', 'product ja\n');
-    writeFile(origin, 'starter/config/other.json', 'origin other\n');
-    writeFile(product, 'starter/config/other.json', 'product other\n');
-    writeFile(product, '.pi/extensions/extra/index.ts', 'product extra\n');
-    writeConfig(product, origin, [], targets.push);
-    const result = runCli(product, ['push', '--run']);
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(origin, '.pi/config/assistant.json'), 'utf8')).toBe(
-      'origin assistant\n',
-    );
-    expect(readFileSync(join(origin, 'tooling/config/ja-check.json'), 'utf8')).toBe('origin ja\n');
-    expect(readFileSync(join(origin, 'starter/config/other.json'), 'utf8')).toBe('origin other\n');
-    expect(readFileSync(join(origin, '.pi/extensions/extra/index.ts'), 'utf8')).toBe(
-      'product extra\n',
-    );
-  });
-
-  it('(happy) 初期提供のルート設定とプロダクト固有ファイルが異なる → 既定の両方向同期で各プロジェクトの設定とファイルが保たれる', () => {
-    const { product, origin } = pair();
-    seedDefault(origin);
-    seedDefault(product);
-    const targets = defaultTargets();
-    const rootFiles = [
-      'AGENTS.md',
-      'lefthook.yaml',
-      'tsconfig.json',
-      '.oxlintrc.json',
-      '.oxfmtrc.json',
-      '.github/workflows/ci.yml',
-      'package.json',
-    ];
-    for (const rel of rootFiles) {
-      writeFile(origin, rel, `origin ${rel}\n`);
-      writeFile(product, rel, `product ${rel}\n`);
-    }
-    writeFile(product, 'src/app.test.ts', 'product test\n');
-    writeConfig(product, origin, targets.pull, targets.push);
-    expect(runCli(product, ['pull', '--run']).status).toBe(0);
-    expect(runCli(product, ['push', '--run']).status).toBe(0);
-    for (const rel of rootFiles) {
-      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`origin ${rel}\n`);
-      expect(readFileSync(join(product, rel), 'utf8')).toBe(`product ${rel}\n`);
-    }
-    expect(readFileSync(join(product, 'src/app.test.ts'), 'utf8')).toBe('product test\n');
-  });
-
-  it('(happy) 初期提供ファイルの一部を方向別に追加した → 追加した方向のファイルだけが同期される', () => {
-    const { product, origin } = pair();
-    seedDefault(origin);
-    seedDefault(product);
-    const targets = defaultTargets();
-    writeFile(origin, 'AGENTS.md', 'origin agents\n');
-    writeFile(product, 'AGENTS.md', 'product agents\n');
-    writeFile(origin, 'lefthook.yaml', 'origin hook\n');
-    writeFile(product, 'lefthook.yaml', 'product hook\n');
-    writeConfig(
-      product,
-      origin,
-      [...targets.pull, 'AGENTS.md'],
-      [...targets.push, 'lefthook.yaml'],
-    );
-    expect(runCli(product, ['pull', '--run']).status).toBe(0);
-    expect(readFileSync(join(product, 'AGENTS.md'), 'utf8')).toBe('origin agents\n');
-    expect(readFileSync(join(origin, 'lefthook.yaml'), 'utf8')).toBe('origin hook\n');
-    writeFile(product, 'AGENTS.md', 'product agents changed\n');
-    writeFile(product, 'lefthook.yaml', 'product hook changed\n');
-    expect(runCli(product, ['push', '--run']).status).toBe(0);
-    expect(readFileSync(join(origin, 'AGENTS.md'), 'utf8')).toBe('origin agents\n');
-    expect(readFileSync(join(origin, 'lefthook.yaml'), 'utf8')).toBe('product hook changed\n');
-  });
-});
-
-describe('starter sync collection and safety', () => {
-  it('(error) 同期元のリンク自体かリンク配下を直接指定する → リンク切れも含め比較前に拒否する', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/keep.txt', 'keep\n');
-    writeFile(origin, 'real/child.txt', 'child\n');
-    symlinkSync(join(origin, 'real'), join(origin, 'link'), 'dir');
-    symlinkSync(join(origin, 'nowhere'), join(origin, 'broken'));
-    for (const pattern of ['link', 'link/child.txt', 'broken']) {
-      writeConfig(product, origin, ['tooling/keep.txt', pattern], []);
-      const result = runCli(product, ['pull', '--run']);
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain('symbolic link');
-      expect(existsSync(join(product, 'tooling/keep.txt'))).toBe(false);
-    }
-  });
-
-  it('(error) コピー先の途中か末尾にリンクがありほかに差分がある → どのファイルも変更されない', () => {
-    const endCase = pair();
-    writeFile(endCase.product, 'tooling/target.txt', 'target\n');
-    symlinkSync(
-      join(endCase.product, 'tooling/target.txt'),
-      join(endCase.product, 'tooling/file.txt'),
-    );
-    writeFile(endCase.origin, 'tooling/file.txt', 'new file\n');
-    writeFile(endCase.origin, 'tooling/other.txt', 'new other\n');
-    writeConfig(endCase.product, endCase.origin, ['tooling'], []);
-    const endResult = runCli(endCase.product, ['pull', '--run']);
-    expect(endResult.status).toBe(1);
-    expect(endResult.stderr).toContain('symbolic link');
-    expect(readFileSync(join(endCase.product, 'tooling/target.txt'), 'utf8')).toBe('target\n');
-    expect(existsSync(join(endCase.product, 'tooling/other.txt'))).toBe(false);
-
-    const midCase = pair();
-    writeFile(midCase.product, 'real-dir/keep.txt', 'keep\n');
-    mkdirSync(join(midCase.product, 'tooling'), { recursive: true });
-    symlinkSync(join(midCase.product, 'real-dir'), join(midCase.product, 'tooling/dir'), 'dir');
-    writeFile(midCase.origin, 'tooling/dir/file.txt', 'new file\n');
-    writeFile(midCase.origin, 'tooling/other.txt', 'new other\n');
-    writeConfig(midCase.product, midCase.origin, ['tooling'], []);
-    const midResult = runCli(midCase.product, ['pull', '--run']);
-    expect(midResult.status).toBe(1);
-    expect(midResult.stderr).toContain('symbolic link');
-    expect(readFileSync(join(midCase.product, 'real-dir/keep.txt'), 'utf8')).toBe('keep\n');
-    expect(existsSync(join(midCase.product, 'tooling/other.txt'))).toBe(false);
-  });
-
-  it('(error) コピー先と同期元のファイル種別が衝突する → コピーを開始せず失敗する', () => {
-    const fileVsDir = pair();
-    mkdirSync(join(fileVsDir.product, 'tooling/conflict'), { recursive: true });
-    writeFile(fileVsDir.origin, 'tooling/conflict', 'file\n');
-    writeFile(fileVsDir.origin, 'tooling/other.txt', 'other\n');
-    writeConfig(fileVsDir.product, fileVsDir.origin, ['tooling'], []);
-    const fileResult = runCli(fileVsDir.product, ['pull', '--run']);
-    expect(fileResult.status).toBe(1);
-    expect(fileResult.stderr).toContain('conflict');
-    expect(existsSync(join(fileVsDir.product, 'tooling/other.txt'))).toBe(false);
-
-    const dirVsFile = pair();
-    writeFile(dirVsFile.product, 'tooling/block', 'block\n');
-    writeFile(dirVsFile.origin, 'tooling/block/child.txt', 'child\n');
-    writeFile(dirVsFile.origin, 'tooling/other.txt', 'other\n');
-    writeConfig(dirVsFile.product, dirVsFile.origin, ['tooling'], []);
-    const dirResult = runCli(dirVsFile.product, ['pull', '--run']);
-    expect(dirResult.status).toBe(1);
-    expect(dirResult.stderr).toContain('conflict');
-    expect(readFileSync(join(dirVsFile.product, 'tooling/block'), 'utf8')).toBe('block\n');
-    expect(existsSync(join(dirVsFile.product, 'tooling/other.txt'))).toBe(false);
-  });
-
-  it('(error) 同期元または同期先のファイルを比較時に読めない → 差分とみなさずコピー前に中止する', () => {
-    for (const side of ['source', 'dest'] as const) {
-      const { product, origin } = pair();
-      writeFile(origin, 'tooling/a.ts', 'new\n');
-      writeFile(origin, 'tooling/b.ts', 'new b\n');
-      writeFile(product, 'tooling/a.ts', 'old\n');
-      const file = side === 'source' ? join(origin, 'tooling/a.ts') : join(product, 'tooling/a.ts');
-      chmodSync(file, 0o000);
-      try {
-        const result = runCli(product, ['pull', '--run']);
-        expect(result.status).toBe(1);
-        expect(result.stderr).not.toBe('');
-        expect(existsSync(join(product, 'tooling/b.ts'))).toBe(false);
-      } finally {
-        chmodSync(file, 0o644);
+  it.each(INVALID_CONFIG_CASES)(
+    '同期設定が%s → 設定先と理由を示して拒否する',
+    (_name, content, pattern) => {
+      const pair = makePair('pull');
+      writeFile(pair.origin, 'tooling/a.ts', 'new\n');
+      if (content !== null) {
+        writeFile(pair.product, 'starter/config/sync.json', content);
       }
-    }
+      const result = expectRejected(pair.product, ['pull', '--run'], pattern, [
+        pair.product,
+        pair.origin,
+      ]);
+      expect(result.stderr).toContain(join(pair.product, 'starter', 'config', 'sync.json'));
+    },
+  );
+
+  it.each(INVALID_TARGET_ROWS)(
+    '%s で %s の対象 %s → コピー前に設定先と理由を示して拒否する',
+    (direction, _name, target, pattern) => {
+      const pair = makePair(direction);
+      configure(pair, [target]);
+      writeFile(pair.from, 'tooling/a.ts', 'new\n');
+      const result = expectRejected(pair.product, [direction, '--run'], pattern, [
+        pair.product,
+        pair.origin,
+      ]);
+      expect(result.stderr).toContain(join(pair.product, 'starter', 'config', 'sync.json'));
+    },
+  );
+
+  it.each(DIRECTIONS)(
+    '%s を実行し、実行しない方向に禁止対象 → コピー前に拒否し実行方向も適用しない',
+    (direction) => {
+      const pair = makePair(direction);
+      writeSyncConfig(pair.product, {
+        starter: pair.origin,
+        pull: direction === 'pull' ? ['tooling'] : ['.git'],
+        push: direction === 'push' ? ['tooling'] : ['.git'],
+      });
+      writeFile(pair.from, 'tooling/a.ts', 'new\n');
+      writeFile(pair.to, 'tooling/a.ts', 'old\n');
+      const result = expectRejected(pair.product, [direction, '--run'], /is protected/, [
+        pair.product,
+        pair.origin,
+      ]);
+      expect(result.stderr).toContain(join(pair.product, 'starter', 'config', 'sync.json'));
+    },
+  );
+});
+
+type RootFailureCase = readonly [
+  name: string,
+  prepare: (product: string, origin: string) => string,
+  pattern: RegExp,
+];
+
+const ROOT_FAILURE_CASES: readonly RootFailureCase[] = [
+  ['同期相手が存在しない', (_product, origin) => join(origin, 'missing'), /no such directory/],
+  [
+    '同期相手が通常ファイル',
+    (product) => {
+      writeFile(product, 'starter-file.txt', 'file\n');
+      return join(product, 'starter-file.txt');
+    },
+    /not a directory/,
+  ],
+  [
+    '同期元と同期先が入れ子',
+    (product) => {
+      const nested = join(product, 'nested');
+      mkdirSync(nested, { recursive: true });
+      return nested;
+    },
+    /overlap/,
+  ],
+];
+
+const ROOT_FAILURE_ROWS = DIRECTIONS.flatMap((direction) =>
+  ROOT_FAILURE_CASES.map(
+    ([name, prepare, pattern]) => [direction, name, prepare, pattern] as const,
+  ),
+);
+
+describe('同期元と同期先の関係', () => {
+  it.each(DIRECTIONS)('%s で同じ実体 → same と伝えて変更せず正常終了する', (direction) => {
+    const root = fakeRoot();
+    writeSyncConfig(root, { starter: root, pull: [], push: [] });
+    const before = snapshotTree(root);
+    expect(successLines(runCli(root, [direction, '--run']))).toEqual([sameLine(root)]);
+    expect(snapshotTree(root)).toEqual(before);
   });
 
-  it('(happy) 同期先だけにファイルが存在する → 同期先固有のファイルは削除されない', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/a.txt', 'new\n');
-    writeFile(product, 'tooling/a.txt', 'old\n');
-    writeFile(product, 'tooling/extra.txt', 'extra\n');
-    writeConfig(product, origin, ['tooling'], []);
-    expect(runCli(product, ['pull', '--run']).status).toBe(0);
-    expect(readFileSync(join(product, 'tooling/a.txt'), 'utf8')).toBe('new\n');
-    expect(readFileSync(join(product, 'tooling/extra.txt'), 'utf8')).toBe('extra\n');
+  it.each(DIRECTIONS)('%s で似た名前の別ルート → 同一とみなさず同期する', (direction) => {
+    const base = fakeRoot();
+    const product = join(base, 'work');
+    const origin = join(base, 'work-other');
+    mkdirSync(product);
+    mkdirSync(origin);
+    writeSyncConfig(product, {
+      starter: origin,
+      pull: direction === 'pull' ? ['tooling'] : [],
+      push: direction === 'push' ? ['tooling'] : [],
+    });
+    const from = direction === 'pull' ? origin : product;
+    const to = direction === 'pull' ? product : origin;
+    writeFile(from, 'tooling/a.ts', 'new\n');
+    const lines = successLines(runCli(product, [direction, '--run']));
+    expect(lines[0]).toBe(
+      direction === 'pull' ? pullLine(origin, product) : pushLine(product, origin),
+    );
+    expect(readFileSync(join(to, 'tooling/a.ts'), 'utf8')).toBe('new\n');
   });
 
-  it('(error) 指定したファイルやディレクトリが同期元にない → dry-runと実行とも終了コード1になる', () => {
-    const { product, origin } = pair();
-    writeConfig(product, origin, ['tooling/missing.txt'], []);
-    const dry = runCli(product, ['pull']);
-    expect(dry.status).toBe(1);
-    expect(dry.stdout).toContain('missing (1):');
-    const run = runCli(product, ['pull', '--run']);
-    expect(run.status).toBe(1);
-    expect(run.stdout).toContain('not copied:');
+  it.each(ROOT_FAILURE_ROWS)(
+    '%s で%s → コピー開始前に理由付きで失敗し、ツリーを変えない',
+    (direction, _name, prepare, pattern) => {
+      const pair = makePair(direction);
+      writeSyncConfig(pair.product, {
+        starter: prepare(pair.product, pair.origin),
+        pull: ['tooling'],
+        push: ['tooling'],
+      });
+      writeFile(pair.from, 'tooling/a.ts', 'new\n');
+      expectRejected(pair.product, [direction, '--run'], pattern, [pair.product, pair.origin]);
+    },
+  );
+
+  it.each(DIRECTIONS)('%s でコピー先の途中にリンク → コピーせず外部も変えない', (direction) => {
+    const pair = makePair(direction);
+    const external = fakeRoot();
+    writeFile(external, 'keep.txt', 'keep\n');
+    mkdirSync(join(pair.to, 'tooling'), { recursive: true });
+    symlinkSync(external, join(pair.to, 'tooling', 'dir'), 'dir');
+    writeFile(pair.from, 'tooling/dir/file.txt', 'new\n');
+    writeFile(pair.from, 'tooling/other.txt', 'other\n');
+    configure(pair, ['tooling']);
+    expectRejected(pair.product, [direction, '--run'], /symbolic link/, [pair.to, external]);
   });
 
-  it('(boundary) 不足した指定とコピー可能な差分が混在する → コピー可能なファイルも更新されない', () => {
-    const { product, origin } = pair();
-    writeFile(origin, '.pi/package.json', '{"name":"x"}\n');
-    writeFile(origin, 'tooling/a.ts', 'new\n');
-    writeConfig(product, origin, ['.pi/package.json', 'tooling/a.ts', 'tooling/missing.txt'], []);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(1);
-    expect(result.stdout).toContain('missing (1):');
-    expect(result.stdout).toContain('copy (2):');
-    expect(result.stdout).toContain('not copied:');
-    expect(result.stdout).not.toContain('pnpm install');
-    expect(existsSync(join(product, '.pi/package.json'))).toBe(false);
-    expect(existsSync(join(product, 'tooling/a.ts'))).toBe(false);
+  it.each(DIRECTIONS)('%s でコピー先の末尾にリンク → コピーせずリンク先も変えない', (direction) => {
+    const pair = makePair(direction);
+    mkdirSync(join(pair.to, 'tooling'), { recursive: true });
+    writeFile(pair.to, 'tooling/target.txt', 'target\n');
+    symlinkSync(join(pair.to, 'tooling', 'target.txt'), join(pair.to, 'tooling', 'file.txt'));
+    writeFile(pair.from, 'tooling/file.txt', 'new\n');
+    writeFile(pair.from, 'tooling/other.txt', 'other\n');
+    configure(pair, ['tooling']);
+    expectRejected(pair.product, [direction, '--run'], /symbolic link/, [pair.to]);
+  });
+
+  it.each(DIRECTIONS)('%s でコピー先に同名のディレクトリ → 種別衝突で失敗する', (direction) => {
+    const pair = makePair(direction);
+    mkdirSync(join(pair.to, 'tooling', 'conflict'), { recursive: true });
+    writeFile(pair.from, 'tooling/conflict', 'file\n');
+    writeFile(pair.from, 'tooling/other.txt', 'other\n');
+    configure(pair, ['tooling']);
+    expectRejected(pair.product, [direction, '--run'], /conflicts with a directory/, [pair.to]);
+  });
+
+  it.each(DIRECTIONS)('%s でコピー先の親が通常ファイル → 種別衝突で失敗する', (direction) => {
+    const pair = makePair(direction);
+    writeFile(pair.to, 'tooling', 'block\n');
+    writeFile(pair.from, 'tooling/child.txt', 'child\n');
+    writeFile(pair.from, 'other/x.txt', 'other\n');
+    configure(pair, ['tooling', 'other']);
+    expectRejected(pair.product, [direction, '--run'], /conflicts with a file/, [pair.to]);
   });
 });
 
-describe('starter sync default targets and migration', () => {
-  it('(happy) 既定6領域に共有Fixtureとそれを使うテストを含む新規ファイルがある → 同じ相対位置にすべて取り込まれる', () => {
-    const { product, origin } = pair();
-    seedDefault(origin);
-    seedDefault(product);
-    const targets = defaultTargets();
-    const newFiles = domainFixtureFiles();
-    for (const [rel, content] of newFiles) {
-      writeFile(origin, rel, content);
-    }
-    writeConfig(product, origin, targets.pull, targets.push);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    for (const [rel, content] of newFiles) {
-      expect(readFileSync(join(product, rel), 'utf8')).toBe(content);
-    }
-  });
+const SOURCE_LINK_TARGETS = ['linkdir', 'linkdir/secret.txt'] as const;
+const SOURCE_LINK_ROWS = DIRECTIONS.flatMap((direction) =>
+  SOURCE_LINK_TARGETS.map((target) => [direction, target] as const),
+);
+const READ_FAILURE_SIDES = ['source', 'dest'] as const;
+const READ_FAILURE_ROWS = DIRECTIONS.flatMap((direction) =>
+  READ_FAILURE_SIDES.map((side) => [direction, side] as const),
+);
 
-  it('(happy) 既定6領域に同期テストと専用・共有Fixtureの変更がある → 同じ相対位置に書き戻される', () => {
-    const { product, origin } = pair();
-    seedDefault(origin);
-    seedDefault(product);
-    const targets = defaultTargets();
-    const changedFiles = domainFixtureFiles();
-    for (const [rel, content] of changedFiles) {
-      writeFile(product, rel, `// product\n${content}`);
-    }
-    writeConfig(product, origin, targets.pull, targets.push);
-    const result = runCli(product, ['push', '--run']);
-    expect(result.status).toBe(0);
-    for (const [rel, content] of changedFiles) {
-      expect(readFileSync(join(origin, rel), 'utf8')).toBe(`// product\n${content}`);
-    }
-  });
+describe('同期元のリンクと比較の失敗', () => {
+  it.each(SOURCE_LINK_ROWS)(
+    '%s で同期元の直接指定が %s → リンクまたはリンク配下として拒否する',
+    (direction, target) => {
+      const pair = makePair(direction);
+      const outside = fakeRoot();
+      writeFile(outside, 'secret.txt', 'secret\n');
+      symlinkSync(outside, join(pair.from, 'linkdir'), 'dir');
+      writeFile(pair.from, 'tooling/a.ts', 'new\n');
+      configure(pair, ['tooling', target]);
+      expectRejected(pair.product, [direction, '--run'], /symbolic link/, [
+        pair.from,
+        pair.to,
+        outside,
+      ]);
+    },
+  );
 
-  it('(happy) 既存プロダクトに新しい同期入口がない → プロダクト側の設定に従って入口を取り込める', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'starter/sync/index.ts', 'new entry\n');
-    writeFile(origin, 'starter/keep.txt', 'keep\n');
-    writeSyncConfig(origin, { starter: origin, pull: [], push: [] });
-    writeConfig(product, origin, ['starter'], ['starter']);
-    const before = readFileSync(join(product, 'starter/config/sync.json'), 'utf8');
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(readFileSync(join(product, 'starter/sync/index.ts'), 'utf8')).toBe('new entry\n');
-    expect(readFileSync(join(product, 'starter/keep.txt'), 'utf8')).toBe('keep\n');
-    expect(readFileSync(join(product, 'starter/config/sync.json'), 'utf8')).toBe(before);
-  });
+  it.each(READ_FAILURE_ROWS)(
+    '%s で比較対象の %s を読めない → コピー開始前に失敗し他の差分もコピーしない',
+    (direction, side) => {
+      if (!canCheckPermissions()) {
+        return;
+      }
+      const pair = makePair(direction);
+      configure(pair, ['tooling']);
+      writeFile(pair.from, 'tooling/a.ts', 'new\n');
+      writeFile(pair.from, 'tooling/b.ts', 'new b\n');
+      writeFile(pair.to, 'tooling/a.ts', 'old\n');
+      const locked =
+        side === 'source' ? join(pair.from, 'tooling', 'a.ts') : join(pair.to, 'tooling', 'a.ts');
+      chmodSync(locked, 0o000);
+      let result: RunOut;
+      try {
+        result = runCli(pair.product, [direction, '--run']);
+      } finally {
+        chmodSync(locked, 0o644);
+      }
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toMatch(/could not compare sync files/);
+      expect(existsSync(join(pair.to, 'tooling/b.ts'))).toBe(false);
+      expect(readFileSync(join(pair.to, 'tooling/a.ts'), 'utf8')).toBe('old\n');
+    },
+  );
+});
 
-  it('(happy) 同期元に.pi/package.jsonがあるが差分はない → 存在するだけではインストールを案内しない', () => {
-    const { product, origin } = pair();
-    writeFile(origin, '.pi/package.json', '{"name":"x"}\n');
-    writeFile(product, '.pi/package.json', '{"name":"x"}\n');
-    writeConfig(product, origin, ['.pi/package.json'], []);
-    const result = runCli(product, ['pull']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).not.toContain('pnpm install');
+describe('同期の失敗と再実行', () => {
+  it.each(DIRECTIONS)(
+    '%s でコピー元の一部が欠落し glob も無一致 → 1 件もコピーせず失敗する',
+    (direction) => {
+      const pair = makePair(direction);
+      configure(pair, [
+        '.pi/package.json',
+        'tooling/a.ts',
+        'tooling/missing.txt',
+        'tooling/*.nomatch',
+      ]);
+      writeFile(pair.from, '.pi/package.json', '{"name":"x"}\n');
+      writeFile(pair.from, 'tooling/a.ts', 'new\n');
+      const roots = [pair.from, pair.to];
+      const before = capture(...roots);
+      const lines = failureLines(runCli(pair.product, [direction, '--run']));
+      expectSection(lines, MISSING, MISSING_NOTE, ['tooling/*.nomatch', 'tooling/missing.txt']);
+      expectSection(lines, COPY, COPY_NOTE, ['.pi/package.json', 'tooling/a.ts']);
+      expect(lines).toContain(NOT_COPIED_LINE);
+      expect(lines.join('\n')).not.toContain('pnpm install');
+      expectUnchanged(roots, before);
+    },
+  );
+
+  it.each(DIRECTIONS)(
+    '%s で package をコピーせず失敗 → 完了分と失敗を区別し、直すと残りだけを写す',
+    (direction) => {
+      if (!canCheckPermissions()) {
+        return;
+      }
+      const pair = makePair(direction);
+      configure(pair, ['tooling']);
+      writeFile(pair.from, 'tooling/a.txt', 'A\n');
+      writeFile(pair.from, 'tooling/dir/b.txt', 'B\n');
+      mkdirSync(join(pair.to, 'tooling', 'dir'), { recursive: true });
+      chmodSync(join(pair.to, 'tooling', 'dir'), 0o555);
+      let first: RunOut;
+      try {
+        first = runCli(pair.product, [direction, '--run']);
+      } finally {
+        chmodSync(join(pair.to, 'tooling', 'dir'), 0o755);
+      }
+      const firstLines = failureLines(first);
+      expectSection(firstLines, COPIED, COPIED_NOTE, ['tooling/a.txt']);
+      expectFailedAt(firstLines, 'tooling/dir/b.txt');
+      expect(first.stdout).not.toContain('pnpm install');
+      expect(readFileSync(join(pair.to, 'tooling/a.txt'), 'utf8')).toBe('A\n');
+      expect(existsSync(join(pair.to, 'tooling/dir/b.txt'))).toBe(false);
+      const retryLines = successLines(runCli(pair.product, [direction, '--run']));
+      expectSection(retryLines, COPY, COPY_NOTE, ['tooling/dir/b.txt']);
+      expect(retryLines).not.toContain(indented('tooling/a.txt'));
+      expect(readFileSync(join(pair.to, 'tooling/dir/b.txt'), 'utf8')).toBe('B\n');
+    },
+  );
+
+  it('pull で対象不足のためコピー前に中止 → 変更せず失敗し、package が予定でも install を案内しない', () => {
+    const pair = makePair('pull');
+    writeFile(pair.origin, '.pi/package.json', '{"name":"x"}\n');
+    writeFile(pair.origin, 'tooling/a.ts', 'new\n');
+    writeSyncConfig(pair.product, {
+      starter: pair.origin,
+      pull: ['.pi/package.json', 'tooling/a.ts', 'tooling/missing.txt'],
+      push: [],
+    });
+    const before = snapshotTree(pair.product);
+    const lines = failureLines(runCli(pair.product, ['pull', '--run']));
+    expectSection(lines, MISSING, MISSING_NOTE, ['tooling/missing.txt']);
+    expectSection(lines, COPY, COPY_NOTE, ['.pi/package.json', 'tooling/a.ts']);
+    expect(lines).toContain(NOT_COPIED_LINE);
+    expect(lines.join('\n')).not.toContain('pnpm install');
+    expect(snapshotTree(pair.product)).toEqual(before);
+    expect(existsSync(join(pair.product, '.pi/package.json'))).toBe(false);
   });
 });
 
-describe('starter sync apply and failure', () => {
-  it('(happy) 入れ子の新しいディレクトリへコピーする → ディレクトリを作ってファイルを置く', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/sub/deep/b.txt', 'B\n');
-    writeConfig(product, origin, ['tooling'], []);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('copied (1):');
-    expect(readFileSync(join(product, 'tooling/sub/deep/b.txt'), 'utf8')).toBe('B\n');
-  });
-
-  it('(happy) 複数の差分のコピーに成功する → 完了件数が予定とは別にcopiedで示される', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/a.ts', 'a\n');
-    writeFile(origin, 'tooling/b.ts', 'b\n');
-    writeConfig(product, origin, ['tooling'], []);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('copy (2):');
-    expect(result.stdout).toContain('copied (2):');
-    expect(readFileSync(join(product, 'tooling/a.ts'), 'utf8')).toBe('a\n');
-    expect(readFileSync(join(product, 'tooling/b.ts'), 'utf8')).toBe('b\n');
-  });
-
-  it('(happy) .pi/package.jsonのコピーを完了する → 同期先ルートでの手動インストールが案内される', () => {
-    const { product, origin } = pair();
-    writeFile(origin, '.pi/package.json', '{"name":"x"}\n');
-    writeConfig(product, origin, ['.pi/package.json'], []);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(installLine('.pi', product));
-  });
-
-  it('(error) 複数件のコピー中に書き込みが失敗する → 同期先に反映されるのは失敗前に完了した差分だけである', () => {
-    const { product, readonlyDir } = prepareFailurePair();
+describe('パッケージのコピーを含む失敗（Keep）', () => {
+  it('pull で package のコピー後に別ファイルが失敗 → 完了分と失敗を示し、プロダクト側で install を案内する', () => {
+    if (!canCheckPermissions()) {
+      return;
+    }
+    const { pair, readonlyDir } = preparePackageFailure('pull');
+    let result: RunOut;
     try {
-      const result = runCli(product, ['pull', '--run']);
-      expect(result.status).toBe(1);
-      expect(readFileSync(join(product, 'tooling/a.txt'), 'utf8')).toBe('A\n');
-      expect(existsSync(join(product, 'tooling/dir/b.txt'))).toBe(false);
+      result = runCli(pair.product, ['pull', '--run']);
     } finally {
       chmodSync(readonlyDir, 0o755);
     }
+    const lines = failureLines(result);
+    expectSection(lines, COPIED, COPIED_NOTE, ['.pi/package.json', 'tooling/a.txt']);
+    expectFailedAt(lines, 'tooling/dir/b.txt');
+    expect(lines).toContain(installLine('.pi', pair.to));
+    expect(readFileSync(join(pair.to, '.pi/package.json'), 'utf8')).toBe('{"name":"x"}\n');
   });
 
-  it('(error) 複数件のうち一部をコピーしたあと失敗する → 完了件数と失敗パス・理由を示し、プロダクト側での pnpm install を案内する', () => {
-    const { product, readonlyDir } = prepareFailurePair();
+  it('pull で package のコピー後に失敗し原因未解消のまま再実行 → 再実行でも install を案内し、残りの差分だけを対象にする', () => {
+    if (!canCheckPermissions()) {
+      return;
+    }
+    const { pair, readonlyDir } = preparePackageFailure('pull');
+    let retry: RunOut;
     try {
-      const result = runCli(product, ['pull', '--run']);
-      expect(result.status).toBe(1);
-      expect(result.stdout).toContain('copied (2):');
-      expect(result.stdout).toContain('.pi/package.json');
-      expect(result.stdout).toContain('tooling/a.txt');
-      expect(result.stdout).toContain('failed: tooling/dir/b.txt');
-      expect(result.stdout).toMatch(/EACCES|permission denied/u);
-      expect(result.stdout).toContain(installLine('.pi', product));
+      expect(runCli(pair.product, ['pull', '--run']).status).toBe(1);
+      retry = runCli(pair.product, ['pull', '--run']);
     } finally {
       chmodSync(readonlyDir, 0o755);
     }
+    const lines = failureLines(retry);
+    expectSection(lines, COPY, COPY_NOTE, ['tooling/dir/b.txt']);
+    expectFailedAt(lines, 'tooling/dir/b.txt');
+    expect(lines).toContain(installLine('.pi', pair.to));
   });
 
-  it('(error) packageのコピー後に失敗した後、原因を解消せず再実行する → 再実行の失敗でもプロダクト側での pnpm install を案内する', () => {
-    const { product, readonlyDir } = prepareFailurePair();
+  it('push で package のコピー後に別ファイルが失敗 → 完了分と失敗を示し、スターター側で install を案内する', () => {
+    if (!canCheckPermissions()) {
+      return;
+    }
+    const { pair, readonlyDir } = preparePackageFailure('push');
+    let result: RunOut;
     try {
-      expect(runCli(product, ['pull', '--run']).status).toBe(1);
-      const retry = runCli(product, ['pull', '--run']);
-      expect(retry.status).toBe(1);
-      expect(retry.stdout).toContain('copy (1):');
-      expect(retry.stdout).toContain('failed: tooling/dir/b.txt');
-      expect(retry.stdout).toContain(installLine('.pi', product));
+      result = runCli(pair.product, ['push', '--run']);
     } finally {
       chmodSync(readonlyDir, 0o755);
     }
+    const lines = failureLines(result);
+    expectSection(lines, COPIED, COPIED_NOTE, ['.pi/package.json', 'tooling/a.txt']);
+    expectFailedAt(lines, 'tooling/dir/b.txt');
+    expect(lines).toContain(installLine('.pi', pair.to));
+    expect(readFileSync(join(pair.to, '.pi/package.json'), 'utf8')).toBe('{"name":"x"}\n');
   });
 
-  it('(error) pushで.pi/package.jsonのコピー後に別ファイルが失敗する → 完了分と失敗を示し、スターター側での pnpm install を案内する', () => {
-    const { product, origin, readonlyDir } = preparePushFailurePair();
-    try {
-      const result = runCli(product, ['push', '--run']);
-      expect(result.status).toBe(1);
-      expect(result.stdout).toContain('copied (2):');
-      expect(result.stdout).toContain('.pi/package.json');
-      expect(result.stdout).toContain('tooling/a.txt');
-      expect(result.stdout).toContain('failed: tooling/dir/b.txt');
-      expect(result.stdout).toContain(installLine('.pi', origin));
-      expect(readFileSync(join(origin, '.pi/package.json'), 'utf8')).toBe('{"name":"x"}\n');
-    } finally {
-      chmodSync(readonlyDir, 0o755);
+  it('push で package 自体のコピーが失敗 → 失敗を示し、同期先への install を案内しない', () => {
+    if (!canCheckPermissions()) {
+      return;
     }
-  });
-
-  it('(error) pushで.pi/package.json自体のコピーが失敗する → 失敗を示し、同期先への install を案内しない', () => {
-    const { product, origin } = pair();
-    writeFile(product, '.pi/package.json', '{"name":"x"}\n');
-    const readonlyDir = join(origin, '.pi');
+    const pair = makePair('push');
+    writeFile(pair.from, '.pi/package.json', '{"name":"x"}\n');
+    const readonlyDir = join(pair.to, '.pi');
     mkdirSync(readonlyDir, { recursive: true });
     chmodSync(readonlyDir, 0o555);
-    writeConfig(product, origin, [], ['.pi/package.json']);
+    writeSyncConfig(pair.product, {
+      starter: pair.origin,
+      pull: [],
+      push: ['.pi/package.json'],
+    });
+    let result: RunOut;
     try {
-      const result = runCli(product, ['push', '--run']);
-      expect(result.status).toBe(1);
-      expect(result.stdout).toContain('copied (0): none');
-      expect(result.stdout).toContain('failed: .pi/package.json');
-      expect(result.stdout).not.toContain('pnpm install');
+      result = runCli(pair.product, ['push', '--run']);
     } finally {
       chmodSync(readonlyDir, 0o755);
     }
-  });
-
-  it('(happy) 前回の途中失敗の原因を解消する → 完了分を除く残りの差分だけが再計算される', () => {
-    const { product, readonlyDir } = prepareFailurePair();
-    try {
-      expect(runCli(product, ['pull', '--run']).status).toBe(1);
-      chmodSync(readonlyDir, 0o755);
-      const result = runCli(product, ['pull', '--run']);
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain('copy (1):');
-      expect(result.stdout).toContain('tooling/dir/b.txt');
-      expect(result.stdout).not.toContain('tooling/a.txt');
-      expect(readFileSync(join(product, 'tooling/dir/b.txt'), 'utf8')).toBe('B\n');
-    } finally {
-      chmodSync(readonlyDir, 0o755);
-    }
+    const lines = failureLines(result);
+    expect(lines).toContain('copied (0): none');
+    expectFailedAt(lines, '.pi/package.json');
+    expect(result.stdout).not.toContain('pnpm install');
+    expect(existsSync(join(pair.to, '.pi/package.json'))).toBe(false);
   });
 });
 
-describe('starter sync entry', () => {
-  it('(happy) モジュールを読み込むだけでは終了コードを変えない → process.exitCodeは未設定のまま', () => {
-    expect(process.exitCode).toBeUndefined();
-  });
+type TildeSpec = readonly [label: string, starter: string, resolveOrigin: (home: string) => string];
+const TILDE_SPECS: readonly TildeSpec[] = [
+  ['~', '~', (home) => home],
+  ['~/starter-root', '~/starter-root', (home) => join(home, 'starter-root')],
+];
+const TILDE_ROWS = DIRECTIONS.flatMap((direction) =>
+  TILDE_SPECS.map(
+    ([label, starter, resolveOrigin]) => [direction, label, starter, resolveOrigin] as const,
+  ),
+);
 
-  it('(happy) CLIとして起動する → 方向指定漏れを標準エラーに出して終了コード1になる', () => {
-    const { product, origin } = pair();
-    writeConfig(product, origin, [], []);
-    const result = spawnSync(process.execPath, [CLI], { cwd: product, encoding: 'utf8' });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('missing direction');
-  });
-});
+describe('同期元の ~ の解決', () => {
+  it.each(TILDE_ROWS)(
+    '%s で starter に %s → home 基準で解決し、方向表示と差分コピーに使う',
+    (direction, _label, starter, resolveOrigin) => {
+      const home = fakeRoot();
+      const origin = resolveOrigin(home);
+      mkdirSync(origin, { recursive: true });
+      const product = fakeRoot();
+      writeSyncConfig(product, {
+        starter,
+        pull: direction === 'pull' ? ['tooling'] : [],
+        push: direction === 'push' ? ['tooling'] : [],
+      });
+      const from = direction === 'pull' ? origin : product;
+      const to = direction === 'pull' ? product : origin;
+      writeFile(from, 'tooling/a.ts', 'new\n');
+      const lines = successLines(runCli(product, [direction, '--run'], home));
+      expect(lines[0]).toBe(
+        direction === 'pull' ? pullLine(origin, product) : pushLine(product, origin),
+      );
+      expect(readFileSync(join(to, 'tooling/a.ts'), 'utf8')).toBe('new\n');
+    },
+  );
 
-describe('starter sync display through CLI', () => {
-  it('(happy) pull --runで方向・missing・copy・copiedが同じ計画から示される', () => {
-    const { product, origin } = pair();
-    writeFile(origin, 'tooling/a.ts', 'a\n');
-    writeConfig(product, origin, ['tooling'], []);
-    const result = runCli(product, ['pull', '--run']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(pullLine(origin, product));
-  });
-
-  it('(happy) push --runでプロダクトからスターターへの方向が示される', () => {
-    const { product, origin } = pair();
-    writeFile(product, 'tooling/a.ts', 'a\n');
-    writeConfig(product, origin, [], ['tooling']);
-    const result = runCli(product, ['push', '--run']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(pushLine(product, origin));
-  });
+  it.each(TILDE_ROWS)(
+    '%s で starter に %s を指定して実体が自分 → same と伝えて変更せず正常終了する',
+    (direction, _label, starter, resolveOrigin) => {
+      const home = fakeRoot();
+      const product = resolveOrigin(home);
+      mkdirSync(product, { recursive: true });
+      writeSyncConfig(product, { starter, pull: [], push: [] });
+      const before = snapshotTree(product);
+      expect(successLines(runCli(product, [direction, '--run'], home))).toEqual([
+        sameLine(product),
+      ]);
+      expect(snapshotTree(product)).toEqual(before);
+    },
+  );
 });
